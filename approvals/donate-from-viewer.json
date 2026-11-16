@@ -1,0 +1,10 @@
+{
+  "feature": "donate-from-viewer",
+  "spec": {
+    "sha256": "ace9e7f366b2044735ae6d040a730ee722ee1504a0a4568a2ffdd410688a92bb",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-11-16T17:41:33-05:00",
+    "approved_via": "agent",
+    "permission": "approve both specs then go to the next step in the engineering workflow"
+  }
+}
