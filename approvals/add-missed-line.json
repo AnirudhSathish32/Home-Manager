@@ -1,0 +1,10 @@
+{
+  "feature": "add-missed-line",
+  "spec": {
+    "sha256": "1ffca7405a75b16befed79e8508c99d9c83dbfb5d64619c3b0bea3bfe48514dc",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-11-16T17:41:33-05:00",
+    "approved_via": "agent",
+    "permission": "approve both specs then go to the next step in the engineering workflow"
+  }
+}
