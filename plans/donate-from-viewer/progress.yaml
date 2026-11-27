@@ -33,7 +33,19 @@ slices:
     notes: >-
       donate() returns the check dict without a created flag (SL-03 derives it). Fixture items 3.50/3.50/4.50 instead of the
       plan's example numbers so the receipt auto-verifies; same behaviour.
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 1d96f28
+    end_head: 94fe9d3  # code 682bb89, handoff 94fe9d3
+    verification: >-
+      Orchestrator rerun 2026-11-27: the plan's SL-03 command 58 passed, exit 0; plan hash matches; src diff read (record_state
+      read-only; donated() derives created; family guard in Manager.donations()).
+    notes: >-
+      record_state's check.stale is None until SL-04's rebuild fills it. SC-13 earlier version, several-receipt file, confirmed
+      group and page-limit cases are made by SQL at service level (same refusal path); SL-06's browser test makes the earlier
+      version for real. Shared-session API test uses a stub session.
   SL-04: {status: todo}
   SL-05: {status: todo}
   SL-06: {status: todo}
