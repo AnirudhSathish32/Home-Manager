@@ -1855,6 +1855,8 @@ class Manager:
         with self.mutex:
             if self.session:
                 raise RuntimeError("You are viewing a shared library. Only its owner can donate its documents.")
+            if self.family:
+                raise RuntimeError("The family view holds other people's documents; donate from your own profile.")
             self.require(False)
             return Donations(self.store, self.receipts, self.ledger)
 

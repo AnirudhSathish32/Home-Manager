@@ -306,6 +306,44 @@ class Donations:
             raise ValueError(trashed)
         return self.get(check_id)
 
+    def record_state(self, record_type, record_id):
+        """What the document page offers for this record (docs/evals.md "Donating documents"): its name, whether you confirmed it, the check it has (if
+        any) and one action: donate, check_and_donate, open_check, in_donation, or None with the reason. Read only: it never makes or rebuilds a check. A
+        built check's `stale` is None here; the rebuild that decides it is read on opening and exporting the check."""
+        if record_type not in RECORD_TABLES:
+            raise ValueError("Only receipts, statements and pay stubs can be donated.")
+        with self.store.connection() as db:
+            row = db.execute(f"SELECT document_id,blob_hash FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
+            if row is None:
+                raise ValueError("Financial record not found.")
+            document = db.execute("SELECT relative_path FROM occurrences WHERE id=?", (row["document_id"],)).fetchone()
+            found = db.execute("SELECT id,status,built_from,source_kind,exported_in,opened_at FROM donation_checks WHERE record_type=? AND record_id=? "
+                               "AND blob_hash=?", (record_type, record_id, row["blob_hash"])).fetchone()
+            reviewed = confirmed_by_you(db, record_type, record_id)
+        state = {"record_type": record_type, "record_id": record_id, "document_id": row["document_id"], "reviewed": reviewed, "reason": None,
+                 "name": document["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] if document else None,
+                 "check": {**dict(found), "stale": None} if found else None}
+        try:
+            if record_type == "statement":
+                self.buildable(record_type, record_id)  # Says why: statements are checked on the Donate page.
+            elif found:
+                return {**state, "action": "in_donation" if found["built_from"] else "open_check"}
+            else:
+                row, run, _, normalized = self.buildable(record_type, record_id)
+                try:
+                    self.answers_for(record_type, record_id, normalized["document_type"], run, normalized)
+                except ValueError:  # Nothing on it is reviewed or corrected by you, so only checking it field by field can donate it.
+                    return {**state, "action": "check_and_donate"}
+                return {**state, "action": "donate"}
+        except ValueError as exc:
+            return {**state, "action": None, "reason": str(exc)}
+
+    def donated(self, record_type, record_id):
+        """Donate, then the record's state, and whether this call made the check (a check already there is returned untouched)."""
+        before = self.record_state(record_type, record_id)["check"]
+        self.donate(record_type, record_id)
+        return {**self.record_state(record_type, record_id), "created": before is None}
+
     def folder(self, check_id):
         return safe_path(self.root / "checks" / str(int(check_id)))
 
