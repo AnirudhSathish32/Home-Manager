@@ -517,3 +517,173 @@ def test_a_bill_printing_both_new_charges_and_amount_due_has_both_correct(librar
     assert worked_out(manager, "receipt", bill["record_id"]) == []
     answers = donate_again(manager, "receipt", bill["record_id"])
     assert states(answers)["total_minor"] == (6799, "correct") and states(answers)["amount_due_minor"] == (7999, "correct")
+
+
+# What the document page offers (record_state, FR-02, FR-05, FR-07, SC-04, SC-13) ---------------------------------------------------
+
+def offered(manager, record_type, record_id):
+    state = manager.donations().record_state(record_type, record_id)
+    return state["action"], state["reason"]
+
+
+def test_a_confirmed_receipt_and_an_unconfirmed_one_with_a_correction_are_offered_donate_and_reading_the_state_makes_no_check(library):
+    manager, model = library
+    confirmed = record_receipt(manager, model)
+    confirm(manager, "receipt", confirmed["record_id"])
+    corrected = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    correct(manager, "receipt", corrected["record_id"], merchant="Second Deli West")
+    before = snapshot(manager.store)
+    state = manager.donations().record_state("receipt", confirmed["record_id"])
+    assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("donate", None, None, True)
+    assert (state["document_id"], state["name"], state["record_type"], state["record_id"]) == (confirmed["doc_id"], "corner-deli.png", "receipt", confirmed["record_id"])
+    state = manager.donations().record_state("receipt", corrected["record_id"])
+    assert (state["action"], state["check"], state["reviewed"]) == ("donate", None, False)
+    assert checks(manager) == [] and snapshot(manager.store) == before and not (manager.donations().root / "checks").exists()
+
+
+def test_an_automatically_verified_receipt_with_no_correction_is_offered_check_and_donate_and_no_check_row_is_made_by_asking(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    rejected = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    reject_and_undo(manager, "receipt", rejected["record_id"])  # Verified by you, but never confirmed by you.
+    for record in (receipt, rejected):
+        state = manager.donations().record_state("receipt", record["record_id"])
+        assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("check_and_donate", None, None, False)
+    assert checks(manager) == []
+    correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")  # A correction grades the merchant: Donate now builds it.
+    assert offered(manager, "receipt", receipt["record_id"]) == ("donate", None)
+    assert checks(manager) == []
+
+
+def test_a_check_made_by_hand_is_offered_open_check_and_a_built_one_in_donation(library):
+    manager, model = library
+    by_hand = record_receipt(manager, model)
+    built = record_paystub(manager, model)
+    confirm(manager, "income_record", built["record_id"])
+    draft = manager.donations().start("receipt", by_hand["record_id"])
+    check = manager.donations().donate("income_record", built["record_id"])
+    state = manager.donations().record_state("receipt", by_hand["record_id"])
+    assert (state["action"], state["check"]) == ("open_check", {"id": draft["id"], "status": "draft", "built_from": None, "source_kind": draft["source_kind"],
+                                                                 "exported_in": None, "opened_at": None, "stale": None})
+    state = manager.donations().record_state("income_record", built["record_id"])
+    assert (state["action"], state["reason"], state["reviewed"]) == ("in_donation", None, True)
+    assert state["check"] == {"id": check["id"], "status": "checked", "built_from": "review", "source_kind": check["source_kind"],
+                              "exported_in": None, "opened_at": None, "stale": None}
+    assert row_of(manager, check["id"])["opened_at"] is None  # Reading the state never marks a check opened.
+
+
+def test_donated_says_whether_it_made_the_check_and_returns_the_state(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    confirm(manager, "receipt", receipt["record_id"])
+    first = manager.donations().donated("receipt", receipt["record_id"])
+    second = manager.donations().donated("receipt", receipt["record_id"])
+    assert (first["created"], second["created"]) == (True, False)
+    assert first["action"] == second["action"] == "in_donation" and first["check"] == second["check"] and len(checks(manager)) == 1
+
+
+def test_a_statement_is_offered_nothing_whatever_checks_it_has(library):
+    from seed_documents import seed_statement
+    manager, model = library
+    statement = seed_statement(manager, model)
+    state = manager.donations().record_state("statement", statement["record_id"])
+    assert (state["action"], state["reason"], state["check"]) == (None, "Statements are donated by checking them on the Donate page.", None)
+    check = manager.donations().start("statement", statement["record_id"])
+    state = manager.donations().record_state("statement", statement["record_id"])
+    assert state["action"] is None and state["check"]["id"] == check["id"] and state["reason"].startswith("Statements are donated")
+    with pytest.raises(ValueError, match="Statements are donated"):
+        manager.donations().donate("statement", statement["record_id"])
+    with pytest.raises(ValueError, match="Financial record not found"):
+        manager.donations().record_state("receipt", 999)
+    with pytest.raises(ValueError, match="Only receipts, statements and pay stubs"):
+        manager.donations().record_state("bill", 1)
+
+
+def test_sc13_a_rejected_a_trashed_and_a_retyped_record_are_offered_nothing_with_the_reason(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    rid = receipt["record_id"]
+    confirm(manager, "receipt", rid)
+    manager.ledger.review("receipt", rid, "rejected")
+    assert offered(manager, "receipt", rid) == (None, "A rejected record can't be donated.")
+    manager.ledger.review("receipt", rid, "needs_review")  # Undo, then Confirm again.
+    manager.ledger.review("receipt", rid, "verified")
+    assert offered(manager, "receipt", rid)[0] == "donate"
+    correct(manager, "receipt", rid, document_kind="bill")  # Recorded as a bill after it was read as a receipt: the Donate page's Check refuses it too.
+    assert offered(manager, "receipt", rid) == (None, "Its type was changed after it was read, so it can't be donated.")
+    with pytest.raises(ValueError, match="Its type was changed after it was read"):
+        manager.donations().start("receipt", rid)
+    correct(manager, "receipt", rid, document_kind="receipt")
+    trash(manager, receipt["doc_id"])
+    assert offered(manager, "receipt", rid) == (None, "Restore the document from Trash before donating it.")
+
+
+def test_sc13_a_file_with_several_receipts_a_confirmed_image_group_and_a_long_pdf_are_offered_nothing(library, monkeypatch):
+    from home_manager.documents import donations as module
+    manager, model = library
+    first = record_receipt(manager, model)
+    second = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    third = record_receipt(manager, model, name="third-deli.png", merchant="THIRD DELI")
+    for record in (first, second, third):
+        confirm(manager, "receipt", record["record_id"])
+        assert offered(manager, "receipt", record["record_id"])[0] == "donate"
+    with manager.store.connection() as db:
+        db.execute("UPDATE extraction_runs SET result_json=json_set(result_json,'$.segments',json('[{\"first_line\":\"line-1\"}]')) WHERE id=(SELECT extraction_run_id FROM receipts WHERE id=?)",
+                   (first["record_id"],))
+        db.execute("INSERT INTO document_groups(id,status,reason,created_at,updated_at) VALUES(1,'confirmed','test','2026-09-22','2026-09-22')")
+        db.execute("INSERT INTO document_group_pages(group_id,occurrence_id,page_no) VALUES(1,?,1)", (second["doc_id"],))
+        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.png','.pdf') WHERE id=?", (third["doc_id"],))
+        db.execute("UPDATE parse_runs SET result_json=json_set(result_json,'$.pages',json('[{\"method\":\"embedded_text\"},{\"method\":\"embedded_text\"}]')) "
+                   "WHERE id=(SELECT parse_run_id FROM extraction_runs WHERE id=(SELECT extraction_run_id FROM receipts WHERE id=?))", (third["record_id"],))
+    monkeypatch.setattr(module, "MAX_PAGES", 1)
+    assert offered(manager, "receipt", first["record_id"]) == (None, "A file holding several receipts can't be donated yet.")
+    assert offered(manager, "receipt", second["record_id"]) == (None, "Documents combined from several images can't be donated yet.")
+    assert offered(manager, "receipt", third["record_id"]) == (None, "Only documents of 1 to 1 pages can be donated.")
+
+
+def test_sc13_a_record_of_an_earlier_version_is_offered_nothing_and_the_latest_version_is_asked_for(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    confirm(manager, "receipt", receipt["record_id"])
+    assert offered(manager, "receipt", receipt["record_id"])[0] == "donate"
+    with manager.store.connection() as db:  # A new version of the document, as a rescanned Inbox file makes (the record belongs to the first).
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,?,?)", ("b" * 64, 1, "2026-09-23T00:00:00Z"))
+        db.execute("INSERT INTO versions(occurrence_id,hash,captured_at,source_mtime_ns) VALUES(?,?,?,?)", (receipt["doc_id"], "b" * 64, "2026-09-23T00:00:00Z", 1))
+        db.execute("UPDATE occurrences SET current_hash=? WHERE id=?", ("b" * 64, receipt["doc_id"]))
+    assert len(manager.store.versions(receipt["doc_id"])) == 2
+    assert offered(manager, "receipt", receipt["record_id"]) == (None, "Open the latest version of this document to donate it.")
+
+
+# Trash and Restore (OD-5) ------------------------------------------------------------------------------------------------------------
+
+def restore(manager, doc_id):
+    manager.library_action(doc_id, manager.store.document_version(doc_id)[1]["hash"], "restore")
+
+
+def test_od5_a_donated_receipt_moved_to_trash_and_restored_is_offered_donate_again_with_a_new_check(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    other = record_paystub(manager, model)
+    confirm(manager, "receipt", receipt["record_id"])
+    confirm(manager, "income_record", other["record_id"])
+    old = manager.donations().donate("receipt", receipt["record_id"])
+    manager.donations().donate("income_record", other["record_id"])
+    trash(manager, receipt["doc_id"])
+    assert [row["record_type"] for row in checks(manager)] == ["income_record"] and not manager.donations().folder(old["id"]).exists()
+    restore(manager, receipt["doc_id"])
+    state = manager.donations().record_state("receipt", receipt["record_id"])
+    assert (state["action"], state["check"]) == ("donate", None)
+    new = manager.donations().donated("receipt", receipt["record_id"])
+    assert new["created"] is True and new["check"]["id"] != old["id"] and new["check"]["opened_at"] is None and new["action"] == "in_donation"
+    assert len(checks(manager)) == 2
+
+
+def test_od5_an_automatically_verified_receipt_with_a_manual_check_is_offered_check_and_donate_after_trash_and_restore(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    manager.donations().start("receipt", receipt["record_id"])
+    assert offered(manager, "receipt", receipt["record_id"])[0] == "open_check"
+    trash(manager, receipt["doc_id"])
+    restore(manager, receipt["doc_id"])
+    state = manager.donations().record_state("receipt", receipt["record_id"])
+    assert (state["action"], state["check"]) == ("check_and_donate", None) and checks(manager) == []

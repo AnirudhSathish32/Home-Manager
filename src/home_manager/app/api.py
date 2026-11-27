@@ -258,6 +258,10 @@ class DonationStart(BaseModel):
     record_id: int = Field(ge=1)
 
 
+class DonationDonate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
 class DonationField(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str | None = Field(default=None, max_length=200)
@@ -1295,6 +1299,16 @@ def create_app(control: Path | None = None, token: str | None = None,
     def start_donation_check(value: DonationStart):
         store()
         return manager().donations().start(value.record_type, value.record_id)
+
+    @app.get("/api/donations/records/{record_type}/{record_id}")
+    def donation_record(record_type: str, record_id: int):
+        store()
+        return manager().donations().record_state(record_type, record_id)
+
+    @app.post("/api/donations/records/{record_type}/{record_id}")
+    def donate_record(record_type: str, record_id: int, value: DonationDonate):
+        store()
+        return manager().donations().donated(record_type, record_id)
 
     @app.get("/api/donations/checks/{check_id}")
     def donation_check(check_id: int):
