@@ -161,6 +161,9 @@ library, not just the visible page.
   - Evidence still used by other documents is kept. External originals and backups are untouched.
   - Edited managed files block deletion, so the edits can be saved first.
   - Running background work must finish first. Interrupted removal is retried at restart or on the next Empty trash.
+- Moving a document to Trash also deletes its donation checks, whether built from your review or made by hand, with their
+  page images, and those of any later page grouped under it. Restore doesn't bring them back; Empty trash removes any left
+  ([evals](evals.md)). A folder of page images that no check has is removed when the library opens.
 - A rescan never brings back a trashed entry. Restoring keeps a manual folder choice if the source hash still matches.
 - The model can't delete or restore anything. Moves, deletes and restores are recorded in `library_events`.
 

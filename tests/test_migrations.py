@@ -850,3 +850,56 @@ def test_081_the_migration_file_holds_only_alter_table_add_column():
     code = [line.strip() for line in script.splitlines() if line.strip() and not line.strip().startswith("--")]
     assert [line for line in code if not line.upper().startswith(("ALTER TABLE", "PRAGMA USER_VERSION"))] == []
     assert sum(1 for line in code if line.upper().startswith("ALTER TABLE")) == 3 and all(" ADD COLUMN " in line.upper() for line in code[:-1])
+
+
+def donation_check_at_081(db, document, blob, record_id, answers='{"a":1}', status="checked"):
+    return db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,"
+                      "answers_json,source_kind,redactions_json,status,created_at,updated_at) VALUES(?,?,'receipt',?,'receipt','run-1','v1','{\"p\":1}',?,'scan',"
+                      "'[{\"page\":1}]',?,'2026-09-01T10:00:00','2026-09-02T11:00:00')", (document, blob, record_id, answers, status)).lastrowid
+
+
+def test_082_donation_from_review_keeps_every_check_and_adds_bills_and_four_columns():
+    """specs/donate-from-viewer P1: the rebuilt table keeps each row column by column; built_from, exported_in and exported_at are NULL (made by hand, in no
+    file) and opened_at is created_at; a check of a document in Trash is kept; a bill is now allowed; the foreign keys, uniqueness and STRICT stay."""
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        for number, script in MIGRATIONS:
+            if number < 82:
+                db.executescript(script.read_text())
+        blob = "a" * 64
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,1,'t')", (blob,))
+        db.execute("INSERT INTO jobs(id,source_root,status,created_at,updated_at) VALUES('job','r','completed','t','t')")
+        for name in ("live.png", "trashed.png"):
+            db.execute("INSERT INTO occurrences(source_root,path_key,relative_path,current_hash,first_seen,last_seen,last_job) VALUES('r',?,?,?,'t','t','job')", (name, name, blob))
+        db.execute("UPDATE occurrences SET deleted_at='2026-09-03T00:00:00' WHERE relative_path='trashed.png'")
+        live = donation_check_at_081(db, 1, blob, 7)
+        draft = donation_check_at_081(db, 1, blob, 8, status="draft")
+        trashed = donation_check_at_081(db, 2, blob, 9, answers='{"b":2}')
+        db.commit()
+        before = [dict(row) for row in db.execute("SELECT * FROM donation_checks ORDER BY id")]
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 81 and [row["id"] for row in before] == [live, draft, trashed]
+        storage.apply_migrations(db, 81)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST
+        after = [dict(row) for row in db.execute("SELECT * FROM donation_checks ORDER BY id")]
+        assert [{key: row[key] for key in old} for row, old in zip(after, before)] == before and len(after) == 3  # Including the trashed document's check.
+        assert [(row["built_from"], row["exported_in"], row["exported_at"]) for row in after] == [(None, None, None)] * 3
+        assert [row["opened_at"] for row in after] == ["2026-09-01T10:00:00"] * 3
+        db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,answers_json,"
+                   "source_kind,status,created_at,updated_at,built_from) VALUES(1,?,'receipt',20,'bill','r','v','{}','{}','native_pdf','draft','t','t','review')", (blob,))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute("UPDATE donation_checks SET built_from='x' WHERE id=?", (live,))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute("UPDATE donation_checks SET document_type='invoice' WHERE id=?", (live,))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            donation_check_at_081(db, 1, blob, 7)
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE donation_checks SET exported_in=x'00' WHERE id=?", (live,))  # STRICT: a blob is not TEXT.
+        references = {(row["from"], row["table"], row["to"]) for row in db.execute("PRAGMA foreign_key_list(donation_checks)")}
+        assert references == {("document_id", "occurrences", "id"), ("blob_hash", "blobs", "hash")}
+        assert db.execute("SELECT strict FROM pragma_table_list WHERE name='donation_checks'").fetchone()[0] == 1
+        assert [row["name"] for row in db.execute("PRAGMA index_list(donation_checks)") if row["name"] == "donation_checks_document"] == ["donation_checks_document"]
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert not [row for row in db.execute("SELECT name FROM sqlite_master WHERE name='donation_checks_new'")]
+    finally:
+        db.close()

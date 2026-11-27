@@ -476,6 +476,12 @@ migration that first created it.
 | 079 | `one_reading_link` | | Keeps one `financial_evidence_links` row per record and file among the reading links (`extraction:…`): the newest. Import, correction and family links stay ([money](money.md#reading-a-statement-or-receipt-again)) |
 | 080 | `split_merged_documents` | `document_splits` | Splits each document that holds files merged under one Inbox name before capture changed: the earliest file keeps the document id, every later merged-in version becomes a document of its own, and the readings, records, history, folder choices, imports and `occurrence_links` follow their file. Trash is kept on every piece. Records `document_splits` (`document_id`, `from_document_id`, `versions`); the next start renames the Library copies to their own ids (`ManagedLibrary.retag_ids`). One step, so a failure leaves the library as it was ([documents](documents.md#the-managed-library)) |
 
+**Donation checks from the review (082)**
+
+| # | File | Tables added | Columns added / notes |
+|---|---|---|---|
+| 082 | `donation_from_review` | | Rebuilds `donation_checks` (057): `document_type` also allows `bill`, and four nullable columns are added: `built_from` (`review` or `corrections`; NULL = checked by hand on the Donate page), `exported_in` and `exported_at` (the donation file the check last went into, and when), `opened_at` (when its view was first opened; every earlier check gets its `created_at`). Every row is kept, including a trashed document's, which goes at the next Empty trash. Both foreign keys, `UNIQUE (record_type, record_id, blob_hash)` and the index stay ([evals](evals.md)) |
+
 **Runs and startup recovery.** Tables named `*_runs` record model or lookup work with a status. When a library opens,
 each service's `recover()` marks a run still `queued` or `running` as `interrupted`, and you can retry it. Capture
 intents, managed-organization intents and trash cleanup are replayed instead.

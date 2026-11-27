@@ -267,7 +267,8 @@ class Store:
             from .managed_library import ManagedLibrary
             self.library = ManagedLibrary(self)
             self.library.recover()
-            from .trash import cleanup
+            from .trash import cleanup, queue_orphaned_checks
+            queue_orphaned_checks(self)
             cleanup(self)
         except BaseException:
             self.lock.close()
@@ -862,6 +863,8 @@ class Store:
             validate_folder(folder)
         if action not in ("move", "trash", "restore"):
             raise ValueError("Unknown library action.")
+        from .trash import cleanup, forget_donation_checks
+        checks = set()
         with self.connection() as db:
             doc = db.execute("SELECT * FROM occurrences WHERE id=?", (document_id,)).fetchone()
             if doc is None:
@@ -873,11 +876,15 @@ class Store:
                     raise ValueError("Restore the document before moving it.")
             else:
                 db.execute("UPDATE occurrences SET deleted_at=? WHERE id=?", (now() if action == "trash" else None, document_id))
+                if action == "trash":  # Its donation checks and page images go with it; Restore doesn't bring them back.
+                    checks = forget_donation_checks(db, document_id)
             if action != "move":
                 db.execute("INSERT INTO library_events(document_id,blob_hash,action,detail,created_at) VALUES(?,?,?,?,?)", (document_id, expected_hash, action, folder or "", now()))
         if action == "move":
             self.library.ensure_document(document_id, expected_hash)
             self.library.organize(document_id, expected_hash, folder, "Manually filed by the user.", action="manual")
+        elif checks:
+            cleanup(self, only=checks)  # A failure stays queued for the next open or Empty trash.
 
     def organization_state(self, job, status, message, batch=None):
         with self.connection() as db:
