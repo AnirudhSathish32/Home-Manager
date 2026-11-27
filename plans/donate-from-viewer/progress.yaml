@@ -20,7 +20,19 @@ slices:
     notes: >-
       Migration comment and docs/documents.md cite docs/evals.md "Donating from the document page"; SL-07 must create that
       heading. docs/development.md had no 081 row (pre-existing); 082 got its own group.
-  SL-02: {status: todo}
+  SL-02:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 937120b
+    end_head: 66896b5  # code 551ec7b, handoff 66896b5
+    verification: >-
+      Orchestrator rerun 2026-11-27: the plan's SL-02 command 66 passed, exit 0; ruff clean on documents/ and the new tests;
+      plan hash matches; donation_answers.py read (unreviewed fields only fixed from a standing correction, never correct;
+      worked-out fields always unchecked unless a correction stands).
+    notes: >-
+      donate() returns the check dict without a created flag (SL-03 derives it). Fixture items 3.50/3.50/4.50 instead of the
+      plan's example numbers so the receipt auto-verifies; same behaviour.
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}
