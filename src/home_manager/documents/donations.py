@@ -7,20 +7,27 @@ ledger, review status, corrections or filing. Nothing is sent anywhere; the pers
 
 from datetime import datetime, timezone
 import json
+import logging
 import os
 import re
 import shutil
+import sqlite3
 import uuid
 import zipfile
 
 from ..core.answers import ANSWERS_FORMAT, CRITICAL, LABELS, ROWS, Answers, check_value, empty_answers, kind_of
 from ..core.formats import extension
 from ..core.jobs import Work
+from ..core.logs import log_failure
 from ..core.money import MoneyError, format_minor, to_minor
 from ..core.paths import safe_path, write_atomic
 from ..library.storage import digest_file, now
+from . import donation_answers
+from .donation_worker import MAX_PAGES
 from .grouping import Groups
 from .receipt_service import ReceiptService
+
+log = logging.getLogger(__name__)
 
 BUNDLE_FORMAT = "home-manager-donation/1"
 # A bill is a receipt record (docs/money.md "Bills and their lines").
@@ -35,6 +42,25 @@ WORKER_SECONDS = 120
 
 def utc_stamp():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def source_kind(is_pdf, methods, exif_orientation):
+    """How a document was captured, the eval report's file-type stratum: a PDF whose pages all came from embedded text is native_pdf, any other PDF
+    image_pdf, an image with an EXIF orientation phone_photo, any other image a scan. One rule for start(), donate() and the bulk counts."""
+    if is_pdf:
+        return "native_pdf" if methods and all(method == "embedded_text" for method in methods) else "image_pdf"
+    return "phone_photo" if exif_orientation is not None else "scan"
+
+
+def confirmed_by_you(db, record_type, record_id):
+    """Whether the person confirmed this record: verified by them, and their latest review action was Confirm (a move from needs review or proposed to
+    verified). Undoing a "Not right? Reject" on an automatically verified record also stores verified by them, with no Confirm, so it doesn't count."""
+    row = db.execute(f"SELECT review_status,review_source FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
+    if row is None or row["review_status"] != "verified" or row["review_source"] != "user":
+        return False
+    event = db.execute("SELECT previous_status,new_status FROM review_events WHERE record_type=? AND record_id=? ORDER BY id DESC LIMIT 1",
+                       (record_type, record_id)).fetchone()
+    return event is not None and event["new_status"] == "verified" and event["previous_status"] in ("needs_review", "proposed")
 
 
 class Donations:
@@ -88,7 +114,25 @@ class Donations:
         normalized = result.get("normalized") or {}
         if normalized.get("document_type") not in RECORD_DOCUMENT_TYPES[record_type]:
             raise ValueError("This record's reading is not a receipt, statement or pay stub.")
+        if record_type == "receipt" and row.get("document_kind") != normalized["document_type"]:
+            raise ValueError("Its type was changed after it was read, so it can't be donated.")
         return row, dict(run), dict(document), normalized
+
+    def buildable(self, record_type, record_id):
+        """(record row, extraction run, document, normalized proposal) for a record Donate can build a check from, else a ValueError the page shows."""
+        if record_type == "statement":
+            raise ValueError("Statements are donated by checking them on the Donate page.")
+        row, run, document, normalized = self.proposal(record_type, record_id)
+        if row["review_status"] == "rejected":
+            raise ValueError("A rejected record can't be donated.")
+        if row["blob_hash"] != document["current_hash"]:
+            raise ValueError("Open the latest version of this document to donate it.")
+        if extension(document["relative_path"]) == ".pdf":
+            with self.store.connection() as db:
+                pages = db.execute("SELECT json_array_length(result_json,'$.pages') FROM parse_runs WHERE id=?", (run["parse_run_id"],)).fetchone()
+            if pages and (pages[0] or 0) > MAX_PAGES:
+                raise ValueError(f"Only documents of 1 to {MAX_PAGES} pages can be donated.")
+        return row, run, document, normalized
 
     # Checks ----------------------------------------------------------------------
 
@@ -114,15 +158,14 @@ class Donations:
         parse = self.receipts.get(run["parse_run_id"])
         is_pdf = extension(document["relative_path"]) == ".pdf"
         pages = (parse["result"] or {}).get("pages") or []
-        source_kind = (("native_pdf" if pages and all(page.get("method") == "embedded_text" for page in pages) else "image_pdf") if is_pdf
-                       else "phone_photo" if (parse["result"] or {}).get("exif_orientation") is not None else "scan")
+        kind_of_source = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
         options = json.loads(run["config_json"])
         with self.store.connection() as db:
             cursor = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,"
                                 "proposal_json,answers_json,source_kind,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?)",
                                 (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
                                  json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
-                                 answers.model_dump_json(), source_kind, now(), now()))
+                                 answers.model_dump_json(), kind_of_source, now(), now()))
             check_id = cursor.lastrowid
         try:
             self.prepare_pages(check_id, row["blob_hash"], parse, is_pdf)
@@ -151,6 +194,117 @@ class Donations:
                     clean[name] = None
             rows.append(clean)
         return {"document_type": kind, "fields": fields, "rows": rows}
+
+    # Donate: a finished check built from the record's review (docs/evals.md "Donating documents") ------
+
+    def current_record(self, record_type, record_id, kind, run):
+        """What the record holds now, in the plain terms donation_answers.build takes: its current critical values (None where the app worked a value out
+        or can't name the document's own text), its rows, whether you confirmed it, which fields your hand corrections stand on, and the fields the app
+        worked out. Read only."""
+        table = RECORD_TABLES[record_type]
+        name_field = {"receipt": "merchant", "bill": "provider", "paystub": "payer_or_employer"}[kind]
+        with self.store.connection() as db:
+            row = db.execute(f"SELECT * FROM {table} WHERE id=?", (record_id,)).fetchone()
+            if row is None:
+                raise ValueError("Financial record not found.")
+            merchant = db.execute("SELECT canonical_name FROM merchants WHERE id=?",
+                                  (row["payer_merchant_id"] if record_type == "income_record" else row["merchant_id"],)).fetchone()
+            if record_type == "income_record":
+                rows = [dict(line) for line in db.execute("SELECT description,line_group,current_minor,ytd_minor FROM income_lines "
+                                                          "WHERE income_record_id=? ORDER BY position,id", (record_id,))]
+            else:
+                rows = [dict(item) for item in db.execute("SELECT description,line_total_minor,line_holder FROM receipt_items WHERE receipt_id=? "
+                                                          "ORDER BY position,id", (record_id,))]
+            corrections = {}
+            for change in db.execute("SELECT field,value,previous,reason FROM record_corrections WHERE record_type=? AND record_id=? ORDER BY id",
+                                     (record_type, record_id)):
+                corrections.setdefault(change["field"], []).append(dict(change))
+            reviewed = confirmed_by_you(db, record_type, record_id)
+            tip = record_type == "receipt" and self.ledger.worked_out_tip(db, row) is not None
+            details = self.ledger.current_details(row) if record_type == "receipt" else {}
+        header = (json.loads(run["result_json"]) or {}).get("header") or {}
+        currency = row["currency"]
+        flags = {}
+        if kind == "receipt":
+            flags = {"tip_worked_out": tip, "subtotal_unprinted": row["subtotal_minor"] is not None
+                     and not donation_answers.printed(header, ("subtotal",), row["subtotal_minor"], currency)}
+        elif kind == "bill":
+            flags = {"new_charges_unprinted": row["total_minor"] is not None
+                     and not donation_answers.printed(header, ("new_charges", "invoice_total"), row["total_minor"], currency),
+                     "amount_due_worked_out": donation_answers.amount_due_worked_out(header, details, row["amount_due_minor"], currency)}
+        else:
+            shown = self.ledger.record(record_type, record_id)["worked_out"]
+            flags = {"taxes_worked_out": "taxes_minor" in shown, "deductions_worked_out": "deductions_minor" in shown}
+        corrected = donation_answers.standing_fields(kind, corrections)
+        worked_out = donation_answers.worked_out_fields(kind, flags, corrected)
+        columns = {name: row[name] for name in CRITICAL[kind] if name not in donation_answers.NAME_FIELDS and name in row.keys()}
+        if kind != "paystub":  # The printed total of a sale paid partly by gift card, not what was paid (a magnitude, kept only for such a sale).
+            columns["total_minor"] = row["printed_total_minor"] if row["printed_total_minor"] is not None else row["total_minor"]
+        texts = {name_field: corrections[donation_answers.CORRECTED_BY[kind][name_field]][-1]["value"]} if corrected.get(name_field) else {}
+        return {"names": {name_field: merchant[0] if merchant else None}, "columns": columns, "texts": texts, "rows": rows, "reviewed": reviewed,
+                "corrected": corrected, "worked_out": worked_out}
+
+    def answers_for(self, record_type, record_id, kind, run, normalized):
+        """(answers, confirmed by you, worked-out fields) for the record as it is now; ValueError when nothing on it is graded."""
+        proposal = self.project(kind, normalized)
+        now_ = self.current_record(record_type, record_id, kind, run)
+        fields = donation_answers.current_fields(kind, proposal["fields"], now_["columns"], now_["names"], now_["texts"], now_["worked_out"])
+        answers = donation_answers.build(kind, proposal, fields, now_["rows"], now_["reviewed"], now_["corrected"], now_["worked_out"])
+        return answers, now_["reviewed"], now_["worked_out"]
+
+    def donate(self, record_type, record_id):
+        """The finished check built from the record's review: your confirmed record's values (FR-03, FR-04) or only your hand corrections (FR-05). A
+        check already there, made by hand or built, is returned untouched. Writes only its donation check and the check's page images."""
+        if record_type in ("receipt", "income_record"):
+            with self.store.connection() as db:
+                found = db.execute(f"SELECT c.id FROM donation_checks c JOIN {RECORD_TABLES[record_type]} r ON r.id=c.record_id AND r.blob_hash=c.blob_hash "
+                                   "WHERE c.record_type=? AND c.record_id=?", (record_type, record_id)).fetchone()
+            if found:
+                return self.get(found["id"])
+        row, run, document, normalized = self.buildable(record_type, record_id)
+        kind = normalized["document_type"]
+        answers, reviewed, _ = self.answers_for(record_type, record_id, kind, run, normalized)
+        parse = self.receipts.get(run["parse_run_id"])
+        is_pdf = extension(document["relative_path"]) == ".pdf"
+        pages = (parse["result"] or {}).get("pages") or []
+        found_kind = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
+        options = json.loads(run["config_json"])
+        try:
+            with self.store.connection() as db:
+                check_id = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,"
+                                      "extraction_version,proposal_json,answers_json,source_kind,status,built_from,created_at,updated_at) "
+                                      "VALUES(?,?,?,?,?,?,?,?,?,?,'checked',?,?,?)",
+                                      (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
+                                       json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
+                                       answers.model_dump_json(), found_kind, "review" if reviewed else "corrections", now(), now())).lastrowid
+        except sqlite3.IntegrityError:
+            with self.store.connection() as db:
+                winner = db.execute("SELECT id FROM donation_checks WHERE record_type=? AND record_id=? AND blob_hash=?",
+                                    (record_type, record_id, row["blob_hash"])).fetchone()
+            if winner is None:  # Not the unique key: a constraint on the row itself failed.
+                raise
+            return self.get(winner["id"])
+        trashed = "It was moved to Trash while it was being donated."
+        try:
+            self.prepare_pages(check_id, row["blob_hash"], parse, is_pdf)
+        except Exception as exc:
+            with self.store.connection() as db:
+                gone = db.execute("SELECT 1 FROM donation_checks WHERE id=?", (check_id,)).fetchone() is None
+            self.delete(check_id)
+            if gone:
+                raise ValueError(trashed) from None
+            if isinstance(exc, ValueError):
+                raise
+            log_failure(log, "donation page images", exc, check=check_id)
+            raise ValueError("Its pages couldn't be prepared for donation. Try again.") from None
+        with self.store.connection() as db:
+            gone = db.execute("SELECT 1 FROM donation_checks WHERE id=?", (check_id,)).fetchone() is None
+        if gone:  # Moving the document to Trash deleted the check meanwhile; the folder the worker just made is left over.
+            folder = self.folder(check_id)
+            if folder.exists():
+                shutil.rmtree(folder, ignore_errors=True)
+            raise ValueError(trashed)
+        return self.get(check_id)
 
     def folder(self, check_id):
         return safe_path(self.root / "checks" / str(int(check_id)))

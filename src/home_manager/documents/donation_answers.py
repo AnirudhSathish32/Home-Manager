@@ -1,0 +1,151 @@
+"""Answers built from a record's review (docs/evals.md "Donating documents").
+
+Plain data in, plain data out, no database: the loader in documents/donations.py reads the record, its corrections and the
+reading's saved header, and these functions decide each critical field's state. A value the person confirmed or typed is
+graded (correct when it equals the model's proposal, fixed when it doesn't); a value only the app produced is never
+graded, and a value the app worked out itself is not a value from the document or from the person (so never graded).
+"""
+
+from collections import Counter
+
+from ..core.answers import CRITICAL, MAX_ROWS, ROWS, Answers, check_value
+from ..core.money import MoneyError, to_minor
+from ..finance.ledger import UNDO_REASON, normalize_name
+
+NOTHING_GRADED = "Nothing on this record is reviewed or corrected by you yet. Check it field by field instead."
+NO_DESCRIPTION = "(no description)"
+NAME_FIELDS = ("merchant", "provider", "payer_or_employer")
+# Each critical field and the `record_corrections.field` a hand edit of it is kept under (finance/ledger.py CORRECTABLE).
+# currency is not correctable, so it never has a standing correction and is never fixed from one.
+CORRECTED_BY = {
+    "receipt": {"merchant": "merchant", "purchase_date": "purchase_date", "subtotal_minor": "subtotal", "tax_minor": "tax", "tip_minor": "tip",
+                "total_minor": "total"},
+    "bill": {"provider": "merchant", "issue_date": "issue_date", "due_date": "due_date", "amount_due_minor": "amount_due", "total_minor": "total"},
+    "paystub": {"payer_or_employer": "payer", "pay_date": "pay_date", "period_start": "period_start", "period_end": "period_end",
+                "gross_pay_minor": "gross_pay", "net_pay_minor": "net_pay", "taxes_minor": "taxes", "deductions_minor": "deductions",
+                "gross_pay_ytd_minor": "gross_pay_ytd", "net_pay_ytd_minor": "net_pay_ytd"},
+}
+# The plain flags the loader reads, and the critical field each one makes "worked out by the app" (plan P2).
+WORKED_OUT_FLAGS = {"receipt": {"tip_worked_out": "tip_minor", "subtotal_unprinted": "subtotal_minor"},
+                    "bill": {"new_charges_unprinted": "total_minor", "amount_due_worked_out": "amount_due_minor"},
+                    "paystub": {"taxes_worked_out": "taxes_minor", "deductions_worked_out": "deductions_minor"}}
+
+
+def standing(corrections):
+    """Whether the person's correction of one field stands: its latest correction (oldest first in `corrections`, each with value, previous and reason)
+    exists and isn't an undo back to what the first correction replaced. The rule Ledger.worked_out_tip and unit_price_correction_applies use."""
+    if not corrections:
+        return False
+    first, last = corrections[0], corrections[-1]
+    return not (last["reason"] == UNDO_REASON and last["value"] == first["previous"])
+
+
+def standing_fields(kind, corrections):
+    """{critical field: whether a correction of it stands} for the fields a person can correct; corrections: {correction field: [rows, oldest first]}."""
+    return {field: standing(corrections.get(name) or []) for field, name in CORRECTED_BY[kind].items()}
+
+
+def printed(header, names, stored, currency):
+    """Whether the reading's saved header printed this value: one of the header fields `names` is proposed and converts to exactly `stored`, compared as
+    magnitudes (a return's amounts are signed). No header, a missing field, a failed conversion or another amount means it isn't printed."""
+    for name in names:
+        field = (header or {}).get(name) or {}
+        if field.get("status") != "proposed" or not isinstance(field.get("value"), str):
+            continue
+        try:
+            if abs(to_minor(field["value"], currency)) == abs(stored):
+                return True
+        except (MoneyError, ValueError):
+            continue
+    return False
+
+
+def cited(header, name):
+    """The line ids a header field cites."""
+    return {cite.get("line_id") for cite in ((header or {}).get(name) or {}).get("evidence") or []}
+
+
+def amount_due_worked_out(header, details, stored, currency):
+    """A bill's amount due the app worked out or substituted (plan P2): the reading's own flag, a value the header doesn't print (an invoice's remaining
+    balance is its balance due), or a header amount due that cites only lines the new charges cite (the bill engine's one-piece FR-142 b)."""
+    if (details or {}).get("amount_due_worked_out"):
+        return True
+    if stored is None:
+        return False
+    if not printed(header, ("amount_due", "balance_due"), stored, currency):
+        return True
+    due, new = cited(header, "amount_due"), cited(header, "new_charges")
+    return bool(due) and due <= new
+
+
+def worked_out_fields(kind, flags, standing_by_field):
+    """The critical fields the app worked out for this record, in the order they're shown: the flags the loader set for this kind, less any field the
+    person's own correction stands on (it comes from the person then, and Undo back to the first value makes it worked out again)."""
+    fields = {WORKED_OUT_FLAGS.get(kind, {})[flag] for flag, on in flags.items() if on and flag in WORKED_OUT_FLAGS.get(kind, {})}
+    return [name for name in CRITICAL[kind] if name in fields and not standing_by_field.get(name)]
+
+
+def clean(name, value):
+    try:
+        return check_value(name, value)
+    except ValueError:
+        return None
+
+
+def current_fields(kind, proposal, columns, names, texts, worked_out):
+    """{critical field: the record's current value} for each field that has one. proposal: the donation's projected fields; columns: the record's
+    column values by critical field name; names: the record's merchant or employer name by name field; texts: a standing correction's text for a name
+    field. A worked-out field has none. A name field's value is the correction's text when one stands, else the proposal's own text when the record's
+    name is the same identity as it (normalize_name), else none: the ledger's canonical name may be another receipt's spelling (never guessed)."""
+    found = {}
+    for name in CRITICAL[kind]:
+        if name in worked_out:
+            continue
+        if name in NAME_FIELDS:
+            if name in texts:
+                found[name] = clean(name, texts[name])
+            elif normalize_name(names.get(name)) == normalize_name(proposal.get(name)):
+                found[name] = proposal.get(name)
+        elif name in columns:
+            found[name] = clean(name, columns[name])
+    return found
+
+
+def row_tuples(kind, rows):
+    """Rows cleaned as Donations.project cleans a proposal's, a missing description made "(no description)", as column tuples."""
+    _, columns = ROWS[kind]
+    cleaned = []
+    for row in rows:
+        values = {name: clean(name, row.get(name)) for name in columns}
+        values["description"] = values["description"] or NO_DESCRIPTION
+        cleaned.append(values)
+    return cleaned
+
+
+def build(kind, proposal, fields_now, rows_now, reviewed, corrected, worked_out):
+    """The answers for a record. proposal: {"fields", "rows"} as Donations.project makes them; fields_now: current_fields; rows_now: the record's rows
+    in order; reviewed: confirmed by you; corrected: {critical field: standing correction}; worked_out: fields the app worked out.
+    Reviewed: every field with a current value is correct (equal to the proposal) or fixed, the rows too, and the row list is complete. Not reviewed:
+    only a field with a standing correction is fixed; everything else, rows included, stays unchecked and never correct. ValueError when nothing is graded."""
+    key, columns = ROWS[kind]
+    fields = {}
+    for name in CRITICAL[kind]:
+        shown = fields_now.get(name, proposal["fields"].get(name)) if name not in worked_out else proposal["fields"].get(name)
+        state = "unchecked"
+        if name not in worked_out and name in fields_now:
+            if reviewed:
+                state = "correct" if fields_now[name] == proposal["fields"].get(name) else "fixed"
+                shown = proposal["fields"].get(name) if state == "correct" else fields_now[name]
+            elif corrected.get(name):
+                state = "fixed"
+        fields[name] = {"value": shown, "state": state}
+    current = row_tuples(kind, rows_now)
+    rows, rows_state, complete = (None, "unchecked", None) if len(current) > MAX_ROWS else (current, "unchecked", None)
+    if rows is not None and reviewed:
+        same = Counter(tuple(row[name] for name in columns) for row in current) == Counter(
+            tuple(row[name] for name in columns) for row in row_tuples(kind, proposal["rows"]))
+        rows_state, complete = "correct" if same else "fixed", True
+    answers = Answers.model_validate({"document_type": kind, "fields": fields, "rows": rows, "rows_state": rows_state, "rows_complete": complete})
+    if all(answer.state == "unchecked" for answer in answers.fields.values()) and answers.rows_state == "unchecked":
+        raise ValueError(NOTHING_GRADED)
+    return answers
