@@ -11,15 +11,25 @@ RECORDS = {"statements": "statement", "transactions": "transaction", "receipts":
            "reconciliation_issues": "reconciliation_issue"}
 
 
-def cleanup(store):
-    """Only remove explicitly queued paths inside app-owned directories. Safe to retry."""
+def check_folder(parts):
+    """The one `Donations` path cleanup may delete: a donation check's page images, `Donations/checks/<id>`. Exported zips are the person's files."""
+    return len(parts) == 3 and parts[:2] == ("Donations", "checks") and parts[2].isascii() and parts[2].isdecimal()
+
+
+def cleanup(store, only=None):
+    """Only remove explicitly queued paths inside app-owned directories. Safe to retry. With `only` (a set of queued paths), just those:
+    model work keeps running during a Trash action, so the rest of the queue waits for the next open or Empty trash."""
     with store.connection() as db:
         paths = db.execute("SELECT * FROM trash_cleanup").fetchall()
+    if only is not None:
+        paths = [row for row in paths if row["relative_path"] in only]
     failures = 0
     for row in paths:
         try:
             parts = PurePosixPath(row["relative_path"]).parts
-            if len(parts) < 2 or parts[0] not in ("Library", "originals", "extracted") or any(p in ("..", ".") for p in parts):
+            if len(parts) < 2 or parts[0] not in ("Library", "originals", "extracted", "Donations") or any(p in ("..", ".") for p in parts):
+                raise ValueError("Invalid trash cleanup path.")
+            if parts[0] == "Donations" and not check_folder(parts):
                 raise ValueError("Invalid trash cleanup path.")
             target = safe_path(store.root.joinpath(*parts))
             target.relative_to(store.root)
@@ -30,6 +40,8 @@ def cleanup(store):
                     live = db.execute("SELECT 1 FROM managed_files WHERE relative_path=?", ("/".join(parts[1:]),)).fetchone()
                 elif parts[0] == "originals":
                     live = db.execute("SELECT 1 FROM blobs WHERE hash=?", (target.stem,)).fetchone()
+                elif parts[0] == "Donations":  # An id a new check has taken since is never touched.
+                    live = db.execute("SELECT 1 FROM donation_checks WHERE id=?", (int(parts[2]),)).fetchone()
                 else:
                     live = db.execute("SELECT 1 FROM parse_runs WHERE id=?", (parts[1],)).fetchone()
                 if live:
@@ -49,6 +61,33 @@ def cleanup(store):
         except (OSError, ValueError):
             failures += 1
     return failures
+
+
+def forget_donation_checks(db, document_id):
+    """Delete the donation checks, built or by hand, of a document moved to Trash and of the later pages grouped under it, and queue their page
+    folders. Returns the queued paths. Runs in the caller's transaction; the caller then runs `cleanup(store, only=paths)` (docs/documents.md "Trash")."""
+    ids = [row[0] for row in db.execute(
+        "SELECT c.id FROM donation_checks c WHERE c.document_id=? OR c.document_id IN (SELECT p.occurrence_id FROM document_group_pages p "
+        "JOIN document_groups g ON g.id=p.group_id AND g.status='confirmed' JOIN document_group_pages l ON l.group_id=g.id AND l.page_no=1 "
+        "WHERE p.page_no>1 AND l.occurrence_id=?)", (document_id, document_id))]
+    paths = [f"Donations/checks/{check}" for check in ids]
+    db.executemany("INSERT OR IGNORE INTO trash_cleanup VALUES(?,1)", [(path,) for path in paths])
+    db.executemany("DELETE FROM donation_checks WHERE id=?", [(check,) for check in ids])
+    return set(paths)
+
+
+def queue_orphaned_checks(store):
+    """At open, queue every `Donations/checks/<id>` folder no check row has: left by account deletion, by a stop between deleting a row and its folder,
+    or by a Donate whose document went to Trash. Only at open, so no check can be half-made at the time."""
+    folder = store.root / "Donations" / "checks"
+    if not folder.is_dir():
+        return
+    named = {path.name for path in folder.iterdir() if path.is_dir() and not path.is_symlink() and path.name.isascii() and path.name.isdecimal()}
+    if not named:
+        return
+    with store.connection() as db:
+        live = {str(row[0]) for row in db.execute("SELECT id FROM donation_checks")}
+        db.executemany("INSERT OR IGNORE INTO trash_cleanup VALUES(?,1)", [(f"Donations/checks/{name}",) for name in named - live])
 
 
 def empty(store, scope=None):
@@ -170,6 +209,8 @@ def empty(store, scope=None):
             paths.append((store.blob_path(rows["blobs"][key]["hash"]).relative_to(store.root).as_posix(), 0))
         for key in doomed["parse_runs"]:
             paths.append((f'extracted/{rows["parse_runs"][key]["id"]}', 1))
+        for key in doomed["donation_checks"]:
+            paths.append((f'Donations/checks/{rows["donation_checks"][key]["id"]}', 1))
         db.executemany("INSERT OR IGNORE INTO trash_cleanup VALUES(?,?)", paths)
         # All dependencies are included; defer checks until the complete graph is removed.
         db.execute("PRAGMA defer_foreign_keys=ON")

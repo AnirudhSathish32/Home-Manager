@@ -1,12 +1,14 @@
+import io
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from PIL import Image
 import pytest
 
 from home_manager.app.api import create_app
 from home_manager.finance.ledger import Ledger
 from home_manager.library.scanner import ScanLimits
-from home_manager.library.storage import now
+from home_manager.library.storage import Store, now
 from home_manager.library.trash import cleanup, empty
 from test_managed_library import library, scan  # noqa: F401 (library is a fixture)
 
@@ -232,3 +234,168 @@ def test_empty_trash_empties_only_its_sections_trash(library):
     assert empty(store, "money")["deleted"] == 0
     assert empty(store, "documents")["deleted"] == 1
     assert store.documents(folder="trash")["total"] == 0
+
+
+# === Donation checks go with their document (specs/donate-from-viewer, spec "Retention") ======================================
+
+def png(shade):
+    buffer = io.BytesIO()
+    Image.new("L", (40, 40), shade).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def add_check(store, doc, record_id, built_from=None, status="checked", folder=True):
+    """A donation check made by SQL, the way an upgraded library has them, with its page-image folder."""
+    with store.connection() as db:
+        check = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,"
+                           "answers_json,source_kind,status,created_at,updated_at,built_from) VALUES(?,?,'receipt',?,'receipt','run','v','{}','{}','scan',?,?,?,?)",
+                           (doc["id"], doc["current_hash"], record_id, status, now(), now(), built_from)).lastrowid
+    if folder:
+        pages = store.root / "Donations" / "checks" / str(check)
+        pages.mkdir(parents=True)
+        (pages / "page-1.png").write_bytes(b"page")
+    return check
+
+
+def check_ids(store):
+    with store.connection() as db:
+        return [row[0] for row in db.execute("SELECT id FROM donation_checks ORDER BY id")]
+
+
+def check_folder(store, check):
+    return store.root / "Donations" / "checks" / str(check)
+
+
+def queued(store):
+    with store.connection() as db:
+        return {row[0] for row in db.execute("SELECT relative_path FROM trash_cleanup")}
+
+
+def test_moving_a_document_to_trash_deletes_its_checks_and_page_images_and_restore_brings_neither_back(library):
+    store, source = library
+    doc = capture(store, source, "a.csv")
+    other = capture(store, source, "b.csv", b"date,amount\n2026-09-25,10.00\n")
+    manual, built, kept = add_check(store, doc, 1), add_check(store, doc, 2, "review"), add_check(store, other, 3)
+    with store.connection() as db:
+        receipt = db.execute("INSERT INTO receipts(document_id,blob_hash,purchase_date,total_minor,currency,review_status,created_at,updated_at) "
+                             "VALUES(?,?,'2026-09-24',2500,'USD','verified',?,?)", (doc["id"], doc["current_hash"], now(), now())).lastrowid
+        db.execute("INSERT INTO review_events(record_type,record_id,previous_status,new_status,note,created_at,actor) "
+                   "VALUES('receipt',?,'needs_review','verified','',?,'user')", (receipt, now()))
+        db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,created_at) VALUES('receipt',?,'tip','1.00','0.00',?)", (receipt, now()))
+        before = {table: [tuple(row) for row in db.execute(f"SELECT * FROM {table}")] for table in ("receipts", "review_events", "record_corrections")}
+    trash(store, source, doc)
+    assert check_ids(store) == [kept]
+    assert not check_folder(store, manual).exists() and not check_folder(store, built).exists() and check_folder(store, kept).exists()
+    assert queued(store) == set()
+    with store.connection() as db:
+        assert {table: [tuple(row) for row in db.execute(f"SELECT * FROM {table}")] for table in before} == before
+    store.library_action(doc["id"], doc["current_hash"], "restore")
+    assert check_ids(store) == [kept] and not check_folder(store, manual).exists() and not check_folder(store, built).exists()
+
+
+def test_a_document_grouped_as_a_later_page_under_the_trashed_one_loses_its_check_too(library):
+    from home_manager.documents.grouping import Groups
+    store, source = library
+    first, second, unrelated = (capture(store, source, f"{name}.png", png(shade)) for name, shade in (("first", 200), ("second", 150), ("third", 100)))
+    Groups(store).create([first["id"], second["id"]])
+    own, later, kept = add_check(store, first, 1), add_check(store, second, 2), add_check(store, unrelated, 3)
+    trash(store, source, second)  # A later page trashed alone takes only its own check.
+    assert check_ids(store) == [own, kept]
+    later = add_check(store, second, 4)
+    trash(store, source, first)
+    assert check_ids(store) == [kept] and not check_folder(store, own).exists() and not check_folder(store, later).exists()
+
+
+def test_a_folder_that_cannot_be_removed_stays_queued_and_the_next_open_removes_it(library, monkeypatch):
+    store, source = library
+    doc = capture(store, source, "held.csv")
+    check = add_check(store, doc, 1)
+    rmdir = Path.rmdir
+    def held(self):
+        if self == check_folder(store, check):
+            raise OSError("held open")
+        return rmdir(self)
+    monkeypatch.setattr(Path, "rmdir", held)
+    trash(store, source, doc)
+    assert check_ids(store) == [] and queued(store) == {f"Donations/checks/{check}"}
+    monkeypatch.setattr(Path, "rmdir", rmdir)
+    root = store.root
+    store.close()
+    reopened = Store(root)
+    try:
+        assert not check_folder(reopened, check).exists() and queued(reopened) == set()
+    finally:
+        reopened.close()
+
+
+def test_a_trash_action_leaves_other_queued_paths_for_the_next_open(library):
+    store, source = library
+    doc = capture(store, source, "queued.csv")
+    add_check(store, doc, 1)
+    run = store.root / "extracted" / ("b" * 32)
+    run.mkdir(parents=True)
+    (run / "preview.png").write_bytes(b"preview")
+    with store.connection() as db:
+        db.execute("INSERT INTO trash_cleanup VALUES(?,1)", (f"extracted/{run.name}",))
+    trash(store, source, doc)
+    assert run.exists() and queued(store) == {f"extracted/{run.name}"}
+    root = store.root
+    store.close()
+    reopened = Store(root)
+    try:
+        assert not run.exists() and queued(reopened) == set()
+    finally:
+        reopened.close()
+
+
+def test_empty_trash_removes_a_check_left_on_a_trashed_document_with_its_folder(library):
+    store, source = library
+    doc = capture(store, source, "left.csv")
+    trash(store, source, doc)
+    check = add_check(store, doc, 1, "review")  # Made by SQL after the Trash action, as a library upgraded with the document already in Trash has.
+    assert empty(store) == {"deleted": 1, "cleanup_pending": 0}
+    assert check_ids(store) == [] and not check_folder(store, check).exists() and queued(store) == set()
+
+
+def test_cleanup_leaves_a_queued_check_folder_alone_when_a_live_check_has_its_id(library):
+    store, source = library
+    doc = capture(store, source, "live.csv")
+    check = add_check(store, doc, 1)
+    with store.connection() as db:
+        db.execute("INSERT INTO trash_cleanup VALUES(?,1)", (f"Donations/checks/{check}",))
+    assert cleanup(store) == 0
+    assert check_folder(store, check).exists() and (check_folder(store, check) / "page-1.png").exists() and queued(store) == set()
+
+
+def test_cleanup_refuses_every_donations_path_but_a_check_folder(library):
+    store, _ = library
+    exports = store.root / "Donations" / "exports"
+    exports.mkdir(parents=True)
+    zipped = exports / "donation-0123456789ab.zip"
+    zipped.write_bytes(b"zip")
+    other = store.root / "Donations" / "checks" / "notes"
+    other.mkdir(parents=True)
+    refused = {"Donations/exports/donation-0123456789ab.zip": 0, "Donations/exports": 1, "Donations/checks": 1, "Donations/checks/notes": 1, "Donations/checks/1/page-1.png": 0,
+               "Donations/checks/../exports": 1, "Donations": 1}
+    with store.connection() as db:
+        db.executemany("INSERT INTO trash_cleanup VALUES(?,?)", list(refused.items()))
+    assert cleanup(store) == len(refused)
+    assert zipped.exists() and other.exists() and queued(store) == set(refused)
+
+
+def test_a_check_folder_with_no_row_is_removed_when_the_store_opens_and_a_live_checks_stays(library):
+    store, source = library
+    doc = capture(store, source, "orphan.csv")
+    live = add_check(store, doc, 1)
+    orphan = check_folder(store, live + 5)
+    orphan.mkdir(parents=True)
+    (orphan / "page-1.png").write_bytes(b"page")
+    named = store.root / "Donations" / "checks" / "notes"
+    named.mkdir()
+    root = store.root
+    store.close()
+    reopened = Store(root)
+    try:
+        assert not orphan.exists() and check_folder(reopened, live).exists() and named.exists() and queued(reopened) == set()
+    finally:
+        reopened.close()

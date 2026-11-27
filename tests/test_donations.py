@@ -7,7 +7,10 @@ import zipfile
 from PIL import Image
 import pytest
 
+from home_manager.app.manager import Manager
 from home_manager.core.answers import Answers, empty_answers
+from home_manager.library.scanner import ScanLimits
+from seed_documents import seed_bill
 from test_extraction import classification, extract, identity, receipt, receipt_items, receipt_summary  # noqa: F401
 
 DESCRIBE = {"description": "Coffee", "category": None, "recurrence": None, "item_categories": []}
@@ -67,6 +70,34 @@ def test_a_check_starts_from_the_proposal_saves_typed_answers_and_exports_a_bund
     # A check never changes the ledger.
     assert manager.ledger.record("receipt", receipt_id)["merchant"] == "Local Test Cafe"
     assert set(files) == {"manifest.json", case["original"], f"cases/{case['case_id']}/answers.json", f"cases/{case['case_id']}/proposal.json"}
+
+
+def test_a_recorded_bill_is_checked_by_hand_finished_and_exported_as_a_bill(tmp_path, local_model):
+    """Migration 082 lets a check hold a bill (057's CHECK refused document_type 'bill'): its provider and lines, with who each line is for."""
+    manager = Manager(tmp_path / "control", ScanLimits(stability_seconds=0))
+    try:
+        manager.configure(str(tmp_path / "managed"))
+        bill = seed_bill(manager, local_model)
+        donations = manager.donations()
+        check = donations.start("receipt", bill["record_id"])
+        assert check["document_type"] == "bill" and check["status"] == "draft"
+        with manager.store.connection() as db:
+            assert db.execute("SELECT document_type,built_from,exported_in,exported_at FROM donation_checks WHERE id=?", (check["id"],)).fetchone()[:] == ("bill", None, None, None)
+        fields = {field["name"]: field for field in check["fields"]}
+        assert fields["provider"]["proposed"] == "ACME WIRELESS"
+        assert [row["line_holder"]["value"] for row in check["rows"]] == ["Alex 555-201-1111", None, None]
+        rows = [{"description": row["description"]["input"], "line_total_minor": row["line_total_minor"]["input"], "line_holder": row["line_holder"]["input"]}
+                for row in check["rows"]]
+        donations.save(check["id"], {"provider": {"text": "ACME WIRELESS", "state": "correct"}}, rows=rows, rows_state="correct", rows_complete=True, finish=True)
+        exported = donations.export([check["id"]])
+        files = bundle_files(manager, exported)
+        case = json.loads(files["manifest.json"])["cases"][0]
+        assert case["document_type"] == "bill"
+        answers = Answers.model_validate_json(files[f"cases/{case['case_id']}/answers.json"])
+        assert answers.document_type == "bill" and answers.fields["provider"].state == "correct"
+        assert [row["line_holder"] for row in answers.rows] == ["Alex 555-201-1111", None, None] and answers.rows_complete is True
+    finally:
+        manager.close()
 
 
 def test_redaction_boxes_are_burned_into_the_donated_copy(extracted):
