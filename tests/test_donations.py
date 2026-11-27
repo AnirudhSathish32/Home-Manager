@@ -149,3 +149,17 @@ def test_answers_validate_their_fields_and_rows():
     data["rows"] = [{"description": "A", "line_total_minor": 1, "extra": 2}]
     with pytest.raises(ValueError, match="columns"):
         Answers.model_validate(data)
+
+
+def test_the_source_kind_rule_is_one_function_for_start_donate_and_the_bulk_counts():
+    from home_manager.documents.donations import source_kind
+    assert source_kind(True, ["embedded_text", "embedded_text"], None) == "native_pdf"
+    assert source_kind(True, ["embedded_text", "vision_model"], None) == "image_pdf" and source_kind(True, [], None) == "image_pdf"
+    assert source_kind(False, [], 1) == "phone_photo" and source_kind(False, [], None) == "scan"
+
+
+def test_start_stores_the_source_kind_the_shared_rule_decides(extracted):
+    manager, receipt_id = extracted
+    check = manager.donations().start("receipt", receipt_id)
+    with manager.store.connection() as db:
+        assert db.execute("SELECT source_kind,built_from FROM donation_checks WHERE id=?", (check["id"],)).fetchone()[:] == (check["source_kind"], None)

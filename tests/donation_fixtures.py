@@ -1,0 +1,103 @@
+"""Synthetic records for the donation tests (specs/donate-from-viewer): receipts, bills and pay stubs read by the fake
+models and recorded the way tests/seed_documents.py does, the person's decisions on them, and a snapshot of everything
+a donation must leave alone. Nothing here touches a live library."""
+
+import json
+
+from home_manager.core.answers import Answers
+from seed_documents import _models, _read_and_record, _record_id
+from test_extraction import MISSING, cite, value
+
+# Printed on the default receipt: its lines add up to the subtotal and the subtotal and tax to the total, so it is verified by the app.
+ITEMS = (("LATTE", "3.50"), ("LATTE", "3.50"), ("SANDWICH", "4.50"))
+
+
+def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", items=ITEMS, subtotal="11.50", tax="0.99", total="12.49"):
+    """A receipt printing a subtotal, a tax and a total, read and recorded: {doc_id, record_id}. Its lines add up, so the app verifies it
+    automatically (review_source 'automatic') and it needs no review. Pass another total to make it wait for review."""
+    _models(manager, model)
+    lines = [merchant, "2026-09-22", "USD", f"Subtotal {subtotal}", f"Tax {tax}", f"Total {total}",
+             *[f"{description} 1 @ {price} {price}" for description, price in items]]
+    shown = merchant.title()
+    summary = {"merchant": value(shown, 1, merchant), "purchase_date": value("2026-09-22", 2), "currency": value("USD", 3),
+               "subtotal": value(subtotal, 4, lines[3]), "tax": value(tax, 5, lines[4]), "tip": MISSING, "total": value(total, 6, lines[5])}
+    outputs = [{"document_type": "receipt", "evidence": cite(1, merchant), "issuer": value(shown, 1, merchant), "document_date": value("2026-09-22", 2)},
+               summary, {"seller": value(shown, 1, merchant), "seller_basis": "printed", "location": MISSING},
+               {"items": [{"description": description, "product_code": None, "quantity": "1", "unit_price": price, "line_total": price, "discount": None,
+                           "taxed": None, "evidence": cite(number, lines[number - 1])} for number, (description, price) in enumerate(items, 7)]},
+               {"description": "lunch", "category": "dining", "recurrence": None, "item_categories": ["dining"] * len(items)},
+               {"rewards": []}]
+    doc_id = _read_and_record(manager, model, name, lines, outputs)
+    return {"doc_id": doc_id, "record_id": _record_id(manager, "receipts", doc_id)}
+
+
+def record_paystub(manager, model, tax_line=False, name="stub-with-tax.png"):
+    """seed_paystub's pay stub, with a federal tax line when asked (so its taxes are worked out from the lines, not printed): {doc_id, record_id}."""
+    _models(manager, model)
+    lines = ["ACME PAY", "Pay date 2026-09-15", "USD", "Description | This period | Year to date", "Regular pay | 52000.00 | 52000.00",
+             *(["Federal tax | 12000.00 | 12000.00"] if tax_line else []), "Gross pay | 52000.00 | 52000.00", "Net pay | 40000.00 | 40000.00"]
+    gross, net = lines[-2], lines[-1]
+    summary = {"payer_or_employer": value("Acme", 1, lines[0]), "pay_date": value("2026-09-15", 2, lines[1]), "period_start": MISSING,
+               "period_end": MISSING, "pay_frequency": MISSING, "work_state": MISSING,
+               "gross_pay": value("52000.00", len(lines) - 1, gross), "gross_pay_ytd": value("52000.00", len(lines) - 1, gross),
+               "net_pay": value("40000.00", len(lines), net), "net_pay_ytd": value("40000.00", len(lines), net), "taxes": MISSING,
+               "deductions": MISSING, "currency": value("USD", 3)}
+    rows = [{"description": "Regular pay", "group": "earnings", "category": "regular_pay", "evidence": cite(5, lines[4])}]
+    if tax_line:
+        rows.append({"description": "Federal tax", "group": "tax", "category": "federal_income_tax", "evidence": cite(6, lines[5])})
+    outputs = [{"document_type": "paystub", "evidence": cite(1, lines[0]), "issuer": value("Acme", 1, lines[0]), "document_date": value("2026-09-15", 2, lines[1])},
+               summary, {"lines": []}, {"lines": rows}]
+    doc_id = _read_and_record(manager, model, name, lines, outputs)
+    return {"doc_id": doc_id, "record_id": _record_id(manager, "income_records", doc_id)}
+
+
+def confirm(manager, record_type, record_id):
+    """Confirm as the person does on a record waiting for review: needs review (or proposed), then verified. A record the app already verified
+    goes back to needs review first, so the latest review event is a Confirm."""
+    if manager.ledger.record(record_type, record_id)["review_status"] == "verified":
+        manager.ledger.review(record_type, record_id, "needs_review")
+    manager.ledger.review(record_type, record_id, "verified")
+
+
+def reject_and_undo(manager, record_type, record_id):
+    """Reject an automatically verified record, then Undo the rejection as the page does (it posts verified): verified by 'user', never confirmed."""
+    manager.ledger.review(record_type, record_id, "rejected")
+    manager.ledger.review(record_type, record_id, "verified")
+
+
+def correct(manager, record_type, record_id, **changes):
+    return manager.ledger.correct(record_type, record_id, changes)
+
+
+def trash(manager, doc_id):
+    """Move a document to Trash as the app does (Manager.library_action, which also deletes its donation checks)."""
+    manager.library_action(doc_id, manager.store.document_version(doc_id)[1]["hash"], "trash")
+
+
+def row_of(manager, check_id):
+    with manager.store.connection() as db:
+        return dict(db.execute("SELECT * FROM donation_checks WHERE id=?", (check_id,)).fetchone())
+
+
+def answers_of(manager, check_id):
+    return Answers.model_validate_json(row_of(manager, check_id)["answers_json"])
+
+
+def states(answers):
+    """{field: (value, state)} of an answer, for short assertions."""
+    return {name: (answer.value, answer.state) for name, answer in answers.fields.items()}
+
+
+def snapshot(store):
+    """Every table except donation_checks, its rows in rowid order: what a donation must leave identical (FR-06, SC-14)."""
+    with store.connection() as db:
+        tables = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        found = {}
+        for table in tables:
+            if table == "donation_checks":
+                continue
+            try:
+                found[table] = [tuple(row) for row in db.execute(f'SELECT * FROM "{table}" ORDER BY rowid')]
+            except Exception:  # A WITHOUT ROWID table has no rowid.
+                found[table] = sorted(tuple(row) for row in db.execute(f'SELECT * FROM "{table}"'))
+    return json.loads(json.dumps(found, default=repr))
