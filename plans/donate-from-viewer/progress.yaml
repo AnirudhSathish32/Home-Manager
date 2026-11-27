@@ -1,0 +1,16 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: donate-from-viewer
+plan_sha256: bea47ee541f6c870e6084dd3425a71d23666b683699cff83117ac9ac613326e6
+session_plan_hash: bea47ee541f6c870e6084dd3425a71d23666b683699cff83117ac9ac613326e6
+spec_sha256: ace9e7f366b2044735ae6d040a730ee722ee1504a0a4568a2ffdd410688a92bb
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch donate-from-viewer, sequential workers in this checkout
+start_head: e387cc3
+baseline_failures: plans/receipt-layout-eval/baseline-failures.txt
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
