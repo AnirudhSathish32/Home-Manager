@@ -109,8 +109,10 @@ $("description-form").addEventListener("submit", async event => {
   } catch (error) { $("description-error").textContent = error.message; }
 });
 
-function openLibraryAction(docs, action) {
+async function openLibraryAction(docs, action) {
   if (!docs.length) return;
+  // A document page opened by its address never drew a list, which is what loads the folders; the stores are the same for every scope.
+  if (!libraryCatalog) libraryCatalog = await api(`/api/folders?scope=${libraryScope}`);
   pendingLibraryAction = {docs, action};
   const count = docs.length, plural = count === 1 ? "document" : `${count} documents`;
   $("library-action-title").textContent = action === "trash" ? `Delete ${count === 1 ? "document" : plural}?` : `Move ${plural}`;

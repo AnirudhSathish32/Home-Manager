@@ -133,11 +133,16 @@ def test_donate_from_the_document_page_states_remove_and_trash(tmp_path):
         expect(page.locator("#donate-check-view")).to_be_visible()
 
         # OD-5: Move to Trash deletes the check; after Restore the page offers Donate again, and the database holds no check for it.
-        # (The Delete dialog takes its folders from the Documents list, so the list is visited first, as a person arrives at a document.)
-        page.goto(f"{base}/#/documents")
-        page.wait_for_load_state("networkidle")
-        expect(page.locator("[data-page='documents']:not([hidden]) tbody tr").first).to_be_visible()
+        # The page is opened by its address in a fresh load, with no list drawn first: Move and Delete still find their folders.
         open_document(page, base, ids["trashed_doc"])
+        page.reload()
+        expect(page.locator("#doc2-donate-button")).to_be_visible()
+        page.get_by_role("button", name="More actions").click()
+        page.get_by_role("menuitem", name="Move").click()
+        expect(page.locator("#library-action-dialog")).to_be_visible()
+        assert page.locator("#move-folder optgroup").count() == 2
+        page.locator("#cancel-library-action").click()
+        expect(page.locator("#library-action-dialog")).to_be_hidden()
         page.locator("#doc2-donate-button").click()
         expect(page.locator("#doc2-donate-state")).to_be_visible()
         assert len(checks(manager, ids["trashed_doc"])) == 1
