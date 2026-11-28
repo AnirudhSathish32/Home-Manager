@@ -110,6 +110,7 @@ slices:
     notes: >-
       Validation fixes D2 (double full stop in the export refusal) and D3 (Not checked clipped in the check view; the table
       stacks at 600 px and narrower). D1 is pre-existing, in docs/open-work.md; docs/bugs.md findings left as written.
+  SL-09: {status: in_progress, start_head: a54cba1, provider: claude, model: claude-sonnet-5-5, notes: "fixes for code review round 1 (R1-1, R1-2)"}
 final_verification:
   date: 2026-11-28
   head: 601d294
@@ -127,3 +128,11 @@ final_verification:
   ruff: 2 known findings only (test_document_v2_browser.py:421 I001, test_receipt_kinds.py:978 F402)
   mypy: 13 known errors only (core/paths.py 8, finance/pdf_import.py 4, finance/statement_rows.py 1)
   manual_step_4: for the user (intake on a throwaway folder with their own bundle); not run by an agent
+code_review:
+  round_1:
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, range f5b43bb..a54cba1, risk HIGH
+    task: review-code-donate-from-viewer-r1
+    verdict: REQUEST CHANGES
+    findings:
+      - {id: R1-1, severity: MAJOR, area: "donations.donate failed worker deletes a reused check id (another record's check)", disposition: confirmed by orchestrator (INTEGER PRIMARY KEY reuses the freed max id); fixing in SL-09}
+      - {id: R1-2, severity: MAJOR, area: "document_v2.js late Donate POST redraws another document's region", disposition: confirmed by orchestrator (POST handler lacks the doc2/turn guard); fixing in SL-09}
