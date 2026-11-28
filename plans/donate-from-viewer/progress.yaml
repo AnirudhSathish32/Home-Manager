@@ -99,6 +99,17 @@ slices:
       Checks built from corrections are also labelled "From your review"; the bulk panel is always shown and its Add buttons stay
       enabled at zero; a trashed document's reason shows in the save refusal, not the list row; worked-out tip and unprinted
       subtotal browser cases set by SQL. Delete-by-URL bug recorded in docs/open-work.md.
+  SL-08:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 8d2eee6
+    end_head: cfb2c9a  # code 6d02a67, handoff cfb2c9a
+    verification: >-
+      Orchestrator rerun 2026-11-28: donation server tests 80 passed; the six feature browser files 20 passed; diff read.
+    notes: >-
+      Validation fixes D2 (double full stop in the export refusal) and D3 (Not checked clipped in the check view; the table
+      stacks at 600 px and narrower). D1 is pre-existing, in docs/open-work.md; docs/bugs.md findings left as written.
 final_verification:
   date: 2026-11-28
   head: 601d294
