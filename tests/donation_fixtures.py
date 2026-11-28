@@ -4,31 +4,78 @@ a donation must leave alone. Nothing here touches a live library."""
 
 import json
 
+from PIL import Image
+
 from home_manager.core.answers import Answers
+from model_server import vision_answer
 from seed_documents import _models, _read_and_record, _record_id
 from test_extraction import MISSING, cite, value
+from test_pdf import make_pdf
+from test_receipts import make_receipt
 
 # Printed on the default receipt: its lines add up to the subtotal and the subtotal and tax to the total, so it is verified by the app.
 ITEMS = (("LATTE", "3.50"), ("LATTE", "3.50"), ("SANDWICH", "4.50"))
 
 
-def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", items=ITEMS, subtotal="11.50", tax="0.99", total="12.49"):
+# How each file type is drawn and read: (file name extension, who reads it). A phone photo is a JPEG with an EXIF orientation (receipt_worker reads
+# tag 274), a scan a PNG without one, a PDF with text is read from its text layer, a scanned PDF by the fake vision model.
+FORMS = {"scan": ".png", "phone_photo": ".jpg", "native_pdf": ".pdf", "image_pdf": ".pdf"}
+
+
+def draw(path, lines, form):
+    """Write the receipt's file for one of FORMS and say whether the fake vision model reads it (a text PDF is read without one)."""
+    if form == "native_pdf":
+        make_pdf(path, ["\n".join(lines)])
+        return False
+    if form == "image_pdf":
+        make_pdf(path, [None])
+        return True
+    make_receipt(path, lines)
+    if form == "phone_photo":
+        exif = Image.Exif()
+        exif[274] = 1  # Upright: the file is still a phone photo by its tag.
+        with Image.open(path) as image:
+            image.convert("RGB").save(path, format="JPEG", exif=exif)
+    return True
+
+
+def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", items=ITEMS, subtotal="11.50", tax="0.99", total="12.49", form="scan"):
     """A receipt printing a subtotal, a tax and a total, read and recorded: {doc_id, record_id}. Its lines add up, so the app verifies it
-    automatically (review_source 'automatic') and it needs no review. Pass another total to make it wait for review."""
+    automatically (review_source 'automatic') and it needs no review. Pass another total to make it wait for review. `form` is one of FORMS; the
+    file's extension is the form's."""
     _models(manager, model)
     lines = [merchant, "2026-09-22", "USD", f"Subtotal {subtotal}", f"Tax {tax}", f"Total {total}",
              *[f"{description} 1 @ {price} {price}" for description, price in items]]
     shown = merchant.title()
-    summary = {"merchant": value(shown, 1, merchant), "purchase_date": value("2026-09-22", 2), "currency": value("USD", 3),
-               "subtotal": value(subtotal, 4, lines[3]), "tax": value(tax, 5, lines[4]), "tip": MISSING, "total": value(total, 6, lines[5])}
-    outputs = [{"document_type": "receipt", "evidence": cite(1, merchant), "issuer": value(shown, 1, merchant), "document_date": value("2026-09-22", 2)},
-               summary, {"seller": value(shown, 1, merchant), "seller_basis": "printed", "location": MISSING},
+    prefix = {"native_pdf": "page-1-layout-line-", "image_pdf": "page-1-line-"}.get(form, "line-")  # A text PDF is cited by its layout lines.
+
+    def cited(number, quote):
+        return [{"line_id": f"{prefix}{number}", "quote": quote}]
+
+    def valued(text, number, quote=None):
+        return {"value": text, "status": "proposed", "evidence": cited(number, quote or text)}
+
+    summary = {"merchant": valued(shown, 1, merchant), "purchase_date": valued("2026-09-22", 2), "currency": valued("USD", 3),
+               "subtotal": valued(subtotal, 4, lines[3]), "tax": valued(tax, 5, lines[4]), "tip": MISSING, "total": valued(total, 6, lines[5])}
+    outputs = [{"document_type": "receipt", "evidence": cited(1, merchant), "issuer": valued(shown, 1, merchant), "document_date": valued("2026-09-22", 2)},
+               summary, {"seller": valued(shown, 1, merchant), "seller_basis": "printed", "location": MISSING},
                {"items": [{"description": description, "product_code": None, "quantity": "1", "unit_price": price, "line_total": price, "discount": None,
-                           "taxed": None, "evidence": cite(number, lines[number - 1])} for number, (description, price) in enumerate(items, 7)]},
+                           "taxed": None, "evidence": cited(number, lines[number - 1])} for number, (description, price) in enumerate(items, 7)]},
                {"description": "lunch", "category": "dining", "recurrence": None, "item_categories": ["dining"] * len(items)},
                {"rewards": []}]
-    doc_id = _read_and_record(manager, model, name, lines, outputs)
+    if not name.endswith(FORMS[form]):
+        name = name.rsplit(".", 1)[0] + FORMS[form]
+    doc_id = _record_file(manager, model, name, lines, outputs, form)
     return {"doc_id": doc_id, "record_id": _record_id(manager, "receipts", doc_id)}
+
+
+def _record_file(manager, model, name, lines, outputs, form):
+    """seed_documents._read_and_record for any FORMS file: draw it into the Inbox, capture it, and give the fake models their answers."""
+    read_by_vision = draw(manager.store.library.inbox / name, lines, form)
+    model["outputs"] = [*([vision_answer("\n".join(lines))] if read_by_vision else []), *outputs]
+    manager.start_inbox()
+    manager.future.result(timeout=60)
+    return next(doc["id"] for doc in manager.store.documents()["items"] if doc["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] == name)
 
 
 def record_paystub(manager, model, tax_line=False, name="stub-with-tax.png"):
