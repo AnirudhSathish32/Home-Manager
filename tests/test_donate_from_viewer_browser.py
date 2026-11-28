@@ -165,6 +165,61 @@ def test_donate_from_the_document_page_states_remove_and_trash(tmp_path):
 
 
 @browser_test
+def test_a_late_answer_for_one_document_never_draws_into_the_page_of_another(tmp_path):
+    """R1-2: the region is shared by every document page. A Donate (or Remove) answer that comes back after the person opened another document
+    changes that document's region in no way, and acts on nothing but the first document's own check."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with document_server(tmp_path, TOKEN, seed=seed) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        failures = []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.goto(f"{base}/#token={TOKEN}")
+        page.wait_for_load_state("networkidle")
+        held = []
+        page.route("**/api/donations/records/*/*", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        page.route("**/api/donations/checks/*", lambda route: held.append(route) if route.request.method == "DELETE" else route.continue_())
+
+        def release():
+            held.pop().continue_()
+
+        # Donate: held while the person opens another document (a receipt the app verified, so it offers Check and donate).
+        open_document(page, base, ids["corrected_doc"])
+        page.locator("#doc2-donate-button").click()
+        page.wait_for_timeout(300)
+        assert len(held) == 1 and checks(manager, ids["corrected_doc"]) == []
+        page.goto(f"{base}/#/documents/{ids['plain_doc']}")
+        expect(page.locator("#doc2-donate-check")).to_have_text("Check and donate")
+        release()
+        page.wait_for_timeout(500)
+        assert len(checks(manager, ids["corrected_doc"])) == 1  # The request was sent, so A has its check, and nothing else changed.
+        assert checks(manager, ids["plain_doc"]) == []
+        expect(page.locator("#doc2-donate-check")).to_have_text("Check and donate")
+        assert page.locator("#doc2-donate-state, #doc2-donate-open, #doc2-donate-remove").count() == 0
+        # Back on A, its region reads the server again and shows its own check.
+        page.goto(f"{base}/#/documents/{ids['corrected_doc']}")
+        expect(page.locator("#doc2-donate-state")).to_have_text("In your donation")
+        [first] = checks(manager, ids["corrected_doc"])
+
+        # Remove: its DELETE is held while the person opens another document; the refresh after it draws nothing there.
+        page.locator("#doc2-donate-remove").click()
+        page.locator("#confirm-accept").click()
+        page.wait_for_timeout(300)
+        assert len(held) == 1
+        page.goto(f"{base}/#/documents/{ids['plain_doc']}")
+        expect(page.locator("#doc2-donate-check")).to_have_text("Check and donate")
+        release()
+        page.wait_for_timeout(500)
+        expect(page.locator("#doc2-donate-check")).to_have_text("Check and donate")
+        assert page.locator("#doc2-donate-button, #doc2-donate-state, #doc2-donate-remove").count() == 0
+        assert checks(manager, ids["corrected_doc"]) == [] and checks(manager, ids["plain_doc"]) == []
+        assert first["id"] not in [row["id"] for row in checks(manager)]
+        assert failures == [], failures
+        browser.close()
+
+
+@browser_test
 def test_donate_link_and_region_hidden_in_a_shared_library_and_fit_every_width(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     expect = playwright.expect

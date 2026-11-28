@@ -419,6 +419,9 @@ function doc2Donation(state, force = false) {
 function doc2DonateDraw(state, shown, failure = "") {
   const host = $("doc2-donate"), check = shown.check, row = element("div", "", "doc2-donate-row"), actions = element("div", "", "doc2-donate-actions");
   const text = element("p", "", "doc2-donate-text");
+  // The region is shared by every document page: an answer that comes back after the person moved on (another document, another record, a newer
+  // read of this one) must not draw into it or act for it, as the GET above never does.
+  const key = `${shown.record_type}:${shown.record_id}`, turn = state.donateTurn, live = () => doc2 === state && state.donateTurn === turn && state.donateKey === key;
   const open = label => { const link = element("a", label, "button"); link.id = "doc2-donate-open"; link.href = `#/donate/${check.id}`; return link; };
   if (shown.action === "donate") {
     text.textContent = shown.reviewed ? "You confirmed this record, so it can be donated without checking each field again."
@@ -426,8 +429,8 @@ function doc2DonateDraw(state, shown, failure = "") {
     const button = element("button", failure ? "Try again" : "Donate", "secondary"); button.type = "button"; button.id = "doc2-donate-button";
     button.addEventListener("click", async () => {
       button.disabled = true; button.textContent = "Donating …";
-      try { doc2DonateDraw(state, await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"})); }
-      catch (error) { if (doc2 === state) doc2DonateDraw(state, shown, error.message); }
+      try { const made = await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"}); if (live()) doc2DonateDraw(state, made); }
+      catch (error) { if (live()) doc2DonateDraw(state, shown, error.message); }
     });
     actions.append(button);
   } else if (shown.action === "check_and_donate") {
@@ -439,8 +442,9 @@ function doc2DonateDraw(state, shown, failure = "") {
     const remove = asyncButton("Remove", async () => {
       if (!await confirmAction({title: "Remove this donation?", message: "The check and its page images are deleted. The record isn't changed, and you can donate it again.",
                                 confirmLabel: "Remove", danger: true})) return;
+      if (!live()) return;  // The page moved on while the question was open: this check is not the one on show any more.
       await api(`/api/donations/checks/${check.id}`, {method: "DELETE"});
-      doc2Donation(state, true);
+      if (live()) doc2Donation(state, true);
     }, "secondary");
     remove.id = "doc2-donate-remove";
     actions.append(open("Open"), remove);

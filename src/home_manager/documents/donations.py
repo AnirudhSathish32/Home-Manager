@@ -162,17 +162,18 @@ class Donations:
         pages = (parse["result"] or {}).get("pages") or []
         kind_of_source = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
         options = json.loads(run["config_json"])
+        stamp = now()
         with self.store.connection() as db:
             cursor = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,"
                                 "proposal_json,answers_json,source_kind,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?)",
                                 (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
                                  json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
-                                 answers.model_dump_json(), kind_of_source, now(), now()))
+                                 answers.model_dump_json(), kind_of_source, stamp, stamp))
             check_id = cursor.lastrowid
         try:
             self.prepare_pages(check_id, row["blob_hash"], parse, is_pdf)
         except Exception:
-            self.delete(check_id)
+            self.abandon(check_id, (record_type, record_id, row["blob_hash"], stamp))
             raise
         return self.get(check_id)
 
@@ -271,6 +272,7 @@ class Donations:
         pages = (parse["result"] or {}).get("pages") or []
         found_kind = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
         options = json.loads(run["config_json"])
+        stamp = now()
         try:
             with self.store.connection() as db:
                 check_id = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,"
@@ -278,7 +280,7 @@ class Donations:
                                       "VALUES(?,?,?,?,?,?,?,?,?,?,'checked',?,?,?)",
                                       (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
                                        json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
-                                       answers.model_dump_json(), found_kind, "review" if reviewed else "corrections", now(), now())).lastrowid
+                                       answers.model_dump_json(), found_kind, "review" if reviewed else "corrections", stamp, stamp)).lastrowid
         except sqlite3.IntegrityError:
             with self.store.connection() as db:
                 winner = db.execute("SELECT id FROM donation_checks WHERE record_type=? AND record_id=? AND blob_hash=?",
@@ -287,26 +289,42 @@ class Donations:
                 raise
             return self.get(winner["id"])
         trashed = "It was moved to Trash while it was being donated."
+        made = (record_type, record_id, row["blob_hash"], stamp)  # What this call inserted: its row is only ever touched while it still reads this.
         try:
             self.prepare_pages(check_id, row["blob_hash"], parse, is_pdf)
         except Exception as exc:
-            with self.store.connection() as db:
-                gone = db.execute("SELECT 1 FROM donation_checks WHERE id=?", (check_id,)).fetchone() is None
-            self.delete(check_id)
-            if gone:
+            if self.abandon(check_id, made) != "ours":
                 raise ValueError(trashed) from None
             if isinstance(exc, ValueError):
                 raise
             log_failure(log, "donation page images", exc, check=check_id)
             raise ValueError("Its pages couldn't be prepared for donation. Try again.") from None
+        if self.standing(check_id, made) != "ours":  # Moving the document to Trash deleted the check meanwhile; any folder the worker just made is left over.
+            self.abandon(check_id, made)
+            raise ValueError(trashed)
+        return self.get(check_id)
+
+    def standing(self, check_id, made):
+        """Whether the row with this id is still the check a call inserted: 'ours' (same record, document version and creation stamp), 'gone' (no row,
+        as when Trash deleted it) or 'foreign' (another check holds the id; nothing of it is this call's to touch)."""
         with self.store.connection() as db:
-            gone = db.execute("SELECT 1 FROM donation_checks WHERE id=?", (check_id,)).fetchone() is None
-        if gone:  # Moving the document to Trash deleted the check meanwhile; the folder the worker just made is left over.
+            row = db.execute("SELECT record_type,record_id,blob_hash,created_at FROM donation_checks WHERE id=?", (check_id,)).fetchone()
+        if row is None:
+            return "gone"
+        return "ours" if tuple(row) == tuple(made) else "foreign"
+
+    def abandon(self, check_id, made):
+        """Clean up after a failed or trashed call: delete its row and folder if the id is still its own, only the folder if the row is gone (ids are
+        never reused, so that folder is its own), and nothing at all if another check holds the id. Returns the standing it found."""
+        found = self.standing(check_id, made)
+        if found == "ours":
+            with self.store.connection() as db:
+                db.execute("DELETE FROM donation_checks WHERE id=? AND record_type=? AND record_id=? AND blob_hash=? AND created_at=?", (check_id, *made))
+        if found != "foreign":
             folder = self.folder(check_id)
             if folder.exists():
                 shutil.rmtree(folder, ignore_errors=True)
-            raise ValueError(trashed)
-        return self.get(check_id)
+        return found
 
     def record_state(self, record_type, record_id):
         """What the document page offers for this record (docs/evals.md "Donating documents"): its name, whether you confirmed it, the check it has (if

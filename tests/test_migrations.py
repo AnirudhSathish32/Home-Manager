@@ -885,8 +885,15 @@ def test_082_donation_from_review_keeps_every_check_and_adds_bills_and_four_colu
         assert [{key: row[key] for key in old} for row, old in zip(after, before)] == before and len(after) == 3  # Including the trashed document's check.
         assert [(row["built_from"], row["exported_in"], row["exported_at"]) for row in after] == [(None, None, None)] * 3
         assert [row["opened_at"] for row in after] == ["2026-09-01T10:00:00"] * 3
-        db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,answers_json,"
-                   "source_kind,status,created_at,updated_at,built_from) VALUES(1,?,'receipt',20,'bill','r','v','{}','{}','native_pdf','draft','t','t','review')", (blob,))
+        newest = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,answers_json,"
+                            "source_kind,status,created_at,updated_at,built_from) VALUES(1,?,'receipt',20,'bill','r','v','{}','{}','native_pdf','draft','t','t','review')", (blob,)).lastrowid
+        assert newest == trashed + 1  # The copied ids carry on from the highest one.
+        db.execute("DELETE FROM donation_checks WHERE id=?", (newest,))  # AUTOINCREMENT: an id freed by Trash is never given to another check (a late page worker would meet it).
+        reused = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,answers_json,"
+                            "source_kind,status,created_at,updated_at) VALUES(1,?,'receipt',21,'receipt','r','v','{}','{}','scan','draft','t','t')", (blob,)).lastrowid
+        assert reused == newest + 1
+        db.execute("DELETE FROM donation_checks WHERE id=?", (reused,))
+        assert "AUTOINCREMENT" in db.execute("SELECT sql FROM sqlite_master WHERE name='donation_checks'").fetchone()[0]
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
             db.execute("UPDATE donation_checks SET built_from='x' WHERE id=?", (live,))
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
