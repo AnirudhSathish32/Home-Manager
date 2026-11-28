@@ -162,3 +162,14 @@ code_review:
     verdict: PASS WITH MINOR (R1-1 and R1-2 resolved; no BLOCKER or MAJOR)
     findings:
       - {id: R2-1, severity: MINOR, area: "document_v2.js Remove refresh skipped when the same record's turn advanced", disposition: fixed SL-10, orchestrator verified (no further review round per the fix loop)}
+final_verification_after_review:
+  date: 2026-11-28
+  head: 4d63ff3
+  command: .venv/bin/python -m pytest -q -p no:cacheprovider -rfE
+  exit_code: 1
+  counts: 54 failed, 5184 passed, 133 skipped, 1 deselected, 20 errors (52 min)
+  baseline_compare: the 67 failing/erroring ids equal baseline ids; comm -23 prints nothing
+  browser: six feature browser files 22 passed at 29fa4f0
+  ruff: 2 known findings only
+  mypy: 13 known errors only
+  review: round 1 REQUEST CHANGES (2 MAJOR, fixed SL-09); round 2 PASS WITH MINOR (fixed SL-10, orchestrator verified)
