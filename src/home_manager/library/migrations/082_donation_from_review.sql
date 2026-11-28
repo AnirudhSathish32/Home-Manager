@@ -2,9 +2,10 @@
 -- review, a bill can be checked, and the check remembers which donation file it went into and whether the person opened it.
 -- Rebuilt like 059: 057's table with 'bill' added to the type CHECK and four nullable columns. Every row is kept. built_from,
 -- exported_in and exported_at stay NULL (made by hand, in no file yet); opened_at is created_at, because every earlier check was
--- made on the Donate page, whose Check opens its view at once. Both foreign keys stay as in 057.
+-- made on the Donate page, whose Check opens its view at once. Both foreign keys stay as in 057. The id is AUTOINCREMENT, so an id freed
+-- by Trash is never given to another check: a page worker still running for a deleted check can then never meet someone else's row or folder.
 CREATE TABLE "donation_checks_new" (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     document_id INTEGER NOT NULL REFERENCES occurrences(id),
     blob_hash TEXT NOT NULL REFERENCES blobs(hash),
     record_type TEXT NOT NULL CHECK (record_type IN ('receipt','statement','income_record')),

@@ -273,6 +273,96 @@ def test_a_document_moved_to_trash_while_its_pages_are_made_leaves_no_row_and_no
     assert checks(manager) == []
 
 
+def check_of(manager, record_type, record_id):
+    return next(row for row in checks(manager) if (row["record_type"], row["record_id"]) == (record_type, record_id))
+
+
+@pytest.mark.parametrize("by", ["donate", "start"])
+def test_a_failing_worker_after_its_check_was_trashed_and_another_made_leaves_the_other_untouched(library, monkeypatch, by):
+    """R1-1: A's document is trashed while its pages are made and B's check is made meanwhile; A's worker then fails. B's row, answers and folder survive."""
+    manager, model = library
+    first = record_receipt(manager, model)
+    second = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    confirm(manager, "receipt", first["record_id"])
+    confirm(manager, "receipt", second["record_id"])
+    donations = manager.donations()
+    original = Donations.prepare_pages
+    made = {}
+
+    def trash_make_other_then_fail(self, *args):
+        if made:
+            return original(self, *args)  # B's own pages.
+        made["a"] = True
+        original(self, *args)  # A's folder exists, as a worker that failed late leaves it.
+        trash(manager, first["doc_id"])
+        made["b"] = donations.donate("receipt", second["record_id"])
+        raise subprocess.TimeoutExpired("donation_worker", 120)
+
+    monkeypatch.setattr(Donations, "prepare_pages", trash_make_other_then_fail)
+    with pytest.raises((ValueError, subprocess.TimeoutExpired)):
+        (donations.donate if by == "donate" else donations.start)("receipt", first["record_id"])
+    other = check_of(manager, "receipt", second["record_id"])
+    assert other["id"] == made["b"]["id"] and [row["record_id"] for row in checks(manager)] == [second["record_id"]]
+    assert list((donations.folder(other["id"]) / "pages").iterdir())
+    assert donations.get(other["id"])["id"] == other["id"]
+
+
+def test_a_failing_worker_never_touches_a_row_that_took_its_id_even_if_one_is_made_to_reuse_it(library, monkeypatch):
+    """R1-1 (b): the id is forced onto another record's check, as an older database without AUTOINCREMENT could; the failing worker leaves it alone."""
+    manager, model = library
+    first = record_receipt(manager, model)
+    second = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    confirm(manager, "receipt", first["record_id"])
+    confirm(manager, "receipt", second["record_id"])
+    donations = manager.donations()
+    original = Donations.prepare_pages
+    taken = {}
+
+    def trash_and_hand_the_id_to_b_then_fail(self, check_id, *args):
+        original(self, check_id, *args)
+        trash(manager, first["doc_id"])
+        with manager.store.connection() as db:
+            doc = db.execute("SELECT id FROM occurrences WHERE id=?", (second["doc_id"],)).fetchone()["id"]
+            blob = db.execute("SELECT blob_hash FROM receipts WHERE id=?", (second["record_id"],)).fetchone()["blob_hash"]
+            db.execute("INSERT INTO donation_checks(id,document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,"
+                       "answers_json,source_kind,status,created_at,updated_at) VALUES(?,?,?,'receipt',?,'receipt','run','v','{}','{\"b\":1}','scan','draft','t','t')",
+                       (check_id, doc, blob, second["record_id"]))
+        (donations.folder(check_id) / "pages").mkdir(parents=True)  # Trash removed A's folder; this one is B's.
+        (donations.folder(check_id) / "pages" / "b.png").write_bytes(b"B")
+        taken["id"] = check_id
+        raise subprocess.TimeoutExpired("donation_worker", 120)
+
+    monkeypatch.setattr(Donations, "prepare_pages", trash_and_hand_the_id_to_b_then_fail)
+    with pytest.raises(ValueError, match="moved to Trash"):
+        donations.donate("receipt", first["record_id"])
+    assert [(row["id"], row["answers_json"]) for row in checks(manager)] == [(taken["id"], '{"b":1}')]
+    assert (donations.folder(taken["id"]) / "pages" / "b.png").read_bytes() == b"B"
+
+
+def test_a_document_trashed_and_its_id_taken_while_pages_are_made_leaves_the_other_check_when_the_worker_succeeds(library, monkeypatch):
+    """The success path also checks it still owns the row before returning or removing a folder."""
+    manager, model = library
+    first = record_receipt(manager, model)
+    second = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    confirm(manager, "receipt", first["record_id"])
+    confirm(manager, "receipt", second["record_id"])
+    donations = manager.donations()
+    original = Donations.prepare_pages
+    made = {}
+
+    def trash_and_donate_other(self, *args):
+        original(self, *args)
+        if not made:
+            made["a"] = True
+            trash(manager, first["doc_id"])
+            made["b"] = donations.donate("receipt", second["record_id"])
+
+    monkeypatch.setattr(Donations, "prepare_pages", trash_and_donate_other)
+    with pytest.raises(ValueError, match="moved to Trash"):
+        donations.donate("receipt", first["record_id"])
+    assert [row["id"] for row in checks(manager)] == [made["b"]["id"]] and (donations.folder(made["b"]["id"]) / "pages").exists()
+
+
 # Read only (FR-06) -------------------------------------------------------------------------------------------------------------------
 
 def test_sc14_donate_changes_nothing_but_its_check(library):
