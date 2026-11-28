@@ -83,7 +83,7 @@ def test_donate_from_the_document_page_states_remove_and_trash(tmp_path):
         # OD-7: Open shows the check view and marks it opened; back on the document page the note is gone.
         page.locator("#doc2-donate-open").click()
         expect(page.locator("#donate-check-title")).to_contain_text("Check this receipt")
-        expect(page.locator("#donate-save")).to_have_text("Change answers")  # Drawn from the check, which the server marks opened.
+        expect(page.locator("#donate-built-note")).to_be_visible()  # Drawn from the check, which the server marks opened.
         assert checks(manager, ids["corrected_doc"])[0]["opened_at"] is not None
         page.go_back()
         expect(page.locator("#doc2-donate-state")).to_have_text("In your donation")

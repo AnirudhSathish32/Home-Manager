@@ -16,6 +16,10 @@ and link here for what isn't. When an item is built, remove it from this list an
   - Before ingesting mail, set a retention and user-controlled deletion policy. Deleting mail at Google doesn't delete
     local evidence.
 - **Split receipts and combined images can't be donated** yet ([evals](evals.md#donating-documents)).
+- **Donate statements from the document page.** A bank or card statement can only be donated by checking it on the Donate
+  page; the document page's **Donate** offers receipts, bills and pay stubs. Statement lines have no field-level
+  correction trail, so a statement's confirmation can't yet stand for a check of each value
+  ([evals](evals.md#donating-from-the-document-page)).
 - **Which document languages are required?** This affects vision evaluation and parsing conventions.
 - **A native folder picker** for choosing the library folder (paths are pasted today).
 - **Ingestion by document content** ([bugs.md](bugs.md)). Today one pathway reads every document as if it might be a
@@ -75,6 +79,22 @@ and link here for what isn't. When an item is built, remove it from this list an
   the reading spec adds tables built from positions, as the text-PDF engine does.
 - **Evaluate the vision and reasoning models on real documents** (the donated corpus); accuracy has only been measured
   on synthetic data.
+- **Goal: the app works nothing out itself.** Ideally the app works nothing out itself: every value comes from the document
+  or from the person. A worked-out value is never read from the document, so a donation can't call it correct
+  ([evals](evals.md#donating-from-the-document-page)). The places that work values out today (the audit of 2026-11-27):
+  - a receipt's tip, worked out from two printed lines (`extraction.py` `worked_out_tip`);
+  - a receipt's subtotal, filled in as the total less tax and tip when none is printed (`unprinted_amounts`);
+  - a bill's new charges, when none is printed (the lines' sum or the amount due) or when worked out from the previous
+    balance, payments and amount due;
+  - a bill's amount due, worked out or set to the held new charges when no previous balance or payments are read;
+  - a pay stub's taxes, deductions and total deductions, shown from its pay lines when the stub prints no total;
+  - a bill's earlier balance, a sale's Paid after gift cards, and an item's quantity and unit price (shown only, never
+    donated as fields).
+
+  Document-page values that are worked out but show no "worked out" marker beside them:
+  - the worked-out tip in the field list (the item table's foot marks it);
+  - a worked-out receipt subtotal, anywhere;
+  - a bill's new charges and amount due when worked out or substituted (only a reading note says so).
 - **Judge.** No hand labels exist yet, so no judge is calibrated.
 - **Assistant eval:** compare tool arguments, and add document-search questions.
 - **Eval open questions:** candidate models, gate thresholds, eval temperature, task weights, and a latency limit
@@ -360,6 +380,9 @@ What is not built:
 
 - **Today:** live balances, customizable panels, a month-end projection, and a daily or weekly view.
 - **Merchants** show as the statement's upper case (server display text; a merchant-naming decision).
+- **Delete from a document opened by its address.** Opening a document page directly by URL and choosing ⋯ › Delete throws
+  an error: the Delete dialog reads the folder catalog that only the Documents list loads, so it works after visiting
+  `#/documents` first (found 2026-11-27 while testing Donate; not caused by it).
 - **UX findings from the 2026-09-30 review that the redesign left open:**
   - **One action, many names:** Read, Record, Count it, Reject, Remove; and "Reconcile now" means two things.
   - **Forms:** some form errors are still toasts instead of messages next to the field (the Money screens, Investments,
