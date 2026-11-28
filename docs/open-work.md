@@ -380,9 +380,6 @@ What is not built:
 
 - **Today:** live balances, customizable panels, a month-end projection, and a daily or weekly view.
 - **Merchants** show as the statement's upper case (server display text; a merchant-naming decision).
-- **Delete from a document opened by its address.** Opening a document page directly by URL and choosing ⋯ › Delete throws
-  an error: the Delete dialog reads the folder catalog that only the Documents list loads, so it works after visiting
-  `#/documents` first (found 2026-11-27 while testing Donate; not caused by it).
 - **UX findings from the 2026-09-30 review that the redesign left open:**
   - **One action, many names:** Read, Record, Count it, Reject, Remove; and "Reconcile now" means two things.
   - **Forms:** some form errors are still toasts instead of messages next to the field (the Money screens, Investments,
