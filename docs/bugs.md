@@ -172,3 +172,36 @@ Adding a budget brings up a drop down menu that appears in the middle of the scr
 - Expected: SC-12: Record uses the matched account's currency (USD) and leaves a statement awaiting reconciliation linked to the 9 imported rows.
 - Actual: Run 1: validation failed (closing_balance, withdrawals_total not printed). Runs 2 and 3: 'Can't record this: Currency could not be resolved, so nothing was published.' Home currency can't help (it needs a printed symbol). Likely cause: Ledger.find_account matches institution with case-sensitive '=', so 'FIRST LOCAL BANK' never finds 'First Local Bank'. Ledger unchanged (12 charges, In 2,020.11 / Out 141.50).
 - Evidence: tests/.tmp/evidence/pdf-import-k-record-currency-unresolved.png
+
+<!-- finding:8f169971ddd417db -->
+### #/documents/ID: Delete from the page menu errors when Documents was never opened
+- Date: 2026-11-27 (seed 2026-11-27)
+- Agent: claude-validate-donate-from-viewer
+- Page: http://127.0.0.1:8775/#/documents/35
+- Kind: bug · Severity: medium
+- Steps: 1. Open the app and go straight to a document page (#/documents/35). 2. Choose More actions, then Delete (or Move). 3. Look for the dialog.
+- Expected: The Delete document? dialog opens.
+- Actual: No dialog; an error toast says: Cannot read properties of null (reading 'stores'). library.js openLibraryAction reads libraryCatalog, which only the Documents list loads. Not from donate-from-viewer (library.js untouched by it).
+- Evidence: tests/.tmp/evidence/del-dialog.png
+
+<!-- finding:475c66a23299cb1a -->
+### #/donate: Refused export message has a double full stop
+- Date: 2026-11-27 (seed 2026-11-27)
+- Agent: claude-validate-donate-from-viewer
+- Page: http://127.0.0.1:8775/#/donate
+- Kind: bug · Severity: low
+- Steps: 1. Donate a confirmed receipt, then Reject it on its document page. 2. On Donate documents, leave it ticked and choose Save donation file.
+- Expected: These can't be donated now: bakery-one.png: A rejected record can't be donated. Remove them from your donation, or check them on the Donate page.
+- Actual: The toast reads: 'A rejected record can't be donated.. Remove them from your donation': the stale reason already ends with a full stop and the joiner adds another.
+- Evidence: tests/.tmp/evidence/sc10-export-refused.png
+
+<!-- finding:e1bc899014a12df6 -->
+### #/donate/ID: Not checked choice is cut off in the values table at 1366 wide
+- Date: 2026-11-27 (seed 2026-11-27)
+- Agent: claude-validate-donate-from-viewer
+- Page: http://127.0.0.1:8775/#/donate/2
+- Kind: friction · Severity: low
+- Steps: 1. Donate a confirmed receipt. 2. Open its check from Ready to donate at a 1366x768 window.
+- Expected: All three choices (Correct, Fixed, Not checked) are fully visible.
+- Actual: The Not checked button is clipped ('Not check'): the values table is 640 px wide in a 606 px box and scrolls sideways inside its wrapper (also 324 px at 390 wide).
+- Evidence: tests/.tmp/evidence/sc11-box-drawn.png
