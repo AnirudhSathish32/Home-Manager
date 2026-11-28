@@ -718,7 +718,8 @@ class Donations:
             if stale:
                 refused.append(f"{name}: {stale}")
         if refused:
-            raise ValueError("These can't be donated now: " + "; ".join(refused) + ". Remove them from your donation, or check them on the Donate page.")
+            reasons = "; ".join(reason.rstrip(" .") for reason in refused)  # Each reason ends in its own full stop; this adds the only one.
+            raise ValueError(f"These can't be donated now: {reasons}. Remove them from your donation, or check them on the Donate page.")
         bundle_id = uuid.uuid4().hex
         exports = safe_path(self.root / "exports")
         exports.mkdir(parents=True, exist_ok=True)
