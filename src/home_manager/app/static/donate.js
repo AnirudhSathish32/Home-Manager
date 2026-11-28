@@ -1,7 +1,7 @@
 "use strict";
 // Donate documents (docs/evals.md): check a record against its original, field by field, then
 // save a donation file the person hands over themselves. A check is a label for testing; it never changes records.
-const DONATE_TYPES = {receipt: "Receipt", bank_statement: "Bank statement", credit_card_statement: "Card statement", paystub: "Pay stub",
+const DONATE_TYPES = {receipt: "Receipt", bill: "Bill", bank_statement: "Bank statement", credit_card_statement: "Card statement", paystub: "Pay stub",
                       statement: "Statement", income_record: "Pay stub"};
 const DONATE_STATES = [["correct", "Correct"], ["fixed", "Fixed"], ["unchecked", "Not checked"]];
 const PAY_LINE_GROUPS = [["earnings", "Earnings"], ["pre_tax", "Before tax"], ["tax", "Tax"], ["post_tax", "After tax"], ["employer_paid", "Paid by employer"]];
@@ -10,7 +10,32 @@ let donateCheck = null, donateImageURL = null, donateBoxes = [], donatePage = 1,
 async function openDonate(route) {
   const checking = Boolean(route.id);
   $("donate-list-view").hidden = checking; $("donate-check-view").hidden = !checking;
-  return checking ? openDonationCheck(route.id) : loadDonations();
+  $("donate-start").hidden = true;
+  if (checking) return openDonationCheck(route.id);
+  // Check and donate (document_v2.js) lands on #/donate?record=receipt:12: the list with that document's Start checking on top.
+  const landing = /^(receipt|income_record):(\d+)$/.exec(route.params?.get("record") || "");
+  return Promise.all([loadDonations(), landing ? showDonateStart(landing[1], Number(landing[2])) : null]);
+}
+
+// Start checking: the one place a manual check is made from a document page. Nothing exists until the person clicks it.
+async function showDonateStart(recordType, recordId) {
+  const shown = await api(`/api/donations/records/${recordType}/${recordId}`);
+  if (shown.check) { location.replace(`#/donate/${shown.check.id}`); return; }  // It already has a check: go straight to it.
+  const panel = $("donate-start"), button = $("donate-start-button");
+  $("donate-start-error").textContent = "";
+  $("donate-start-note").textContent = shown.action === "check_and_donate"
+    ? `${shown.name}: you haven't confirmed this record, so no field can be called correct. Check each value against the original, then it can be donated.`
+    : shown.action ? `${shown.name}: you can also check each value against the original yourself, instead of donating it from its document page.`
+    : `${shown.name}: ${shown.reason || "This document can't be donated."}`;
+  button.hidden = !shown.action; button.disabled = false;
+  button.onclick = async () => {
+    button.disabled = true; $("donate-start-error").textContent = "";
+    try {
+      const check = await api("/api/donations/checks", {method: "POST", body: JSON.stringify({record_type: recordType, record_id: recordId})});
+      location.hash = `#/donate/${check.id}`;
+    } catch (error) { $("donate-start-error").textContent = error.message; button.disabled = false; }
+  };
+  panel.hidden = false;
 }
 
 // The list: finished checks to donate, and documents to check ------------------------------------------------

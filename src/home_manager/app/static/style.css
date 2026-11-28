@@ -1182,7 +1182,7 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 .history-arrow { color: var(--text-muted); }
 
 /* ---- Document page v2 (document_v2.js; design-system/home-manager/pages/document.md) -- */
-#doc2-version-banner:empty, #doc2-next:empty, #doc2-why:empty, #doc2-decision:empty, #doc2-status:empty { display: none; }
+#doc2-version-banner:empty, #doc2-donate:empty, #doc2-next:empty, #doc2-why:empty, #doc2-decision:empty, #doc2-status:empty { display: none; }
 .doc2-body { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: var(--space-5); align-items: start; }
 .doc2-source { position: sticky; top: var(--space-5); max-height: calc(100vh - 2 * var(--space-5)); display: flex; flex-direction: column; gap: var(--space-3);
   min-width: 0; overflow: auto; }
@@ -1213,6 +1213,15 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 .doc2-why-list { margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); line-height: 1.5; }
 .doc2-why-list li + li { margin-top: var(--space-1); }
 .doc2-tabs { margin: 0; padding: 0 var(--space-4); }
+/* The donation region: a quiet band under the sticky header, secondary controls only (document_v2.js doc2Donation). */
+.doc2-donate { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); }
+.doc2-donate-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.doc2-donate-icon { flex: none; color: var(--text-secondary); }
+.doc2-donate-text { flex: 1 1 24ch; min-width: 0; margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.doc2-donate-text strong { color: var(--text); }
+.doc2-donate-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.doc2-donate-note { margin: 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.doc2-donate-stale { color: var(--warning); font-weight: 550; }
 .doc2-tabpanel { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .doc2-tabpanel > h3, .doc2-section > h3, .doc2-readings > h3 { margin: 0 0 var(--space-2); }
 .doc2-fields, .doc2-detail-fields { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; align-items: baseline; }
@@ -1245,6 +1254,7 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
   .doc2-record { display: contents; }
   .doc2-header { order: -1; border: 1px solid var(--border); border-radius: var(--radius-md); }
   .doc2-tabs { padding: 0; }
+  .doc2-donate { order: -1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
   .doc2-tabpanel { padding: 0; }
   .doc2-source { position: static; max-height: none; overflow: visible; }
   .doc2-source .sv-scroll, .doc2-source .sv-lines { max-height: 60vh; }
@@ -1884,6 +1894,7 @@ button.link-button.rc2-step:disabled { color: var(--text-muted); text-decoration
 #donate-panel > div + div, #donate-list-view > .panel + .panel { margin-top: var(--space-4); }
 #donate-check-view { display: flex; flex-direction: column; }
 #donate-check-view[hidden] { display: none; }
+.donate-start .donate-actions { margin-top: var(--space-2); }
 .donate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
 .donate-frame { position: relative; background: var(--paper); touch-action: none; }
 .donate-frame img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }

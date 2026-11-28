@@ -52,7 +52,7 @@ async function openDocumentV2(id, params) {
                  recordStatus: null, reload: null, wanted};
   doc2 = state;
   for (const target of ["doc2-panel-record", "doc2-history", "doc2-details", "doc2-provenance", "doc2-next", "doc2-why", "doc2-decision", "doc2-steps",
-                        "doc2-record-badge", "doc2-viewer", "doc2-group", "doc2-version-banner", "doc2-state", "doc2-menu"]) $(target).replaceChildren();
+                        "doc2-donate", "doc2-record-badge", "doc2-viewer", "doc2-group", "doc2-version-banner", "doc2-state", "doc2-menu"]) $(target).replaceChildren();
   $("doc2-status").textContent = ""; $("doc2-telemetry").textContent = ""; $("doc2-rotation").value = "0";
   $("doc2-record-title").textContent = "Recorded information"; $("doc2-group").hidden = true;
   $("doc2-runs").replaceChildren(new Option("Not read yet", ""));
@@ -330,6 +330,7 @@ function doc2Steps(state) {
   // An earlier version or a document in Trash shows its record without a decision.
   $("doc2-decision").hidden = state.digest !== doc.current_hash || Boolean(doc.deleted_at);
   doc2Menu(state);
+  doc2Donation(state);  // Follows Trash and Restore, which change the page without drawing the record again.
   const key = [state.textStatus, extraction?.status, state.pending].join(":");
   if (state.loaded && state.stateKey !== undefined && state.stateKey !== key) refreshDocumentV2(state).catch(() => {});
   state.stateKey = key;
@@ -337,9 +338,9 @@ function doc2Steps(state) {
 
 // The record (receipt.js keeps its row, pay stub and investment builders) with this page's header, decision and tabs.
 function doc2ClearRecord() {
-  for (const id of ["doc2-panel-record", "doc2-why", "doc2-decision", "doc2-record-badge"]) $(id).replaceChildren();
+  for (const id of ["doc2-panel-record", "doc2-why", "doc2-decision", "doc2-donate", "doc2-record-badge"]) $(id).replaceChildren();
   $("doc2-record-title").textContent = "Recorded information"; $("doc2-panel-record").classList.remove("doc2-hide-edits");
-  if (doc2) { doc2.record = null; doc2.type = null; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
+  if (doc2) { doc2.record = null; doc2.type = null; doc2.recordId = null; doc2.donateKey = ""; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
 }
 // The pay engine's tables of the extraction shown (its run result's pay_tables) replace the printed ones in the source viewer's Tables tab
 // (docs/ui.md "Source viewer"); the tab is drawn again only when they change.
@@ -394,6 +395,66 @@ function doc2Cite(lineIds) {
     if (cited && !first) first = row;
   }
   first?.scrollIntoView({block: "nearest"});
+}
+// Donate (docs/evals.md "Donating documents"; design-system/home-manager/pages/document.md): the record's donation state, for a receipt,
+// bill or pay stub in the library owner's own library, on its latest version and not in Trash. The server says what is offered
+// (GET /api/donations/records/{type}/{id}); Donate and Remove change nothing but the donation check (FR-06). A statement, a record the
+// rules refuse, an earlier version and a document in Trash show nothing here.
+const DONATE_RECORD_TYPES = ["receipt", "income_record"];
+function doc2DonationKey(state) {
+  const ok = state.doc && state.record && DONATE_RECORD_TYPES.includes(state.type) && !familyMode && !sharedSession
+    && state.digest === state.doc.current_hash && !state.doc.deleted_at;
+  return ok ? `${state.type}:${state.recordId}` : "";
+}
+function doc2Donation(state, force = false) {
+  const key = doc2DonationKey(state);
+  if (!force && key === state.donateKey) return;
+  state.donateKey = key;
+  const turn = state.donateTurn = (state.donateTurn || 0) + 1, host = $("doc2-donate");
+  if (!key) { host.replaceChildren(); return; }
+  const [type, id] = key.split(":");
+  api(`/api/donations/records/${type}/${id}`).then(shown => { if (doc2 === state && state.donateTurn === turn) doc2DonateDraw(state, shown); })
+    .catch(() => { if (doc2 === state && state.donateTurn === turn) host.replaceChildren(); });
+}
+function doc2DonateDraw(state, shown, failure = "") {
+  const host = $("doc2-donate"), check = shown.check, row = element("div", "", "doc2-donate-row"), actions = element("div", "", "doc2-donate-actions");
+  const text = element("p", "", "doc2-donate-text");
+  const open = label => { const link = element("a", label, "button"); link.id = "doc2-donate-open"; link.href = `#/donate/${check.id}`; return link; };
+  if (shown.action === "donate") {
+    text.textContent = shown.reviewed ? "You confirmed this record, so it can be donated without checking each field again."
+      : "Only the values you corrected are donated as checked; everything else stays unchecked.";
+    const button = element("button", failure ? "Try again" : "Donate", "secondary"); button.type = "button"; button.id = "doc2-donate-button";
+    button.addEventListener("click", async () => {
+      button.disabled = true; button.textContent = "Donating …";
+      try { doc2DonateDraw(state, await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"})); }
+      catch (error) { if (doc2 === state) doc2DonateDraw(state, shown, error.message); }
+    });
+    actions.append(button);
+  } else if (shown.action === "check_and_donate") {
+    text.textContent = "Nothing here was confirmed or corrected by you, so no value can be called correct. Check it against the original to donate it.";
+    const link = element("a", "Check and donate", "button"); link.id = "doc2-donate-check"; link.href = `#/donate?record=${shown.record_type}:${shown.record_id}`;
+    actions.append(link);
+  } else if (shown.action === "in_donation") {
+    const label = element("strong", "In your donation"); label.id = "doc2-donate-state"; text.append(label);
+    const remove = asyncButton("Remove", async () => {
+      if (!await confirmAction({title: "Remove this donation?", message: "The check and its page images are deleted. The record isn't changed, and you can donate it again.",
+                                confirmLabel: "Remove", danger: true})) return;
+      await api(`/api/donations/checks/${check.id}`, {method: "DELETE"});
+      doc2Donation(state, true);
+    }, "secondary");
+    remove.id = "doc2-donate-remove";
+    actions.append(open("Open"), remove);
+  } else if (shown.action === "open_check") {
+    text.textContent = "You started a check for this on the Donate page.";
+    actions.append(open("Open check"));
+  } else { $("doc2-donate").replaceChildren(); return; }  // Nothing is offered.
+  row.append(icon("gift", "icon doc2-donate-icon"), text, actions);
+  const parts = [row];
+  if (shown.action === "in_donation" && check.stale) parts.push(element("p", check.stale, "doc2-donate-note doc2-donate-stale"));
+  if (shown.action === "in_donation" && !check.opened_at)
+    parts.push(element("p", "Not opened yet: open it to black out details before you save a donation file.", "doc2-donate-note muted"));
+  if (failure) { const error = element("p", failure, "doc2-donate-note error-text"); error.setAttribute("role", "alert"); parts.push(error); }
+  host.replaceChildren(...parts);
 }
 function doc2Decision(state, options) {
   state.cc = confirmCorrect({...options, showState: false, onChange: () => doc2Changed(state)});
@@ -460,7 +521,7 @@ function doc2Why(issues) {
 async function doc2Ledger(state, target, type, id, kept) {
   const record = await api(`/api/finance/records/${type}/${id}?figures=1`);
   if (doc2 !== state) return;
-  state.record = record; state.type = type; state.recordStatus = record.review_status;
+  state.record = record; state.type = type; state.recordId = id; state.recordStatus = record.review_status;
   state.awaitingAccount = type === "statement" && record.account_confirmed === false;  // P4: its account waits for this statement's Confirm.
   state.reload = () => doc2Ledger(state, target, type, id, false);
   const automatic = record.review_status === "verified" && record.review_source === "automatic";
@@ -502,6 +563,7 @@ async function doc2Ledger(state, target, type, id, kept) {
   if (type === "income_record") parts.push(...paystubBreakdown(record, find, () => doc2Changed(state)), ...withholdingSection(record));
   if (type === "receipt" && record.review_status !== "rejected") parts.push(taxReceiptSection(record, state.reload));
   target.replaceChildren(...parts);
+  doc2Donation(state, true);  // After every decision or correction, which can change what Donate offers.
   doc2Steps(state);
 }
 // One row per field shown: its value, a mark when a person changed it, then Find (its source line) and Correct.
