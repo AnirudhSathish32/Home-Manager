@@ -421,7 +421,10 @@ function doc2DonateDraw(state, shown, failure = "") {
   const text = element("p", "", "doc2-donate-text");
   // The region is shared by every document page: an answer that comes back after the person moved on (another document, another record, a newer
   // read of this one) must not draw into it or act for it, as the GET above never does.
-  const key = `${shown.record_type}:${shown.record_id}`, turn = state.donateTurn, live = () => doc2 === state && state.donateTurn === turn && state.donateKey === key;
+  // A newer read of the same record (a correction saved meanwhile) is no reason to drop a finished Donate or Remove: the page then reads the
+  // record again instead of drawing the old answer. Another document or record is always left alone.
+  const key = `${shown.record_type}:${shown.record_id}`, turn = state.donateTurn, same = () => doc2 === state && state.donateKey === key, live = () => same() && state.donateTurn === turn;
+  const settle = (made, failure) => { if (live()) doc2DonateDraw(state, made || shown, failure); else if (same()) doc2Donation(state, true); };
   const open = label => { const link = element("a", label, "button"); link.id = "doc2-donate-open"; link.href = `#/donate/${check.id}`; return link; };
   if (shown.action === "donate") {
     text.textContent = shown.reviewed ? "You confirmed this record, so it can be donated without checking each field again."
@@ -429,8 +432,8 @@ function doc2DonateDraw(state, shown, failure = "") {
     const button = element("button", failure ? "Try again" : "Donate", "secondary"); button.type = "button"; button.id = "doc2-donate-button";
     button.addEventListener("click", async () => {
       button.disabled = true; button.textContent = "Donating …";
-      try { const made = await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"}); if (live()) doc2DonateDraw(state, made); }
-      catch (error) { if (live()) doc2DonateDraw(state, shown, error.message); }
+      try { const made = await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"}); settle(made); }
+      catch (error) { settle(null, error.message); }
     });
     actions.append(button);
   } else if (shown.action === "check_and_donate") {
@@ -444,7 +447,7 @@ function doc2DonateDraw(state, shown, failure = "") {
                                 confirmLabel: "Remove", danger: true})) return;
       if (!live()) return;  // The page moved on while the question was open: this check is not the one on show any more.
       await api(`/api/donations/checks/${check.id}`, {method: "DELETE"});
-      if (live()) doc2Donation(state, true);
+      if (same()) doc2Donation(state, true);
     }, "secondary");
     remove.id = "doc2-donate-remove";
     actions.append(open("Open"), remove);

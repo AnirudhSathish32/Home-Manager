@@ -2,6 +2,7 @@
 
 The records are drawn and recorded by tests/donation_fixtures.py on the app's own manager (synthetic data, fake models); every check row is
 read back with SQL, never through the page."""
+from datetime import date, timedelta
 import json
 import re
 
@@ -215,6 +216,54 @@ def test_a_late_answer_for_one_document_never_draws_into_the_page_of_another(tmp
         assert page.locator("#doc2-donate-button, #doc2-donate-state, #doc2-donate-remove").count() == 0
         assert checks(manager, ids["corrected_doc"]) == [] and checks(manager, ids["plain_doc"]) == []
         assert first["id"] not in [row["id"] for row in checks(manager)]
+        assert failures == [], failures
+        browser.close()
+
+
+@browser_test
+def test_a_finished_remove_on_the_same_record_reads_it_again_after_a_correction(tmp_path):
+    """R2-1: Remove's DELETE is held, the same record is corrected (which reads the region again), and the DELETE then finishes. The check is gone,
+    so the region must offer Donate again, not keep "In your donation" with a link to a check that no longer exists."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with document_server(tmp_path, TOKEN, seed=seed) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        failures = []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.goto(f"{base}/#token={TOKEN}")
+        page.wait_for_load_state("networkidle")
+        held = []
+        page.route("**/api/donations/checks/*", lambda route: held.append(route) if route.request.method == "DELETE" else route.continue_())
+
+        open_document(page, base, ids["corrected_doc"])
+        page.locator("#doc2-donate-button").click()
+        expect(page.locator("#doc2-donate-state")).to_have_text("In your donation")
+        assert len(checks(manager, ids["corrected_doc"])) == 1
+        page.locator("#doc2-donate-remove").click()
+        page.locator("#confirm-accept").click()
+        for _ in range(100):  # Until the page's DELETE has reached the route.
+            if held:
+                break
+            page.wait_for_timeout(50)
+        assert len(held) == 1 and len(checks(manager, ids["corrected_doc"])) == 1
+
+        # While the DELETE is held, the same record is corrected and saved; that draws the page's record again and reads the region again.
+        page.locator("#doc2-decision").get_by_role("button", name="Correct…", exact=True).click()
+        page.locator(".doc2-fields").get_by_role("button", name="Correct purchase date").click()
+        form = page.locator("#doc2-decision .cc-form")
+        form.get_by_label("Purchase date").fill((date.today().replace(day=1) - timedelta(days=20)).isoformat())
+        expect(form.locator(".cc-preview-row").first).to_be_visible(timeout=10000)
+        with page.expect_response(lambda reply: reply.request.method == "GET" and "/api/donations/records/" in reply.url):
+            form.get_by_role("button", name="Save").click()  # The page draws the corrected record, and the region reads the server again.
+        expect(page.locator(".doc2-fields .status-badge", has_text="Changed by")).to_have_count(2)  # The total (seeded) and now the date.
+        expect(page.locator("#doc2-donate-state")).to_have_text("In your donation")  # Still the held DELETE's check, as far as the page knows.
+        assert len(held) == 1
+
+        held.pop().continue_()
+        expect(page.locator("#doc2-donate-button")).to_be_visible()
+        assert page.locator("#doc2-donate-state, #doc2-donate-open, #doc2-donate-remove").count() == 0
+        assert checks(manager, ids["corrected_doc"]) == []
         assert failures == [], failures
         browser.close()
 
