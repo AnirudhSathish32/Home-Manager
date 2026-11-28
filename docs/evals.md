@@ -416,7 +416,7 @@ results.
 **Why review data isn't ground truth**
 - `record_corrections` covers only some record types, and statement lines have no field-level correction trail.
 - Records with no issues are verified automatically, so no person ever looked at them.
-- **Count it** accepts a whole record; it doesn't show that each field was checked.
+- **Confirm** accepts a whole record; it doesn't show that each field was checked.
 
 Corrections alone would mostly label fields that were already wrong, so donation needs an explicit check.
 
@@ -432,14 +432,21 @@ Corrections alone would mostly label fields that were already wrong, so donation
 - **Redaction.** The donor can black out areas (SSNs, full account numbers) by dragging. A bounded child process burns
   the boxes into the page images (`documents/donation_worker.py`), so a redacted PDF becomes an image PDF.
 - **No side effects.** A check never changes the ledger, review status or filing. The page isn't available in a shared
-  library.
+  library or the family view.
 - **Not donatable yet:** files split into several receipts, and documents combined from several images.
+- **Receipts, bills and pay stubs.** A bill's check is by its provider, its amounts and its lines; a statement can still
+  only be checked by hand ([open work](open-work.md)).
 
-**The export** is a zip under `<library>/Donations/exports`, downloaded through the app. It contains:
-- `originals/`;
-- `answers.json`: a versioned schema with each field's value and `checked`, plus rows and `rows_complete`;
-- `manifest.json`: per document, its kind, source kind and page count; per bundle, the app and extraction versions,
-  the donor's pseudonym and the model's pre-check proposal.
+**The export** is a zip under `<library>/Donations/exports` (`donation-<12 hex>.zip`), downloaded through the app. It
+holds `manifest.json` and, for each document, a folder `cases/<case id>/` with:
+- `original.<png|jpg|pdf>`: the preserved original, or the copy with the blacked-out areas burned in;
+- `answers.json`: a versioned schema with each field's value and state (`correct`, `fixed` or `unchecked`), plus the rows
+  and `rows_complete`;
+- `proposal.json`: what the model read before the check.
+
+The manifest has the bundle's `format`, `bundle_id`, `donor` (the pseudonym) and `created_at`, and per case: `case_id`,
+`document_type` (`receipt`, `bill`, `paystub` or a statement kind), `source_kind`, `redacted`, `pages`, `original`,
+`extraction_version`, `home_currency`, `answers_format` and `answers_from`.
 
 The app makes no network request for donation. The donor sends the zip by hand (USB) or over a private channel,
 ideally inside an encrypted 7-Zip whose password is shared separately.
@@ -451,6 +458,54 @@ ideally inside an encrypted 7-Zip whose password is shared separately.
 - **Retention and withdrawal:** the retention period is stated, and a donor's cases are deleted on request.
 - **Identity:** a pseudonymous donor id (`d07`).
 - **Other people:** donors remove documents naming people they're not comfortable sharing.
+
+### Donating from the document page
+
+A receipt, a bill or a pay stub you have already confirmed can be donated without checking it field by field again.
+Your confirmation was that check. The document page's donation region (`#doc2-donate`, [ui](ui.md#the-document-page))
+and the Donate page's bulk panel build the same finished check; `documents/donation_answers.py` decides each field.
+
+- **What counts as a review.** Only your own **Confirm** (the latest review event of the record goes from needs review or
+  proposed to verified, made by you). A record the app verified itself, or one whose Reject you undid, is not one: no
+  value of it is called correct. **Check and donate** on its page opens the Donate page for that document, where
+  **Start checking** makes a draft you check by hand; nothing is created before that click.
+- **How the answers are built.** From the record as it stands, field by field. A value you corrected is `fixed`
+  with your value; a value you left as read is `correct`. For a receipt the rows are the record's current rows
+  (a row you deleted is gone, a price you changed is `fixed`), and the check lists them complete. A record that isn't confirmed by
+  you but has a correction of yours gives only that correction as `fixed`; every other field is `unchecked`, never
+  `correct`.
+- **Worked out by the app.** Some values are never read from the document: a receipt's tip worked out from two printed
+  lines, a subtotal the app filled in when none is printed, a bill's new charges or amount due worked out or
+  substituted, and a pay stub's taxes and deductions worked out from its lines. They are never `correct` in a donation:
+  the check says `unchecked` for them and its view marks each "Worked out by the app, not read from the document, so
+  it isn't checked." A value of that kind you corrected yourself is yours, so it is `fixed`. On a check you make by
+  hand the same marker is advice ("Worked out by the app: check whether the document prints it"); you still decide the state.
+- **Rebuilt, and refused.** A built check follows the record: it is built again whenever you open it and when you save a
+  donation file, so a later correction shows up in the donated answers. If the record is no longer confirmed by you
+  (for a check built from a review), was rejected, was read again, or lost its page images, the check says so and the
+  donation file refuses it, naming each such check and writing nothing. Remove it from the document page and donate
+  it again.
+- **Locked answers, free boxes.** A built check's answers stay locked. You can black out areas and choose the file type
+  (Source), and Save keeps the check built from your review. **Edit answers here** (asks first) turns it into a draft
+  to check by hand: values stay, and every field marked correct from your review goes back to Not checked.
+- **Opened.** A check added from a document page or in bulk starts Not opened. Open it to see the page and black out
+  account numbers or other details. The list shows a **Not opened** mark and counts them under **Save donation file**;
+  the file itself is still saved if you leave them.
+- **By file type.** The Donate page's bulk panel counts your confirmed receipts and pay stubs by how they were
+  captured: phone photo, scan, PDF with text and scanned PDF (the same rule that sets Source when you donate, so the
+  counts and the stored types agree). **Add** takes one type and **Add all** every type, in batches so the page
+  stays responsive; a record that can't be donated is listed by name with the reason and the rest go on. Records
+  that are donatable but not confirmed by you are counted separately ("not reviewed by you"). Adding changes nothing in your ledger.
+- **What the list shows.** Every finished or draft check, whichever way it was made: its file type, **From your review** or
+  **Checked here**, and its status. The list remembers the donation file each check last went into ("In
+  donation-….zip"). Only finished checks not yet in a file are ticked, at most 200 (a file holds 200 documents); with
+  more ticked, **Save donation file** refuses on the page.
+- **Each case says how it was answered.** The manifest's `answers_from` is `review` for a built check and `check` for one
+  checked by hand; the suite's intake keeps it with the case and lists it. An older bundle without it is `check`.
+- **Trash.** Moving a document to Trash deletes its donation checks and their page images ([documents](documents.md#trash)),
+  so a document restored from Trash is offered again, and ticked again even if it was already in a donation file.
+  A check left on a document that was in Trash before this feature stays until you empty Trash and can't be donated meanwhile.
+- **Retention.** Removing a check deletes its row and page images; nothing is sent anywhere.
 
 ## The private corpus
 

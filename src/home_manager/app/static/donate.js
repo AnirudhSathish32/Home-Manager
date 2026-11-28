@@ -3,6 +3,8 @@
 // save a donation file the person hands over themselves. A check is a label for testing; it never changes records.
 const DONATE_TYPES = {receipt: "Receipt", bill: "Bill", bank_statement: "Bank statement", credit_card_statement: "Card statement", paystub: "Pay stub",
                       statement: "Statement", income_record: "Pay stub"};
+const DONATE_SOURCES = {phone_photo: "Phone photo", scan: "Scan", native_pdf: "PDF with text", image_pdf: "Scanned PDF"};
+const DONATE_FILE_LIMIT = 200;  // What one donation file holds (api.py DonationExport, donations.py MAX_BUNDLE_CASES).
 const DONATE_STATES = [["correct", "Correct"], ["fixed", "Fixed"], ["unchecked", "Not checked"]];
 const PAY_LINE_GROUPS = [["earnings", "Earnings"], ["pre_tax", "Before tax"], ["tax", "Tax"], ["post_tax", "After tax"], ["employer_paid", "Paid by employer"]];
 let donateCheck = null, donateImageURL = null, donateBoxes = [], donatePage = 1, donateRowsTouched = false;
@@ -45,22 +47,36 @@ function donationBadge(status) {
 }
 
 async function loadDonations() {
-  const data = await api("/api/donations");
+  const [data, bulk] = await Promise.all([api("/api/donations"), api("/api/donations/from-review")]);
   const checks = $("donate-checks"), candidates = $("donate-candidates");
   checks.replaceChildren(); candidates.replaceChildren();
-  const names = Object.fromEntries(data.candidates.filter(row => row.check_id).map(row => [row.check_id, row.name]));
+  let ticks = DONATE_FILE_LIMIT, notOpened = 0;  // Only finished checks not yet in a file are pre-ticked, at most what one file holds.
   for (const check of data.checks) {
+    const finished = check.status === "checked", fresh = finished && !check.exported_in;
     const row = document.createElement("tr"), pick = document.createElement("td"), box = document.createElement("input");
-    box.type = "checkbox"; box.value = check.id; box.checked = check.status === "checked"; box.disabled = check.status !== "checked";
-    box.setAttribute("aria-label", `Include ${names[check.id] || "this document"}`); pick.append(box); row.append(pick);
-    const name = document.createElement("td"), link = element("a", names[check.id] || `Document ${check.document_id}`);
+    box.type = "checkbox"; box.value = check.id; box.disabled = !finished;
+    box.checked = fresh && ticks > 0; if (box.checked) ticks -= 1;
+    box.setAttribute("aria-label", `Include ${check.name}`); pick.append(box); row.append(pick);
+    const name = document.createElement("td"), link = element("a", check.name);
     link.href = `#/donate/${check.id}`; name.append(link); row.append(name);
-    cell(row, DONATE_TYPES[check.document_type]);
-    const state = document.createElement("td"); state.append(donationBadge(check.status)); row.append(state);
+    cell(row, DONATE_TYPES[check.document_type]); cell(row, DONATE_SOURCES[check.source_kind]);
+    cell(row, check.built_from ? "From your review" : "Checked here");
+    const state = document.createElement("td"); state.append(donationBadge(check.status));
+    if (finished && !check.opened_at) {  // OD-7: a check added from a document page or in bulk is drawn by the person only once they open it.
+      row.dataset.notOpened = ""; notOpened += 1;
+      state.append(" ", statusBadge("donation_not_opened"));
+    }
+    if (check.exported_in) state.append(element("small", `In ${check.exported_in}`, "donate-in-file"));
+    row.append(state);
     const when = document.createElement("td"); when.append(element("time", dateText(check.updated_at.slice(0, 10)))); row.append(when);
     checks.append(row);
   }
-  if (!data.checks.length) tableMessage(checks, 5, "No documents checked yet. Choose one below to start.");
+  if (!data.checks.length) tableMessage(checks, 7, "No documents checked yet. Add the ones you've confirmed above, or choose one below to start.");
+  showDonateSelection();
+  const reminder = $("donate-review-reminder");
+  reminder.hidden = !notOpened;
+  reminder.textContent = notOpened ? `${notOpened} check${notOpened === 1 ? "" : "s"} not opened yet. Open ${notOpened === 1 ? "it" : "each"} to black out account numbers and other details before you save the donation file.` : "";
+  showDonateBulk(bulk);
   for (const item of data.candidates) {
     const row = document.createElement("tr");
     cell(row, item.name); cell(row, DONATE_TYPES[item.record_type]);
@@ -79,10 +95,56 @@ async function loadDonations() {
   if (!data.candidates.length) tableMessage(candidates, 4, "No receipts, statements or pay stubs have been read from a document yet.");
 }
 
+function donateTicked() { return [...document.querySelectorAll("#donate-checks input:checked")]; }
+function showDonateSelection() {
+  const count = donateTicked().length, line = $("donate-selection");
+  line.textContent = `${count} ticked · a file holds at most ${DONATE_FILE_LIMIT}`;
+  line.dataset.over = count > DONATE_FILE_LIMIT ? "true" : "false";
+}
+$("donate-checks").addEventListener("change", showDonateSelection);
+
+// Bulk: documents confirmed by the person, added by file type. The server answers in batches (a time budget), so the page asks again from the cursor.
+function showDonateBulk(bulk) {
+  for (const kind of Object.keys(DONATE_SOURCES)) {
+    const count = bulk.kinds[kind] || 0;
+    $(`donate-bulk-${kind}`).querySelector(".donate-bulk-count").textContent = `${count} waiting`;
+  }
+  const rest = $("donate-bulk-unreviewed");
+  rest.hidden = !bulk.not_reviewed;
+  rest.textContent = bulk.not_reviewed ? `${bulk.not_reviewed} not reviewed by you. Open each on its document page and choose Check and donate; only a review you confirmed is added here.` : "";
+}
+
+async function donateBulkAdd(sourceKind) {
+  const buttons = [...document.querySelectorAll("#donate-bulk button")], status = $("donate-bulk-status"), skippedList = $("donate-bulk-skipped");
+  for (const button of buttons) button.disabled = true;
+  skippedList.replaceChildren();
+  let added = 0, after = null;
+  const skipped = [];
+  try {
+    for (;;) {
+      status.textContent = added || skipped.length ? `Adding… ${added} added so far.` : "Adding…";
+      const batch = await api("/api/donations/from-review", {method: "POST", body: JSON.stringify({source_kind: sourceKind, after})});
+      added += batch.added; skipped.push(...batch.skipped);
+      if (!batch.next || !batch.remaining || batch.next === after) break;  // Done, or no progress (never loop on one cursor).
+      after = batch.next;
+    }
+    status.textContent = `Added ${added} document${added === 1 ? "" : "s"}.${skipped.length ? ` ${skipped.length} could not be added:` : ""}`;
+  } catch (error) {
+    status.textContent = `Added ${added} document${added === 1 ? "" : "s"} before it stopped: ${error.message || error}`;
+  } finally {
+    for (const item of skipped) skippedList.append(element("li", `${item.name}: ${item.reason}`));
+    for (const button of buttons) button.disabled = false;
+  }
+  await loadDonations();
+}
+for (const kind of Object.keys(DONATE_SOURCES)) $(`donate-bulk-add-${kind}`).addEventListener("click", () => donateBulkAdd(kind));
+$("donate-bulk-all").addEventListener("click", () => donateBulkAdd(null));
+
 $("donate-export").addEventListener("click", async () => {
-  const button = $("donate-export"), ids = [...document.querySelectorAll("#donate-checks input:checked")].map(box => Number(box.value));
+  const button = $("donate-export"), ids = donateTicked().map(box => Number(box.value));
   const donor = $("donate-donor").value.trim();
   if (!ids.length) { notice("Tick at least one checked document to donate.", true); return; }
+  if (ids.length > DONATE_FILE_LIMIT) { notice(`A donation file holds at most ${DONATE_FILE_LIMIT} documents. You ticked ${ids.length}; untick ${ids.length - DONATE_FILE_LIMIT} and save again.`, true); return; }
   if (donor && !/^[a-z0-9-]{1,16}$/.test(donor)) { notice("The donor ID uses lowercase letters, digits and dashes, at most 16 characters.", true); $("donate-donor").focus(); return; }
   button.disabled = true;
   try {
@@ -94,6 +156,7 @@ $("donate-export").addEventListener("click", async () => {
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     notice(`Saved ${bundle.name} with ${bundle.cases} document${bundle.cases === 1 ? "" : "s"}. Hand it to the person collecting donations; nothing was sent.`);
+    await loadDonations();  // Each check now says which file it went into, and the next file starts from the ones that haven't.
   } catch (error) { notice(error, true); } finally { button.disabled = false; }
 });
 
@@ -111,10 +174,19 @@ async function openDonationCheck(id) {
   pages.parentElement.hidden = donateCheck.pages < 2;
   renderDonationFields(); renderDonationRows(); setDonateRedacting(false);
   await showDonationPage(1);
-  const locked = donateCheck.status === "checked";
+  // A finished check is locked until Change answers. A built check follows its record: its answers stay locked, and only the file type and
+  // the blacked-out areas can change (Edit answers here makes it a draft to check by hand).
+  const locked = donateCheck.status === "checked", built = Boolean(donateCheck.built_from);
   for (const control of $("donate-check-view").querySelectorAll(".record-pane input, .record-pane select, .record-pane .donate-check button, #donate-add-row, #donate-redact, #donate-clear-boxes, .donate-row-remove"))
-    control.disabled = locked;
-  $("donate-save").textContent = locked ? "Change answers" : "Save for later";
+    control.disabled = locked && !(built && ["donate-source-kind", "donate-redact", "donate-clear-boxes"].includes(control.id));
+  const note = $("donate-built-note");
+  note.hidden = !built; note.replaceChildren();
+  if (built) {
+    note.append(`This check follows your ${donateCheck.built_from === "review" ? "review" : "corrections"} of the record: it is rebuilt from the record when you open it and when you save a donation file, so its answers stay locked. You can black out areas and change the file type.`);
+    if (donateCheck.stale) note.append(" ", element("strong", `It can't be donated now: ${donateCheck.stale}`, "donate-built-stale"));
+  }
+  $("donate-edit-answers").hidden = !built;
+  $("donate-save").textContent = built ? "Save" : locked ? "Change answers" : "Save for later";
   $("donate-finish").hidden = locked;
   $("donate-check-title").focus({preventScroll: true});
 }
@@ -157,7 +229,14 @@ function renderDonationFields() {
       row.dataset.state = state; pressState(states, state);
     }, `Check ${field.label}`);
     input.addEventListener("input", () => { row.dataset.state = input.value === field.input ? row.dataset.state : "fixed"; pressState(states, row.dataset.state); });
-    const check = document.createElement("td"); check.append(states); row.append(check);
+    const check = document.createElement("td"); check.append(states);
+    if (donateCheck.worked_out?.includes(field.name)) {  // OD-8: the app worked this out, so it is never called correct (a built check) or advised on (by hand).
+      const worked = element("p", "", "donate-worked-out small muted");
+      worked.append(icon("calculator"), donateCheck.built_from ? "Worked out by the app, not read from the document, so it isn't checked."
+                                                               : "Worked out by the app: check whether the document prints it");
+      check.append(worked);
+    }
+    row.append(check);
     body.append(row);
   }
 }
@@ -215,6 +294,14 @@ function donationAnswers(finish) {
 
 async function saveDonationCheck(finish) {
   $("donate-error").textContent = "";
+  if (donateCheck.built_from) {  // Only the file type and the blacked-out areas; the server refuses answers for a check that follows its record.
+    try {
+      donateCheck = await api(`/api/donations/checks/${donateCheck.id}`, {method: "PUT", body: JSON.stringify({source_kind: $("donate-source-kind").value, redactions: donateBoxes})});
+    } catch (error) { $("donate-error").textContent = error.message; throw error; }
+    notice("Saved. Your blacked-out areas and file type are kept with the check.");
+    await openDonationCheck(donateCheck.id);
+    return;
+  }
   if (donateCheck.status === "checked") {  // Reopen: back to a draft that can be changed and finished again.
     await api(`/api/donations/checks/${donateCheck.id}/reopen`, {method: "POST"});
     await openDonationCheck(donateCheck.id);
@@ -226,6 +313,15 @@ async function saveDonationCheck(finish) {
   if (finish) { notice("Check finished. It's ready to donate."); location.hash = "#/donate"; }
   else { notice("Saved. You can finish this check later."); await openDonationCheck(donateCheck.id); }
 }
+$("donate-edit-answers").addEventListener("click", async () => {
+  if (!await confirmAction({title: "Edit the answers yourself?", message: "This check stops following your review. It becomes a draft you check field by field: values stay, but nothing is called correct until you say so.",
+                            confirmLabel: "Edit answers here"})) return;
+  const button = $("donate-edit-answers"); button.disabled = true;
+  try {
+    await api(`/api/donations/checks/${donateCheck.id}/reopen`, {method: "POST"});
+    await openDonationCheck(donateCheck.id);
+  } catch (error) { $("donate-error").textContent = error.message; } finally { button.disabled = false; }
+});
 for (const [id, finish] of [["donate-save", false], ["donate-finish", true]]) {
   $(id).addEventListener("click", async () => {
     const button = $(id); button.disabled = true;

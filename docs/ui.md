@@ -84,7 +84,7 @@ receipt.js, taxes.js, finance.js, library.js, processing.js, home.js and search.
 | `#/documents`, `#/documents/ID` | Documents and the document page | [documents](documents.md#browsing-the-library) |
 | `#/processing` | Processing | [Processing](#processing) |
 | `#/settings` | Settings | [Settings](#settings) |
-| `#/donate` | Donate documents | [evals](evals.md#donating-documents) |
+| `#/donate` | Donate documents | [Donate documents](#donate-documents) |
 
 - **Family view.** In the family view, only Today, To check, Receipts & statements, Documents, the document page,
   Processing, Settings, What If, Taxes and the family ledger's This month, Transactions, Bills and Accounts are offered
@@ -267,8 +267,9 @@ receipt.js, taxes.js, finance.js, library.js, processing.js, home.js and search.
 
 The sidebar in `index.html` follows these groups. Every `.nav-link` has an id, `data-route` and icon (the selector
 contract). Documents keeps its Inbox and Unfiled sub-links, which carry the counts the user relies on, and To check
-carries its count badge (`GET /api/review/counts`). Donate has no sidebar link; it's Settings › Donate, and `#/donate`
-still works. The icon rail hides the group labels, and the top-bar menu under 820px shows the same order. In the
+carries its count badge (`GET /api/review/counts`). Donate (`#nav-donate`, the gift icon) sits in the System group
+between Processing and Settings; it is hidden in a shared session and in the family view, and Settings › Donate counts
+what is ready. The icon rail hides the group labels, and the top-bar menu under 820px shows the same order. In the
 family view only the Home & things label hides with Inventory.
 
 ```
@@ -278,7 +279,7 @@ Taxes:          tabs This year · Built from · Write-offs · Jobs & pay stubs �
 Wealth & plans: Investments · Forecast · What If
 Home & things:  Inventory tabs Check-in · Items · Warranties · Returns · Item insights
 Records:        Receipts & statements · Documents · the document page
-Footer:         Ask · Processing (+ Data health tab) · Settings (+ Donate tab) · Who's here
+Footer:         Ask · Processing (+ Data health tab) · Donate · Settings (+ Donate tab) · Who's here
 ```
 
 Features that had no page live here: ledger health in Processing › Data health; reviewer settings in Settings ›
@@ -390,6 +391,13 @@ returns to the list with its filters, page and scroll position.
       are untouched (FR-13). Recording it again makes a new account that waits for Confirm.
   - **History:** `historyList` with the record's changes, then the readings.
   - **Details:** where the file is, versions and how the text was read.
+- **Donation region.** `#doc2-donate`, under the header and outside the pinned decision, for a receipt, bill or pay
+  stub on its latest version and not in Trash (nothing in the family view or a shared session). One secondary action by
+  state: **Donate** (a confirmed record: builds a finished check from your review), **Check and donate** (a record you
+  haven't confirmed: a link to the Donate page), **In your donation** with **Open**, **Remove** (asks first), the
+  stale reason and "Not opened yet: open it to black out details before you save a donation file", **Open check**
+  for a check made by hand, or an error with the button kept as Try again. Under 900px it's its own row under the
+  header. See [evals](evals.md#donating-from-the-document-page).
 - **Under 900px.** It's one column (header, source, tabs), and the decision pins to the bottom of the screen.
 - **Esc** closes the Correct form or the breakdown first, then goes back to the list.
 - **What it doesn't decide.** An earlier version or a document in Trash shows its record without a decision.
@@ -416,6 +424,27 @@ Settings' connection tests and backups.
   Technical details. A summary line counts each severity ("✓ No problems found" when none), and **Tax engines** lists
   each engine with Ready or Not ready and its note. The tab's name counts errors and warnings ("Data health, 2
   problems"); a failed check shows its error in the tab only and no count.
+
+### Donate documents
+
+`#/donate` (`donate.js`; the rules are in [evals](evals.md#donating-documents)) is a list and a check view.
+- **Landing.** Check and donate from a document page opens `#/donate?record=receipt:12` with the list under a **Check and
+  donate** panel: the document's name and a primary **Start checking** (`#donate-start-button`). Nothing is created
+  before that click; a record that already has a check goes straight to it.
+- **Add documents you've confirmed** (`#donate-bulk`). One row per file type (`#donate-bulk-<kind>`: the count waiting and
+  **Add**), **Add all** (the region's primary), `#donate-bulk-status` (`role="status"`, "Added N documents." and
+  progress while it goes), the names of any skipped with their reasons, and `#donate-bulk-unreviewed` ("N not reviewed
+  by you…"). The page asks for batches until none are left.
+- **Ready to donate.** Columns: tick, Document, Type, File type, From (**From your review** or **Checked here**), Status
+  and Checked. A finished check nobody opened carries a **Not opened** badge (`[data-not-opened]` on its row), and
+  `#donate-review-reminder` under **Save donation file** counts them. A check already in a file says "In
+  donation-….zip" and starts unticked; only finished checks not yet in a file are pre-ticked, at most 200, and
+  `#donate-selection` (`aria-live`) reads "N ticked · a file holds at most 200". **Save donation file** refuses more than 200
+  on the page, before any request. After it, the list reloads.
+- **A check built from a review** (`#donate-built-note`): its answers stay locked; a field the app worked out shows
+  `.donate-worked-out` beside Not checked. **Black out an area**, **Remove blacked-out areas** and Source stay usable;
+  **Save** keeps only those. **Edit answers here** (`#donate-edit-answers`, asks first) makes it a draft to check by
+  hand. A check by hand shows the same marker worded as advice.
 
 ### Settings
 

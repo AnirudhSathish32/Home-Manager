@@ -814,12 +814,29 @@
             <a id="donate-start-cancel" class="button" href="#/donate">Not now</a></div>
           <p id="donate-start-error" class="error-text" role="alert"></p>
         </section>
+        <!-- Documents you confirmed on their page can be added in bulk by file type: each becomes a finished check built from your review. -->
+        <section id="donate-bulk" class="panel" aria-labelledby="donate-bulk-title">
+          <h2 id="donate-bulk-title">Add documents you've confirmed</h2>
+          <p class="muted small">Receipts and pay stubs you confirmed on their document page. Each is added as a finished check built from your review. Nothing is saved to a donation file until you choose Save donation file.</p>
+          <ul class="donate-bulk-kinds">
+            <li id="donate-bulk-phone_photo"><span class="donate-bulk-label">Phone photos</span><span class="donate-bulk-count muted"></span><button id="donate-bulk-add-phone_photo" class="small" type="button">Add</button></li>
+            <li id="donate-bulk-scan"><span class="donate-bulk-label">Scans</span><span class="donate-bulk-count muted"></span><button id="donate-bulk-add-scan" class="small" type="button">Add</button></li>
+            <li id="donate-bulk-native_pdf"><span class="donate-bulk-label">PDFs with text</span><span class="donate-bulk-count muted"></span><button id="donate-bulk-add-native_pdf" class="small" type="button">Add</button></li>
+            <li id="donate-bulk-image_pdf"><span class="donate-bulk-label">Scanned PDFs</span><span class="donate-bulk-count muted"></span><button id="donate-bulk-add-image_pdf" class="small" type="button">Add</button></li>
+          </ul>
+          <div class="donate-actions"><button id="donate-bulk-all" class="primary" type="button">Add all</button></div>
+          <p id="donate-bulk-status" class="muted small" role="status"></p>
+          <ul id="donate-bulk-skipped" class="donate-skipped small"></ul>
+          <p id="donate-bulk-unreviewed" class="muted small" hidden></p>
+        </section>
         <section class="panel" aria-labelledby="donate-ready-title"><h2 id="donate-ready-title">Ready to donate</h2>
           <p class="muted small">Only checked documents can be donated. The file holds each original (with any parts you blacked out), your checked answers, and what Home Manager read.</p>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Include</span></th><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Checked</th></tr></thead>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Include</span></th><th scope="col">Document</th><th scope="col">Type</th><th scope="col">File type</th><th scope="col">From</th><th scope="col">Status</th><th scope="col">Checked</th></tr></thead>
             <tbody id="donate-checks"></tbody></table></div>
+          <p id="donate-selection" class="muted small" aria-live="polite"></p>
           <div class="donate-actions"><label class="inline-field">Donor ID <input id="donate-donor" maxlength="16" pattern="[a-z0-9-]{1,16}" placeholder="optional, e.g. d07" aria-describedby="donate-donor-hint"></label>
             <button id="donate-export" class="primary" type="button">Save donation file</button></div>
+          <p id="donate-review-reminder" class="donate-reminder small" hidden></p>
           <p id="donate-donor-hint" class="muted small">The ID the person collecting donations gave you. Leave it blank if you don't have one.</p>
         </section>
         <section class="panel" aria-labelledby="donate-candidates-title"><h2 id="donate-candidates-title">Documents you can check</h2>
@@ -844,6 +861,7 @@
             <p class="muted small">Black out account numbers, Social Security numbers and anything else you'd rather not share: drag across it on the page. Only the donated copy is changed.</p>
           </section>
           <section class="inspector-pane record-pane" aria-labelledby="donate-answers-heading">
+            <p id="donate-built-note" class="donate-built-note small" hidden></p>
             <div class="pane-heading"><h2 id="donate-answers-heading">Values</h2>
               <label class="inline-field">Source <select id="donate-source-kind"><option value="phone_photo">Phone photo</option><option value="scan">Scan</option><option value="native_pdf">PDF with text</option><option value="image_pdf">Scanned PDF</option></select></label></div>
             <div class="table-wrap"><table class="data-table donate-fields"><thead><tr><th scope="col">Value (as Home Manager read it)</th><th scope="col">On the document</th><th scope="col">Check</th></tr></thead>
@@ -855,6 +873,7 @@
               <label class="check-field"><input id="donate-rows-complete" type="checkbox"> Every row on the document is listed, once, with the right values</label></div>
             <div class="donate-decision">
               <p id="donate-error" class="error-text" role="alert"></p>
+              <button id="donate-edit-answers" type="button" hidden>Edit answers here</button>
               <button id="donate-save" type="button">Save for later</button>
               <button id="donate-finish" class="primary" type="button">Finish check</button>
             </div>

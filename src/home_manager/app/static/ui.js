@@ -133,6 +133,7 @@ const STATUS = {
   ready_to_import: ["Ready to import", "neutral", null], in_trash: ["In Trash", "neutral", null], process_failed: ["Couldn't process", "danger", "octagon"],
   // Donation checks (Donate documents): being checked, or finished and ready to donate.
   donation_draft: ["Being checked", "neutral", "clock"], donation_checked: ["Ready to donate", "positive", "check-circle"],
+  donation_not_opened: ["Not opened", "warning", "alert"],
   // Tax Zen (finance/tax_zen.py status_of): where the year ends against the household's aim.
   tax_zen: ["Tax Zen", "positive", "check-circle"], tax_watch: ["Close · watch it", "info", "clock"], tax_at_risk: ["On track · could turn", "warning", "clock"],
   tax_action: ["Change recommended", "warning", "alert"], tax_review: ["Check the return first", "warning", "alert"],
