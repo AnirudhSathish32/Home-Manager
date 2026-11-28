@@ -58,6 +58,17 @@ slices:
     notes: >-
       rebuild returns (answers, stale reason, worked_out); stale is the reason text, not a boolean. docs/evals.md manifest
       label and stale wording left to SL-07 (P13).
-  SL-05: {status: todo}
+  SL-05:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 34e042e
+    end_head: ea26213  # code 6bf667c, handoff ea26213
+    verification: >-
+      Orchestrator rerun 2026-11-28: the plan's SL-05 command plus tests/test_donate_from_review.py (shared fixture changed)
+      88 passed, exit 0; plan hash matches; donations.py diff read (per-record try into skipped, cursor, BULK_SECONDS budget).
+    notes: >-
+      Extra helper reviewed_candidates() shared by counts and Add; BULK_LIMIT/BULK_SECONDS module constants; family-view 409 on
+      the bulk routes relies on SL-03's Manager.donations() guard.
   SL-06: {status: todo}
   SL-07: {status: todo}
