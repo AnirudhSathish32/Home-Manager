@@ -121,6 +121,16 @@ slices:
       (082 id AUTOINCREMENT; donate/start clean up only rows matching (type, id, hash, created_at); POST/DELETE results drawn
       only while doc2, donateTurn and donateKey are unchanged).
     notes: "fixes for code review round 1 (R1-1, R1-2)"
+  SL-10:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: bda6a61
+    end_head: 29fa4f0  # code 31d2c64, handoff 29fa4f0
+    verification: >-
+      Orchestrator rerun 2026-11-28: the six feature browser files 22 passed; diff read (finished Donate/Remove on the same
+      document and record refetch when the turn moved on; other documents/records still never drawn or acted on).
+    notes: "fix for code review round 2 (R2-1 MINOR)"
 final_verification:
   date: 2026-11-28
   head: 601d294
@@ -146,3 +156,9 @@ code_review:
     findings:
       - {id: R1-1, severity: MAJOR, area: "donations.donate failed worker deletes a reused check id (another record's check)", disposition: fixed SL-09 (AUTOINCREMENT + identity-checked cleanup; 3 regression tests)}
       - {id: R1-2, severity: MAJOR, area: "document_v2.js late Donate POST redraws another document's region", disposition: fixed SL-09 (live() guard on POST, error and Remove; held-request browser test)}
+  round_2:
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, range a54cba1..bda6a61, risk HIGH
+    task: review-code-donate-from-viewer-r2
+    verdict: PASS WITH MINOR (R1-1 and R1-2 resolved; no BLOCKER or MAJOR)
+    findings:
+      - {id: R2-1, severity: MINOR, area: "document_v2.js Remove refresh skipped when the same record's turn advanced", disposition: fixed SL-10, orchestrator verified (no further review round per the fix loop)}
