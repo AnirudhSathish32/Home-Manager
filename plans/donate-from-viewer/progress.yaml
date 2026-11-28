@@ -173,3 +173,13 @@ final_verification_after_review:
   ruff: 2 known findings only
   mypy: 13 known errors only
   review: round 1 REQUEST CHANGES (2 MAJOR, fixed SL-09); round 2 PASS WITH MINOR (fixed SL-10, orchestrator verified)
+post_acceptance_fix:
+  date: 2026-11-28
+  commit: 32c33ca
+  what: "Move and Delete on a document page opened by its address (library.js loads the folder catalog when no list has); found in validation as D1"
+  regression_test: tests/test_donate_from_viewer_browser.py::test_donate_from_the_document_page_states_remove_and_trash (fails without the fix with "reading 'stores'")
+  full_suite: 54 failed, 5184 passed, 133 skipped, 20 errors (52 min); the 67 failing ids equal the baseline, none new
+  note: >-
+    tests/test_records_v2_browser.py::test_records_v2_filters_strip_read_all_and_trash and
+    tests/test_browser.py::test_real_browser_configures_scans_and_inspects_versions (opt-in browser tests) fail with and
+    without the fix, and also at f5b43bb before this feature: pre-existing.
