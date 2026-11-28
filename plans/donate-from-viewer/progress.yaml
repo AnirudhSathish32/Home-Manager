@@ -70,5 +70,19 @@ slices:
     notes: >-
       Extra helper reviewed_candidates() shared by counts and Add; BULK_LIMIT/BULK_SECONDS module constants; family-view 409 on
       the bulk routes relies on SL-03's Manager.donations() guard.
-  SL-06: {status: todo}
+  SL-06:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 7133d7b
+    end_head: e77456c  # code 5cae040, handoff e77456c
+    verification: >-
+      Orchestrator rerun 2026-11-28: the plan's SL-06 browser command 17 passed (15 baseline + 2 new), exit 0; plan hash
+      matches; document_v2.js diff read (region hidden for statements, earlier versions, Trash, family and shared views;
+      redrawn after decisions, corrections, Trash and Restore).
+    notes: >-
+      Earlier version made for real in a different order (read in the Inbox, rewrite and rescan, then record the version read),
+      because a recorded document is always filed out of the Inbox. Pre-existing bug found, outside the slice: opening a
+      document page by URL and choosing More > Delete throws (the Delete dialog needs the folder catalog only the Documents
+      list loads).
   SL-07: {status: todo}
