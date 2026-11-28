@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 import uuid
 import zipfile
 
@@ -38,6 +39,7 @@ ORIGINAL_EXTENSIONS = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".pdf": "pd
 DONOR = re.compile(r"[a-z0-9-]{1,16}")
 MAX_BOXES, MAX_BUNDLE_CASES = 50, 200
 WORKER_SECONDS = 120
+BULK_LIMIT, BULK_SECONDS = 25, 20  # A bulk request tries this many records or stops after about this many seconds, whichever comes first.
 
 
 def utc_stamp():
@@ -337,6 +339,96 @@ class Donations:
                 return {**state, "action": "donate"}
         except ValueError as exc:
             return {**state, "action": None, "reason": str(exc)}
+
+    # Bulk by file type (docs/evals.md "Donating documents") --------------------------------------
+
+    BULK_TYPES = ("income_record", "receipt")  # In cursor order: the cursor "receipt:123" sorts by (record type, id).
+
+    @staticmethod
+    def cursor(after):
+        """(record type, id) of a bulk cursor such as "receipt:123", or None."""
+        if after is None:
+            return None
+        record_type, _, number = str(after).partition(":")
+        if record_type not in Donations.BULK_TYPES or not number.isdigit():
+            raise ValueError("That isn't a place in the donation list.")
+        return record_type, int(number)
+
+    def reviewed_candidates(self, after=None):
+        """The records Donate could build a check for right now, after the cursor, in (record type, id) order: each {record_type, id, name, kind,
+        confirmed}. One SQL per table that restates proposal() and buildable() (segment 0, not in Trash, the latest version, a succeeded reading
+        with one receipt, its type unchanged, no confirmed image group, no check yet, verified, PDF within the page limit) so counting stays cheap;
+        a mismatch only shows a record here that donate() then refuses, which add_reviewed reports in skipped. `confirmed` is confirmed_by_you in SQL."""
+        cursor = self.cursor(after)
+        found = []
+        with self.store.connection() as db:
+            grouped = {row[0] for row in db.execute("SELECT p.occurrence_id FROM document_group_pages p JOIN document_groups g ON g.id=p.group_id "
+                                                    "WHERE g.status='confirmed'")}
+            for record_type in self.BULK_TYPES:
+                if cursor and record_type < cursor[0]:
+                    continue
+                kinds = RECORD_DOCUMENT_TYPES[record_type]
+                matching = "json_extract(e.result_json,'$.normalized.document_type')=r.document_kind AND " if record_type == "receipt" else ""
+                for row in db.execute(
+                        f"SELECT r.id,r.document_id,o.relative_path,r.review_source='user' AND EXISTS(SELECT 1 FROM review_events v WHERE v.id="
+                        "(SELECT MAX(id) FROM review_events WHERE record_type=? AND record_id=r.id) AND v.new_status='verified' "
+                        "AND v.previous_status IN ('needs_review','proposed')) AS confirmed,"
+                        "json_extract(p.result_json,'$.exif_orientation') AS exif,"
+                        "CASE WHEN lower(o.relative_path) LIKE '%.pdf' THEN (SELECT json_group_array(json_extract(g.value,'$.method')) "
+                        "FROM json_each(p.result_json,'$.pages') g) END AS methods "
+                        f"FROM {RECORD_TABLES[record_type]} r JOIN occurrences o ON o.id=r.document_id JOIN extraction_runs e ON e.id=r.extraction_run_id "
+                        "LEFT JOIN parse_runs p ON p.id=e.parse_run_id "
+                        f"WHERE COALESCE(r.segment,0)=0 AND o.deleted_at IS NULL AND r.blob_hash=o.current_hash AND r.review_status='verified' "
+                        f"AND e.status='succeeded' AND e.result_json IS NOT NULL AND COALESCE(json_array_length(e.result_json,'$.segments'),0)=0 AND {matching}"
+                        f"json_extract(e.result_json,'$.normalized.document_type') IN ({','.join('?' * len(kinds))}) "
+                        "AND (lower(o.relative_path) NOT LIKE '%.pdf' OR COALESCE(json_array_length(p.result_json,'$.pages'),0)<=?) "
+                        "AND NOT EXISTS(SELECT 1 FROM donation_checks c WHERE c.record_type=? AND c.record_id=r.id AND c.blob_hash=r.blob_hash)"
+                        + (" AND r.id>?" if cursor and cursor[0] == record_type else "") + " ORDER BY r.id",
+                        (record_type, *kinds, MAX_PAGES, record_type, *([cursor[1]] if cursor and cursor[0] == record_type else []))):
+                    suffix = extension(row["relative_path"])
+                    if suffix not in ORIGINAL_EXTENSIONS or row["document_id"] in grouped:
+                        continue
+                    found.append({"record_type": record_type, "id": row["id"], "name": row["relative_path"].replace("\\", "/").rsplit("/", 1)[-1],
+                                  "confirmed": bool(row["confirmed"]),
+                                  "kind": source_kind(suffix == ".pdf", json.loads(row["methods"] or "[]"), row["exif"])})
+        return found
+
+    def reviewed_counts(self):
+        """{"kinds": {phone_photo, scan, image_pdf, native_pdf: records you confirmed}, "not_reviewed": the donatable verified records you didn't
+        (verified automatically, or a Reject undone)}."""
+        kinds, not_reviewed = dict.fromkeys(SOURCE_KINDS, 0), 0
+        for record in self.reviewed_candidates():
+            if record["confirmed"]:
+                kinds[record["kind"]] += 1
+            else:
+                not_reviewed += 1
+        return {"kinds": kinds, "not_reviewed": not_reviewed}
+
+    def add_reviewed(self, source_kind=None, after=None, limit=BULK_LIMIT):
+        """Donate the records you confirmed of one file type (all types when None), in (record type, id) order after the cursor `after`, until `limit`
+        were tried or about BULK_SECONDS passed (each record's page worker may run 120 s, so the page hears back often; the cursor makes stopping early
+        safe). A record that fails goes to skipped with its document's name and a plain reason, and the batch goes on. Returns {added, skipped, next
+        (the last record tried, or None), remaining (eligible records after it)}."""
+        if source_kind is not None and source_kind not in SOURCE_KINDS:
+            raise ValueError("Choose phone photo, scan, PDF with text or scanned PDF.")
+        started = time.monotonic()
+        added, skipped, last = 0, [], None
+        for record in self.reviewed_candidates(after):
+            if not record["confirmed"] or source_kind not in (None, record["kind"]):
+                continue
+            last = f"{record['record_type']}:{record['id']}"
+            try:
+                self.donate(record["record_type"], record["id"])
+                added += 1
+            except ValueError as exc:
+                skipped.append({"name": record["name"], "reason": str(exc)})
+            except Exception as exc:  # One record's trouble never stops the batch.
+                log_failure(log, "bulk donation", exc, record=last)
+                skipped.append({"name": record["name"], "reason": "It couldn't be donated. Try again."})
+            if added + len(skipped) >= limit or time.monotonic() - started >= BULK_SECONDS:
+                break
+        remaining = sum(1 for record in self.reviewed_candidates(last or after) if record["confirmed"] and source_kind in (None, record["kind"])) if last else 0
+        return {"added": added, "skipped": skipped, "next": last, "remaining": remaining}
 
     def donated(self, record_type, record_id):
         """Donate, then the record's state, and whether this call made the check (a check already there is returned untouched)."""

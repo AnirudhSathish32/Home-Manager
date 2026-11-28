@@ -262,6 +262,12 @@ class DonationDonate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class DonationFromReview(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    source_kind: Literal["phone_photo", "scan", "native_pdf", "image_pdf"] | None = None
+    after: str | None = Field(default=None, pattern=r"^(receipt|income_record):[0-9]{1,18}$")
+
+
 class DonationField(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str | None = Field(default=None, max_length=200)
@@ -1309,6 +1315,16 @@ def create_app(control: Path | None = None, token: str | None = None,
     def donate_record(record_type: str, record_id: int, value: DonationDonate):
         store()
         return manager().donations().donated(record_type, record_id)
+
+    @app.get("/api/donations/from-review")
+    def donation_from_review():
+        store()
+        return manager().donations().reviewed_counts()
+
+    @app.post("/api/donations/from-review")
+    def donate_from_review(value: DonationFromReview):
+        store()
+        return manager().donations().add_reviewed(value.source_kind, value.after)
 
     @app.get("/api/donations/checks/{check_id}")
     def donation_check(check_id: int):
