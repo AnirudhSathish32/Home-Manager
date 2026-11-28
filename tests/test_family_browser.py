@@ -78,6 +78,7 @@ def test_profile_switch_family_view_and_settings(tmp_path):
             playwright.expect(spent).to_contain_text("149.00")
             playwright.expect(page.locator("#today-family-worth")).to_be_visible()
             playwright.expect(page.locator("#nav-investments")).to_be_hidden()  # Only the family ledger's pages join the family view.
+            playwright.expect(page.locator("#nav-donate")).to_be_hidden()  # Donating is the owner's own library's (FR-01).
             playwright.expect(page.locator("#today-needs")).to_contain_text("waiting for a person")
             # To check asks who the upload is for (test_review_v2_browser covers the decision in view).
             page.locator("#nav-review").click()
@@ -136,6 +137,7 @@ def test_profile_switch_family_view_and_settings(tmp_path):
                 page.screenshot(path=str(Path(os.environ["FAMILY_SCREENSHOT"]).with_name("family-settings.png")), full_page=True)
             page.locator("#profile-select").select_option(alex)
             playwright.expect(page.locator("#nav-transactions")).to_be_visible()
+            playwright.expect(page.locator("#nav-donate")).to_be_visible()  # Back in a personal profile.
             playwright.expect(page.locator("#family-section")).to_contain_text("The Parks reads this profile directly")
             page.locator("#profile-name").fill("Robin")
             page.locator("#profile-folder").fill(str(tmp_path / "robin"))

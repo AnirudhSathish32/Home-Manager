@@ -124,7 +124,7 @@ function cell(row, value, code = false) {
   return td;
 }
 // Shared-library session: a banner while one is open; the whole app reloads when it opens or ends.
-let sessionShown = null, sessionFailure = null;
+let sessionShown = null, sessionFailure = null, sharedSession = false;
 function renderSession(settings) {
   const session = settings.session, opening = settings.session_opening;
   if (opening?.status === "failed" && sessionFailure !== opening.id) {
@@ -144,6 +144,8 @@ function renderSession(settings) {
   }
   const changed = (session?.id || null) !== sessionShown;
   sessionShown = session?.id || null;
+  // Donating is the library owner's (docs/evals.md "Donating documents"): a shared library has no Donate link or document-page region.
+  sharedSession = Boolean(session); $("nav-donate").hidden = sharedSession;
   return changed;
 }
 async function sessionChanged() {

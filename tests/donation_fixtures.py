@@ -39,10 +39,12 @@ def draw(path, lines, form):
     return True
 
 
-def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", items=ITEMS, subtotal="11.50", tax="0.99", total="12.49", form="scan"):
+def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", items=ITEMS, subtotal="11.50", tax="0.99", total="12.49", form="scan", rewritten=False):
     """A receipt printing a subtotal, a tax and a total, read and recorded: {doc_id, record_id}. Its lines add up, so the app verifies it
     automatically (review_source 'automatic') and it needs no review. Pass another total to make it wait for review. `form` is one of FORMS; the
-    file's extension is the form's."""
+    file's extension is the form's. With rewritten the document stays in the Inbox (automatic filing off, as tests/test_pdf.py does) and is read, then
+    its Inbox file is rewritten and scanned again, and only then recorded: the document has two versions and the record belongs to the first, so its
+    page at that version is an earlier one (recording files only the version that was read; the document stays in the Inbox)"""
     _models(manager, model)
     lines = [merchant, "2026-09-22", "USD", f"Subtotal {subtotal}", f"Tax {tax}", f"Total {total}",
              *[f"{description} 1 @ {price} {price}" for description, price in items]]
@@ -65,7 +67,7 @@ def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI
                {"rewards": []}]
     if not name.endswith(FORMS[form]):
         name = name.rsplit(".", 1)[0] + FORMS[form]
-    doc_id = _record_file(manager, model, name, lines, outputs, form)
+    doc_id = _record_rewritten(manager, model, name, lines, outputs, form) if rewritten else _record_file(manager, model, name, lines, outputs, form)
     return {"doc_id": doc_id, "record_id": _record_id(manager, "receipts", doc_id)}
 
 
@@ -76,6 +78,35 @@ def _record_file(manager, model, name, lines, outputs, form):
     manager.start_inbox()
     manager.future.result(timeout=60)
     return next(doc["id"] for doc in manager.store.documents()["items"] if doc["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] == name)
+
+
+def _record_rewritten(manager, model, name, lines, outputs, form):
+    """_record_file without Inbox's automatic reading and filing: capture, read, rewrite the Inbox file and scan it again (a second version of the
+    same document, which stays in the Inbox), then record the version that was read."""
+    assert form in ("scan", "phone_photo"), "the fake vision model reads an image; a text PDF would be read without it"
+    original = model["config"]
+    model["config"] = original.model_copy(update={"organize_after_scan": False})
+    manager.configure_vision(model["config"])
+    path = manager.store.library.inbox / name
+    draw(path, lines, form)
+    manager.start_inbox()
+    manager.future.result(timeout=60)
+    doc_id = next(doc["id"] for doc in manager.store.documents()["items"] if doc["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] == name)
+    model["outputs"] = [vision_answer("\n".join(lines))]
+    parse = manager.start_receipt(doc_id)
+    manager.future.result(timeout=60)
+    first = manager.store.documents()["items"]
+    path.write_bytes(path.read_bytes() + b"rewritten")
+    manager.start_inbox()
+    manager.future.result(timeout=60)
+    doc = next(doc for doc in manager.store.documents()["items"] if doc["id"] == doc_id)
+    assert doc["folder"] == "Inbox" and doc["version_count"] == 2 and doc["current_hash"] != next(d for d in first if d["id"] == doc_id)["current_hash"]
+    model["outputs"] = outputs
+    manager.start_extraction(doc_id, parse["run_id"])
+    manager.future.result(timeout=60)
+    model["config"] = original  # Later records are filed again, as everywhere else.
+    manager.configure_vision(original)
+    return doc_id
 
 
 def record_paystub(manager, model, tax_line=False, name="stub-with-tax.png"):

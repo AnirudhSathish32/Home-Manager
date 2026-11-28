@@ -17,6 +17,19 @@ changed it.
   - the *why* as a needs-attention row;
   - the decision, `confirmCorrect()`.
   - The Correct form opens inside the header. Its preview list is capped at 40vh and scrolls inside itself.
+- **Donation region** (`#doc2-donate`, `doc2Donation` in `document_v2.js`): one quiet row between the sticky header and the tabs, so
+  it sits outside the pinned decision and Confirm and the Correct form's Save stay in view at 1366×768. A `gift` icon, one
+  sentence (`--text-sm`, `--text-secondary`) and secondary controls only; the page's primary stays Confirm. It follows the
+  server's `record_state` and shows nothing for a statement, a refused record, an earlier version, Trash, the family view or a
+  shared library. States:
+  - **Donate** (`#doc2-donate-button`; "Donating …" while the page images are made; a failure shows under the row as an alert and
+    the button reads **Try again**);
+  - **Check and donate** (`#doc2-donate-check`, a link to `#/donate?record=<type>:<id>`) when nothing was confirmed or corrected;
+  - **In your donation** (`#doc2-donate-state`) with **Open** (`#doc2-donate-open`) and **Remove** (`#doc2-donate-remove`, asks first
+    with Cancel focused), the check's stale reason in the warning tone when it can't be rebuilt, and "Not opened yet: open it to
+    black out details before you save a donation file" until the check view has opened it;
+  - **Open check** for a check made by hand on the Donate page.
+  Under 900px it is its own bordered row under the header, above the source (`order: -1`), never inside `#doc2-decision`.
 - **Tabs:** Record · History · Details. The URL keeps `?tab=`.
 - **Record rows:** `dl.doc2-fields`. Each row has a label (`--text-xs` secondary) and a value (`--text-sm`). A
   corrected field adds `provenanceBadge` (override). Find and Correct are text links.
@@ -38,4 +51,4 @@ changed it.
   blocked, no ledger record, needs review, verified, checked automatically, rejected (see the hand-off's table).
 - Also: earlier version (a banner, with the decision hidden), in Trash, a combined page, a proposed image group, and a
   split file.
-- **Family view:** the `member` param, with the preview off.
+- **Family view:** the `member` param, with the preview off and no donation region.

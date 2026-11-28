@@ -94,6 +94,7 @@
       <nav class="nav" aria-label="System">
         <button id="nav-ask" class="nav-link nav-button" type="button" data-icon="message" aria-controls="assistant-panel" aria-expanded="false" aria-keyshortcuts="Control+J"><span class="nav-label">Ask</span></button>
         <a id="nav-processing" class="nav-link" href="#/processing" data-route="processing" data-icon="activity"><span class="nav-label">Processing</span></a>
+        <a id="nav-donate" class="nav-link" href="#/donate" data-route="donate" data-icon="gift"><span class="nav-label">Donate</span></a>
         <a id="nav-settings" class="nav-link" href="#/settings" data-route="settings" data-icon="settings"><span class="nav-label">Settings</span></a>
       </nav>
       <!-- Who's here: the person changes and decisions are recorded under (core/actor.py). Shown when the profile has more than one. -->
@@ -712,6 +713,8 @@
             <div id="doc2-decision" class="doc2-pinned"></div>
             <p id="doc2-status" class="muted small" role="status" aria-live="polite"></p>
           </div>
+          <!-- The record's donation state (document_v2.js doc2Donation; docs/evals.md "Donating documents"): outside the header, so Confirm stays in view. -->
+          <div id="doc2-donate" class="doc2-donate" role="region" aria-label="Donation" aria-live="polite"></div>
           <div class="tabs doc2-tabs" role="tablist" aria-label="Record sections">
             <button id="doc2-tab-record" type="button" role="tab" aria-selected="true" aria-controls="doc2-panel-record">Record</button>
             <button id="doc2-tab-history" type="button" role="tab" aria-selected="false" aria-controls="doc2-panel-history" tabindex="-1">History</button>
@@ -803,6 +806,14 @@
       <div id="donate-list-view">
         <header class="page-header"><div><h1 id="donate-title" tabindex="-1">Donate documents</h1>
           <p class="page-subtitle">Help test how well Home Manager reads documents. Check a document against its original, then save a donation file and hand it over yourself. Nothing is sent from this computer, and checking never changes your records.</p></div></header>
+        <!-- Check and donate lands here from a document page (#/donate?record=receipt:12); nothing is created until Start checking. -->
+        <section id="donate-start" class="panel donate-start" aria-labelledby="donate-start-title" hidden>
+          <h2 id="donate-start-title">Check and donate</h2>
+          <p id="donate-start-note" class="muted small"></p>
+          <div class="donate-actions"><button id="donate-start-button" class="primary" type="button">Start checking</button>
+            <a id="donate-start-cancel" class="button" href="#/donate">Not now</a></div>
+          <p id="donate-start-error" class="error-text" role="alert"></p>
+        </section>
         <section class="panel" aria-labelledby="donate-ready-title"><h2 id="donate-ready-title">Ready to donate</h2>
           <p class="muted small">Only checked documents can be donated. The file holds each original (with any parts you blacked out), your checked answers, and what Home Manager read.</p>
           <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Include</span></th><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Checked</th></tr></thead>

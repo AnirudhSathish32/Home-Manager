@@ -45,12 +45,22 @@ def test_theme_fonts_and_narrow_menu(tmp_path):
             response = page.goto(f"{base}/#token=shell-test")
             assert response.headers["content-security-policy"] == CSP
             playwright.expect(page.locator("#today-panel")).to_be_visible()
-            # The sidebar groups follow docs/ui.md "Navigation"; Donate is a Settings tab, not a link.
+            # The sidebar groups follow docs/ui.md "Navigation"; Donate is in the System group, between Processing and Settings.
             assert page.locator(".sidebar .nav-group").all_inner_texts() == ["Money", "Taxes", "Wealth & plans", "Home & things", "Records"]
             assert page.locator(".sidebar nav[aria-label=Primary] .nav-link").evaluate_all("links => links.map(link => link.id)") == [
                 "nav-search", "nav-home", "nav-review", "nav-spending", "nav-transactions", "nav-bills", "nav-accounts", "nav-taxes",
                 "nav-investments", "nav-forecast", "nav-whatif", "nav-inventory", "nav-receipts", "nav-documents"]
-            assert page.locator("#nav-donate").count() == 0
+            assert page.locator(".sidebar nav[aria-label=System] .nav-link").evaluate_all("links => links.map(link => link.id)") == [
+                "nav-ask", "nav-processing", "nav-donate", "nav-settings"]
+            donate = page.locator("#nav-donate")
+            assert donate.get_attribute("data-route") == "donate" and donate.get_attribute("href") == "#/donate"
+            assert donate.locator("svg.nav-icon").count() == 1
+            playwright.expect(donate).not_to_have_attribute("aria-current", "page")
+            donate.click()
+            playwright.expect(page).to_have_url(f"{base}/#/donate")
+            playwright.expect(page.locator("#donate-panel")).to_be_visible()
+            playwright.expect(donate).to_have_attribute("aria-current", "page")
+            page.goto(f"{base}/#/home")
             assert page.evaluate(CANVAS).upper() == "#F7F6F3"
             page.evaluate("document.fonts.ready")
             assert page.evaluate("document.fonts.check('14px \"Plus Jakarta Sans\"')")
@@ -103,6 +113,9 @@ def test_theme_fonts_and_narrow_menu(tmp_path):
             toggle.click()
             playwright.expect(toggle).to_have_attribute("aria-expanded", "true")
             playwright.expect(page.locator("#nav-review")).to_be_visible()
+            # The sheet shows Donate in the same place: Ask, Processing, Donate, Settings.
+            assert page.locator("#sidebar-sheet nav[aria-label=System] .nav-link").evaluate_all(
+                "links => links.filter(link => link.getClientRects().length).map(link => link.id)") == ["nav-ask", "nav-processing", "nav-donate", "nav-settings"]
             page.locator("#nav-review").click()
             playwright.expect(page.locator("#review2-panel")).to_be_visible()
             playwright.expect(page.locator("#nav-review")).to_be_hidden()
