@@ -85,4 +85,17 @@ slices:
       because a recorded document is always filed out of the Inbox. Pre-existing bug found, outside the slice: opening a
       document page by URL and choosing More > Delete throws (the Delete dialog needs the folder catalog only the Documents
       list loads).
-  SL-07: {status: todo}
+  SL-07:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: a24aea2
+    end_head: 335388b  # code 76c88a2, handoff 335388b
+    verification: >-
+      Orchestrator rerun 2026-11-28: the plan's SL-07 browser command 7 passed, exit 0; docs check exit 0 (old sentence and
+      "Count it" gone, goal entry present, no heading removed); docs/evals.md "Donating from the document page" exists, so the
+      082 citation resolves; open-work diff read; plan hash matches.
+    notes: >-
+      Checks built from corrections are also labelled "From your review"; the bulk panel is always shown and its Add buttons stay
+      enabled at zero; a trashed document's reason shows in the save refusal, not the list row; worked-out tip and unprinted
+      subtotal browser cases set by SQL. Delete-by-URL bug recorded in docs/open-work.md.
