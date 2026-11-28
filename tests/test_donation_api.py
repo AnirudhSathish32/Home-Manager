@@ -125,3 +125,32 @@ def test_the_family_view_refuses_donation_state_and_donating(tmp_path):
             assert response.status_code == 409 and "family view holds other people's documents" in response.json()["detail"]
         with pytest.raises(RuntimeError, match="donate from your own profile"):
             manager.donations()
+
+
+def test_od7_the_check_views_own_request_marks_a_check_opened_once_and_nothing_else_does(app):
+    client, manager, model = app
+    receipt = record_receipt(manager, model)
+    confirm(manager, "receipt", receipt["record_id"])
+    check = client.post(f"/api/donations/records/receipt/{receipt['record_id']}", json={}).json()["check"]
+    assert check["opened_at"] is None
+    assert client.get(f"/api/donations/records/receipt/{receipt['record_id']}").json()["check"]["opened_at"] is None
+    assert [row["opened_at"] for row in client.get("/api/donations").json()["checks"]] == [None]
+    first = client.get(f"/api/donations/checks/{check['id']}").json()
+    assert first["opened_at"] and first["built_from"] == "review" and first["answers_from"] == "review" and first["stale"] is None
+    assert rows(manager)[0]["opened_at"] == first["opened_at"]
+    assert client.get(f"/api/donations/checks/{check['id']}").json()["opened_at"] == first["opened_at"]  # Kept, not set again.
+    assert [(row["name"], row["built_from"], row["opened_at"]) for row in client.get("/api/donations").json()["checks"]] == [("corner-deli.png", "review", first["opened_at"])]
+
+
+def test_saving_answers_on_a_built_check_through_the_api_is_a_400_and_a_box_is_saved(app):
+    client, manager, model = app
+    receipt = record_receipt(manager, model)
+    confirm(manager, "receipt", receipt["record_id"])
+    check = client.post(f"/api/donations/records/receipt/{receipt['record_id']}", json={}).json()["check"]
+    path = f"/api/donations/checks/{check['id']}"
+    refused = client.put(path, json={"fields": {"total_minor": {"text": "1.00", "state": "fixed"}}})
+    assert refused.status_code == 400 and "Edit answers here" in refused.json()["detail"]
+    saved = client.put(path, json={"redactions": [{"page": 1, "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}], "source_kind": "phone_photo"})
+    assert saved.status_code == 200 and saved.json()["source_kind"] == "phone_photo" and len(saved.json()["redactions"]) == 1
+    reopened = client.post(f"{path}/reopen")
+    assert reopened.status_code == 200 and (reopened.json()["built_from"], reopened.json()["status"]) == (None, "draft")

@@ -241,6 +241,80 @@ def test_intake_takes_a_bundle_once_admits_tunes_and_withdraws(extracted, tmp_pa
     assert corpus.cases(("pending", "admitted", "dropped")) == [] and "d07" in corpus.manifest()["withdrawn"]
 
 
+def labelled_bundle(tmp_path, local_model):
+    """One bundle holding a check built from a review and one checked by hand, on a synthetic library: its path."""
+    from donation_fixtures import confirm, record_receipt
+    from home_manager.app.manager import Manager
+    from home_manager.library.scanner import ScanLimits
+    manager = Manager(tmp_path / "control", ScanLimits(stability_seconds=0))
+    try:
+        manager.configure(str(tmp_path / "managed"))
+        built = record_receipt(manager, local_model)
+        confirm(manager, "receipt", built["record_id"])
+        built_check = manager.donations().donate("receipt", built["record_id"])
+        by_hand = record_receipt(manager, local_model, name="by-hand.png", merchant="HAND CAFE")
+        draft = manager.donations().start("receipt", by_hand["record_id"])
+        fields = {field["name"]: {"text": field["input"] or None, "state": "correct"} for field in draft["fields"]}
+        rows = [{"description": row["description"]["input"], "line_total_minor": row["line_total_minor"]["input"]} for row in draft["rows"]]
+        manager.donations().save(draft["id"], fields, rows=rows, rows_state="correct", rows_complete=True, finish=True)
+        exported = manager.donations().export([built_check["id"], draft["id"]], donor="d07")
+        path = tmp_path / exported["name"]
+        path.write_bytes(manager.donations().bundle_file(exported["name"]).read_bytes())
+        return path
+    finally:
+        manager.close()
+
+
+def test_sc12_a_bundle_labels_how_each_case_was_answered_and_intake_lists_it(tmp_path, local_model, capsys):
+    bundle = labelled_bundle(tmp_path, local_model)
+    with zipfile.ZipFile(bundle) as opened:
+        cases = json.loads(opened.read("manifest.json"))["cases"]
+    assert [case["answers_from"] for case in cases] == ["review", "check"]
+    corpus = Corpus.create(tmp_path / "corpus")
+    created = intake.add(corpus, bundle, rng=AlwaysTest())
+    assert [corpus.case(case_id).info.answers_from for case_id in created] == ["review", "check"]
+    for case_id in created:  # Stored in case.json, so it survives a reload.
+        assert json.loads((corpus.case(case_id).folder / "case.json").read_text(encoding="utf-8"))["answers_from"] in ("review", "check")
+    assert intake.main(["list", str(tmp_path / "corpus"), "--status", "pending"]) == 0
+    printed = {line.split()[0]: line.split()[5:7] for line in capsys.readouterr().out.splitlines()}  # The list is in case ID order.
+    assert printed == {case_id: [corpus.case(case_id).info.source_kind, corpus.case(case_id).info.answers_from] for case_id in created}
+    assert sorted(label for _, label in printed.values()) == ["check", "review"]
+
+
+def test_sc12_an_older_bundle_without_answers_from_intakes_as_check(tmp_path, local_model):
+    bundle = labelled_bundle(tmp_path, local_model)
+    older = tmp_path / "older.zip"
+    with zipfile.ZipFile(bundle) as source, zipfile.ZipFile(older, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "manifest.json":
+                manifest = json.loads(data)
+                for case in manifest["cases"]:
+                    del case["answers_from"]
+                data = json.dumps(manifest).encode()
+            target.writestr(name, data)
+    corpus = Corpus.create(tmp_path / "corpus")
+    created = intake.add(corpus, older, rng=AlwaysTest())
+    assert [corpus.case(case_id).info.answers_from for case_id in created] == ["check", "check"]
+    for case_id in created:  # A case.json written before the label existed still loads.
+        path = corpus.case(case_id).folder / "case.json"
+        info = json.loads(path.read_text(encoding="utf-8"))
+        del info["answers_from"]
+        path.write_text(json.dumps(info), encoding="utf-8")
+        assert corpus.case(case_id).info.answers_from == "check"
+    liar = tmp_path / "liar.zip"
+    with zipfile.ZipFile(bundle) as source, zipfile.ZipFile(liar, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "manifest.json":
+                manifest = json.loads(data)
+                manifest["bundle_id"], manifest["cases"][0]["answers_from"] = "other-bundle", "psychic"
+                data = json.dumps(manifest).encode()
+            target.writestr(name, data)
+    with pytest.raises(ValueError, match="answers_from"):
+        intake.add(Corpus.create(tmp_path / "second"), liar, rng=AlwaysTest())
+
+
 def test_intake_refuses_unsafe_or_foreign_bundles(tmp_path):
     corpus = Corpus.create(tmp_path / "corpus")
     unsafe = tmp_path / "unsafe.zip"

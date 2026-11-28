@@ -3,13 +3,17 @@
 Records are drawn, read by the fake models and recorded like tests/seed_documents.py does; the check rows are read back with SQL and
 parsed by Answers, never through the code under test."""
 
+import io
 import json
 import subprocess
+import zipfile
 
+from PIL import Image
 import pytest
 
 from donation_fixtures import answers_of, confirm, correct, record_paystub, record_receipt, reject_and_undo, row_of, snapshot, states, trash
 from home_manager.app.manager import Manager
+from home_manager.core.answers import Answers
 from home_manager.documents.donations import Donations
 from home_manager.library.scanner import ScanLimits
 from seed_documents import seed_bill
@@ -687,3 +691,303 @@ def test_od5_an_automatically_verified_receipt_with_a_manual_check_is_offered_ch
     restore(manager, receipt["doc_id"])
     state = manager.donations().record_state("receipt", receipt["record_id"])
     assert (state["action"], state["check"]) == ("check_and_donate", None) and checks(manager) == []
+
+
+# Built checks stay current, are saved and exported (FR-08 to FR-11, FR-13; SC-09 to SC-12, SC-14, SC-16; OD-7, OD-8, OD-12) ----------------------
+
+def exported(manager, check_ids):
+    """(the export's answer, {member: bytes} of its zip)."""
+    result = manager.donations().export(check_ids, donor="d07")
+    with zipfile.ZipFile(manager.donations().bundle_file(result["name"])) as bundle:
+        return result, {name: bundle.read(name) for name in bundle.namelist()}
+
+
+def export_files(manager):
+    folder = manager.donations().root / "exports"
+    return sorted(path.name for path in folder.glob("*")) if folder.exists() else []
+
+
+def answers_in(files, index=0):
+    """The Answers of the index-th case of an export."""
+    case = json.loads(files["manifest.json"])["cases"][index]
+    return Answers.model_validate_json(files[f"cases/{case['case_id']}/answers.json"])
+
+
+def donated_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI", confirmed=True):
+    receipt = record_receipt(manager, model, name=name, merchant=merchant)
+    if confirmed:
+        confirm(manager, "receipt", receipt["record_id"])
+    return receipt, manager.donations().donate("receipt", receipt["record_id"])
+
+
+def test_sc09_a_tax_corrected_after_donating_is_exported_fixed_and_corrected_back_to_the_proposal_it_is_correct(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    assert states(answers_of(manager, check["id"]))["tax_minor"] == (99, "correct")
+    correct(manager, "receipt", receipt["record_id"], tax="1.50")
+    _, files = exported(manager, [check["id"]])
+    assert states(answers_in(files))["tax_minor"] == (150, "fixed")
+    assert states(answers_of(manager, check["id"]))["tax_minor"] == (150, "fixed")  # The rebuilt answers were saved after the zip was complete.
+    correct(manager, "receipt", receipt["record_id"], tax="0.99")
+    _, files = exported(manager, [check["id"]])
+    assert states(answers_in(files))["tax_minor"] == (99, "correct")
+    assert json.loads(files["manifest.json"])["cases"][0]["answers_from"] == "review"
+
+
+def test_get_follows_the_record_without_churning_an_unchanged_check_and_record_state_never_saves_a_rebuild(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    first = row_of(manager, check["id"])
+    manager.donations().get(check["id"])
+    assert row_of(manager, check["id"]) == first  # An unchanged check is not rewritten by opening it.
+    correct(manager, "receipt", receipt["record_id"], tax="1.50")
+    state = manager.donations().record_state("receipt", receipt["record_id"])
+    assert state["check"]["stale"] is None and row_of(manager, check["id"]) == first  # Reading the state is read only.
+    opened = manager.donations().get(check["id"])
+    assert {field["name"]: (field["value"], field["state"]) for field in opened["fields"]}["tax_minor"] == (150, "fixed")
+    after = row_of(manager, check["id"])
+    assert states(answers_of(manager, check["id"]))["tax_minor"] == (150, "fixed") and after["opened_at"] is None and after["built_from"] == "review"
+    assert (opened["built_from"], opened["answers_from"], opened["stale"]) == ("review", "review", None)
+
+
+def stale_cases():
+    def rejected(manager, receipt):
+        manager.ledger.review("receipt", receipt["record_id"], "rejected")
+        return "A rejected record can't be donated."
+
+    def no_longer_confirmed(manager, receipt):
+        manager.ledger.review("receipt", receipt["record_id"], "needs_review")  # Undo.
+        return "It is no longer confirmed by you."
+
+    def pages_gone(manager, receipt):
+        check_id = checks(manager)[0]["id"]
+        for page in (manager.donations().folder(check_id) / "pages").glob("page-*.png"):
+            page.unlink()
+        return "Its page images are missing."
+
+    return [rejected, no_longer_confirmed, pages_gone]
+
+
+@pytest.mark.parametrize("make_stale", stale_cases(), ids=lambda function: function.__name__)
+def test_sc10_a_check_whose_record_changed_is_stale_shown_without_changing_its_answers_and_refused_at_export_with_nothing_written(library, make_stale):
+    manager, model = library
+    receipt, stale = donated_receipt(manager, model)
+    _, good = donated_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    reason = make_stale(manager, receipt)
+    before = [row_of(manager, stale["id"]), row_of(manager, good["id"])]
+    shown = manager.donations().get(stale["id"])
+    assert reason in shown["stale"] and (shown["built_from"], shown["status"]) == ("review", "checked")
+    assert manager.donations().record_state("receipt", receipt["record_id"])["check"]["stale"] == shown["stale"]
+    assert manager.donations().get(good["id"])["stale"] is None
+    with pytest.raises(ValueError, match=r"These can't be donated now: corner-deli\.png: " + reason[:20]) as refused:
+        exported(manager, [stale["id"], good["id"]])
+    assert "second-deli" not in str(refused.value) and "Remove them from your donation" in str(refused.value)
+    assert export_files(manager) == [] and [row_of(manager, stale["id"]), row_of(manager, good["id"])] == before  # Nothing written: no zip, no row change.
+
+
+def test_a_record_read_again_after_donating_makes_its_check_stale_and_export_refuses_it(tmp_path, local_model):
+    from test_dining_receipts import breakfast, breakfast_stub, read_again
+    manager, run, _ = breakfast(tmp_path, local_model)
+    try:
+        rid = run["publication"]["id"]
+        correct(manager, "receipt", rid, tip="9.00")  # Unconfirmed, but a hand correction: Donate builds it from the correction.
+        check = manager.donations().donate("receipt", rid)
+        assert row_of(manager, check["id"])["built_from"] == "corrections" and manager.donations().get(check["id"])["stale"] is None
+        read_again(manager, local_model, breakfast_stub("B0")[2])
+        stale = manager.donations().get(check["id"])["stale"]
+        assert "read again after you donated it" in stale
+        with pytest.raises(ValueError, match="read again after you donated it"):
+            exported(manager, [check["id"]])
+        assert export_files(manager) == []
+    finally:
+        manager.close()
+
+
+def test_two_stale_checks_in_one_export_are_both_named_in_one_refusal(library):
+    manager, model = library
+    first, check_a = donated_receipt(manager, model)
+    second, check_b = donated_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    for receipt in (first, second):
+        manager.ledger.review("receipt", receipt["record_id"], "rejected")
+    with pytest.raises(ValueError) as refused:
+        exported(manager, [check_a["id"], check_b["id"]])
+    assert "corner-deli.png: A rejected record" in str(refused.value) and "second-deli.png: A rejected record" in str(refused.value)
+    assert str(refused.value).count("These can't be donated now") == 1 and export_files(manager) == []
+
+
+@pytest.mark.parametrize("opened_between", [False, True])
+def test_a_check_built_from_corrections_follows_a_later_confirm_and_after_undo_exports_only_its_corrections(library, opened_between):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")
+    check = manager.donations().donate("receipt", receipt["record_id"])
+    assert row_of(manager, check["id"])["built_from"] == "corrections"
+    assert states(answers_of(manager, check["id"]))["merchant"] == ("Corner Deli West", "fixed")
+    assert states(answers_of(manager, check["id"]))["total_minor"] == (1249, "unchecked")
+    confirm(manager, "receipt", receipt["record_id"])
+    rebuilt, stale, _ = manager.donations().rebuild(row_of(manager, check["id"]))  # Confirmed by you now: the rest is graded too (read only).
+    assert stale is None and states(rebuilt)["total_minor"] == (1249, "correct") and states(answers_of(manager, check["id"]))["total_minor"] == (1249, "unchecked")
+    if opened_between:  # Opening saves the rebuild; the outcome below must not depend on it.
+        shown = manager.donations().get(check["id"])
+        assert shown["stale"] is None and shown["built_from"] == "corrections" and states(answers_of(manager, check["id"]))["total_minor"] == (1249, "correct")
+    manager.ledger.review("receipt", receipt["record_id"], "needs_review")  # Undo.
+    _, files = exported(manager, [check["id"]])
+    assert states(answers_in(files))["merchant"] == ("Corner Deli West", "fixed") and states(answers_in(files))["total_minor"] == (1249, "unchecked")
+    assert manager.donations().get(check["id"])["stale"] is None and row_of(manager, check["id"])["built_from"] == "corrections"
+
+
+def test_a_successful_export_marks_exactly_its_rows_with_its_file_and_leaves_the_rest_and_opened_alone(library):
+    manager, model = library
+    _, first = donated_receipt(manager, model)
+    _, second = donated_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    stub = record_paystub(manager, model)
+    confirm(manager, "income_record", stub["record_id"])
+    third = manager.donations().donate("income_record", stub["record_id"])
+    result, files = exported(manager, [first["id"], third["id"]])
+    marked = {row["id"]: (row["exported_in"], row["exported_at"], row["opened_at"]) for row in checks(manager)}
+    assert marked[first["id"]][0] == marked[third["id"]][0] == result["name"] and marked[first["id"]][1] and marked[third["id"]][1]
+    assert marked[first["id"]][2] is None and marked[second["id"]] == (None, None, None)
+    assert [case["answers_from"] for case in json.loads(files["manifest.json"])["cases"]] == ["review", "review"]
+
+
+def box(manager, check_id):
+    return manager.donations().save(check_id, {}, redactions=[{"page": 1, "x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}])
+
+
+def test_sc11_a_built_check_takes_a_redaction_box_keeps_following_its_record_and_burns_the_box_into_the_export(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    saved = box(manager, check["id"])
+    row = row_of(manager, check["id"])
+    assert (row["built_from"], row["status"]) == ("review", "checked") and saved["redactions"] and saved["stale"] is None
+    correct(manager, "receipt", receipt["record_id"], total="12.99")
+    _, files = exported(manager, [check["id"]])
+    case = json.loads(files["manifest.json"])["cases"][0]
+    assert case["redacted"] is True and case["original"].endswith(".png") and states(answers_in(files))["total_minor"] == (1299, "fixed")
+    image = Image.open(io.BytesIO(files[case["original"]])).convert("RGB")
+    assert image.getpixel((image.width // 2, image.height // 2)) == (0, 0, 0)
+
+
+def test_saving_answers_on_a_built_check_is_refused_and_changes_nothing(library):
+    manager, model = library
+    _, check = donated_receipt(manager, model)
+    before = row_of(manager, check["id"])
+    for bad in ({"fields": {"total_minor": {"text": "1.00", "state": "fixed"}}}, {"fields": {}, "rows": []}, {"fields": {}, "rows_state": "correct"}):
+        with pytest.raises(ValueError, match="Edit answers here"):
+            manager.donations().save(check["id"], **bad)
+    with pytest.raises(ValueError, match="phone photo"):
+        manager.donations().save(check["id"], {}, source_kind="fax")
+    assert row_of(manager, check["id"]) == before
+    manager.donations().save(check["id"], {}, finish=True)  # Nothing to answer: allowed, and it stays what it was.
+    assert row_of(manager, check["id"])["answers_json"] == before["answers_json"]
+
+
+def test_reopening_a_built_check_makes_a_manual_draft_with_confirmations_reset_and_no_longer_rebuilt(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    correct(manager, "receipt", receipt["record_id"], total="12.99")
+    reopened = manager.donations().reopen(check["id"])
+    row = row_of(manager, check["id"])
+    assert (row["built_from"], row["status"], reopened["status"], reopened["answers_from"]) == (None, "draft", "draft", "check")
+    answers = answers_of(manager, check["id"])
+    assert states(answers)["total_minor"] == (1299, "fixed")  # What you changed stays.
+    assert states(answers)["merchant"] == ("Corner Deli", "unchecked") and states(answers)["tax_minor"] == (99, "unchecked")  # Confirmed: values kept, not checked.
+    assert answers.rows_state == "unchecked" and answers.rows_complete is None and [item["description"] for item in answers.rows] == ["LATTE", "LATTE", "SANDWICH"]
+    correct(manager, "receipt", receipt["record_id"], tax="1.50")
+    assert manager.donations().get(check["id"])["stale"] is None and states(answers_of(manager, check["id"]))["tax_minor"] == (99, "unchecked")
+    with pytest.raises(ValueError, match="Finish checking"):
+        exported(manager, [check["id"]])
+    manager.ledger.review("receipt", receipt["record_id"], "rejected")  # A manual check never follows the record: it is never stale.
+    assert manager.donations().get(check["id"])["stale"] is None
+
+
+def test_sc16_the_source_kind_of_a_built_check_can_be_changed_and_is_exported(library):
+    manager, model = library
+    _, check = donated_receipt(manager, model)
+    assert check["source_kind"] == "scan"  # No EXIF orientation: detected as a scan.
+    saved = manager.donations().save(check["id"], {}, source_kind="phone_photo")
+    assert saved["source_kind"] == "phone_photo" and row_of(manager, check["id"])["built_from"] == "review"
+    _, files = exported(manager, [check["id"]])
+    assert json.loads(files["manifest.json"])["cases"][0]["source_kind"] == "phone_photo"
+
+
+def test_sc14_removing_and_exporting_a_built_check_leave_the_ledger_untouched(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    before, record = snapshot(manager.store), ledger_state(manager, "receipt", receipt["record_id"])
+    exported(manager, [check["id"]])
+    manager.donations().delete(check["id"])
+    again = manager.donations().donate("receipt", receipt["record_id"])
+    exported(manager, [again["id"]])
+    manager.donations().delete(again["id"])
+    assert snapshot(manager.store) == before and ledger_state(manager, "receipt", receipt["record_id"]) == record
+    assert checks(manager) == [] and not manager.donations().folder(check["id"]).exists()
+
+
+def test_the_list_holds_both_kinds_with_their_file_names_and_the_marks(library):
+    manager, model = library
+    by_hand = record_receipt(manager, model, name="by-hand.png", merchant="HAND CAFE")
+    draft = manager.donations().start("receipt", by_hand["record_id"])
+    _, built = donated_receipt(manager, model)
+    first, second = sorted(manager.donations().checks(), key=lambda row: row["id"])
+    assert (first["id"], first["name"], first["built_from"], first["status"], first["opened_at"]) == (draft["id"], "by-hand.png", None, "draft", None)
+    assert (second["id"], second["name"], second["built_from"], second["status"], second["opened_at"]) == (built["id"], "corner-deli.png", "review", "checked", None)
+    assert (second["exported_in"], second["exported_at"], second["record_type"], second["document_type"]) == (None, None, "receipt", "receipt")
+
+
+def test_od7_only_the_check_views_own_read_marks_a_check_opened(library):
+    manager, model = library
+    donations = manager.donations()
+    receipt, built = donated_receipt(manager, model)
+    other, _ = donated_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    donations.get(built["id"])
+    donations.record_state("receipt", receipt["record_id"])
+    donations.save(built["id"], {}, source_kind="phone_photo")
+    exported(manager, [built["id"]])
+    assert row_of(manager, built["id"])["opened_at"] is None
+    second = checks(manager)[1]
+    assert second["opened_at"] is None
+    donations.reopen(second["id"])  # Reopening never marks it either.
+    assert row_of(manager, second["id"])["opened_at"] is None
+    first = donations.get(built["id"], opened=True)["opened_at"]
+    assert first and row_of(manager, built["id"])["opened_at"] == first
+    assert donations.get(built["id"], opened=True)["opened_at"] == first  # Once.
+
+
+def test_od8_a_built_check_and_a_manual_one_both_report_the_worked_out_tip_and_the_built_answer_stays_unchecked(tmp_path, local_model):
+    from test_dining_receipts import breakfast
+    manager, run, _ = breakfast(tmp_path, local_model)
+    try:
+        rid = run["publication"]["id"]
+        confirm(manager, "receipt", rid)
+        check = manager.donations().donate("receipt", rid)
+        shown = manager.donations().get(check["id"])
+        assert shown["worked_out"] == ["tip_minor"] and states(answers_of(manager, check["id"]))["tip_minor"][1] == "unchecked"
+        manager.donations().delete(check["id"])
+        manual = manager.donations().start("receipt", rid)
+        assert manager.donations().get(manual["id"])["worked_out"] == ["tip_minor"]
+    finally:
+        manager.close()
+
+
+def test_od12_a_check_by_hand_whose_document_is_in_trash_is_refused_at_export_naming_it(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    check = manager.donations().start("receipt", receipt["record_id"])
+    manager.donations().save(check["id"], {"total_minor": {"text": "12.49", "state": "correct"}}, finish=True)
+    with manager.store.connection() as db:  # As an upgraded library holds it: moving to Trash used to delete nothing.
+        db.execute("UPDATE occurrences SET deleted_at='2026-11-01T00:00:00+00:00' WHERE id=?", (receipt["doc_id"],))
+    before = row_of(manager, check["id"])
+    with pytest.raises(ValueError, match=r"corner-deli\.png: Its document is in Trash\."):
+        exported(manager, [check["id"]])
+    assert export_files(manager) == [] and row_of(manager, check["id"]) == before
+
+
+def test_record_state_reports_a_stale_built_check_without_saving_anything_or_marking_it_opened(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    manager.ledger.review("receipt", receipt["record_id"], "needs_review")
+    before = row_of(manager, check["id"])
+    state = manager.donations().record_state("receipt", receipt["record_id"])
+    assert (state["action"], state["check"]["stale"]) == ("in_donation", "It is no longer confirmed by you.")
+    assert row_of(manager, check["id"]) == before

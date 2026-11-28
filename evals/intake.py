@@ -81,7 +81,7 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
                 raise ValueError(f"Case {case_id}'s answers are for another document type.")
             proposal = read_member(bundle, f"cases/{case_id}/proposal.json") if f"cases/{case_id}/proposal.json" in names else None
             info = CaseInfo(case_id=case_id, donor=donor, bundle_id=bundle_id, document_type=case["document_type"], source_kind=case["source_kind"],
-                            pages=int(case["pages"]), redacted=bool(case["redacted"]), home_currency=case.get("home_currency"),
+                            answers_from=case.get("answers_from", "check"), pages=int(case["pages"]), redacted=bool(case["redacted"]), home_currency=case.get("home_currency"),
                             extraction_version=case.get("extraction_version"), split="test" if rng.random() < test_share else "dev", added_at=stamp())
             staged.append((info, suffix, original, answers, proposal))
     created = []
@@ -183,7 +183,7 @@ def main(argv=None):
             statuses = ("pending", "admitted", "dropped") if args.status == "all" else (args.status,)
             for case in corpus.cases(statuses):
                 info = case.info
-                print(f"{info.case_id}  {info.donor:<8} {info.status:<9} {info.split:<5} {info.document_type:<22} {info.source_kind:<12}"
+                print(f"{info.case_id}  {info.donor:<8} {info.status:<9} {info.split:<5} {info.document_type:<22} {info.source_kind:<12} {info.answers_from:<7}"
                       + ("  tuned" if info.used_for_tuning else ""))
         elif args.command == "admit":
             admit(corpus, args.case_id)
