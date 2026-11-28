@@ -1313,7 +1313,7 @@ def create_app(control: Path | None = None, token: str | None = None,
     @app.get("/api/donations/checks/{check_id}")
     def donation_check(check_id: int):
         store()
-        return manager().donations().get(check_id)
+        return manager().donations().get(check_id, opened=True)
 
     @app.put("/api/donations/checks/{check_id}")
     def save_donation_check(check_id: int, value: DonationAnswers):

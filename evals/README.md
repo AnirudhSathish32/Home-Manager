@@ -44,6 +44,8 @@ python -m evals.intake add P:\EvalCorpus donation-xxxxxxxxxxxx.zip --donor d07
 python -m evals.intake list P:\EvalCorpus --status pending
 ```
 
+`list` shows each case's source kind and then `answers_from`: `review` when the donor's answers came from their own review of the record in the app (a confirmed record, or their hand corrections), `check` when they checked each field by hand on the Donate page. A bundle made before this label counts as `check`.
+
 For each pending case, check `answers.json` against `original.*` yourself, and correct `answers.json` by hand where the donor was wrong. Then run `admit CASE_ID`, or `drop CASE_ID --reason ...`. Intake puts each case at random into the **test** split (frozen) or the **dev** split (open for prompt tuning); `--test-share` sets the proportion.
 
 If you look at a test case's failures to change a prompt, run `tuned CASE_ID`: the case moves to dev for good. A run refuses any test case that was used for tuning. If a donor withdraws, `withdraw d07` deletes their cases and their rows in every result, and rebuilds the reports.

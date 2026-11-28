@@ -308,8 +308,8 @@ class Donations:
 
     def record_state(self, record_type, record_id):
         """What the document page offers for this record (docs/evals.md "Donating documents"): its name, whether you confirmed it, the check it has (if
-        any) and one action: donate, check_and_donate, open_check, in_donation, or None with the reason. Read only: it never makes or rebuilds a check. A
-        built check's `stale` is None here; the rebuild that decides it is read on opening and exporting the check."""
+        any) and one action: donate, check_and_donate, open_check, in_donation, or None with the reason. Read only: it never makes a check, saves a rebuild
+        or marks a check opened. A built check's `stale` is the reason its rebuild refuses (docs/evals.md "Donating documents"), else None."""
         if record_type not in RECORD_TABLES:
             raise ValueError("Only receipts, statements and pay stubs can be donated.")
         with self.store.connection() as db:
@@ -322,7 +322,7 @@ class Donations:
             reviewed = confirmed_by_you(db, record_type, record_id)
         state = {"record_type": record_type, "record_id": record_id, "document_id": row["document_id"], "reviewed": reviewed, "reason": None,
                  "name": document["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] if document else None,
-                 "check": {**dict(found), "stale": None} if found else None}
+                 "check": {**dict(found), "stale": self.rebuild(self.row(found["id"]))[1] if found["built_from"] else None} if found else None}
         try:
             if record_type == "statement":
                 self.buildable(record_type, record_id)  # Says why: statements are checked on the Donate page.
@@ -373,10 +373,66 @@ class Donations:
             raise ValueError("Donation check not found.")
         return dict(row)
 
-    def get(self, check_id):
-        """A check for display: each field with its proposal, value and state, and its rows; money also as display text."""
+    def stale_reason(self, row):
+        """Why a built check can no longer follow its record, else None (P7). Read only."""
+        try:
+            record, run, _, _ = self.buildable(row["record_type"], row["record_id"])
+        except ValueError as exc:
+            return str(exc)
+        if run["id"] != row["extraction_run_id"]:
+            return "It was read again after you donated it. Remove it and donate it again."
+        if not any((self.folder(row["id"]) / "pages").glob("page-*.png")):
+            return "Its page images are missing. Remove it and donate it again."
+        if row["built_from"] == "review":
+            with self.store.connection() as db:
+                if not confirmed_by_you(db, row["record_type"], row["record_id"]):
+                    return "It is no longer confirmed by you."
+        return None
+
+    def advised(self, row):
+        """The fields the app worked out for this check's record now, as advice for a check by hand or a stale one; [] when they can't be told."""
+        if row["record_type"] not in ("receipt", "income_record"):
+            return []
+        try:
+            with self.store.connection() as db:
+                record = db.execute(f"SELECT extraction_run_id FROM {RECORD_TABLES[row['record_type']]} WHERE id=?", (row["record_id"],)).fetchone()
+                run = db.execute("SELECT * FROM extraction_runs WHERE id=?", (record["extraction_run_id"] or row["extraction_run_id"],)).fetchone()
+            return self.current_record(row["record_type"], row["record_id"], row["document_type"], dict(run))["worked_out"]
+        except Exception as exc:
+            log_failure(log, "donation worked-out fields", exc, check=row["id"])
+            return []
+
+    def rebuild(self, row):
+        """(answers, stale reason or None, worked-out fields) for a check as the record stands now. A built check follows its record (FR-08): while
+        it can, its answers are built again from the record (the rules depend only on the record now, so what a rebuild saved in between never
+        matters); once it can't (stale), its stored answers are returned unchanged. A check by hand is returned as stored. Read only: saving the
+        rebuilt answers is for get() and export()."""
+        stored = Answers.model_validate_json(row["answers_json"])
+        if not row["built_from"]:
+            return stored, None, self.advised(row)
+        stale = self.stale_reason(row)
+        if stale:
+            return stored, stale, []
+        _, run, _, normalized = self.buildable(row["record_type"], row["record_id"])
+        try:
+            answers, _, worked_out = self.answers_for(row["record_type"], row["record_id"], row["document_type"], run, normalized)
+        except ValueError as exc:
+            return stored, str(exc), self.advised(row)
+        return answers, None, worked_out
+
+    def get(self, check_id, opened=False):
+        """A check for display: each field with its proposal, value and state, and its rows; money also as display text. A built check is rebuilt
+        from its record first and the new answers saved when they changed. Only the check view's own request passes opened=True, which marks the
+        check opened once (OD-7)."""
         row = self.row(check_id)
-        answers = Answers.model_validate_json(row["answers_json"])
+        answers, stale, worked_out = self.rebuild(row)
+        with self.store.connection() as db:
+            if row["built_from"] and not stale and answers != Answers.model_validate_json(row["answers_json"]):
+                db.execute("UPDATE donation_checks SET answers_json=?,updated_at=? WHERE id=?", (answers.model_dump_json(), now(), check_id))
+                row["updated_at"] = db.execute("SELECT updated_at FROM donation_checks WHERE id=?", (check_id,)).fetchone()[0]
+            if opened and row["opened_at"] is None:
+                db.execute("UPDATE donation_checks SET opened_at=? WHERE id=? AND opened_at IS NULL", (now(), check_id))
+                row["opened_at"] = db.execute("SELECT opened_at FROM donation_checks WHERE id=?", (check_id,)).fetchone()[0]
         proposal = json.loads(row["proposal_json"])["normalized"]
         currency = self.currency(answers, proposal)
         kind = row["document_type"]
@@ -389,6 +445,8 @@ class Donations:
         _, columns = ROWS[kind]
         return {"id": row["id"], "document_id": row["document_id"], "record_type": row["record_type"], "record_id": row["record_id"],
                 "document_type": kind, "status": row["status"], "source_kind": row["source_kind"], "currency": currency,
+                "built_from": row["built_from"], "answers_from": "review" if row["built_from"] else "check", "stale": stale,
+                "opened_at": row["opened_at"], "worked_out": worked_out,
                 "redactions": json.loads(row["redactions_json"]), "pages": len(list((self.folder(row["id"]) / "pages").glob("page-*.png"))),
                 "fields": [{"name": name, "label": LABELS[name], "kind": kind_of(name), "value": answer.value, "display": shown(name, answer.value),
                             "input": self.input_text(name, answer.value, currency), "state": answer.state,
@@ -416,9 +474,20 @@ class Donations:
 
     def save(self, check_id, fields, rows=None, rows_state=None, rows_complete=None, source_kind=None, redactions=None, finish=False):
         """Save typed answers. fields: {name: {"text": what the person typed, "state": correct|fixed|unchecked}}; rows: [{column: text}].
-        Money is typed as text and converted exactly; finish marks the check ready to donate."""
+        Money is typed as text and converted exactly; finish marks the check ready to donate. A built check keeps following its record, so it takes
+        only a source kind and redaction boxes (P8)."""
         row = self.row(check_id)
         kind = row["document_type"]
+        if row["built_from"]:
+            if fields or rows is not None or rows_state is not None or rows_complete is not None:
+                raise ValueError("This check follows your review. Choose Edit answers here to check it field by field.")
+            if source_kind is not None and source_kind not in SOURCE_KINDS:
+                raise ValueError("Choose phone photo, scan, PDF with text or scanned PDF.")
+            boxes = self.boxes(redactions, check_id) if redactions is not None else json.loads(row["redactions_json"])
+            with self.store.connection() as db:
+                db.execute("UPDATE donation_checks SET source_kind=?,redactions_json=?,updated_at=? WHERE id=?",
+                           (source_kind or row["source_kind"], json.dumps(boxes), now(), check_id))
+            return self.get(check_id)
         answers = Answers.model_validate_json(row["answers_json"])
         proposal = json.loads(row["proposal_json"])["normalized"]
         unknown = set(fields) - set(CRITICAL[kind])
@@ -460,7 +529,20 @@ class Donations:
         return self.get(check_id)
 
     def reopen(self, check_id):
-        self.row(check_id)
+        """Back to a draft. A built check ("Edit answers here") becomes one by hand: it stops following its record and keeps what it holds now, with
+        every field you confirmed reset to not checked (values kept) and its rows kept as an unchecked list, because a check by hand tells the collector
+        each field was checked one by one (P8)."""
+        row = self.row(check_id)
+        if row["built_from"]:
+            answers = self.rebuild(row)[0].model_dump()
+            for answer in answers["fields"].values():
+                if answer["state"] == "correct":
+                    answer["state"] = "unchecked"
+            answers["rows_state"] = "unchecked"
+            with self.store.connection() as db:
+                db.execute("UPDATE donation_checks SET built_from=NULL,answers_json=?,status='draft',updated_at=? WHERE id=?",
+                           (Answers.model_validate(answers).model_dump_json(), now(), check_id))
+            return self.get(check_id)
         with self.store.connection() as db:
             db.execute("UPDATE donation_checks SET status='draft',updated_at=? WHERE id=?", (now(), check_id))
         return self.get(check_id)
@@ -514,9 +596,12 @@ class Donations:
             shutil.rmtree(folder)
 
     def checks(self):
+        """Every check, built or by hand, newest first, with its document's file name and the marks the list shows (opened, the file it last went into)."""
         with self.store.connection() as db:
-            return [dict(row) for row in db.execute("SELECT id,document_id,record_type,record_id,document_type,status,source_kind,updated_at "
-                                                    "FROM donation_checks ORDER BY updated_at DESC")]
+            return [{**{key: row[key] for key in row.keys() if key != "relative_path"}, "name": row["relative_path"].replace("\\", "/").rsplit("/", 1)[-1]}
+                    for row in db.execute("SELECT c.id,c.document_id,c.record_type,c.record_id,c.document_type,c.status,c.source_kind,c.updated_at,c.built_from,"
+                                          "c.exported_in,c.exported_at,c.opened_at,o.relative_path FROM donation_checks c "
+                                          "JOIN occurrences o ON o.id=c.document_id ORDER BY c.updated_at DESC, c.id DESC")]
 
     # Bundles ---------------------------------------------------------------------
 
@@ -529,6 +614,19 @@ class Donations:
         rows = [self.row(check_id) for check_id in dict.fromkeys(check_ids)]
         if any(row["status"] != "checked" for row in rows):
             raise ValueError("Finish checking every chosen document before donating it.")
+        answers_now, refused = {}, []
+        for row in rows:  # Every check is validated, and each built one rebuilt, before anything is written.
+            with self.store.connection() as db:
+                document = db.execute("SELECT relative_path,deleted_at FROM occurrences WHERE id=?", (row["document_id"],)).fetchone()
+            name = document["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] if document else f"check {row['id']}"
+            if document is None or document["deleted_at"]:
+                refused.append(f"{name}: Its document is in Trash.")
+                continue
+            answers_now[row["id"]], stale, _ = self.rebuild(row)
+            if stale:
+                refused.append(f"{name}: {stale}")
+        if refused:
+            raise ValueError("These can't be donated now: " + "; ".join(refused) + ". Remove them from your donation, or check them on the Donate page.")
         bundle_id = uuid.uuid4().hex
         exports = safe_path(self.root / "exports")
         exports.mkdir(parents=True, exist_ok=True)
@@ -541,17 +639,24 @@ class Donations:
                     data, suffix, redacted = self.original(row)
                     proposal = json.loads(row["proposal_json"])
                     bundle.writestr(f"cases/{case_id}/original.{suffix}", data)
-                    bundle.writestr(f"cases/{case_id}/answers.json", row["answers_json"])
+                    answers_json = answers_now[row["id"]].model_dump_json() if row["built_from"] else row["answers_json"]
+                    bundle.writestr(f"cases/{case_id}/answers.json", answers_json)
                     bundle.writestr(f"cases/{case_id}/proposal.json", json.dumps(proposal["normalized"], indent=2))
                     cases.append({"case_id": case_id, "document_type": row["document_type"], "source_kind": row["source_kind"],
                                   "redacted": redacted, "pages": len(list((self.folder(row["id"]) / "pages").glob("page-*.png"))),
                                   "original": f"cases/{case_id}/original.{suffix}", "extraction_version": row["extraction_version"],
-                                  "home_currency": proposal.get("home_currency"), "answers_format": ANSWERS_FORMAT})
+                                  "home_currency": proposal.get("home_currency"), "answers_format": ANSWERS_FORMAT,
+                                  "answers_from": "review" if row["built_from"] else "check"})
                 manifest = {"format": BUNDLE_FORMAT, "bundle_id": bundle_id, "donor": donor, "created_at": utc_stamp(), "cases": cases}
                 bundle.writestr("manifest.json", json.dumps(manifest, indent=2))
         except BaseException:
             path.unlink(missing_ok=True)
             raise
+        with self.store.connection() as db:  # The zip is complete: keep the rebuilt answers and remember which file each check went into (OD-9).
+            for row in rows:
+                if row["built_from"] and answers_now[row["id"]] != Answers.model_validate_json(row["answers_json"]):
+                    db.execute("UPDATE donation_checks SET answers_json=?,updated_at=? WHERE id=?", (answers_now[row["id"]].model_dump_json(), now(), row["id"]))
+                db.execute("UPDATE donation_checks SET exported_in=?,exported_at=? WHERE id=?", (path.name, now(), row["id"]))
         return {"bundle_id": bundle_id, "name": path.name, "cases": len(cases), "bytes": path.stat().st_size}
 
     def original(self, row):
