@@ -99,3 +99,20 @@ slices:
       Checks built from corrections are also labelled "From your review"; the bulk panel is always shown and its Add buttons stay
       enabled at zero; a trashed document's reason shows in the save refusal, not the list row; worked-out tip and unprinted
       subtotal browser cases set by SQL. Delete-by-URL bug recorded in docs/open-work.md.
+final_verification:
+  date: 2026-11-28
+  head: 601d294
+  full_suite:
+    command: .venv/bin/python -m pytest -q -p no:cacheprovider -rfE
+    exit_code: 1
+    counts: 54 failed, 5179 passed, 131 skipped, 1 deselected, 20 errors (53 min)
+    baseline_compare: >-
+      comm -23 of the 67 failing/erroring ids against plans/receipt-layout-eval/baseline-failures.txt prints nothing: every
+      failure is a baseline id.
+  browser:
+    command: .venv/bin/python -m pytest -q -p no:cacheprovider -rfE --browser tests/test_donate_from_viewer_browser.py tests/test_donate_browser.py tests/test_shell_browser.py tests/test_settings_browser.py tests/test_family_browser.py tests/test_document_v2_browser.py
+    exit_code: 0
+    counts: 20 passed
+  ruff: 2 known findings only (test_document_v2_browser.py:421 I001, test_receipt_kinds.py:978 F402)
+  mypy: 13 known errors only (core/paths.py 8, finance/pdf_import.py 4, finance/statement_rows.py 1)
+  manual_step_4: for the user (intake on a throwaway folder with their own bundle); not run by an agent
