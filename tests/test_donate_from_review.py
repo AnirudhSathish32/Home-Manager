@@ -783,6 +783,17 @@ def test_sc10_a_check_whose_record_changed_is_stale_shown_without_changing_its_a
         exported(manager, [stale["id"], good["id"]])
     assert "second-deli" not in str(refused.value) and "Remove them from your donation" in str(refused.value)
     assert export_files(manager) == [] and [row_of(manager, stale["id"]), row_of(manager, good["id"])] == before  # Nothing written: no zip, no row change.
+    assert ".." not in str(refused.value) and str(refused.value).count(reason.rstrip(".") + ".") == 1  # One full stop after the reason, whatever it ended with.
+
+
+def test_the_refusal_for_a_rejected_record_reads_cleanly_with_no_double_full_stop(library):
+    manager, model = library
+    receipt, check = donated_receipt(manager, model)
+    manager.ledger.review("receipt", receipt["record_id"], "rejected")
+    with pytest.raises(ValueError) as refused:
+        exported(manager, [check["id"]])
+    assert str(refused.value) == ("These can't be donated now: corner-deli.png: A rejected record can't be donated. "
+                                  "Remove them from your donation, or check them on the Donate page.")
 
 
 def test_a_record_read_again_after_donating_makes_its_check_stale_and_export_refuses_it(tmp_path, local_model):
@@ -813,6 +824,7 @@ def test_two_stale_checks_in_one_export_are_both_named_in_one_refusal(library):
         exported(manager, [check_a["id"], check_b["id"]])
     assert "corner-deli.png: A rejected record" in str(refused.value) and "second-deli.png: A rejected record" in str(refused.value)
     assert str(refused.value).count("These can't be donated now") == 1 and export_files(manager) == []
+    assert ".." not in str(refused.value) and "donated; second-deli.png" in str(refused.value)
 
 
 @pytest.mark.parametrize("opened_between", [False, True])

@@ -108,9 +108,17 @@ def test_real_browser_checks_and_donates_a_receipt(tmp_path, local_model):
             playwright.expect(page.locator("#donate-save")).to_have_text("Change answers")
             if os.environ.get("DONATE_SCREENSHOT"):
                 page.screenshot(path=os.environ["DONATE_SCREENSHOT"])
-            for width in (390, 768, 1440):
+            for width in (390, 768, 1366, 1440):
                 page.set_viewport_size({"width": width, "height": 900})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
+                # Every choice (Correct, Fixed, Not checked) of every field lies inside the values table's visible wrapper, so none is clipped.
+                wrap = page.locator("#donate-fields").locator("xpath=ancestor::div[contains(@class,'table-wrap')]").bounding_box()
+                choices = page.locator("#donate-fields .donate-check button")
+                assert choices.count() >= 3 and choices.count() % 3 == 0
+                for number in range(choices.count()):
+                    choice = choices.nth(number).bounding_box()
+                    assert choice and choice["width"] > 0, (width, number)
+                    assert wrap["x"] <= choice["x"] and choice["x"] + choice["width"] <= wrap["x"] + wrap["width"] + .5, (width, number, choice, wrap)
             assert failures == []
             browser.close()
     finally:
