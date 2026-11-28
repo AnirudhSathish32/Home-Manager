@@ -46,7 +46,18 @@ slices:
       record_state's check.stale is None until SL-04's rebuild fills it. SC-13 earlier version, several-receipt file, confirmed
       group and page-limit cases are made by SQL at service level (same refusal path); SL-06's browser test makes the earlier
       version for real. Shared-session API test uses a stub session.
-  SL-04: {status: todo}
+  SL-04:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 8d59ca2
+    end_head: 34e5c9f  # code 48b13a5, handoff 34e5c9f (attempt 1 stopped on a provider rate limit with no changes; retried once)
+    verification: >-
+      Orchestrator rerun 2026-11-28: the plan's SL-04 command 85 passed, exit 0; plan hash matches; export path read (all
+      refusals named before writing; exported_in/at set after the zip is complete; opened_at only via GET check).
+    notes: >-
+      rebuild returns (answers, stale reason, worked_out); stale is the reason text, not a boolean. docs/evals.md manifest
+      label and stale wording left to SL-07 (P13).
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
