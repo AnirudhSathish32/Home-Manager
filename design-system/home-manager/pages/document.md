@@ -35,7 +35,16 @@ changed it.
   corrected field adds `provenanceBadge` (override). Find and Correct are text links.
   - Every category shows as a tag, largest share first.
   - "Counts as" and "Counts in" are `figure()`s.
-- **History:** `historyList()` (newest first: when, who, from → to, why), then the readings.
+- **History:** `historyList()` (newest first: when, who, from → to, why), then the readings. A line you added shows its label and the
+  line as the server wrote it; its latest entry has **Undo** (`.history-undo`, a small secondary `asyncButton` in the content column),
+  which asks first on a confirmed record.
+- **Add a line** (`#doc2-add-line`): a secondary button under the Items table (receipt, bill) or the pay stub breakdown, never in
+  the pinned decision. On a receipt or bill it carries `doc2-row-edit`, so it shows only while Correct… is open. Its form
+  (`#doc2-add-line-form`, `.doc2-add-form`) sits on `--surface-sunken` with `--radius-sm`, fields in an auto-fit grid (min 180px, so one
+  column at 390), Why across the row, an error line (`role="alert"`) and Save (primary) with Cancel. States: closed, open, saving (Save
+  disabled), refused (message kept in the form with its values). Esc and Cancel return focus to the button.
+- **Added by you:** `.doc2-added`, `--text-xs` `--text-secondary`, under the description of a line you added; the row has `data-added`.
+  An added pay line also has **Remove** (`.doc2-row-remove`, danger text link, asks first).
 - **Vocabulary:** Confirm, Reject, Correct…, and "Record it" in place of "Extract to ledger". Re-run actions live in
   the ⋯ menu.
 

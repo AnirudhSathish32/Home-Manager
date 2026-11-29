@@ -68,7 +68,7 @@ def record_receipt(manager, model, name="corner-deli.png", merchant="CORNER DELI
     if not name.endswith(FORMS[form]):
         name = name.rsplit(".", 1)[0] + FORMS[form]
     doc_id = _record_rewritten(manager, model, name, lines, outputs, form) if rewritten else _record_file(manager, model, name, lines, outputs, form)
-    return {"doc_id": doc_id, "record_id": _record_id(manager, "receipts", doc_id)}
+    return {"doc_id": doc_id, "record_id": _record_id(manager, "receipts", doc_id), "outputs": outputs}  # outputs: the stubbed answers, to read it again
 
 
 def _record_file(manager, model, name, lines, outputs, form):

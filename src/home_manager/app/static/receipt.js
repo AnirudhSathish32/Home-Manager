@@ -210,6 +210,8 @@ function invoiceDetails(record, find) {
   }
   return wrap;
 }
+// A line you added says so under its description, in every table that lists lines (docs/ui.md "The document page").
+function addedMark() { return element("small", "Added by you", "doc2-added"); }
 function billLines(record, categories, onSaved, find, correctField = null) {
   const people = familyMode ? (familyView?.members || []) : [];
   const nameOf = id => people.find(person => person.member_id === id)?.name;
@@ -232,7 +234,9 @@ function billLines(record, categories, onSaved, find, correctField = null) {
   for (const row of record.items.slice(0, 200)) {
     const tr = document.createElement("tr");
     if (row.line_ids?.length) tr.dataset.lines = row.line_ids.join(" ");
+    if (row.added) tr.dataset.added = "true";
     const line = element("td"); line.append(element("span", row.description));
+    if (row.added) line.append(addedMark());
     if (row.quantity != null || row.unit_price_minor != null) line.append(element("small",
       `Quantity: ${row.quantity ?? "not printed"} · Unit price: ${row.display.unit_price_minor ?? "not printed"}`, "muted block"));
     if (row.line_holder) line.append(element("small", row.line_holder, "muted block"));
@@ -309,7 +313,7 @@ const RECEIPT_COLUMNS = [["item", "Item", false], ["code", "Code", false], ["qty
                          ["category", "Category", false], ["line_total", "Line total", true], ["paid", "Paid", true]];
 function receiptCell(key, row, record, categories, onSaved) {
   // The nodes for one receipt item's cell.
-  if (key === "item") return [document.createTextNode(row.description)];
+  if (key === "item") return [document.createTextNode(row.description), ...(row.added ? [addedMark()] : [])];
   if (key === "code") return [document.createTextNode(row.product_code || "—")];
   if (key === "qty") return [document.createTextNode(row.table?.qty || "—")];
   if (key === "unit_price") {
@@ -375,6 +379,7 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
   for (const row of rows.slice(0, 200)) {
     const tr = document.createElement("tr");
     if (row.line_ids?.length) tr.dataset.lines = row.line_ids.join(" ");  // For reverse lookup from the image.
+    if (row.added) tr.dataset.added = "true";
     if (row.tax_code) tr.title = `Tax code ${row.tax_code}`;  // The code as printed (BF); the Paid note names the tax line's (B).
     if (record.items) {
       for (const [key, , numeric] of receiptColumns) {
@@ -539,6 +544,7 @@ function paystubBreakdown(record, find, onChange = null) {
     const title = body.insertRow().appendChild(element("th", group.title, "paystub-group")); title.colSpan = 4; title.scope = "rowgroup";
     for (const line of group.lines) {
       const tr = paystubRow(body, [line.description, line.display.current_minor, line.display.ytd_minor], "", line.line_ids, find);
+      if (line.added) { tr.dataset.added = "true"; tr.firstElementChild.append(addedMark()); }
       for (const [index, name] of [[1, "current"], [2, "ytd"]]) {
         const cell = line.cell_evidence?.[name];
         if (cell) {
@@ -568,6 +574,19 @@ function paystubBreakdown(record, find, onChange = null) {
           edit.setAttribute("aria-expanded", "true"); cc.openCorrect();
         });
         tr.lastElementChild.append(edit);
+        if (line.added) {  // Only a line you added can be removed; a read line's amounts are corrected instead.
+          const remove = element("button", "Remove", "link-button danger-text doc2-row-remove"); remove.type = "button";
+          remove.setAttribute("aria-label", `Remove ${line.description}`);
+          remove.addEventListener("click", async () => {
+            if (!await confirmAction({title: `Remove ${line.description}?`,
+              message: "This line will be removed from the pay stub. The stub's printed gross pay, taxes and net pay stay as recorded.",
+              confirmLabel: "Remove line", danger: true})) return;
+            remove.disabled = true;
+            try { await api(`/api/paystubs/${record.id}/lines/${line.position}`, {method: "DELETE"}); await onChange(); notice("Line removed."); }
+            catch (error) { notice(error, true); remove.disabled = false; }
+          });
+          tr.lastElementChild.append(remove);
+        }
       }
     }
     if (group.group === "earnings") paystubRow(body, ["Gross pay", record.display.gross_pay_minor, record.display.gross_pay_ytd_minor], "paystub-total");

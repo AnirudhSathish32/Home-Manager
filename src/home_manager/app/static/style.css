@@ -1180,6 +1180,7 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 .history-from { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--text-muted); }
 .history-to { font-weight: 600; }
 .history-arrow { color: var(--text-muted); }
+.history-undo { grid-column: 2; justify-self: start; }
 
 /* ---- Document page v2 (document_v2.js; design-system/home-manager/pages/document.md) -- */
 #doc2-version-banner:empty, #doc2-donate:empty, #doc2-next:empty, #doc2-why:empty, #doc2-decision:empty, #doc2-status:empty { display: none; }
@@ -1244,6 +1245,13 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 .doc2-row-correct { margin-left: var(--space-2); font-size: var(--text-xs); }
 .doc2-hide-edits .doc2-row-edit { display: none; }
 .doc2-row-form td { background: var(--surface-sunken); }
+/* A line you added: the mark under its description, and the Add a line control with its form under the table (docs/ui.md "The document page"). */
+.doc2-added { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
+.doc2-add-line { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-3); }
+.doc2-add-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); width: 100%; padding: var(--space-3);
+                 background: var(--surface-sunken); border-radius: var(--radius-sm); }
+.doc2-add-form > .doc2-add-wide { grid-column: 1 / -1; }
+.doc2-add-form input, .doc2-add-form select { width: 100%; min-width: 0; }
 .doc2-readings { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .doc2-readings .field, .doc2-readings select { width: 100%; max-width: 420px; }
 #doc2-telemetry { overflow-wrap: anywhere; font-size: var(--text-xs); margin: 0; }
