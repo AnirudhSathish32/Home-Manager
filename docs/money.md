@@ -132,6 +132,12 @@ Choosing Bill again uses its due date (or issue date) for counting. Changing the
   balance and is kept beside it. The lines must add up to the new charges; that is the bill's arithmetic cross-check. With
   no new charges printed, the lines' sum counts, else the amount due, with a note; a text-PDF bill that prints its previous
   balance and payments instead has its new charges worked out (below).
+- **A bill that counts its lines' sum keeps counting it when you add a line.** When the reading read no new charges and counted the
+  lines' sum (`receipts.total_from_lines` = 1, set by the reading itself, so never for an invoice, a family's copy, a bill recorded
+  before migration 083 and not read since, or a bill whose new charges are printed or worked out), adding a line
+  ([Corrections](#corrections), "Lines you add") moves `total_minor` by the line's amount, so the total stays the lines' sum and
+  the bill's split gives the line its own share. The amount due and every printed amount stay as printed. It does nothing when
+  your correction of the new charges stands, or when the total already differs from the lines.
 - **A text-PDF bill takes its amounts from the print** ([documents](documents.md#bill-lines-from-the-printed-columns)). Every line's
   amount, quantity and unit price is copied from the column it is printed in, and the amount due, new charges, previous balance and
   payments from the lines that print them; the model names and classifies the lines and never decides which printed number is a
@@ -414,6 +420,23 @@ reading the document again.
   Unit price, Line total); a bill line's Correct is its price only. A name is required, a quantity is a number above
   zero, and prices are entered positive. Each field is kept by printed position across re-readings, the price refreshes
   category shares, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
+- **Lines you add (receipts and bills):** `POST /api/receipts/{id}/items` with `key` (32 lower-case hex characters, one per opened
+  form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity` and `unit_price` on a
+  receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
+  answers `{record, correction_ids}`; the same key again adds nothing and answers with no `correction_ids`, so a double click or a
+  retry adds one line, while two keys add two identical lines on purpose. Refused with a message, and nothing saved: a missing
+  description, a line total that isn't an exact positive amount, a line holder on a receipt, a quantity or unit price on a bill, a
+  rejected record, a document in Trash, and anything but the document's latest version. A receipt's line takes the receipt's
+  direction (negative on a return); a bill's is a charge, so a credit can't be added yet. Money in the record's printed columns
+  (subtotal, tax, tip, total, amount due) is never written. The line is a `receipt_items` row with `added_key` set (migration 083) and
+  its history is a chain of corrections on the record, `added_line:<key>` (the line as JSON, with the actor and reason), kept by key
+  and not by printed position, so no reading mistakes it for a read line. The History tab lists it as "Added line: <description>"
+  (`added: true`, `value_kind: "line"`, labels "Added line", "Line you added" for a change and "Removed line", with Undo while it
+  is the line's latest entry). It counts everywhere lines count (the item list, the splits, the checks): adding it re-runs
+  what a price correction re-runs, which is the category splits, and every figure drawn from the rows (a bill's Charge lines check and
+  Not accounted for row, a dining receipt's Not matched to an item row) follows on the next view. The reading's own stored
+  warnings, such as "Item line totals … do not equal the subtotal …", stay until you Confirm, as after a price correction.
+  Where the line's amount is a check's input, its trace shows it as entered by you, not read.
 - **Transactions:** the same endpoint (`ledger.correct_transaction`): the date, the amount (entered positive), its
   direction (money out or in), the merchant and the type. A statement read again puts them back on its lines. A
   manual entry its statement line replaced can't be corrected; the line can. Setting a category by hand is kept as a
@@ -716,6 +739,9 @@ whole charge's category in its drawer asks before replacing the item split. Read
   seller and item text in `item_category_memory`.
 - An item with no category takes the receipt's own category.
 - A dining receipt is the exception: see [A dining receipt](#a-dining-receipt).
+- **A line you add** ([Corrections](#corrections)) gets a category by the rules that need no model: the category you chose before
+  for that item from that seller (not read on a dining receipt), else the receipt's own category where the whole receipt counts
+  under one category, else none, which counts under the receipt's (or bill's) category until you choose one in its row.
 - **Changing one item** (the dropdown in the item table, `PUT /api/receipts/{id}/items/{position}/category`) changes
   only that item, and remembers the choice.
 - **Changing the whole receipt's category** (Edit details) sets every item you haven't categorised yourself.

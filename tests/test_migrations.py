@@ -822,6 +822,7 @@ def test_081_dining_receipts_adds_three_columns_and_changes_nothing_else():
         db.commit()
         tables = ("receipts", "receipt_items", "category_splits", "item_category_memory", "parse_runs", "extraction_runs", "record_corrections")
         before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")] for table in tables}
+        columns_080 = {table: [row["name"] for row in db.execute(f"PRAGMA table_info({table})")] for table in ("receipts", "record_corrections")}
         assert db.execute("PRAGMA user_version").fetchone()[0] == 80
         storage.apply_migrations(db, 80)
         assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST
@@ -836,10 +837,13 @@ def test_081_dining_receipts_adds_three_columns_and_changes_nothing_else():
             db.execute("UPDATE receipts SET one_category=2")
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("UPDATE receipts SET one_category='yes'")
-        # Only the three columns were added: every table's column list is its old one plus them.
+        # Only the three columns were added: every table's column list is its old one plus them. (083 adds receipts.total_from_lines after
+        # them, so they are found by name after 080's columns, not as the table's last ones.)
         added = {"receipts": ["one_category", "tip_worked_out_json"], "record_corrections": ["item_categories_json"]}
         for table in ("receipts", "record_corrections"):
-            assert [row["name"] for row in db.execute(f"PRAGMA table_info({table})")][-len(added[table]):] == added[table]
+            names = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
+            start = len(columns_080[table])
+            assert names[start:start + len(added[table])] == added[table] and names[:start] == columns_080[table]
     finally:
         db.close()
 
@@ -910,3 +914,73 @@ def test_082_donation_from_review_keeps_every_check_and_adds_bills_and_four_colu
         assert not [row for row in db.execute("SELECT name FROM sqlite_master WHERE name='donation_checks_new'")]
     finally:
         db.close()
+
+
+def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
+    """specs/add-missed-line P1: every line and receipt recorded before keeps every column of every row; added_key is NULL on each line and
+    total_from_lines 0 on each receipt (which refuses 2); a key is 32 lower-case hex characters, unique per record by two partial indexes
+    (NULLs stay free); the tables are still STRICT and the foreign keys hold."""
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        for number, script in MIGRATIONS:
+            if number < 83:
+                db.executescript(script.read_text())
+        blob = "c" * 64
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,1,'t')", (blob,))
+        db.execute("INSERT INTO jobs(id,source_root,status,created_at,updated_at) VALUES('job','r','completed','t','t')")
+        for name in ("receipt.png", "stub.png"):
+            db.execute("INSERT INTO occurrences(source_root,path_key,relative_path,current_hash,first_seen,last_seen,last_job) VALUES('r',?,?,?,'t','t','job')", (name, name, blob))
+        db.execute("INSERT INTO receipts(document_id,blob_hash,purchase_date,total_minor,currency,review_status,created_at,updated_at) VALUES(1,?,'2026-09-24',5000,'USD','verified','t','t')", (blob,))
+        receipt = db.execute("SELECT id FROM receipts").fetchone()[0]
+        for position, (name, total) in enumerate((("EGGS", 4000), ("SOAP", 1000)), 1):
+            db.execute("INSERT INTO receipt_items(receipt_id,position,description,line_total_minor,review_status) VALUES(?,?,?,?,'verified')", (receipt, position, name, total))
+        db.execute("INSERT INTO income_records(document_id,blob_hash,pay_date,gross_pay_minor,net_pay_minor,currency,review_status,created_at,updated_at) VALUES(2,?,'2026-09-24',9000,7000,'USD','verified','t','t')", (blob,))
+        stub = db.execute("SELECT id FROM income_records").fetchone()[0]
+        db.execute("INSERT INTO income_lines(income_record_id,position,description,line_group,category,current_minor,ytd_minor,locator_json) VALUES(?,1,'Regular pay','earnings','salary',9000,9000,'{}')", (stub,))
+        db.commit()
+        tables = ("receipts", "receipt_items", "income_records", "income_lines")
+        before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] for table in tables}
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 82
+        storage.apply_migrations(db, 82)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST == 83
+        for table, rows in before.items():
+            after = [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
+            assert [{key: row[key] for key in old} for row, old in zip(after, rows)] == rows and len(after) == len(rows), table
+        assert {row["added_key"] for row in db.execute("SELECT added_key FROM receipt_items")} == {None}
+        assert {row["added_key"] for row in db.execute("SELECT added_key FROM income_lines")} == {None}
+        assert {row["total_from_lines"] for row in db.execute("SELECT total_from_lines FROM receipts")} == {0}
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE receipts SET total_from_lines=2")
+        for bad in ("a" * 31, "A" * 32, "g" * 32, "a" * 33):
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                db.execute("UPDATE receipt_items SET added_key=? WHERE position=1", (bad,))
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                db.execute("UPDATE income_lines SET added_key=? WHERE position=1", (bad,))
+        key = "0123456789abcdef" * 2
+        db.execute("INSERT INTO receipt_items(receipt_id,position,description,line_total_minor,review_status,added_key) VALUES(?,3,'Bag fee',50,'verified',?)", (receipt, key))
+        db.execute("INSERT INTO receipt_items(receipt_id,position,description,line_total_minor,review_status) VALUES(?,4,'Read line',50,'verified')", (receipt,))  # NULL keys stay free.
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            db.execute("INSERT INTO receipt_items(receipt_id,position,description,line_total_minor,review_status,added_key) VALUES(?,5,'Again',50,'verified',?)", (receipt, key))
+        db.execute("INSERT INTO income_lines(income_record_id,position,description,line_group,category,locator_json,added_key) VALUES(?,2,'Bonus','earnings','other','{}',?)", (stub, key))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            db.execute("INSERT INTO income_lines(income_record_id,position,description,line_group,category,locator_json,added_key) VALUES(?,3,'Bonus','earnings','other','{}',?)", (stub, key))
+        names = {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        assert {"receipt_items_added", "income_lines_added"} <= names
+        assert [db.execute("SELECT strict FROM pragma_table_list WHERE name=?", (table,)).fetchone()[0] for table in tables] == [1, 1, 1, 1]
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        # Only the columns were added: each table's column list is its old one plus them, last.
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-1] == "total_from_lines"
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")][-1] == "added_key"
+        assert [row["name"] for row in db.execute("PRAGMA table_info(income_lines)")][-1] == "added_key"
+    finally:
+        db.close()
+
+
+def test_083_the_migration_file_holds_only_columns_and_two_indexes():
+    """No UPDATE, INSERT, DELETE or DROP: no stored money changes at upgrade."""
+    script = next(path for number, path in MIGRATIONS if number == 83).read_text()
+    code = [line.strip() for line in script.splitlines() if line.strip() and not line.strip().startswith("--")]
+    assert [line for line in code if not line.upper().startswith(("ALTER TABLE", "CREATE UNIQUE INDEX", "PRAGMA USER_VERSION"))] == []
+    assert sum(line.upper().startswith("ALTER TABLE") for line in code) == 3 and all(" ADD COLUMN " in line.upper() for line in code if line.upper().startswith("ALTER"))
+    assert sum(line.upper().startswith("CREATE UNIQUE INDEX") for line in code) == 2

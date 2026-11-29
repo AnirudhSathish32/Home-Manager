@@ -329,6 +329,12 @@ def merged_library(tmp_path, plan):
             db.execute("ALTER TABLE receipts DROP COLUMN one_category")
             db.execute("ALTER TABLE receipts DROP COLUMN tip_worked_out_json")
             db.execute("ALTER TABLE record_corrections DROP COLUMN item_categories_json")
+            # And what 083 added (lines you add: the two indexes, then the columns), so opening the library runs that step again too.
+            db.execute("DROP INDEX receipt_items_added")
+            db.execute("DROP INDEX income_lines_added")
+            db.execute("ALTER TABLE receipt_items DROP COLUMN added_key")
+            db.execute("ALTER TABLE income_lines DROP COLUMN added_key")
+            db.execute("ALTER TABLE receipts DROP COLUMN total_from_lines")
             db.execute(f"PRAGMA user_version={SPLIT_STEP - 1}")
     finally:
         db.close()
@@ -745,8 +751,16 @@ def test_cr1_2_a_same_bytes_link_with_no_shared_file_left_is_dropped(tmp_path):
 
 # --- SC-13, SC-14: once, and the Inbox path ---------------------------------------------------------------------------------------
 
-def without_081_columns(lines):
-    return [line for line in lines if not line.startswith(('CREATE TABLE "receipts"', 'CREATE TABLE "record_corrections"'))]
+def without_081_columns(lines, upgraded=False):
+    """The dump without the CREATE text 081 and 083 change (and 083's two indexes). upgraded: the dump of the library the later steps ran on, whose
+    receipt_items and income_lines rows also end in 083's added_key (NULL); the rewound library's don't, so only the upgraded one is stripped."""
+    found = [line for line in lines if not line.startswith(('CREATE TABLE "receipts"', 'CREATE TABLE "record_corrections"', 'CREATE TABLE "receipt_items"',
+                                                            'CREATE TABLE "income_lines"', 'CREATE UNIQUE INDEX receipt_items_added',
+                                                            'CREATE UNIQUE INDEX income_lines_added'))]
+    if upgraded:
+        found = [line[:-len(",NULL);")] + ");" if line.startswith(('INSERT INTO "receipt_items"', 'INSERT INTO "income_lines"')) and line.endswith(",NULL);") else line
+                 for line in found]
+    return found
 
 
 def test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_merged(tmp_path):
@@ -767,8 +781,8 @@ def test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_m
     with sqlite3.connect(apart.root / "inventory.sqlite3") as db:  # The step alone: opening the store also runs the startup recovery.
         storage.apply_migrations(db, SPLIT_STEP - 1)
     assert user_version(apart.root) == len(storage.MIGRATIONS)
-    # Step 081, which runs after it, adds columns to these two tables and nothing else; their CREATE text is the one thing it changes.
-    assert without_081_columns(dump(apart.root, without=("document_splits",))) == without_081_columns(before)
+    # Steps 081 and 083, which run after it, add columns to these tables and nothing else; their CREATE text is the one thing they change.
+    assert without_081_columns(dump(apart.root, without=("document_splits",)), upgraded=True) == without_081_columns(before)
 
 
 def test_sc14_the_newest_file_still_in_the_inbox_keeps_the_inbox_path(tmp_path):

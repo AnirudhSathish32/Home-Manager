@@ -332,6 +332,12 @@ class Old:
             db.execute("ALTER TABLE receipts DROP COLUMN one_category")
             db.execute("ALTER TABLE receipts DROP COLUMN tip_worked_out_json")
             db.execute("ALTER TABLE record_corrections DROP COLUMN item_categories_json")
+            # And what 083 added (lines you add: the two indexes, then the columns), so opening the library runs that step again too.
+            db.execute("DROP INDEX receipt_items_added")
+            db.execute("DROP INDEX income_lines_added")
+            db.execute("ALTER TABLE receipt_items DROP COLUMN added_key")
+            db.execute("ALTER TABLE income_lines DROP COLUMN added_key")
+            db.execute("ALTER TABLE receipts DROP COLUMN total_from_lines")
             db.execute("PRAGMA user_version=72")
             db.commit()
         finally:
