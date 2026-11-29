@@ -814,15 +814,17 @@ class Ledger:
             if written:
                 self.add_evidence(db, "receipt", receipt_id, source, record["locator"])
                 # A bill's lines as stored before this reading, for the line corrections made before FR-119 remembered amounts.
-                stored = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=?", (receipt_id,))} \
+                # (Read lines only: a line you added has no printed amount to guard a correction with.)
+                stored = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))} \
                     if record.get("document_kind") == "bill" else None
-                kept = self._replace_items(db, receipt_id, record, source, status, dining)
-                if kept:
-                    issues = [*record["issues"], f"This reading no longer finds {kept} item{'s' if kept > 1 else ''} you worked on; "
-                              "they were kept at the end of the list. Check them against the receipt."]
+                kept, found_again = self._replace_items(db, receipt_id, record, source, status, dining)
+                if kept or found_again:
+                    issues = [*record["issues"], *([f"This reading no longer finds {kept} item{'s' if kept > 1 else ''} you worked on; "
+                                                    "they were kept at the end of the list. Check them against the receipt."] if kept else []), *found_again]
                     db.execute("UPDATE receipts SET review_status='needs_review',review_source=NULL,validation_json=? WHERE id=?", (json.dumps(issues), receipt_id))
                 # After the items: a sale-or-return correction signs them as well as the totals.
                 self.apply_corrections(db, "receipt", receipt_id, stored)
+                self.add_lines_to_counted_total(db, receipt_id)
                 if dining:  # A reading of a dining receipt is one of FR-14's events (docs/money.md "Item categories and splits").
                     self.apply_one_category(db, receipt_id)
                 self.refresh_paid(db, receipt_id)
@@ -1086,8 +1088,11 @@ class Ledger:
         """Write this reading's items. An item it finds again keeps its id, so its identification, write-off tags, household
         lot and the user's category stay; it takes the new text and position. One it no longer finds is removed, unless the
         user worked on it: then it is kept after the new items. Returns how many were kept that way. dining: the item
-        category memory isn't read (docs/money.md "Item categories and splits": a dining receipt counts as one category)."""
-        earlier = [dict(row) for row in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,))]
+        category memory isn't read (docs/money.md "Item categories and splits": a dining receipt counts as one category).
+        A line you added is never matched, replaced or dropped: it follows the others in the order added, with its lots (docs/money.md
+        "Reading a statement or receipt again"). Returns (how many were kept, a note for each added line this reading now also finds)."""
+        earlier = [dict(row) for row in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND added_key IS NULL ORDER BY position", (receipt_id,))]
+        added = [dict(row) for row in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL ORDER BY position", (receipt_id,))]
         removed = {(row["description_key"], row["ordinal"]) for row in db.execute(
             "SELECT description_key,ordinal FROM deleted_receipt_items WHERE receipt_id=?", (receipt_id,))}
         seen_descriptions = Counter()
@@ -1103,6 +1108,8 @@ class Ledger:
         for (position, _), key in zip(incoming, self.item_keys([item for _, item in incoming])):
             if key in by_key:
                 matched[position] = by_key.pop(key)
+        found_again = self.added_lines_found_again(added, [item for position, item in incoming if position not in matched], "line_total_minor",
+                                                   record["currency"])
         kept = [item for item in by_key.values() if self.item_worked_on(db, receipt_id, item)]
         for item in by_key.values():
             if item not in kept:
@@ -1110,7 +1117,8 @@ class Ledger:
                 db.execute("DELETE FROM receipt_items WHERE id=?", (item["id"],))
         # Lines and their lots move to their new positions in two steps, as positions are unique per receipt.
         moves = {**{item["position"]: position for position, item in matched.items()},
-                 **{item["position"]: len(record["items"]) + index for index, item in enumerate(kept, 1)}}
+                 **{item["position"]: len(record["items"]) + index for index, item in enumerate(kept, 1)},
+                 **{item["position"]: len(record["items"]) + len(kept) + index for index, item in enumerate(added, 1)}}
         for table in ("receipt_items", "inventory_lots"):
             db.execute(f"UPDATE {table} SET position=-position WHERE receipt_id=? AND position>0", (receipt_id,))
             db.executemany(f"UPDATE {table} SET position=? WHERE receipt_id=? AND position=?", [(new, receipt_id, -old) for old, new in moves.items()])
@@ -1144,7 +1152,22 @@ class Ledger:
                                      (receipt_id, position, *values, category, category_source if category else None, member, member_source,
                                       status, now(), now())).lastrowid
             self.add_evidence(db, "receipt_item", item_id, source, item["locator"])
-        return len(kept)
+        return len(kept), found_again
+
+    @staticmethod
+    def added_lines_found_again(added, found, column, currency, groups=False):
+        """A note for each line you added whose amount a line this reading newly finds also has (docs/money.md "Reading a statement or receipt
+        again"): you typed the line, so its words rarely equal the printed ones, and the amount is what says it may be the same line. found: the
+        lines the reading before didn't find (a pay stub's: of the same group); column: the amount to compare (a pay line's is this period)."""
+        notes = []
+        for mine in added:
+            amount = mine[column]
+            same = next((line for line in found if amount is not None and line[column] is not None and abs(line[column]) == abs(amount)
+                         and (not groups or line["line_group"] == mine["line_group"])), None)
+            if same is not None:
+                notes.append(f"This reading now finds {same['description']} ({format_minor(abs(amount), currency)}), the same amount as "
+                             f"{mine['description']}, a line you added. If it's the same line, remove yours.")
+        return notes
 
     def delete_item(self, receipt_id, position):
         """Remove one line and its dependent item data, remembering it across later readings."""
@@ -1156,7 +1179,7 @@ class Ledger:
             key = normalize_name(item["description"])
             # Match by normalized description, including earlier removals, so repeated lines keep distinct ordinals.
             before = sum(normalize_name(row[0]) == key for row in db.execute(
-                "SELECT description FROM receipt_items WHERE receipt_id=? AND position<?", (receipt_id, position)))
+                "SELECT description FROM receipt_items WHERE receipt_id=? AND position<? AND added_key IS NULL", (receipt_id, position)))
             before += db.execute("SELECT count(*) FROM deleted_receipt_items WHERE receipt_id=? AND position<? AND description_key=?",
                                  (receipt_id, position, key)).fetchone()[0]
             db.execute("INSERT INTO deleted_receipt_items(receipt_id,position,description,description_key,ordinal,actor,created_at) "
@@ -1223,14 +1246,14 @@ class Ledger:
 
     def recategorise_items(self, db, receipt_id, rows, merchant):
         """A receipt leaves dining with its items kept (FR-13): each item that isn't the user's takes the category memory holds for it, else the
-        reading's (rows: the items of a reading, found by item_keys) as on any receipt. An item the reading doesn't list keeps its category
-        unless memory has one. The caller clears one_category and rebuilds the splits."""
+        reading's (rows: the items of a reading, found by item_keys) as on any receipt. An item the reading doesn't list (a line you added never
+        is) keeps its category unless memory has one. The caller clears one_category and rebuilds the splits."""
         remembered = self.remembered_categories(db, merchant) if merchant else {}
         answers = dict(zip(self.item_keys(rows), rows))
-        stored = [dict(item) for item in db.execute("SELECT id,description,line_total_minor,category_source FROM receipt_items WHERE receipt_id=? ORDER BY position",
-                                                    (receipt_id,))]
+        stored = [dict(item) for item in db.execute("SELECT id,description,line_total_minor,category_source,added_key FROM receipt_items WHERE receipt_id=? "
+                                                    "ORDER BY added_key IS NOT NULL,position", (receipt_id,))]  # Lines you added last, so they never take a reading's key.
         for item, key in zip(stored, self.item_keys(stored)):
-            answer = answers.pop(key, None)
+            answer = answers.pop(key, None) if item["added_key"] is None else None  # A line you added takes memory's category only.
             if item["category_source"] == "user":
                 continue
             category = remembered.get(normalize_name(item["description"]))
@@ -1674,15 +1697,36 @@ class Ledger:
                 self.add_evidence(db, "income_record", income_id, source, record["locator"])
                 self.apply_corrections(db, "income_record", income_id)
                 # Read again, a line keeps its id by position, so Extract again of a file of several stubs rewrites identical rows (FR-69).
-                earlier = {row["position"]: row["id"] for row in db.execute("SELECT id,position FROM income_lines WHERE income_record_id=?", (income_id,))}
-                db.execute("DELETE FROM income_lines WHERE income_record_id=?", (income_id,))
+                # Only the lines a reading wrote are replaced; a line you added waits out of the way and follows them (docs/money.md "Reading a
+                # statement or receipt again"). Positions among the read lines are what ids and corrections are matched by.
+                earlier = {row["position"]: row["id"] for row in db.execute("SELECT id,position FROM income_lines WHERE income_record_id=? AND added_key IS NULL", (income_id,))}
+                keys_before = {key for _, key in self.income_line_keys(db, income_id)}
+                db.execute("DELETE FROM income_lines WHERE income_record_id=? AND added_key IS NULL", (income_id,))
+                db.execute("UPDATE income_lines SET position=-position WHERE income_record_id=? AND added_key IS NOT NULL", (income_id,))
                 db.executemany("INSERT INTO income_lines(id,income_record_id,position,description,line_group,category,current_minor,ytd_minor,locator_json,"
                                "details_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                                [(earlier.get(position), income_id, position, line["description"], line["line_group"], line["category"], line["current_minor"],
                                  line["ytd_minor"], json.dumps(line["locator"]), json.dumps(line["details"]) if line.get("details") else None, now(), now())
                                 for position, line in enumerate(record.get("lines", []), 1)])
+                for number, (line_id,) in enumerate(db.execute("SELECT id FROM income_lines WHERE income_record_id=? AND added_key IS NOT NULL ORDER BY -position",
+                                                               (income_id,)).fetchall(), len(record.get("lines", [])) + 1):
+                    db.execute("UPDATE income_lines SET position=? WHERE id=?", (number, line_id))
                 self.apply_income_line_corrections(db, income_id)
+                self.note_added_pay_lines_found_again(db, income_id, keys_before)
         return self._published("income_record", income_id, written, lines=len(record.get("lines", [])))
+
+    def note_added_pay_lines_found_again(self, db, income_id, keys_before):
+        """A reading that now finds a pay line (one the reading before didn't) with the group and this period's amount of a line you added asks you
+        to check: both stay and the stub goes back to To check, one note per added line (docs/money.md "Reading a statement or receipt again")."""
+        added = [dict(row) for row in db.execute("SELECT * FROM income_lines WHERE income_record_id=? AND added_key IS NOT NULL ORDER BY position", (income_id,))]
+        found = [dict(line) for line, key in self.income_line_keys(db, income_id) if key not in keys_before]
+        if not added or not found:
+            return
+        currency, stored = db.execute("SELECT currency,validation_json FROM income_records WHERE id=?", (income_id,)).fetchone()
+        notes = self.added_lines_found_again(added, found, "current_minor", currency, groups=True)
+        if notes:
+            db.execute("UPDATE income_records SET review_status='needs_review',review_source=NULL,validation_json=? WHERE id=?",
+                       (json.dumps([*json.loads(stored), *notes]), income_id))
 
     def pay_stub_twin(self, record, source):
         """The other pay stubs a stub about to be published looks like (FR-84, FR-85): {"original": id or None, "same_date": bool}, or None when
@@ -2909,7 +2953,7 @@ class Ledger:
                     detail_labels if kind == "receipt" else {})
                 if kind == "receipt_item":
                     labels = {f"{field}:{item['position']}": f"{what} {item['description'] or 'item ' + str(item['position'])}"
-                              for item in db.execute("SELECT position,description FROM receipt_items WHERE receipt_id=?", (target,))
+                              for item in db.execute("SELECT position,description FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (target,))
                               for field, what in (("price", "Price of"), ("line_kind", "Type of"), ("line_type", "Type of"), ("member", "Person for"),
                                                   *((name, label) for name, (_, label) in ITEM_FIELDS.items()))}
                 kinds = ({field: value_kind for field, (_, value_kind) in TRANSACTION_CORRECTABLE.items()} | {"category": "category"} if kind == "transaction"
@@ -3076,7 +3120,7 @@ class Ledger:
         reading again applies it only to a line that prints that amount (FR-119). Making the same change again replaces a held one: its
         held mark and reason go. Called before the correction changes the line. Receipts keep nothing."""
         row = db.execute("SELECT i.line_total_minor,r.currency FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
-                         "WHERE i.receipt_id=? AND i.position=? AND r.document_kind='bill'", (receipt_id, position)).fetchone()
+                         "WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL AND r.document_kind='bill'", (receipt_id, position)).fetchone()
         if row is None:
             return
         state = self.line_state(db, receipt_id)
@@ -3110,7 +3154,7 @@ class Ledger:
         made before amounts were remembered."""
         state = self.line_state(db, receipt_id)
         currency = db.execute("SELECT currency FROM receipts WHERE id=?", (receipt_id,)).fetchone()[0]
-        printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=?", (receipt_id,))}
+        printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
         if found:
             state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None}  # This reading's own amounts (FR-119).
         plain = lambda minor: money(minor, currency)["decimal"] if minor is not None else "no amount"  # noqa: E731
@@ -3187,10 +3231,10 @@ class Ledger:
                 currency = db.execute("SELECT currency FROM receipts WHERE id=?", (record_id,)).fetchone()[0]
                 if name in ITEM_FIELDS:  # An item's name, code, count or price each, as the person set it.
                     value, _ = self.item_value(name, item["value"], currency, stored=True)
-                    db.execute(f"UPDATE receipt_items SET {ITEM_FIELDS[name][0]}=? WHERE receipt_id=? AND position=?", (value, record_id, int(position)))
+                    db.execute(f"UPDATE receipt_items SET {ITEM_FIELDS[name][0]}=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, record_id, int(position)))
                     continue
                 price = to_minor(item["value"], currency) if item["value"] is not None else None
-                db.execute("UPDATE receipt_items SET line_total_minor=? WHERE receipt_id=? AND position=?", (price, record_id, int(position)))
+                db.execute("UPDATE receipt_items SET line_total_minor=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (price, record_id, int(position)))
         table = RECORD_TABLES[record_type]
         fields = fields_for(record_type, db.execute(f"SELECT * FROM {table} WHERE id=?", (record_id,)).fetchone())
         latest = db.execute("SELECT field,value FROM record_corrections c WHERE record_type=? AND record_id=? "
@@ -3227,10 +3271,11 @@ class Ledger:
 
     @staticmethod
     def income_line_keys(db, income_id):
-        """Match a pay line by its group, description and occurrence across readings of the same stub."""
+        """Match a pay line by its group, description and occurrence across readings of the same stub. A line you added is not matched this
+        way: it has its own key (docs/money.md "Corrections"), so it never takes a read line's place in the count."""
         seen = Counter()
         found = []
-        for line in db.execute("SELECT * FROM income_lines WHERE income_record_id=? ORDER BY position", (income_id,)):
+        for line in db.execute("SELECT * FROM income_lines WHERE income_record_id=? AND added_key IS NULL ORDER BY position", (income_id,)):
             name = (line["line_group"], normalize_name(line["description"]))
             ordinal = seen[name]
             seen[name] += 1
@@ -3340,7 +3385,7 @@ class Ledger:
         return text or None, text or None
 
     def _correct_item_field(self, db, receipt_id, position, field, text, reason, stored=False):
-        row = db.execute("SELECT i.*,r.currency FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id WHERE i.receipt_id=? AND i.position=?",
+        row = db.execute("SELECT i.*,r.currency FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL",
                          (receipt_id, position)).fetchone()
         if row is None:
             raise ValueError("Receipt item not found.")
@@ -3351,7 +3396,7 @@ class Ledger:
                                    "VALUES('receipt_item',?,?,?,?,?,?,?)", (receipt_id, f"{field}:{position}", shown, previous,
                                                                            clean_reason(reason), actor.current(), now())).lastrowid
         self.remember_line_amount(db, receipt_id, position, field, correction_id)
-        db.execute(f"UPDATE receipt_items SET {column}=?,updated_at=? WHERE receipt_id=? AND position=?", (value, now(), receipt_id, position))
+        db.execute(f"UPDATE receipt_items SET {column}=?,updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, now(), receipt_id, position))
         return correction_id
 
     def correct_line(self, receipt_id, position, field, value, reason=None, members=None):
@@ -3369,7 +3414,7 @@ class Ledger:
             raise ValueError("Choose one of the rent bill's line types.")
         with self.store.connection() as db:
             row = db.execute("SELECT i.*,r.bill_kind FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id WHERE i.receipt_id=? AND i.position=? "
-                             "AND r.document_kind='bill'", (receipt_id, position)).fetchone()
+                             "AND i.added_key IS NULL AND r.document_kind='bill'", (receipt_id, position)).fetchone()
             if row is None:
                 raise ValueError("Bill line not found.")
             if field == "line_type" and row["bill_kind"] != "rent":
@@ -3388,12 +3433,12 @@ class Ledger:
     def _set_line(self, db, receipt_id, position, field, value):
         if field == "member":
             db.execute("UPDATE receipt_items SET member_id=?,member_source=CASE WHEN ? IS NULL THEN NULL ELSE 'user' END,updated_at=? "
-                       "WHERE receipt_id=? AND position=?", (value, value, now(), receipt_id, position))
+                       "WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, value, now(), receipt_id, position))
         elif field == "line_type":  # A rent type and the line kind it is stored with; cleared, the line keeps its line kind.
-            db.execute("UPDATE receipt_items SET line_type=?,line_kind=coalesce(?,line_kind),updated_at=? WHERE receipt_id=? AND position=?",
+            db.execute("UPDATE receipt_items SET line_type=?,line_kind=coalesce(?,line_kind),updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL",
                        (value, RENT_LINE_KINDS.get(value) if value else None, now(), receipt_id, position))
         else:
-            db.execute("UPDATE receipt_items SET line_kind=?,updated_at=? WHERE receipt_id=? AND position=?", (value, now(), receipt_id, position))
+            db.execute("UPDATE receipt_items SET line_kind=?,updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, now(), receipt_id, position))
         self.refresh_splits(db, receipt_id)
 
     @staticmethod
@@ -3410,7 +3455,7 @@ class Ledger:
 
     def _correct_item(self, db, receipt_id, position, price, reason, signed=False):
         row = db.execute("SELECT i.*,r.currency,r.total_minor FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
-                         "WHERE i.receipt_id=? AND i.position=?", (receipt_id, position)).fetchone()
+                         "WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL", (receipt_id, position)).fetchone()
         if row is None:
             raise ValueError("Receipt item not found.")
         value, _ = self._correction_value(db, "money" if signed else "receipt_money", "price", price, currency=row["currency"])
@@ -3424,7 +3469,7 @@ class Ledger:
                                    "VALUES('receipt_item',?,?,?,?,?,?,?)", (receipt_id, f"price:{position}", decimal(value), decimal(row["line_total_minor"]),
                                                                            clean_reason(reason), actor.current(), now())).lastrowid
         self.remember_line_amount(db, receipt_id, position, "price", correction_id)
-        db.execute("UPDATE receipt_items SET line_total_minor=?,updated_at=? WHERE receipt_id=? AND position=?", (value, now(), receipt_id, position))
+        db.execute("UPDATE receipt_items SET line_total_minor=?,updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, now(), receipt_id, position))
         self.refresh_splits(db, receipt_id)
         return correction_id
 
@@ -3489,10 +3534,11 @@ class Ledger:
                 "resolved_issues": [], "undoable": latest.get(item["field"]) == item["id"], "row": None, "_order": (item["created_at"], 1, item["id"])}
 
     @staticmethod
-    def counts_lines_sum(db, receipt):
+    def counts_lines_sum(db, receipt, read_only=False):
         """Whether a bill's total is the sum of its lines, not a printed amount, so a change to its lines moves it (docs/money.md "Bills and
         their lines"): a bill (not an invoice) whose latest reading counted its lines' sum because it read no new charges, no correction of its
-        total of yours stands, and its total equals its lines' sum now. Asked before the lines change."""
+        total of yours stands, and its total equals its lines' sum now. Asked before the lines change. read_only: the sum of the lines a reading
+        wrote or kept, without the lines you added (asked after a reading, before they are counted again)."""
         if receipt["document_kind"] != "bill" or receipt["invoice_json"] or not receipt["total_from_lines"] or receipt["total_minor"] is None:
             return False
         from ..documents.donation_answers import standing  # donation_answers imports this module.
@@ -3500,7 +3546,16 @@ class Ledger:
                                                        "AND record_id=? AND field='total' ORDER BY id", (receipt["id"],))]
         if standing(corrections):
             return False
-        return db.execute("SELECT coalesce(sum(line_total_minor),0) FROM receipt_items WHERE receipt_id=?", (receipt["id"],)).fetchone()[0] == receipt["total_minor"]
+        return db.execute("SELECT coalesce(sum(line_total_minor),0) FROM receipt_items WHERE receipt_id=?" + (" AND added_key IS NULL" if read_only else ""),
+                          (receipt["id"],)).fetchone()[0] == receipt["total_minor"]
+
+    def add_lines_to_counted_total(self, db, receipt_id):
+        """After a reading and the corrections it re-applies: a bill that counts its lines' sum counts the lines you added too, so it stays the sum
+        of every line. Only when the reading's own lines add up to its total (a line it kept, or a total you corrected, means no move)."""
+        receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+        added = db.execute("SELECT coalesce(sum(line_total_minor),0),count(*) FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL", (receipt_id,)).fetchone()
+        if added[1] and self.counts_lines_sum(db, receipt, read_only=True):
+            db.execute("UPDATE receipts SET total_minor=total_minor+?,updated_at=? WHERE id=?", (added[0], now(), receipt_id))
 
     def add_item(self, receipt_id, key, values, reason=None):
         """Add a line the model missed to a receipt or bill: a row after the read lines and the first row of its chain, in one transaction. The

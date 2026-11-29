@@ -614,6 +614,24 @@ one line by line:
   model missed, a line that moves keeps your person and category by what the item is (its description and amount), not by its number.
   This guards every bill, text PDF, photographed, scanned or invoice, and never rewrites a bill you decided. Receipts are unchanged.
 
+- **A line you added, after a record is read again** ([Corrections](#corrections), "Lines you add"). A reading never matches, replaces
+  or drops a line you added, and nothing re-creates one, so it is there once, with its values, your category, identification, write-off
+  tags and household item, and a line you removed stays removed. It follows the reading's lines (and any it kept) in the order you added them,
+  so its position changes when a reading finds more or fewer lines; nothing about it is kept by position, so a correction made on a line a
+  reading later dropped never lands on it, and undoing that stale correction answers "Receipt item not found." (a pay line's corrections
+  are matched by group, description and occurrence among the read lines only). A pay stub's lines you added wait out of the way while its
+  read lines are written, then follow them.
+  - **A reading that now finds your line.** You typed the line, so its words rarely equal the printed ones; the amount is what says it may
+    be the same line. When a line this reading finds that the reading before didn't has the same amount as a line you added (a pay stub's:
+    the same group and this period's amount), both stay and the record goes back to Review with one note per added line: "This reading now
+    finds STORE BAG FEE (0.50 USD), the same amount as Bag fee, a line you added. If it's the same line, remove yours." A line the reading
+    before already found asks nothing.
+  - **A bill that counts its lines' sum** (docs/money.md "Bills and their lines") counts the lines you added again after a reading: the
+    reading writes its own lines' sum, your `total` correction (which then wins) is applied, and only when no correction of the total
+    stands, the bill is still a bill and not an invoice, the reading counted the lines' sum, and its own lines (with any it kept) add up
+    to that total, the added lines' amounts are added. A bill that prints its new charges keeps them, and a record you approved or
+    rejected is never read again.
+
 - **A charge link the new total no longer supports.** When a reading rewrites a receipt (not one you approved or
   rejected, nor a bill or pay stub) and changes its counted total (the amount paid, after gift cards and your
   corrections), each live link between the receipt and a card or bank charge is tested against the new total
