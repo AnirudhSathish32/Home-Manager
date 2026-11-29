@@ -183,3 +183,12 @@ human_decisions:
       to 4 for an independent 4th Codex review of that fix. When the item-sum re-check adds the warning back to a record that
       was automatically verified (review_source not 'user'), the record goes to needs_review, as refresh_paid already does;
       a record the user confirmed stays as it is.
+final_verification_after_sl10:
+  date: 2026-11-29
+  head: cff3925
+  full_suite:
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    exit_code: 1
+    result: "54 failed, 5302 passed, 138 skipped, 1 deselected, 20 errors in 53m57s"
+    baseline_check: "67 unique failing/erroring ids; none outside plans/receipt-layout-eval/baseline-failures.txt"
+  status: "code review round 4 PENDING (Codex budget 3/3; waiting for the user to raise codex_budget_per_feature)"
