@@ -30,6 +30,17 @@ def test_money_rejects_ambiguous_or_lossy_values(text, currency):
         to_minor(text, currency)
 
 
+@pytest.mark.parametrize("text", ["abc", "xyz", "ABC", " abc ", "-abc", "(abc)", "$abc"])
+def test_letters_alone_are_not_a_number_and_not_a_currency_code(text):
+    with pytest.raises(MoneyError, match="not an unambiguous number"):
+        to_minor(text, "USD")
+
+
+def test_a_real_printed_currency_that_differs_is_still_named_as_such():
+    with pytest.raises(MoneyError, match="printed currency differs"):
+        to_minor("12.00 EUR", "USD")
+
+
 def _marked(marks, dollar, code):
     """A printed 6291 with the given negative marks: `lead` (-62.91), `after` (a minus after the `$`), `paren` and `trail` (62.91-);
     parentheses wrap the rest, and the currency code sits inside the marks, where to_minor reads it."""
