@@ -75,4 +75,17 @@ slices:
       Minor, for validation/review: a successful add redraws the page so a receipt's Correct… closes; Remove on an added pay
       line shows a plain notice (Undo is in History); pay stub group label "Paid by your employer"; the Trash/Restore re-check
       of the Add control has no browser test (earlier version is tested).
-final_verification: null
+final_verification:
+  date: 2026-11-29
+  head: de83138
+  full_suite:
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    exit_code: 1
+    result: "54 failed, 5271 passed, 136 skipped, 1 deselected, 20 errors in 53m23s"
+    baseline_check: "67 unique failing/erroring ids; comm -23 against plans/receipt-layout-eval/baseline-failures.txt printed nothing: no new failures"
+  browser:
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE --browser tests/test_add_missed_line_browser.py tests/test_document_v2_browser.py tests/test_receipt_items_browser.py tests/test_donate_from_viewer_browser.py tests/test_bill_kinds_browser.py tests/test_record_components_browser.py tests/test_planned_bugfixes_browser.py"
+    exit_code: 1
+    result: "32 passed, 3 failed: exactly the plan's three known failures, at the named steps (sc48 at the Documents list :147; planned_bugfixes :31 Correct tax; :109 Records rows)"
+  ruff: "ruff check src tests evals scripts: the 2 known findings only"
+  mypy: "13 known errors in core/paths.py (8), finance/pdf_import.py (4), finance/statement_rows.py (1)"
