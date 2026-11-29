@@ -1,0 +1,15 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: add-missed-line
+plan_sha256: bc177ba4f4a4962ea83d21d8593c5aa28f7bc1475f5c42edb6d36ab973961e89
+session_plan_hash: bc177ba4f4a4962ea83d21d8593c5aa28f7bc1475f5c42edb6d36ab973961e89
+spec_sha256: 1ffca7405a75b16befed79e8508c99d9c83dbfb5d64619c3b0bea3bfe48514dc
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages (holds donate-from-viewer), sequential workers in this checkout
+start_head: 6d873e1
+baseline_failures: plans/receipt-layout-eval/baseline-failures.txt
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+final_verification: null
