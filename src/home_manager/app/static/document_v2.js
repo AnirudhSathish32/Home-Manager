@@ -900,17 +900,20 @@ function doc2AddLineForm(state, record, type, kind) {
     event.preventDefault();
     if (saving) return;
     saving = true; save.disabled = true; error.textContent = "";
-    const body = {key};
+    const body = {key}, segment = state.segment;  // Which record of a split document this form belongs to, before the save.
     for (const [name, input] of Object.entries(inputs)) body[name] = input.value.trim() || null;
     try {
       const saved = await api(kind === "stub" ? `/api/paystubs/${record.id}/lines` : `/api/receipts/${record.id}/items`, {method: "POST", body: JSON.stringify(body)});
-      doc2AddLineClose(false);
-      const keepOpen = Boolean(state.cc?.el.classList.contains("cc-open"));  // The redraw builds Correct… closed; the next missed line shouldn't need it reopened.
+      // The record this line went to: switching records of a split document keeps `state`, so after the redraw it is the record
+      // still shown (the chosen segment, and the record drawn) that decides whether Correct… reopens and takes focus, not the page.
+      const stillShown = () => doc2 === state && state.segment === segment && state.type === type && state.recordId === record.id;
+      if (stillShown()) doc2AddLineClose(false);
+      const keepOpen = stillShown() && Boolean(state.cc?.el.classList.contains("cc-open"));  // The redraw builds Correct… closed; the next missed line shouldn't need it reopened.
       const ids = saved.correction_ids || [];
       if (ids.length) undoToast("Line added.", () => api(`/api/finance/records/${type}/${record.id}/corrections/undo`, {method: "POST", body: JSON.stringify({ids})}), () => doc2Changed(state));
       else notice("Line added.");
       await doc2Changed(state);
-      if (keepOpen && doc2 === state && state.cc?.correctButton) { state.cc.openCorrect(); $("doc2-add-line")?.focus(); }
+      if (keepOpen && stillShown() && state.cc?.correctButton) { state.cc.openCorrect(); $("doc2-add-line")?.focus(); }
     } catch (failure) { error.textContent = failure.message; save.disabled = false; saving = false; }
   });
   return form;

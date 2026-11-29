@@ -4,12 +4,24 @@ SC-01, SC-02, SC-04, SC-05, SC-06 and SC-08).
 The records are drawn and read by the fake models (tests/donation_fixtures.py, tests/seed_documents.py: synthetic data only). The page is
 driven as a person would; every end state is read back with SQL, never through the page."""
 import json
+import re
+import socket
+import threading
+import time
 
 import pytest
+import uvicorn
 
 from donation_fixtures import confirm, record_paystub, record_receipt
+from home_manager.app.api import create_app
+from home_manager.documents.reasoning import ReasoningConfig
+from home_manager.finance.ledger import HouseholdConfig
+from home_manager.library.scanner import ScanLimits
+from model_server import vision_answer
 from seed_documents import document_server, seed_bill
 from test_document_v2_browser import NO_OVERFLOW, open_document, watch_errors
+from test_receipt_segments import LINES, split_answers
+from test_receipts import make_receipt
 from test_ui_parity import browser_test
 
 TOKEN = "add-missed-line-browser-test"
@@ -334,6 +346,89 @@ def test_correct_stays_open_after_an_add_so_the_next_missed_line_is_added_withou
         expect(add).to_be_hidden()
         assert failures == []
         browser.close()
+
+
+@browser_test
+def test_r32_switching_records_while_the_refresh_after_an_add_is_pending_does_not_open_correct_on_the_other_record(tmp_path, local_model):
+    """A file holding two receipts keeps one page state across a record switch. The refresh after an Add is held (route interception) while the
+    other receipt is chosen; when it is released, the other receipt's Correct… stays closed and Add a line takes no focus. The line itself was
+    saved on the first receipt."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    app = create_app(tmp_path / "control", TOKEN, port, ScanLimits(stability_seconds=0))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", access_log=False))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(.05)
+        assert server.started
+        manager = app.state.manager
+        manager.configure(str(tmp_path / "managed"))
+        make_receipt(manager.store.library.inbox / "pile.png")
+        local_model["output"] = vision_answer("\n".join(LINES))
+        manager.configure_vision(local_model["config"])
+        manager.start_inbox()
+        manager.future.result(timeout=30)
+        manager.configure_reasoning(ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning"))
+        manager.configure_household(HouseholdConfig(auto_identify_items=False))
+        doc = manager.store.documents()["items"][0]
+        local_model["outputs"] = split_answers()
+        manager.start_extraction(doc["id"], manager.receipts.history(doc["id"])[0]["id"])
+        manager.future.result(timeout=30)
+        with manager.store.connection() as db:
+            first = db.execute("SELECT id FROM receipts WHERE segment=0").fetchone()[0]
+            other = db.execute("SELECT id FROM receipts WHERE segment=1").fetchone()[0]
+        with playwright.sync_playwright() as driver:
+            browser = driver.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1366, "height": 768})
+            failures = watch_errors(page)
+            held, holding = [], []
+            document_refresh = re.compile(rf"/api/documents/{doc['id']}(\?.*)?$")
+
+            def hold(route):
+                held.append(route) if holding else route.continue_()
+            page.route(document_refresh, hold)
+            page.goto(f"http://127.0.0.1:{port}/#token={TOKEN}")
+            page.goto(f"http://127.0.0.1:{port}/#/documents/{doc['id']}")
+            panel = page.locator("#doc2-panel .split-panel")
+            expect(panel.locator(".filter-chip[aria-pressed=true]")).to_contain_text("CORNER COFFEE", timeout=15000)
+            correct, add = page.locator("#doc2-decision").get_by_role("button", **CORRECT), page.locator("#doc2-add-line")
+            correct.click()
+            form = open_form(page, expect)
+            form.get_by_label("Item").fill("Bag fee")
+            form.get_by_label("Line total").fill("0.50")
+            holding.append(True)  # From here the page's document refresh waits.
+            form.get_by_role("button", name="Save").click()
+            for _ in range(100):
+                if held:
+                    break
+                page.wait_for_timeout(50)
+            assert held, "the refresh after the add was never requested"
+            panel.get_by_role("button", name=re.compile("TOWN BAKERY")).click()  # Another record while the refresh is pending.
+            expect(panel.locator(".filter-chip[aria-pressed=true]")).to_contain_text("TOWN BAKERY")
+            expect(page.locator("#doc2-record-title")).to_contain_text("TOWN BAKERY")
+            holding.clear()
+            for route in held:
+                route.continue_()
+            page.wait_for_timeout(1500)  # The page's remaining refreshes land.
+            expect(page.locator("#doc2-record-title")).to_contain_text("TOWN BAKERY")
+            expect(page.locator("#doc2-decision").get_by_role("button", **CORRECT)).to_have_attribute("aria-expanded", "false")
+            assert not page.evaluate("document.activeElement && document.activeElement.id === 'doc2-add-line'")
+            expect(add).to_be_hidden()
+            with manager.store.connection() as db:
+                lines = [tuple(row) for row in db.execute("SELECT receipt_id,description,line_total_minor FROM receipt_items WHERE added_key IS NOT NULL")]
+            assert lines == [(first, "Bag fee", 50)] and other != first
+            assert failures == []
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
 
 
 def query_count(manager, receipt_id):
