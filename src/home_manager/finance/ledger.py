@@ -828,6 +828,11 @@ class Ledger:
                 if dining:  # A reading of a dining receipt is one of FR-14's events (docs/money.md "Item categories and splits").
                     self.apply_one_category(db, receipt_id)
                 self.refresh_paid(db, receipt_id)
+                # The lines are final now. When they differ from what the reading read (lines you added or kept, price corrections, a sale-or-return
+                # sign), the stored item-sum warning is worked out for them, not the reading's own; when they are the reading's, its own stands.
+                lines = [tuple(row) for row in db.execute("SELECT line_total_minor,discount_minor FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,))]
+                if lines != [(item["line_total_minor"], item.get("discount_minor")) for item in record["items"]]:
+                    self.refresh_item_sum(db, receipt_id)
                 # A reading that changed the counted total removes the charge links it no longer supports (FR-28; docs/money.md
                 # "Reading a statement or receipt again"). A bill's payment links, a pay stub's deposit links and Correct… on a total are unchanged.
                 now_row = db.execute("SELECT total_minor,document_kind FROM receipts WHERE id=?", (receipt_id,)).fetchone()
@@ -1315,8 +1320,9 @@ class Ledger:
         """After a receipt's or bill's lines change (a line added, changed, removed or put back by Undo, a read line's price corrected or
         deleted): its stored "Item line totals … do not equal the subtotal …" warning is worked out again from the lines as they stand, by
         the reading's own check (finance/document_checks.py item_sum_check). It goes when they add up, takes the new sum when they still
-        don't, and comes back when a change breaks a sum that matched. No other warning and no review status is touched (docs/money.md
-        "Corrections")."""
+        don't, and comes back when a change breaks a sum that matched. No other warning is touched. A warning added back to a record that
+        was verified automatically sends it to needs_review, as refresh_paid does for its notes; a record you confirmed keeps its status,
+        and removing or updating the warning never changes a status (docs/money.md "Corrections")."""
         row = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
         if row is None or row["review_status"] == "rejected":
             return
@@ -1334,7 +1340,10 @@ class Ledger:
         if mismatch:  # In the place the old warning held, else last, as a reading adds it.
             at = stored.index(old[0]) if old else len(kept)
             kept.insert(min(at, len(kept)), mismatch)
-        db.execute("UPDATE receipts SET validation_json=?,updated_at=? WHERE id=?", (json.dumps(kept), now(), receipt_id))
+        added = bool(mismatch) and not old
+        review = ("needs_review", None) if added and row["review_source"] != "user" else (row["review_status"], row["review_source"])
+        db.execute("UPDATE receipts SET validation_json=?,review_status=?,review_source=?,updated_at=? WHERE id=?",
+                   (json.dumps(kept), *review, now(), receipt_id))
 
     def refresh_splits(self, db, receipt_id=None):
         """Rebuild the category shares of one receipt (or every receipt) and of each charge linked to it."""
@@ -2836,6 +2845,9 @@ class Ledger:
         if record_type == "receipt":
             self.bill_counts_on_due_date(db, record_id)
             self.refresh_splits(db, record_id)
+            # A sale-or-return change (and its Undo) signs the lines and the subtotal, so the stored item-sum warning has to be worked out again.
+            if any(fields[field][1] == "sale_type" for field in changes if field in fields):
+                self.refresh_item_sum(db, record_id)
         self.add_evidence(db, record_type, record_id, {"document_id": row["document_id"], "blob_hash": row["blob_hash"],
                                                        "source_key": f"user:correction:{ids[-1]}"}, {"entered_by_user": sorted(changes)})
         return ids
