@@ -290,3 +290,46 @@ def test_sc08_a_double_click_adds_one_line_a_refusal_keeps_the_form_and_the_page
         assert len(chain(manager, "receipt", ids["missing_record"])) == 1
         assert failures == []
         browser.close()
+
+
+def query_count(manager, receipt_id):
+    with manager.store.connection() as db:
+        return db.execute("SELECT count(*) FROM receipt_items WHERE receipt_id=?", (receipt_id,)).fetchone()[0]
+
+
+@browser_test
+def test_cr3_a_line_you_added_past_the_two_hundredth_row_is_still_drawn_marked_and_the_rest_stay_capped(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+
+    def seed_long(manager, model):
+        """A receipt read with its lines, then 240 more read lines copied in (the fake model can't read that many), then a line added."""
+        long = record_receipt(manager, model, name="long-market.png", merchant="LONG MARKET")
+        rid = long["record_id"]
+        with manager.store.connection() as db:
+            columns = [row[1] for row in db.execute("PRAGMA table_info(receipt_items)") if row[1] not in ("id", "position")]
+            first = db.execute("SELECT max(position) FROM receipt_items WHERE receipt_id=?", (rid,)).fetchone()[0]
+            for number in range(1, 241):
+                db.execute(f"INSERT INTO receipt_items({','.join(columns)},position) SELECT {','.join(columns)},? FROM receipt_items "
+                           "WHERE receipt_id=? AND position=1", (first + number, rid))
+        manager.ledger.add_item(rid, "1" * 32, {"description": "Bag fee", "price": "0.50"})
+        return {"long_doc": long["doc_id"], "long_record": rid}
+
+    with document_server(tmp_path, TOKEN, seed=seed_long) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        failures = watch_errors(page)
+        page.goto(f"{base}/#token={TOKEN}")
+        page.wait_for_load_state("networkidle")
+        open_document(page, base, ids["long_doc"])
+        assert added(manager, "receipt_items", ids["long_record"]) == [("Bag fee", 50)]
+        row = page.locator("tr[data-added]")
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text("Bag fee")
+        expect(row).to_contain_text("Added by you")
+        total = query_count(manager, ids["long_record"])
+        assert total > 240
+        assert page.locator("table.ledger-rows tbody tr").count() == 201
+        expect(page.get_by_text(f"Showing 201 of {total} rows.")).to_be_visible()
+        assert failures == []
+        browser.close()

@@ -1171,31 +1171,31 @@ class Ledger:
 
     def delete_item(self, receipt_id, position):
         """Remove one line and its dependent item data, remembering it across later readings."""
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first: a line you added is read, checked and written as one step.
             item = db.execute("SELECT i.* FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
                               "WHERE i.receipt_id=? AND i.position=? AND r.review_status<>'rejected'", (receipt_id, position)).fetchone()
             if item is None:
                 raise ValueError("Receipt item not found.")
             if item["added_key"] is not None:  # A line you added is removed through its own chain, not remembered by description (docs/money.md "Corrections").
                 self._remove_added_item(db, db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone(), item, None)
-                return self.record("receipt", receipt_id)
-            key = normalize_name(item["description"])
-            # Match by normalized description, including earlier removals, so repeated lines keep distinct ordinals.
-            before = sum(normalize_name(row[0]) == key for row in db.execute(
-                "SELECT description FROM receipt_items WHERE receipt_id=? AND position<? AND added_key IS NULL", (receipt_id, position)))
-            before += db.execute("SELECT count(*) FROM deleted_receipt_items WHERE receipt_id=? AND position<? AND description_key=?",
-                                 (receipt_id, position, key)).fetchone()[0]
-            db.execute("INSERT INTO deleted_receipt_items(receipt_id,position,description,description_key,ordinal,actor,created_at) "
-                       "VALUES(?,?,?,?,?,?,?)", (receipt_id, position, item["description"], key, before, actor.current(), now()))
-            fields = [f"{name}:{position}" for name in ("price", *LINE_FIELDS, *ITEM_FIELDS)]
-            db.execute(f"DELETE FROM record_corrections WHERE record_type='receipt_item' AND record_id=? AND field IN ({','.join('?' * len(fields))})",
-                       (receipt_id, *fields))
-            db.execute("DELETE FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=?", (item["id"],))
-            # Keep a product already added to the household, but detach it from this removed line.
-            db.execute("UPDATE inventory_lots SET position=NULL,updated_at=? WHERE receipt_id=? AND position=?", (now(), receipt_id, position))
-            db.execute("DELETE FROM receipt_items WHERE id=?", (item["id"],))
-            self.refresh_splits(db, receipt_id)
-        return self.record("receipt", receipt_id)
+            else:
+                key = normalize_name(item["description"])
+                # Match by normalized description, including earlier removals, so repeated lines keep distinct ordinals.
+                before = sum(normalize_name(row[0]) == key for row in db.execute(
+                    "SELECT description FROM receipt_items WHERE receipt_id=? AND position<? AND added_key IS NULL", (receipt_id, position)))
+                before += db.execute("SELECT count(*) FROM deleted_receipt_items WHERE receipt_id=? AND position<? AND description_key=?",
+                                     (receipt_id, position, key)).fetchone()[0]
+                db.execute("INSERT INTO deleted_receipt_items(receipt_id,position,description,description_key,ordinal,actor,created_at) "
+                           "VALUES(?,?,?,?,?,?,?)", (receipt_id, position, item["description"], key, before, actor.current(), now()))
+                fields = [f"{name}:{position}" for name in ("price", *LINE_FIELDS, *ITEM_FIELDS)]
+                db.execute(f"DELETE FROM record_corrections WHERE record_type='receipt_item' AND record_id=? AND field IN ({','.join('?' * len(fields))})",
+                           (receipt_id, *fields))
+                db.execute("DELETE FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=?", (item["id"],))
+                # Keep a product already added to the household, but detach it from this removed line.
+                db.execute("UPDATE inventory_lots SET position=NULL,updated_at=? WHERE receipt_id=? AND position=?", (now(), receipt_id, position))
+                db.execute("DELETE FROM receipt_items WHERE id=?", (item["id"],))
+                self.refresh_splits(db, receipt_id)
+        return self.record("receipt", receipt_id)  # After the commit, so the answer is the stored state.
 
     @staticmethod
     def item_worked_on(db, receipt_id, item):
@@ -2999,7 +2999,7 @@ class Ledger:
             raise ValueError("Unknown financial record type.")
         if not ids:
             raise ValueError("Choose the changes to undo.")
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first: "changed again since" is checked on the rows the Undo then writes.
             if db.execute(f"SELECT 1 FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone() is None:
                 raise ValueError("Financial record not found.")
             rows = [db.execute("SELECT * FROM record_corrections WHERE id=?", (correction_id,)).fetchone() for correction_id in ids]
@@ -3319,7 +3319,7 @@ class Ledger:
     def correct_income_line(self, income_id, position, changes, reason=None):
         if not changes or set(changes) - {"current", "ytd"}:
             raise ValueError("Choose this period or year to date.")
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first, so a line you added is read and written in one step.
             added = db.execute("SELECT * FROM income_lines WHERE income_record_id=? AND position=? AND added_key IS NOT NULL", (income_id, position)).fetchone()
             if added is not None:  # A line you added: one new version of its own chain, whatever the amounts changed.
                 ids = [self._correct_added_pay_line(db, added, changes, reason)]
@@ -3334,7 +3334,7 @@ class Ledger:
     def remove_pay_line(self, income_id, position):
         """Remove a pay line you added (docs/money.md "Corrections"): a new version of its chain with no line. A line the reading read can't be
         removed; correct its amounts instead."""
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first, so the line is read and removed in one step.
             stub = db.execute("SELECT * FROM income_records WHERE id=?", (income_id,)).fetchone()
             if stub is None:
                 raise ValueError("Financial record not found.")
@@ -3376,7 +3376,7 @@ class Ledger:
         position across re-readings and undone on its own (docs/money.md "Corrections"). One write for all of them."""
         if not changes or set(changes) - {"price", *ITEM_FIELDS}:
             raise ValueError("Choose the item's name, code, quantity, unit price or line total.")
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first, so a line you added is read and written in one step.
             added = db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND position=? AND added_key IS NOT NULL", (receipt_id, position)).fetchone()
             if added is not None:  # A line you added: one new version of its own chain for the whole save.
                 ids = [self._correct_added_item(db, db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone(), added, changes, reason)]
@@ -3441,7 +3441,7 @@ class Ledger:
             raise ValueError("Choose one of the listed line types.")
         if field == "line_type" and value not in (None, *RENT_LINE_TYPES):
             raise ValueError("Choose one of the rent bill's line types.")
-        with self.store.connection() as db:
+        with self.store.transaction(), self.store.connection() as db:  # The write lock first, so a line you added is read and written in one step.
             row = db.execute("SELECT i.*,r.bill_kind FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id WHERE i.receipt_id=? AND i.position=? "
                              "AND r.document_kind='bill'", (receipt_id, position)).fetchone()
             if row is None:
@@ -3456,13 +3456,17 @@ class Ledger:
                 fields = ({"member_id": value} if field == "member" else {"line_type": value, "line_kind": RENT_LINE_KINDS.get(value) if value else row["line_kind"]}
                           if field == "line_type" else {"line_kind": value})
                 correction_id = self._set_added_item(db, db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone(), row, fields, reason)
-                return {"record": self.record("receipt", receipt_id), "correction_ids": [correction_id]}
-            correction_id = db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,reason,actor,created_at) "
-                                       "VALUES('receipt_item',?,?,?,?,?,?,?)", (receipt_id, f"{field}:{position}", value, row[LINE_FIELDS[field]],
-                                                                               clean_reason(reason), actor.current(), now())).lastrowid
-            self.remember_line_amount(db, receipt_id, position, field, correction_id)
-            self._set_line(db, receipt_id, position, field, value)
-        return {"record": self.record("receipt", receipt_id), "correction_ids": [correction_id]}
+            else:
+                correction_id = self._correct_read_line(db, row, receipt_id, position, field, value, reason)
+        return {"record": self.record("receipt", receipt_id), "correction_ids": [correction_id]}  # After the commit, so the answer is the stored state.
+
+    def _correct_read_line(self, db, row, receipt_id, position, field, value, reason):
+        correction_id = db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,reason,actor,created_at) "
+                                   "VALUES('receipt_item',?,?,?,?,?,?,?)", (receipt_id, f"{field}:{position}", value, row[LINE_FIELDS[field]],
+                                                                           clean_reason(reason), actor.current(), now())).lastrowid
+        self.remember_line_amount(db, receipt_id, position, field, correction_id)
+        self._set_line(db, receipt_id, position, field, value)
+        return correction_id
 
     def _set_line(self, db, receipt_id, position, field, value):
         if field == "member":
