@@ -16,3 +16,19 @@ Verdict: **REVISE** (1 MAJOR, 3 MINOR).
 
 Round 1 fixes verified by the orchestrator: targeted server tests 325 passed, browser 27 passed; regression tests named in
 plans/add-missed-line/handoffs/slice-SL-06.md.
+
+## Round 2 (2026-11-29)
+Reviewer: codex / gpt-6.1-sol (reasoningEffort high), T3 child, 0 helpers. Independence: model-family. Revision 200818a,
+scope a3815c2..3d338b7 plus round 1 dispositions. Risk: HIGH. Reviewer ran the 8 new server regressions (8 passed; 8 failed
+on a deleted temporary copy of a3815c2), 99 read-line/history/pay-stub tests (passed, 1 skipped), the rollback/savepoint
+test and the CR-3 browser test. Verdict: **PASS WITH MINORS**.
+
+| # | Result | Evidence / disposition |
+|---|---|---|
+| CR-1 | Resolved | All six entry points take `Store.transaction()` before reading; Undo's checks, chain snapshots, counted totals and splits inside the lock. |
+| CR-2 | Resolved | Responses built after the transaction blocks (ledger.py:1198, :3461). |
+| CR-3 | Partially resolved (MINOR) | `doc2RowCorrect` (document_v2.js:935) still bound controls by `slice(0, 200)` index, so an added row past 200 had no Correct/Delete. **Fixed** in SL-07 (bb53501): binds through `shownRows(record.items)`; CR-3 browser test extended (failed before the fix). |
+| CR-4 | Resolved | document_traces.py:138, :199. |
+
+Residual risk noted by the reviewer: the CR-1 race tests use a 2-second barrier timeout (they failed on the old code). Loop
+exits after round 2: no BLOCKER or MAJOR. Codex budget: 2 of 3.
