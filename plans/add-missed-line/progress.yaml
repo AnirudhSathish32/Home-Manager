@@ -75,6 +75,23 @@ slices:
       Minor, for validation/review: a successful add redraws the page so a receipt's Correct… closes; Remove on an added pay
       line shows a plain notice (Undo is in History); pay stub group label "Paid by your employer"; the Trash/Restore re-check
       of the Add control has no browser test (earlier version is tested).
+  SL-06:
+    status: done
+    title: "fixes for code review round 1 (CR-1..CR-4)"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: a3815c2
+    end_head: 766bd06  # code 3d338b7, handoff 766bd06
+    verification: >-
+      Orchestrator rerun 2026-11-29: 10 targeted server files 325 passed, 1 skipped, exit 0; browser (add_missed_line,
+      document_v2, receipt_items, record_components) 27 passed, exit 0; ruff: 2 known findings only; plan hash matches.
+      Worker reports the 8 new server tests and the CR-3 browser test failed on the pre-fix source.
+    notes: >-
+      CR-1: correct_item_fields, correct_line, correct_income_line, remove_pay_line, delete_item, undo_corrections take
+      store.transaction() first (whole function; read lines only lock earlier). CR-2: responses built after commit. CR-3:
+      receipt.js shownRows() = first 200 + every added row. CR-4: added lines' count/unit price provenance manual.
+code_review:
+  round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
 final_verification:
   date: 2026-11-29
   head: de83138
