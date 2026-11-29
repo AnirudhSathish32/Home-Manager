@@ -45,7 +45,7 @@ def to_minor(text, currency) -> int:
     if value[:1] in ("+", "-"):
         negative, value = negative or value[0] == "-", value[1:].strip()
     code = re.fullmatch(r"(.*?)\s*([A-Za-z]{3})", value)
-    if code:
+    if code and re.search(r"\d", code.group(1)):  # letters alone ("abc") are not a currency code, just not a number
         if code.group(2).upper() != currency:
             raise MoneyError("The printed currency differs from the declared currency.")
         value = code.group(1).strip()

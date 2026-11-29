@@ -93,6 +93,16 @@ def add(api, receipt_id, number, description="Bag fee", price="0.50", **fields):
 
 # SC-03 ------------------------------------------------------------------------------------------------------------------------------
 
+def test_a_price_that_is_not_a_number_is_refused_on_a_read_line_with_the_not_a_number_message_and_writes_nothing(client):
+    api, manager, docs = client
+    rid = receipt(manager.ledger, docs["r1.png"])
+    before = state_of(manager.store, rid)
+    for text in ("abc", "xyz"):
+        answer = api.patch(f"/api/receipts/{rid}/items/1", json={"price": text})
+        assert answer.status_code == 400 and "not an unambiguous number" in answer.json()["detail"]
+    assert state_of(manager.store, rid) == before
+
+
 def test_sc03_a_receipt_short_by_a_line_takes_it_and_the_lines_match_the_subtotal(client):
     api, manager, docs = client
     store = manager.store
@@ -161,7 +171,8 @@ def test_a_return_receipts_added_line_is_negative_and_its_split_sums_to_the_nega
     ({"description": ""}, "Enter the item's name"),
     ({"description": None}, "Enter the item's name"),
     ({"description": "x" * 201}, "up to 200 characters"),
-    ({"price": "abc"}, ""),
+    ({"price": "abc"}, "not an unambiguous number"),
+    ({"price": "xyz"}, "not an unambiguous number"),
     ({"price": "1.234"}, ""),
     ({"price": "-0.50"}, "Enter a positive amount"),
     ({"price": "0"}, "Enter a positive amount"),
@@ -1027,7 +1038,7 @@ def test_the_item_fields_of_an_added_line_are_validated_like_a_read_lines_and_a_
     add(api, rid, 1, quantity="2", unit_price="0.25")
     before = state_of(manager.store, rid)
     for body, message in (({"price": ""}, "Enter the line total."), ({"price": "-1.00"}, "Enter a positive amount"), ({"price": "0"}, "Enter a positive amount"),
-                          ({"price": "abc"}, ""), ({"description": ""}, "Enter the item's name"), ({"quantity": "lots"}, "Enter the quantity as a number"),
+                          ({"price": "abc"}, "not an unambiguous number"), ({"description": ""}, "Enter the item's name"), ({"quantity": "lots"}, "Enter the quantity as a number"),
                           ({"unit_price": "-1.00"}, "positive amount")):
         answer = api.patch(f"/api/receipts/{rid}/items/3", json=body)
         assert answer.status_code == 400 and message in answer.json()["detail"]
