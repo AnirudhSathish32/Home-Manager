@@ -127,7 +127,8 @@ slices:
 code_review:
   round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
   round_2: {reviewer: codex/gpt-6.1-sol, revision: 200818a, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
-  codex_budget_used: 2 of 3
+  round_3: {reviewer: codex/gpt-6.1-sol, revision: 39037a5, verdict: REVISE, findings: "R3-1 MAJOR (read again restores stale item-sum warning), R3-2 and R3-3 MINOR", disposition: "PENDING REVIEW: MAJOR remains after the last round; human decision needed"}
+  codex_budget_used: 3 of 3
 final_verification:
   date: 2026-11-29
   head: de83138

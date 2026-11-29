@@ -32,3 +32,18 @@ test and the CR-3 browser test. Verdict: **PASS WITH MINORS**.
 
 Residual risk noted by the reviewer: the CR-1 race tests use a 2-second barrier timeout (they failed on the old code). Loop
 exits after round 2: no BLOCKER or MAJOR. Codex budget: 2 of 3.
+
+## Round 3 (2026-11-29): the user's follow-up fixes (SL-08, SL-09)
+Reviewer: codex / gpt-6.1-sol (reasoningEffort high), T3 child, 0 helpers. Independence: model-family. Revision 39037a5,
+scope `84c8c36..f827ffa -- src tests docs`. Risk: HIGH. Reviewer ran 221 server tests and 5 browser tests (passed); 15 new
+server regressions and the keep-open browser test failed on a deleted copy of 84c8c36; 4,085 old/new parser comparisons and
+15,552 `unprinted_amounts` comparisons found no behaviour change; SL-09's wait judged sound. Verdict: **REVISE** (1 MAJOR, 2 MINOR).
+
+| # | Sev | Finding | Orchestrator check | Disposition |
+|---|---|---|---|---|
+| R3-1 | MAJOR (reproduced) | Read again restores the stale item-sum warning: `publish_receipt` (ledger.py:826) replays added lines and price corrections but never calls `refresh_item_sum`, so a receipt whose added 0.50 line cleared the warning gets "Item line totals (50.00) do not equal the subtotal (50.50)" back on a reading of the same document | Confirmed: no `refresh_item_sum` in `publish_receipt` after `apply_corrections`/`add_lines_to_counted_total`; docs/money.md excludes "reading the document again" | **PENDING: human decision** (round 3 was the last; Codex budget 3 of 3) |
+| R3-2 | MINOR (handler reproduction) | Correct… keep-open can reopen on another record of a split document if the record is switched while the post-add refresh is pending (document_v2.js:913; `doc2 === state` survives a record switch, :1066) | Not reproduced end to end | PENDING with R3-1 |
+| R3-3 | MINOR (reproduced) | `set_receipt_direction` (ledger.py:3907) flips line and subtotal signs without refreshing the warning, so its numbers stay positive on a return; also its Undo | Not separately checked | PENDING with R3-1 |
+
+Policy risk noted by the reviewer: a warning added back to an automatically verified record leaves it verified, and the page
+then offers no Confirm (the open review-status question for the user).
