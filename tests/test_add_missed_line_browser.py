@@ -158,8 +158,11 @@ def test_sc02_sc01_sc05_sc06_a_receipt_takes_a_line_keeps_it_when_read_again_and
         expect(page.locator("#doc2-history")).to_contain_text("Removed line: Bag fee")
 
         # History Undo of the removal puts the line back (the record isn't confirmed, so it doesn't ask).
+        # An "Added line: Bag fee" row already exists from the first add, so wait for the history to gain the undo's own entry instead.
+        history = page.locator("#doc2-history .history-row")
+        before = history.count()
         page.locator("#doc2-history .history-row", has_text="Removed line: Bag fee").first.get_by_role("button", name="Undo").click()
-        expect(page.locator("#doc2-history .history-row", has_text="Added line: Bag fee").first).to_be_visible()
+        expect(history).to_have_count(before + 1)
         assert added(manager, "receipt_items", ids["missing_record"]) == [("Bag fee", 75)]
 
         # SC-06: nothing to add to on a rejected receipt or an earlier version.
