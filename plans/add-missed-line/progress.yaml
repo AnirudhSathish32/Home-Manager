@@ -61,5 +61,18 @@ slices:
       No plan deviations. SL-01's temporary Undo guard replaced. Change/delete/Undo paths run in one store.connection()
       block each (atomic per storage.py); only add uses Store.transaction(), as the plan says. Some refusal wording not fixed
       by the plan is the worker's own (listed in the handoff).
-  SL-05: {status: todo}
+  SL-05:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: c116adb
+    end_head: 0675f2f  # code 37ce009, handoff 0675f2f
+    verification: >-
+      Orchestrator rerun 2026-11-29: the plan's SL-05 browser command 31 passed, exit 0 (3m39s); docs check (Add a line, Added
+      by you, no heading removed since e492817) exit 0; plan hash matches; no protected files touched; no CDN or inline style
+      in static/.
+    notes: >-
+      Minor, for validation/review: a successful add redraws the page so a receipt's Correct… closes; Remove on an added pay
+      line shows a plain notice (Undo is in History); pay stub group label "Paid by your employer"; the Trash/Restore re-check
+      of the Add control has no browser test (earlier version is tested).
 final_verification: null
