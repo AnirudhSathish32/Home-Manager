@@ -68,7 +68,9 @@ PRAGMA user_version=83;
   change (`previous`/`value` = the line before and after), a removal (`value` NULL), and each Undo (the inverse, reason
   `UNDO_REASON`, `ledger.py:220`). Each row's `previous` is read from the line row as it stands at that moment (as
   `_correct_item` reads its `previous`), never copied from the chain. Invariant: right after each chain write, its `value`
-  equals the row's chain fields, and NULL means there is no row. Paths that change a line without a correction (family
+  equals the row's chain fields, money compared as magnitudes (`abs(line_total_minor)`, `abs(unit_price_minor)`; the sign
+  comes from the receipt's direction, a bill line is positive), and NULL means there is no row (T-1; SL-03/SL-04's "the chain's
+  latest value equals the row" checks compare the same way). Paths that change a line without a correction (family
   routing's `member_id`, a kind Undo's `line_type`, a sale-or-return sign flip, the review status, categories; integration
   table) don't write the chain, so between chain writes those fields may differ from its last `value`; Undo therefore writes
   back only the fields the undone change changed (P6). Each row has the actor and the optional reason, like every row edit
@@ -168,7 +170,8 @@ would spread the shortfall over every line (`splits.py:191-195`): on the rent bi
 would count rent 1,412.57 and water 37.43 against an unchanged 1,450.00 while the Charge lines check passed. The rule, in one
 helper used by the add, a change, a removal and an Undo of an added line, and after a reading (P7):
 - **Evidence, from the reading itself:** `bill_lines` sets `record["total_from_lines"] = True` in the one branch that counts the
-  lines' sum (`extraction.py:3782-3783`: no new charges read, lines read), never on an invoice; `publish_bill` passes it on and
+  lines' sum (`extraction.py:3782-3783`: no new charges read, lines read), and only when `not invoice` (an invoice with no read
+total reaches that branch too, T-2); `publish_bill` passes it on and
   `publish_receipt` stores it in `receipts.total_from_lines` (P1). Nothing is inferred from a saved header: during a reading the
   new run's `result_json` isn't saved until after publication (`extraction.py:4962-4983`), a family copy has no reading
   (`family_routing.py:330`, `:380`), and a receipt recorded as a bill has a receipt header with no `new_charges`
@@ -182,7 +185,7 @@ helper used by the add, a change, a removal and an Undo of an added line, and af
 - **When it doesn't:** a bill that prints its new charges (also when they equal its lines), worked-out new charges (FR-118 sets
   them, so the lines' branch isn't taken), a corrected total, an invoice, a receipt (also one recorded as a bill), a family
   copy, a bill recorded before 083 and not read since, a pay stub, or a bill whose total already differs from its lines (a price
-  correction of a read line made it differ; that path is unchanged, docs/open-work.md). Then `total_minor` stays, as FR-03 says
+  correction or removal of a read line made it differ, T-3; that path is unchanged, docs/open-work.md). Then `total_minor` stays, as FR-03 says
   for every printed amount.
 
 ### P5 U3 resolved: categories, identification and inventory (D-7)
@@ -306,7 +309,7 @@ per region; destructive actions ask first; money as the server's text; no horizo
   stub you confirmed (`verified` + `user`), where it shows only while Correct… is open (FR-01). That stub doesn't use
   `hideEdits`/`state.editsSection`: closing Correct… there runs `doc2ShowRowEdits`, which removes every `.doc2-row-form` and
   resets only `.doc2-row-correct` buttons (`document_v2.js:814-824`), and a pay line's own Correct form is a `.doc2-row-form`
-  (`receipt.js:562`). Instead the decision's `onOpen`/`onClose` show or hide `#doc2-add-line` and remove `#doc2-add-line-form`
+  (`receipt.js:562`). Instead the decision's `onOpen`/`onClose` show or hide `#doc2-add-line` and remove `#doc2-add-line-form` by its id (it isn't a `.doc2-row-form`, so `doc2ShowRowEdits` wouldn't remove it, T-4)
   only, so a read pay line's open Correct form and its button stay as they are.
 - **The form** `#doc2-add-line-form`, under the table (never in the pinned decision bar). Receipt: Item, Line total, Qty, Unit
   price, Why (optional). Bill: Line, Amount, Line holder, Why. Pay stub: Description, Group (Earnings, Pre-tax deductions,
@@ -343,8 +346,8 @@ per region; destructive actions ask first; money as the server's text; no horizo
   tab for an added line (SL-05). `design-system/home-manager/pages/document.md` (SL-05).
 - docs/development.md schema map: an 083 row (SL-01).
 - docs/open-work.md "Money": re-checking the reading's item-sum warning when lines change (OD-4); money-off lines (OD-5); a pay
-  line's category (OD-6); Undo for every correction in the History tab (OD-1); a price correction of a read line on a bill that
-  counts its lines' sum doesn't move that sum (OD-9); likewise, undoing a `total` correction on such a bill after a line was
+  line's category (OD-6); Undo for every correction in the History tab (OD-1); a price correction or removal of a read line on a bill that
+  counts its lines' sum doesn't move that sum (OD-9, T-3); likewise, undoing a `total` correction on such a bill after a line was
   added leaves the total at the corrected-from value rather than the lines' sum until the next reading (review pass 4, R-4;
   no printed amount changes) (SL-04).
 - No heading is renamed or removed. New code comments cite `docs/money.md "Corrections"` and `docs/money.md "Reading a
