@@ -331,5 +331,28 @@ def test_cr3_a_line_you_added_past_the_two_hundredth_row_is_still_drawn_marked_a
         assert total > 240
         assert page.locator("table.ledger-rows tbody tr").count() == 201
         expect(page.get_by_text(f"Showing 201 of {total} rows.")).to_be_visible()
+        # The added row past the cap takes Correct and Delete like any other, and they act on that row alone.
+        assert row.locator("button").all_inner_texts() == ["Correct", "Delete"]
+        first_read = page.locator("table.ledger-rows tbody tr").first
+        assert first_read.locator("button").all_inner_texts()[-2:] == ["Correct", "Delete"]  # A read row also has its Find.
+        with manager.store.connection() as db:
+            read_before = [tuple(r) for r in db.execute("SELECT position,description,line_total_minor FROM receipt_items WHERE receipt_id=? "
+                                                        "AND added_key IS NULL ORDER BY position", (ids["long_record"],))]
+        versions = len(chain(manager, "receipt", ids["long_record"]))
+        page.locator("#doc2-decision").get_by_role("button", **CORRECT).click()
+        row.get_by_role("button", name="Correct Bag fee").click()
+        page.locator(".doc2-row-form").get_by_label("Line total").fill("0.75")
+        page.locator(".doc2-row-form").get_by_role("button", name="Save").click()
+        expect(page.locator("tr[data-added]")).to_contain_text("0.75")
+        assert added(manager, "receipt_items", ids["long_record"]) == [("Bag fee", 75)]
+        assert len(chain(manager, "receipt", ids["long_record"])) == versions + 1
+        page.locator("#doc2-decision").get_by_role("button", **CORRECT).click()
+        page.locator("tr[data-added]").get_by_role("button", name="Delete Bag fee").click()
+        confirm_dialog(page, expect, accept=True)
+        expect(page.locator("tr[data-added]")).to_have_count(0)
+        assert added(manager, "receipt_items", ids["long_record"]) == []
+        with manager.store.connection() as db:
+            assert [tuple(r) for r in db.execute("SELECT position,description,line_total_minor FROM receipt_items WHERE receipt_id=? "
+                                                 "AND added_key IS NULL ORDER BY position", (ids["long_record"],))] == read_before
         assert failures == []
         browser.close()

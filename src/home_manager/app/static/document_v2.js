@@ -932,7 +932,7 @@ function doc2RowSources(state, rows, record) {
 }
 // A statement's rows each take a correction of their own, opened in a row under it.
 function doc2RowCorrect(state, rows, record, allowDelete = false) {
-  const items = Boolean(record.items), lines = (record.items || record.transactions).slice(0, 200);
+  const items = Boolean(record.items), lines = record.items ? shownRows(record.items) : record.transactions.slice(0, 200);  // Receipt rows are the renderer's own selection (receipt.js shownRows).
   [...rows.querySelectorAll("tbody tr")].forEach((tr, index) => {
     const row = lines[index];
     if (!row?.correctable?.length) return;
