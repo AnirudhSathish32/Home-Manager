@@ -482,6 +482,12 @@ migration that first created it.
 |---|---|---|---|
 | 082 | `donation_from_review` | | Rebuilds `donation_checks` (057): `document_type` also allows `bill`, and four nullable columns are added: `built_from` (`review` or `corrections`; NULL = checked by hand on the Donate page), `exported_in` and `exported_at` (the donation file the check last went into, and when), `opened_at` (when its view was first opened; every earlier check gets its `created_at`). Every row is kept, including a trashed document's, which goes at the next Empty trash. Both foreign keys, `UNIQUE (record_type, record_id, blob_hash)` and the index stay ([evals](evals.md)) |
 
+**Lines you add (083)**
+
+| # | File | Tables added | Columns added / notes |
+|---|---|---|---|
+| 083 | `added_lines` | | `receipt_items.added_key` and `income_lines.added_key` (NULL for a line a reading wrote; for a line you added, the 32-hex key the page sent, unique per record by two partial indexes), and `receipts.total_from_lines` (1 when a bill's latest reading counted its lines' sum because it read no new charges; 0 for every record already recorded). No row is touched ([money](money.md#corrections)) |
+
 **Runs and startup recovery.** Tables named `*_runs` record model or lookup work with a status. When a library opens,
 each service's `recover()` marks a run still `queued` or `running` as `interrupted`, and you can retry it. Capture
 intents, managed-organization intents and trash cleanup are replayed instead.

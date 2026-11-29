@@ -3781,6 +3781,9 @@ def bill_lines(record, rows, money, issues, currency, total, fields=None, bill_k
                               f"{format_minor(new, currency)}. A line may be missing or misread.")
     elif lines is not None:
         record["total_minor"] = lines
+        # The reading's own evidence that this total is the lines' sum, not a printed amount (docs/money.md "Bills and their lines"); an invoice's
+        # total is its own. Ledger.publish_receipt stores it, and a line you add later keeps the sum.
+        record["total_from_lines"] = not invoice
         if due is not None and document_checks.bill_lines(labelled, due, currency)[2]:
             record["cross_checks"] += 1
         elif due is not None and not invoice:

@@ -89,6 +89,9 @@ def library_at_076(root):
         # And what 081 added (dining receipts), so opening the library runs that step again on a real 076 shape.
         db.executescript("ALTER TABLE receipts DROP COLUMN one_category;\nALTER TABLE receipts DROP COLUMN tip_worked_out_json;\n"
                          "ALTER TABLE record_corrections DROP COLUMN item_categories_json;")
+        # And what 083 added (lines you add: the two indexes, then the columns), so opening the library runs that step again too.
+        db.executescript("DROP INDEX receipt_items_added;\nDROP INDEX income_lines_added;\nALTER TABLE receipt_items DROP COLUMN added_key;\n"
+                         "ALTER TABLE income_lines DROP COLUMN added_key;\nALTER TABLE receipts DROP COLUMN total_from_lines;")
         db.executescript(re.sub(r'^CREATE TABLE\s+"?income_records"?', "CREATE TABLE income_records_old", create) + ";\n"
                          f"INSERT INTO income_records_old({','.join(STUB_COLUMNS)}, created_at, updated_at) "
                          f"SELECT {','.join(STUB_COLUMNS)}, created_at, updated_at FROM income_records;\n"
@@ -105,7 +108,8 @@ def snapshot(root):
     db.row_factory = sqlite3.Row
     try:
         return {"records": [tuple(row) for row in db.execute(f"SELECT {','.join(STUB_COLUMNS)},created_at,updated_at FROM income_records ORDER BY id")],
-                "lines": [tuple(row) for row in db.execute("SELECT * FROM income_lines ORDER BY id")],
+                "lines": [tuple(row) for row in db.execute(f"SELECT {','.join(column[1] for column in db.execute('PRAGMA table_info(income_lines)') if column[1] != 'added_key')} "
+                                                           "FROM income_lines ORDER BY id")],  # Without 083's added_key: the rewound library has none.
                 "links": [tuple(row) for row in db.execute("SELECT * FROM transaction_income_links ORDER BY id")],
                 "version": db.execute("PRAGMA user_version").fetchone()[0],
                 "columns": [row[1] for row in db.execute("PRAGMA table_info(income_records)")],

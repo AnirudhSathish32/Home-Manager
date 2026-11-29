@@ -17,7 +17,7 @@ import json
 from ..core.money import money
 from ..core.trace import NULL, Recorder, build, figure, ref
 from . import document_checks
-from .ledger import Ledger, kind_column, unit_price_correction_applies
+from .ledger import ADDED_LINE, Ledger, kind_column, unit_price_correction_applies
 from .provenance import verification_of
 
 NOT_WORKED_OUT = "This isn't worked out for this record."
@@ -51,6 +51,21 @@ def provenance(db, record_type, row, field, locator=None, result=None):
     # document: what the breakdown's "Open source" link opens (trace.js), the record's page with its cited lines lit.
     return {"kind": "extracted", "record": {"type": record_type, "id": row["id"]}, "document_id": row["document_id"], "line_ids": line_ids,
             "quote": quote, "document": {"id": row["document_id"], "lines": line_ids}}
+
+
+def added_provenance(db, row, item):
+    """An input that is a line you added: nothing was read, so it is entered by the person who added it (the line's latest chain row), else None."""
+    if not item["added_key"]:
+        return None
+    latest = db.execute("SELECT actor,created_at FROM record_corrections WHERE record_type='receipt' AND record_id=? AND field=? ORDER BY id DESC LIMIT 1",
+                        (row["id"], ADDED_LINE + item["added_key"])).fetchone()
+    return {"kind": "manual", "record": {"type": "receipt", "id": row["id"]},
+            "actor": {"person": latest["actor"] if latest else None, "at": latest["created_at"] if latest else None}}
+
+
+def line_provenance(db, row, item, locator):
+    """Where a line's amount came from: you added it, else a correction of its price or the reading (provenance)."""
+    return added_provenance(db, row, item) or provenance(db, "receipt_item", row, f"price:{item['position']}", locator)
 
 
 def current(row):
@@ -90,7 +105,7 @@ def bill_checks(db, row):
             evidence = db.execute("SELECT locator_json FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=? ORDER BY id LIMIT 1",
                                   (item["id"],)).fetchone()
             inputs.append(("money", f"line:{item['position']}", item["description"], item["line_total_minor"],
-                           provenance(db, "receipt_item", row, f"price:{item['position']}", json.loads(evidence["locator_json"]) if evidence else {})))
+                           line_provenance(db, row, item, json.loads(evidence["locator_json"]) if evidence else {})))
         if worked:
             inputs += [("money", "amount_due", "Amount due", worked["amount_due"], provenance(db, "receipt", row, "amount_due", result=result)),
                        ("money", "previous_balance", "Previous balance", worked["previous_balance"], detail("previous_balance")),
@@ -122,7 +137,7 @@ def bill_checks(db, row):
                       "args": (item["quantity"], rate, abs(item["line_total_minor"])),
                       "inputs": [("text", "quantity", "Quantity", item["quantity"], None, provenance(db, "receipt", row, None, locator)),
                                  ("text", "unit_price", "Unit price", rate, None, provenance(db, "receipt", row, None, (unit or {}).get("locator") or locator)),
-                                 ("money", "line_total", "Line total", abs(item["line_total_minor"]), provenance(db, "receipt_item", row, f"price:{item['position']}", locator))],
+                                 ("money", "line_total", "Line total", abs(item["line_total_minor"]), line_provenance(db, row, item, locator))],
                       "formula": "The printed quantity times the unit price as printed, rounded half-up to the cent, against the line total (within a cent)."})
     previous, payments = ((details.get(name) or {}).get("minor") for name in ("previous_balance", "payments_received"))
     if None not in (previous, payments, new, due) and not worked and not details.get("amount_due_worked_out"):  # Worked-out new charges or amount due hold by construction (FR-118, FR-142 b).
@@ -182,8 +197,7 @@ def receipt_checks(db, row):
                           "args": (item["quantity"], unit_price, item["line_total_minor"]),
                           "inputs": [("text", "count", "Count", item["quantity"], None, provenance(db, "receipt", row, None, locator)),
                                      ("money", "unit_price", "Unit price", item["unit_price_minor"], provenance(db, "receipt", row, None, locator)),
-                                     ("money", "line_total", "Line total", item["line_total_minor"],
-                                      provenance(db, "receipt_item", row, f"price:{item['position']}", locator))],
+                                     ("money", "line_total", "Line total", item["line_total_minor"], line_provenance(db, row, item, locator))],
                           "formula": "The printed count times the unit price, rounded half-up to the cent, against the line total (within a cent)."})
     tenders = details.get("tenders") or []
     gifts = [(number, tender) for number, tender in enumerate(tenders, 1) if tender.get("tender_type") == "gift_card" and tender.get("minor")]
