@@ -133,7 +133,7 @@ def test_sc03_a_receipt_short_by_a_line_takes_it_and_the_lines_match_the_subtota
     def review(receipt_id):
         return query(store, "SELECT validation_json,review_status,review_source FROM receipts WHERE id=?", receipt_id)[0], \
             query(store, "SELECT count(*) FROM review_events WHERE record_type='receipt' AND record_id=?", receipt_id)[0][0]
-    assert review(rid) == review(twin) == ((json.dumps([SHORT]), "needs_review", None), 0)
+    assert review(rid) == review(twin) == ((json.dumps([]), "needs_review", None), 0)  # The lines add up now, so the item-sum warning is gone from both.
     assert_ledger_healthy(store)
 
 
@@ -163,6 +163,87 @@ def test_a_return_receipts_added_line_is_negative_and_its_split_sums_to_the_nega
     assert items_of(manager.store, rid)[-1][:3] == (3, "Bag fee", -50)
     assert split_sum(manager.store, rid) == -5050
     assert json.loads(chain(manager.store, rid)[0][2])["price"] == "0.50"  # The chain keeps magnitudes.
+
+
+# OD-4: the reading's item-sum warning follows the lines ------------------------------------------------------------------------------------
+
+OTHER = "Merchant is ambiguous in the document."
+ITEM_SUM = "Item line totals ("
+
+
+def stored_issues(store, receipt_id):
+    return json.loads(query(store, "SELECT validation_json FROM receipts WHERE id=?", receipt_id)[0][0])
+
+
+def review_state(store, receipt_id):
+    return query(store, "SELECT review_status,review_source FROM receipts WHERE id=?", receipt_id)[0]
+
+
+def test_od4_adding_the_missed_line_removes_the_item_sum_warning_and_undo_brings_it_back_with_its_numbers(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"], issues=(SHORT, OTHER))
+    status = review_state(store, rid)
+    created = add(api, rid, 1).json()["correction_ids"][0]
+    assert stored_issues(store, rid) == [OTHER]  # Every other stored warning stays, the item-sum one is gone.
+    assert api.get(f"/api/finance/records/receipt/{rid}").json()["issues"] == [OTHER]
+    assert undo(api, "receipt", rid, created).status_code == 200
+    assert sorted(stored_issues(store, rid)) == sorted([SHORT, OTHER])
+    assert review_state(store, rid) == status  # The review status is not this warning's to move.
+    assert_ledger_healthy(store)
+
+
+def test_od4_a_line_that_leaves_the_lines_short_takes_the_new_sum_into_the_warning_and_a_change_to_it_follows(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"], issues=(OTHER, SHORT))
+    add(api, rid, 1, price="0.20")
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (50.20 USD) do not equal the subtotal (50.50 USD)."]  # In the old warning's place.
+    assert api.patch(f"/api/receipts/{rid}/items/3", json={"price": "0.50"}).status_code == 200
+    assert stored_issues(store, rid) == [OTHER]
+    assert api.patch(f"/api/receipts/{rid}/items/3", json={"price": "0.45"}).status_code == 200
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (50.45 USD) do not equal the subtotal (50.50 USD)."]
+    assert api.delete(f"/api/receipts/{rid}/items/3").status_code == 200
+    assert stored_issues(store, rid) == [OTHER, SHORT]  # Removed again: the original numbers.
+
+
+def test_od4_a_read_lines_price_correction_and_its_undo_move_the_warning_and_a_removed_read_line_changes_its_numbers(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"], issues=(OTHER, SHORT))
+    status = review_state(store, rid)
+    fixed = api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.50"}).json()["correction_ids"][0]
+    assert stored_issues(store, rid) == [OTHER]
+    assert undo(api, "receipt", rid, fixed).status_code == 200
+    assert sorted(stored_issues(store, rid)) == sorted([OTHER, SHORT])
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "39.00"}).status_code == 200
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (49.00 USD) do not equal the subtotal (50.50 USD)."]
+    assert api.delete(f"/api/receipts/{rid}/items/2").status_code == 200  # A read line removed: the lines now add up to 39.00.
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (39.00 USD) do not equal the subtotal (50.50 USD)."]
+    assert review_state(store, rid) == status
+
+
+def test_od4_a_change_that_breaks_a_sum_that_matched_adds_the_warning_and_no_other_warning_is_touched(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"], subtotal=5000, total=5000, issues=(OTHER,))
+    add(api, rid, 1)
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (50.50 USD) do not equal the subtotal (50.00 USD)."]
+    api.delete(f"/api/receipts/{rid}/items/3")
+    assert stored_issues(store, rid) == [OTHER]
+    # A receipt that never had a subtotal printed has nothing to check the lines against.
+    bare = receipt(manager.ledger, docs["r2.png"], subtotal=None, total=5000, issues=())
+    add(api, bare, 2)
+    assert stored_issues(store, bare) == []
+
+
+def test_od4_a_return_receipts_warning_follows_its_negative_lines(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"], items=(("EGGS", -4000, "groceries"), ("SOAP", -1000, "household supplies")), subtotal=-5050, total=-5050,
+                  issues=("Item line totals (-50.00 USD) do not equal the subtotal (-50.50 USD).",))
+    add(api, rid, 1)
+    assert stored_issues(store, rid) == []
 
 
 # FR-01: what is refused writes nothing -----------------------------------------------------------------------------------------------------

@@ -104,10 +104,6 @@ and link here for what isn't. When an item is built, remove it from this list an
 
 ## Money
 
-- **Lines you add: the reading's item-sum warning stays.** "Item line totals … do not equal the subtotal …" is stored by the reading
-  and stays after a line is added, changed, removed or undone, as it does after a price correction, until you Confirm; the live checks
-  (a bill's Charge lines and Not accounted for row, a dining receipt's Not matched row, a pay stub's net check) follow the rows.
-  Wanted: re-check that warning whenever lines change, for price corrections too (`specs/add-missed-line` OD-4).
 - **Lines you add can't be money off.** An amount is entered positive and a bill line is always a charge, so a missed coupon, credit or
   discount can't be added as money off yet (OD-5).
 - **A pay line you add has the category `other`.** It counts in its group's totals and the net check, but an added tax line isn't federal,
