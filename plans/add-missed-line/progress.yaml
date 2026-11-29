@@ -102,6 +102,28 @@ slices:
       donate_from_viewer) 31 passed, exit 0 both times; plan hash matches. Worker: the extended CR-3 test failed on the old
       document_v2.js. Worker saw one timing flake of test_sc02_sc01_sc05_sc06_... under load; not reproduced in 2 reruns.
     notes: doc2RowCorrect binds by shownRows(record.items) for receipts/bills; statements unchanged.
+  SL-08:
+    status: done
+    title: "user follow-up fixes: unparseable amount message, Correct… stays open after add, OD-4 alternative"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 84c8c36
+    end_head: eef1e27  # code 3a2a092, 2d2a799, 95ba84e; handoff eef1e27
+    verification: >-
+      Orchestrator rerun 2026-11-29: 17 server files (slice set + receipt_tax_codes, extraction, reextraction, finance,
+      bill_printed_total) 1135 passed, 1 skipped, exit 0; ruff: 2 known findings only; plan hash matches. Browser: 2 then 1
+      failures, all in test_sc02_sc01_sc05_sc06 (a pre-existing SL-05 test race, fixed in SL-09).
+    notes: >-
+      Review status untouched by the item-sum re-check (open question for the user). docs/bugs.md entries not marked fixed
+      (the agent-testing skill defines no way to).
+  SL-09:
+    status: done
+    title: "browser test race in test_sc02_sc01_sc05_sc06 (wait satisfied by a pre-existing history row)"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: eef1e27
+    end_head: f827ffa  # code 09b5f5b, handoff f827ffa
+    verification: "Worker: browser set 32 passed x3. Orchestrator rerun: 32 passed, exit 0."
 code_review:
   round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
   round_2: {reviewer: codex/gpt-6.1-sol, revision: 200818a, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
