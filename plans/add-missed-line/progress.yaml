@@ -33,7 +33,20 @@ slices:
     notes: >-
       No deviations. add_item and add_pay_line share check_added_key. income_line_keys ordinals, publish_income protection
       and correct_income_line redirect left to SL-03/SL-04 as planned.
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: b900fe8
+    end_head: 5bd5fd3  # code 6ba81b4, handoff 5bd5fd3
+    verification: >-
+      Orchestrator rerun 2026-11-29: the plan's SL-03 command 420 passed, 1 skipped (opt-in browser), exit 0 (9m34s); docs
+      grep exit 0; ruff src tests: only the 2 known findings; plan hash matches; no protected files touched.
+    notes: >-
+      Attempt 1 stopped on a Claude rate limit with an uncommitted diff (saved to /tmp/aml/sl03-partial-attempt1.patch);
+      attempt 2 reviewed and committed it unchanged (code identical to the patch). Gap against the contract: no dedicated
+      test for SC-04's SL-02 stub with the tax line added, read again (there once); carried into SL-04's task. delete_item
+      on an added row still uses the read-line path until SL-04's redirect.
   SL-04: {status: todo}
   SL-05: {status: todo}
 final_verification: null
