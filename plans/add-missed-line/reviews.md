@@ -121,3 +121,20 @@ Verdict: **REVISE** (1 MAJOR, 2 MINOR, 2 INFO).
 | S-5 | INFO | SL-01's command note "those three" became ambiguous | **Fixed.** Names the three bill files. |
 
 Exit check after pass 5: plan-text edits only; a further pass follows at the user's request until the verdict is acceptable.
+
+## Pass 6 (2026-11-28): full pass on the final text
+Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` native subagent (recorded `subagent-review-plan-6`). Read-only.
+Evidence: spec gate APPROVED, hash matches; HEAD 798057e; every file, node id, fixture, helper and doc heading named exists
+(except `tests/test_add_missed_line.py`, which the plan creates); scratch `git archive HEAD` copy (deleted) with 083 verbatim,
+R-1's rewind edits, R-2's change, the sc121 count and S-1's edits: `test_migrations.py`, `test_statement_accounts.py`,
+`test_paystub_split.py`, `test_document_split.py`, `test_backup.py` and sc121: **128 passed** (122 s). S-1 – S-5 hold.
+Verdict: **PASS WITH MINORS** (0 BLOCKER, 0 MAJOR, 1 MINOR, 3 INFO).
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| T-1 | MINOR (verified: `ledger.py:3404-3409`) | P2's invariant "value equals the row's chain fields" conflicts with magnitudes in the JSON vs a signed `line_total_minor` on a return | **Fixed.** Money compared as magnitudes; the oracle checks compare the same way. |
+| T-2 | INFO (verified: `extraction.py:3663`, `:3768-3783`) | An invoice with no read total reaches the lines'-sum branch and would store flag 1 (no move, since P4a also requires no invoice) | **Fixed.** The flag is set only when `not invoice`. |
+| T-3 | INFO (verified: `delete_item` `:1144-1167`) | Removing a read line on a flag-1 bill also makes the total differ; only a price correction was named | **Fixed.** P4a and the open-work entry name both. |
+| T-4 | INFO (verified: `document_v2.js:814-824`) | `doc2ShowRowEdits` removes only `.doc2-row-form`; the Add form must be removed by id | **Fixed.** P11 says it is removed by its id on close. |
+
+Exit check after pass 6: no BLOCKER or MAJOR; the verdict is acceptable. Ready for the user's plan approval.
