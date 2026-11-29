@@ -552,6 +552,16 @@ function sourceViewer(doc, reading, {runId = null, digest = null} = {}) {
 // undone for 8 seconds. decision: false offers Correct only (a statement's row). awaitingAccount: the statement's account waits for
 // Confirm (Ledger.record's account_confirmed is false), so a statement that was checked automatically before accounts waited offers Confirm
 // and Reject as a proposed one does (docs/money.md "New statements wait for you"; the stored status isn't rewritten).
+// A message with Undo for 8 seconds: Undo runs undo(), says "Undone." and then redraws what the caller shows (Correct's save, a decision,
+// and a line you add on the document page, docs/ui.md "The document page").
+function undoToast(message, undo, redraw) {
+  const item = toast(message, {timeout: 8000}), again = element("button", "Undo", "small"); again.type = "button";
+  again.addEventListener("click", async () => {
+    again.disabled = true;
+    try { await undo(); item.remove(); notice("Undone."); await redraw(); } catch (error) { notice(error, true); again.disabled = false; }
+  });
+  item.querySelector(".toast-body").append(again);
+}
 let confirmCorrectCount = 0;
 const SALE_TYPES = {sale: "Sale", return: "Return"}, DIRECTION_WORDS = {out: "Money out", in: "Money in"};
 function confirmCorrect({recordType, recordId, reviewStatus, reviewSource, correctable = [], reviewPath = null, confirmBody = {status: "verified"},
@@ -574,17 +584,9 @@ function confirmCorrect({recordType, recordId, reviewStatus, reviewSource, corre
     for (const node of actions.querySelectorAll("button")) node.disabled = true;
     try { await api(path, {method: "POST", body: JSON.stringify(body)}); }
     catch (error) { failed(error); for (const node of actions.querySelectorAll("button")) node.disabled = false; return; }
-    if (undo) undoToast(message, () => api(path, {method: "POST", body: JSON.stringify(undo)}));
+    if (undo) undoToast(message, () => api(path, {method: "POST", body: JSON.stringify(undo)}), onChange);
     else notice(message);
     await onChange();
-  }
-  function undoToast(message, undo) {
-    const item = toast(message, {timeout: 8000}), again = button("Undo", "small");
-    again.addEventListener("click", async () => {
-      again.disabled = true;
-      try { await undo(); item.remove(); notice("Undone."); await onChange(); } catch (error) { notice(error, true); again.disabled = false; }
-    });
-    item.querySelector(".toast-body").append(again);
   }
   // showState: false where the record's status badge already shows beside its title (the document page).
   const status = name => { if (showState) stateLine.append(statusBadge(name)); };
@@ -680,7 +682,7 @@ function confirmCorrect({recordType, recordId, reviewStatus, reviewSource, corre
         const moved = shown?.figures?.length;
         close(false);
         const message = moved ? `Saved. ${moved} ${moved === 1 ? "total" : "totals"} changed.` : "Saved.";
-        if (saved.correction_ids?.length) undoToast(message, () => api(`${record}/corrections/undo`, {method: "POST", body: JSON.stringify({ids: saved.correction_ids})}));
+        if (saved.correction_ids?.length) undoToast(message, () => api(`${record}/corrections/undo`, {method: "POST", body: JSON.stringify({ids: saved.correction_ids})}), onChange);
         else notice(message);
         await onChange();
       } catch (failure) { error.textContent = failure.message; save.disabled = false; }
@@ -752,7 +754,9 @@ function historyValue(entry, value) {
   if (entry.value_kind === "direction") return DIRECTION_WORDS[value] || value;
   return value;
 }
-function historyList(entries, {field = null, empty = "No changes yet. Corrections and review decisions appear here."} = {}) {
+// onUndo(entry), when given, puts an Undo button on a line you added's entries that are still the latest for their line (the server's
+// `undoable`); every other entry stays as it was.
+function historyList(entries, {field = null, empty = "No changes yet. Corrections and review decisions appear here.", onUndo = null} = {}) {
   const shown = field ? entries.filter(entry => entry.field === field) : entries;
   if (!shown.length) return emptyState(empty);
   const list = element("ol", "", "history-list");
@@ -761,7 +765,12 @@ function historyList(entries, {field = null, empty = "No changes yet. Correction
     const when = dateDisplay(entry.at); when.classList.add("history-when");
     const what = element("p", "", "history-what");
     if (entry.kind === "review") what.append(statusBadge(entry.from_status), element("span", " → ", "history-arrow"), statusBadge(entry.to_status));
-    else {
+    else if (entry.added) {  // A line you added: its label, then the line as the server worded it (before → after for a change only).
+      const changed = entry.from != null && entry.to != null;
+      what.append(entry.label, element("span", " · ", "history-arrow"));
+      if (changed) what.append(element("span", entry.from, "history-from"), element("span", " → ", "history-arrow"), element("span", entry.to, "history-to"));
+      else what.append(element("span", entry.to ?? entry.from, "history-to"));
+    } else {
       what.append(`${entry.row ? `${entry.row.label} · ` : ""}${entry.label}: `, element("span", historyValue(entry, entry.from), "history-from"),
                   element("span", " → ", "history-arrow"), element("span", historyValue(entry, entry.to), "history-to"));
       if (entry.kind === "family") what.append(element("span", ` · from the family, ${statusLabel(entry.status).toLowerCase()}`, "muted"));
@@ -769,6 +778,11 @@ function historyList(entries, {field = null, empty = "No changes yet. Correction
     row.append(when, element("span", entry.who, "history-who"), what);
     const why = entry.reason || entry.note;
     if (why) row.append(element("p", why, "history-why muted"));
+    if (onUndo && entry.added && entry.undoable) {
+      const undo = asyncButton("Undo", () => onUndo(entry), "small history-undo");
+      undo.setAttribute("aria-label", `Undo: ${entry.label}`);
+      row.append(undo);
+    }
     list.append(row);
   }
   return list;

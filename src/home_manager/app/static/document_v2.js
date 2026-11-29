@@ -329,6 +329,7 @@ function doc2Steps(state) {
   $("doc2-next").replaceChildren(...parts);
   // An earlier version or a document in Trash shows its record without a decision.
   $("doc2-decision").hidden = state.digest !== doc.current_hash || Boolean(doc.deleted_at);
+  doc2AddLineSync(state);  // Trash and Restore change the page without drawing the record again, and Add a line follows them.
   doc2Menu(state);
   doc2Donation(state);  // Follows Trash and Restore, which change the page without drawing the record again.
   const key = [state.textStatus, extraction?.status, state.pending].join(":");
@@ -545,7 +546,9 @@ async function doc2Ledger(state, target, type, id, kept) {
   target.classList.toggle("doc2-hide-edits", hideEdits);
   state.editsSection = hideEdits ? target : null;
   doc2Decision(state, {recordType: type, recordId: id, reviewStatus: record.review_status, reviewSource: record.review_source, correctable: record.correctable || [],
-                       awaitingAccount: state.awaitingAccount, onOpen: () => doc2ShowRowEdits(state, true), onClose: () => doc2ShowRowEdits(state, false)});
+                       awaitingAccount: state.awaitingAccount,
+                       onOpen: () => { doc2ShowRowEdits(state, true); doc2AddLineSync(state); },
+                       onClose: () => { doc2ShowRowEdits(state, false); doc2AddLineSync(state); }});
   // A receipt's kind, or a bill's (specs/bill-kinds FR-42), is chosen in the Correct form, first; an invoice is read as general only.
   if (type === "receipt" && !(record.document_kind === "bill" && record.invoice) && state.cc.correctButton)
     $("doc2-decision").querySelector(".cc-form").prepend(doc2Kind(state, record));
@@ -557,17 +560,20 @@ async function doc2Ledger(state, target, type, id, kept) {
   const categories = type === "receipt" && record.review_status !== "rejected" ? await receiptCategories() : [];
   if (doc2 !== state) return;
   const rows = ledgerRows(record, categories, state.reload, find, state.cc?.correctButton ? field => state.cc.openCorrect(field) : null);
+  // Add a line (docs/money.md "Corrections"): under a receipt's or bill's items and under a pay stub's breakdown, never on a rejected record.
+  const addLine = ["receipt", "income_record"].includes(type) && record.review_status !== "rejected" ? doc2AddLine(state, record, type) : null;
   if (rows) {
     if (["statement", "receipt"].includes(type)) doc2RowCorrect(state, rows, record, type === "receipt" && record.review_status !== "rejected");
     if (type === "statement") doc2RowSources(state, rows, record);
     const section = element("section", "", "doc2-section");
-    section.append(element("h3", type === "statement" ? `Transactions (${record.transactions.length})` : `Items (${record.items?.length || 0})`), rows);
+    section.append(element("h3", type === "statement" ? `Transactions (${record.transactions.length})` : `Items (${record.items?.length || 0})`), rows,
+                   ...(type === "receipt" && addLine ? [addLine] : []));
     parts.push(section);
   }
   if (record.shareable_by_line && !familyMode && activeProfile?.family && record.review_status !== "rejected") parts.push(doc2ShareByLine(state, record));
   if (record.links?.length) parts.push(doc2Links(record, type));
   if (record.rewards?.length) parts.push(rewardsList(record.rewards, find));
-  if (type === "income_record") parts.push(...paystubBreakdown(record, find, () => doc2Changed(state)), ...withholdingSection(record));
+  if (type === "income_record") parts.push(...paystubBreakdown(record, find, () => doc2Changed(state)), ...(addLine ? [addLine] : []), ...withholdingSection(record));
   if (type === "receipt" && record.review_status !== "rejected") parts.push(taxReceiptSection(record, state.reload));
   target.replaceChildren(...parts);
   doc2Donation(state, true);  // After every decision or correction, which can change what Donate offers.
@@ -820,6 +826,92 @@ function doc2ShowRowEdits(state, shown) {
   if (shown) return;
   section.querySelectorAll(".doc2-row-form").forEach(node => node.remove());
   for (const button of section.querySelectorAll(".doc2-row-correct")) button.setAttribute("aria-expanded", "false");
+  doc2AddLineClose(false);
+}
+
+// Add a line you saw on the document that the reading missed (specs/add-missed-line). A receipt or bill takes it only while the record's
+// Correct… is open, like every row edit there (CSS hides `.doc2-row-edit`); a pay stub takes it directly, except one you confirmed. That
+// stub has no hideEdits section, so the decision's open and close show and hide it (doc2AddLineSync) and remove its form by id,
+// leaving a pay line's own open Correct form as it is.
+const PAY_GROUP_CHOICES = [["earnings", "Earnings"], ["pre_tax", "Pre-tax deductions"], ["tax", "Taxes"], ["post_tax", "Post-tax deductions"],
+                           ["employer_paid", "Paid by your employer"]];
+function doc2AddLineSync(state) {
+  const button = $("doc2-add-line");
+  if (!button) return;
+  const doc = state.doc, offered = Boolean(doc) && state.digest === doc.current_hash && !doc.deleted_at && state.record?.review_status !== "rejected";
+  const waits = button.dataset.waitsForCorrect === "true" && !state.cc?.el.classList.contains("cc-open");
+  button.hidden = !offered || waits;
+  if (button.hidden) doc2AddLineClose(false);
+}
+function doc2AddLineClose(focus) {
+  const form = $("doc2-add-line-form"), button = $("doc2-add-line");
+  if (!form) return;
+  form.remove();
+  if (button) { button.setAttribute("aria-expanded", "false"); if (focus) button.focus(); }
+}
+function doc2AddLine(state, record, type) {
+  const wrap = element("div", "", "doc2-add-line");
+  const button = element("button", "Add a line", "secondary"); button.type = "button"; button.id = "doc2-add-line";
+  button.setAttribute("aria-expanded", "false"); button.setAttribute("aria-controls", "doc2-add-line-form");
+  const stub = type === "income_record", bill = record.document_kind === "bill";
+  if (stub) button.dataset.waitsForCorrect = String(record.review_status === "verified" && record.review_source === "user");
+  else button.classList.add("doc2-row-edit");
+  button.addEventListener("click", () => {
+    if ($("doc2-add-line-form")) { doc2AddLineClose(true); return; }
+    const form = doc2AddLineForm(state, record, type, stub ? "stub" : bill ? "bill" : "receipt");
+    wrap.append(form); button.setAttribute("aria-expanded", "true");
+    form.querySelector("input")?.focus();
+  });
+  wrap.append(button);
+  return wrap;
+}
+function doc2AddLineForm(state, record, type, kind) {
+  // One key per opened form, kept across a failed save, so a double click or a second submit adds one line (docs/money.md "Corrections").
+  const key = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const form = element("form", "", "doc2-add-form"); form.id = "doc2-add-line-form"; form.noValidate = true;
+  form.setAttribute("aria-label", "Add a line");
+  const inputs = {};
+  const field = (name, label, {money = false, max = null, wide = false} = {}) => {
+    const box = element("div", "", wide ? "field doc2-add-wide" : "field"), caption = element("label", label), input = document.createElement("input");
+    input.id = `doc2-add-${name}`; input.name = name; caption.htmlFor = input.id; input.autocomplete = "off";
+    if (money) input.inputMode = "decimal";
+    if (max) input.maxLength = max;
+    box.append(caption, input); form.append(box); inputs[name] = input;
+  };
+  if (kind === "receipt") { field("description", "Item", {max: 200}); field("price", "Line total", {money: true}); field("quantity", "Qty"); field("unit_price", "Unit price", {money: true}); }
+  else if (kind === "bill") { field("description", "Line", {max: 200}); field("price", "Amount", {money: true}); field("line_holder", "Line holder", {max: 80}); }
+  else {
+    field("description", "Description", {max: 200});
+    const box = element("div", "", "field"), caption = element("label", "Group"), group = document.createElement("select");
+    group.id = "doc2-add-group"; group.name = "group"; caption.htmlFor = group.id;
+    for (const [value, label] of PAY_GROUP_CHOICES) group.add(new Option(label, value));
+    box.append(caption, group); form.append(box); inputs.group = group;
+    field("current", "This period", {money: true}); field("ytd", "Year to date", {money: true});
+  }
+  field("reason", "Why (optional)", {max: 500, wide: true});
+  const error = element("p", "", "error-text doc2-add-wide"); error.setAttribute("role", "alert");
+  const save = element("button", "Save", "primary"); save.type = "submit";
+  const cancel = element("button", "Cancel", ""); cancel.type = "button"; cancel.addEventListener("click", () => doc2AddLineClose(true));
+  const row = element("div", "", "button-row doc2-add-wide"); row.append(save, cancel);
+  form.append(error, row);
+  form.addEventListener("keydown", event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); doc2AddLineClose(true); } });
+  let saving = false;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (saving) return;
+    saving = true; save.disabled = true; error.textContent = "";
+    const body = {key};
+    for (const [name, input] of Object.entries(inputs)) body[name] = input.value.trim() || null;
+    try {
+      const saved = await api(kind === "stub" ? `/api/paystubs/${record.id}/lines` : `/api/receipts/${record.id}/items`, {method: "POST", body: JSON.stringify(body)});
+      doc2AddLineClose(false);
+      const ids = saved.correction_ids || [];
+      if (ids.length) undoToast("Line added.", () => api(`/api/finance/records/${type}/${record.id}/corrections/undo`, {method: "POST", body: JSON.stringify({ids})}), () => doc2Changed(state));
+      else notice("Line added.");
+      await doc2Changed(state);
+    } catch (failure) { error.textContent = failure.message; save.disabled = false; saving = false; }
+  });
+  return form;
 }
 // A row read from the statement's printed columns names its own words or table cells (FR-24), which the record's rows don't carry:
 // Find asks for them, so the page opens on that row's words, not only its line (SC-26). Other rows keep their lines.
@@ -1006,5 +1098,16 @@ async function doc2History(state) {
   if (!state.record) { host.replaceChildren(emptyState("Nothing is recorded from this document yet, so nothing has changed.")); return; }
   const entries = await loadHistory(state.type, state.record.id);
   if (doc2 !== state) return;
-  host.replaceChildren(element("h3", "Changes"), historyList(entries));
+  // Undo for the entries of a line you added (OD-1): only on the latest version, not in Trash and not on a rejected record. On a record
+  // you confirmed it asks first, since this tab has no Correct… to open.
+  const doc = state.doc, record = state.record;
+  const undoable = state.digest === doc.current_hash && !doc.deleted_at && record.review_status !== "rejected";
+  const confirmed = record.review_status === "verified" && record.review_source === "user";
+  const onUndo = !undoable ? null : async entry => {
+    if (confirmed && !await confirmAction({title: "Undo this change?", message: "This record is confirmed. Undo this change to its lines?", confirmLabel: "Undo"})) return;
+    await api(`/api/finance/records/${state.type}/${state.recordId}/corrections/undo`, {method: "POST", body: JSON.stringify({ids: [entry.id]})});
+    notice("Undone.");
+    await doc2Changed(state);
+  };
+  host.replaceChildren(element("h3", "Changes"), historyList(entries, {onUndo}));
 }

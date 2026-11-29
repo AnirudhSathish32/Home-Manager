@@ -389,7 +389,24 @@ returns to the list with its filters, page and scroll position.
     - **A deleted account's statement.** `publication.removed` (the record went with its account) reads as "no record": the
       page says nothing is recorded and offers **Record it** again (`doc2Record(true)`), since the document and its reading
       are untouched (FR-13). Recording it again makes a new account that waits for Confirm.
-  - **History:** `historyList` with the record's changes, then the readings.
+  - **Add a line** (`#doc2-add-line`, `doc2AddLine` in `document_v2.js`; [money](money.md#corrections)). A secondary button at the end of
+    a receipt's or bill's Items section and under a pay stub's breakdown (also under "The stub's individual lines weren't read …").
+    It isn't drawn on a rejected record, and it hides on an earlier version and in Trash (also after Trash or Restore, when
+    `doc2Steps` runs). On a receipt or bill it is a row edit like Correct, so it shows only while the record's **Correct…** is open. On a
+    pay stub it shows directly, except on one you confirmed, where it waits for **Correct…** (the decision's open and close show and
+    hide it and remove its form by id, so a pay line's own open Correct form stays as it is). It opens `#doc2-add-line-form` under the
+    table: a receipt takes Item, Line total, Qty, Unit price; a bill Line, Amount, Line holder; a pay stub Description, Group, This
+    period, Year to date; each takes Why (optional). Money is typed text, sent as typed; the server's message for a refusal shows in
+    the form, which keeps its values. One key goes with each opened form, so Save pressed twice adds one line. Save adds the line and shows
+    "Line added." with **Undo**; Esc and Cancel close the form and focus **Add a line**; closing Correct… closes it too.
+  - **Added by you.** A line you added has `data-added` on its row and "Added by you" under its description, in the receipt
+    table, a bill's lines and the pay stub breakdown. An added receipt or bill line keeps Correct and Delete (asks first); an
+    added pay line has Correct and **Remove** (asks first); a read pay line can't be removed.
+  - **History:** `historyList` with the record's changes, then the readings. A line you added shows as "Added line: …", "Line you
+    added: …" (before → after) or "Removed line: …" with the line as the server worded it, and, while it is the latest entry for that
+    line, **Undo** (`.history-undo`) on the latest version, not in Trash and not on a rejected record. On a record you confirmed Undo
+    asks first ("This record is confirmed. Undo this change to its lines?"), since this tab has no Correct… to open. Other entries
+    have no Undo here.
   - **Details:** where the file is, versions and how the text was read.
 - **Donation region.** `#doc2-donate`, under the header and outside the pinned decision, for a receipt, bill or pay
   stub on its latest version and not in Trash (nothing in the family view or a shared session). One secondary action by
