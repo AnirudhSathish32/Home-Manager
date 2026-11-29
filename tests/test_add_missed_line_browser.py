@@ -103,7 +103,8 @@ def test_sc02_sc01_sc05_sc06_a_receipt_takes_a_line_keeps_it_when_read_again_and
         expect(row).to_have_count(1)
         expect(row).to_contain_text("Added by you")
         assert added(manager, "receipt_items", ids["sure_record"]) == [("Bag fee", 50)]
-        expect(add).to_be_hidden()  # The page drew again, as after any row correction.
+        expect(correct).to_have_attribute("aria-expanded", "true")  # The page drew again, and Correct… stays open for the next line.
+        expect(add).to_be_visible()
 
         # A confirmed record's History Undo asks first; Cancel changes nothing, then it goes.
         page.locator("#doc2-tab-history").click()
@@ -138,7 +139,8 @@ def test_sc02_sc01_sc05_sc06_a_receipt_takes_a_line_keeps_it_when_read_again_and
         assert len(chain(manager, "receipt", ids["missing_record"])) == 1  # A reading writes no chain row.
 
         # SC-05: its price corrected from its row's Correct, then Delete (asks; Cancel keeps it).
-        correct.click()
+        if correct.get_attribute("aria-expanded") != "true":  # Still open from the add above.
+            correct.click()
         page.get_by_role("button", name="Correct Bag fee").click()
         page.locator(".doc2-row-form").get_by_label("Line total").fill("0.75")
         page.locator(".doc2-row-form").get_by_role("button", name="Save").click()
@@ -288,6 +290,45 @@ def test_sc08_a_double_click_adds_one_line_a_refusal_keeps_the_form_and_the_page
         expect(page.locator("tr[data-added]")).to_have_count(1)
         assert added(manager, "receipt_items", ids["missing_record"]) == [("Bag fee", 50)]
         assert len(chain(manager, "receipt", ids["missing_record"])) == 1
+        assert failures == []
+        browser.close()
+
+
+def test_correct_stays_open_after_an_add_so_the_next_missed_line_is_added_without_reopening_it(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with document_server(tmp_path, TOKEN, seed=seed) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768})
+        failures = watch_errors(page)
+        page.goto(f"{base}/#token={TOKEN}")
+        page.wait_for_load_state("networkidle")
+        open_document(page, base, ids["sure_doc"])  # A confirmed receipt: Add a line is offered only while Correct… is open.
+        correct, add = page.locator("#doc2-decision").get_by_role("button", **CORRECT), page.locator("#doc2-add-line")
+        correct.click()
+        add_receipt_line(page, expect, "Bag fee", "0.50")
+        expect(correct).to_have_attribute("aria-expanded", "true")
+        expect(add).to_be_visible()
+        expect(add).to_be_focused()
+        # The second line takes no Correct… click.
+        form = page.locator("#doc2-add-line-form")
+        add.click()
+        expect(form).to_be_visible()
+        form.get_by_label("Item").fill("Carrier bag")
+        form.get_by_label("Line total").fill("0.25")
+        form.get_by_role("button", name="Save").click()
+        expect(page.locator("tr[data-added]", has_text="Carrier bag")).to_be_visible()
+        rows = page.locator("tr[data-added]")
+        expect(rows).to_have_count(2)
+        for index in range(2):
+            expect(rows.nth(index)).to_contain_text("Added by you")
+        expect(correct).to_have_attribute("aria-expanded", "true")
+        expect(add).to_be_visible()
+        assert added(manager, "receipt_items", ids["sure_record"]) == [("Bag fee", 50), ("Carrier bag", 25)]
+        assert len(chain(manager, "receipt", ids["sure_record"])) == 2
+        # A record that was not in Correct… stays closed: closing it by hand keeps it closed.
+        correct.click()
+        expect(add).to_be_hidden()
         assert failures == []
         browser.close()
 

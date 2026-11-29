@@ -905,10 +905,12 @@ function doc2AddLineForm(state, record, type, kind) {
     try {
       const saved = await api(kind === "stub" ? `/api/paystubs/${record.id}/lines` : `/api/receipts/${record.id}/items`, {method: "POST", body: JSON.stringify(body)});
       doc2AddLineClose(false);
+      const keepOpen = Boolean(state.cc?.el.classList.contains("cc-open"));  // The redraw builds Correct… closed; the next missed line shouldn't need it reopened.
       const ids = saved.correction_ids || [];
       if (ids.length) undoToast("Line added.", () => api(`/api/finance/records/${type}/${record.id}/corrections/undo`, {method: "POST", body: JSON.stringify({ids})}), () => doc2Changed(state));
       else notice("Line added.");
       await doc2Changed(state);
+      if (keepOpen && doc2 === state && state.cc?.correctButton) { state.cc.openCorrect(); $("doc2-add-line")?.focus(); }
     } catch (failure) { error.textContent = failure.message; save.disabled = false; saving = false; }
   });
   return form;
