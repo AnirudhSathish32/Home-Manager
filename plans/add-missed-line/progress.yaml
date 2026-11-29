@@ -120,3 +120,12 @@ final_verification:
     result: "32 passed, 3 failed: exactly the plan's three known failures, at the named steps (sc48 at the Documents list :147; planned_bugfixes :31 Correct tax; :109 Records rows)"
   ruff: "ruff check src tests evals scripts: the 2 known findings only"
   mypy: "13 known errors in core/paths.py (8), finance/pdf_import.py (4), finance/statement_rows.py (1)"
+final_verification_after_review:
+  date: 2026-11-29
+  head: 85c2d6d
+  full_suite:
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    exit_code: 1
+    result: "54 failed, 5279 passed, 137 skipped, 1 deselected, 20 errors in 53m17s"
+    baseline_check: "67 unique failing/erroring ids; none outside plans/receipt-layout-eval/baseline-failures.txt"
+  status: awaiting human final acceptance
