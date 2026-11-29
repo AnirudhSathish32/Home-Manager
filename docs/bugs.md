@@ -205,3 +205,25 @@ Adding a budget brings up a drop down menu that appears in the middle of the scr
 - Expected: All three choices (Correct, Fixed, Not checked) are fully visible.
 - Actual: The Not checked button is clipped ('Not check'): the values table is 640 px wide in a 606 px box and scrolls sideways inside its wrapper (also 324 px at 390 wide).
 - Evidence: tests/.tmp/evidence/sc11-box-drawn.png
+
+<!-- finding:c8f8bad5d02cfc77 -->
+### #/documents/ID: Add a line: unparseable amount says the printed currency differs
+- Date: 2026-11-29 (seed 2026-11-29)
+- Agent: claude-validate-add-missed-line
+- Page: http://127.0.0.1:8775/#/documents/15
+- Kind: bug · Severity: low
+- Steps: 1. Open a receipt's page (e.g. #/documents/15) and choose Correct…, then Add a line. 2. Type Washers as the item and abc as the Line total. 3. Choose Save.
+- Expected: A message that the amount isn't a number, like the one for 1e3 (Amount is not an unambiguous number…).
+- Actual: The form says: The printed currency differs from the declared currency. The same wording appears when a read line's price is corrected to abc, so it comes from the shared money check; nothing is saved.
+- Evidence: tests/.tmp/evidence/aml-f2-unparseable-money.png
+
+<!-- finding:e282646d1d6256b4 -->
+### #/documents/ID: Correct… closes after Add a line, so each further line needs it reopened
+- Date: 2026-11-29 (seed 2026-11-29)
+- Agent: claude-validate-add-missed-line
+- Page: http://127.0.0.1:8775/#/documents/15
+- Kind: friction · Severity: low
+- Steps: 1. Open a receipt's page, choose Correct…, then Add a line and Save. 2. Look for Add a line to add a second missed line.
+- Expected: Add a line stays offered, or Correct… stays open, while the person adds the other missed lines.
+- Actual: The page redraws after a save: Correct… closes and Add a line is hidden until Correct… is chosen again (once per line). Known to the implementation; the toast offers Undo only.
+- Evidence: tests/.tmp/evidence/aml-f1-correct-closed-after-add.png
