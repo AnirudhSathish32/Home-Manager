@@ -102,3 +102,22 @@ Exit check after pass 4: no BLOCKER; the one MAJOR (R-1) and all MINORs are plan
 one condition, with no design change; the reviewer judged "a short check of SL-01's file list and command is enough before
 approval". The orchestrator applied them and checked SL-01's command names the three rewind files and the 081 change. This is
 one pass beyond the policy's 3, recorded for the user at approval.
+
+## Pass 5 (2026-11-28): full pass on the final text
+Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` native subagent (recorded `subagent-review-plan-5`), at the
+user's request ("go through a review pass until the verdict is acceptable"). Read-only. Evidence: spec gate APPROVED, hash
+matches; HEAD 5881652; every code reference behind R-1 – R-6 read; scratch copy under /tmp (deleted) with 083, R-1's rewind
+edits, R-2's change and the sc121 count: `test_migrations.py` + sc121 29 passed; `test_backup.py` 15 passed; the three rewind
+files 2 failed, 82 passed, and all passed with S-1's two edits. Previous findings: R-1 partial (S-1); R-2, R-3, R-4, R-6 hold;
+R-5 holds in design, its test didn't exercise the guard (S-3).
+Verdict: **REVISE** (1 MAJOR, 2 MINOR, 2 INFO).
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| S-1 | MAJOR (verified: scratch run) | Two tests compare a rewound and an upgraded library and see 083's columns: `test_paystub_split.py::test_sc75_…` (`snapshot()` `:109`, `SELECT *`) and `test_document_split.py::test_sc13_…` (`without_081_columns` `:753-754`) | **Fixed (orchestrator, plan edit).** SL-01 names both changes; sc13 strips `,NULL` on the upgraded dump only. Verified passing in the reviewer's scratch run. |
+| S-2 | MINOR (verified: `ledger.py:2954-2957`) | SL-04's P4a sequence undid the add after a change, which "changed again since" refuses | **Fixed.** The sequence ends with Delete; Undo of the add is tested on a second line never changed. |
+| S-3 | MINOR (verified) | R-5's `run_id` guard and its after-a-reading kind condition were untested | **Fixed.** SL-01 publishes a flagged record with `run_id` None (column 0, no move); SL-03 re-reads a flag-1 bill with a standing `document_kind` correction (no move). |
+| S-4 | INFO (risk) | P7 didn't say which rows the lines'-sum comparison sums | **Fixed.** P7: rows with `added_key IS NULL` (read and kept); a kept line means no move. |
+| S-5 | INFO | SL-01's command note "those three" became ambiguous | **Fixed.** Names the three bill files. |
+
+Exit check after pass 5: plan-text edits only; a further pass follows at the user's request until the verdict is acceptable.
