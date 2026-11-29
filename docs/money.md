@@ -437,6 +437,15 @@ reading the document again.
   Not accounted for row, a dining receipt's Not matched to an item row) follows on the next view. The reading's own stored
   warnings, such as "Item line totals … do not equal the subtotal …", stay until you Confirm, as after a price correction.
   Where the line's amount is a check's input, its trace shows it as entered by you, not read.
+  - **Pay stub lines:** `POST /api/paystubs/{id}/lines` with `key`, `description`, `group` (`earnings`, `pre_tax`, `tax`, `post_tax` or
+    `employer_paid`), `current` and `ytd` (this period and year to date, exact amounts, at least one) and an optional `reason`
+    (`ledger.add_pay_line`) adds a line the stub's reading missed, under the same rules and the same key as above, and answers the
+    record with `correction_ids`. Amounts are stored as a reading stores them: an earnings line keeps its sign (a reversal can be
+    negative), every other group's amount is a magnitude, so a tax typed as "-12,000.00" still counts as taken from gross pay. The
+    line's category is `other`, as the pay table's unnamed line: it counts in its group's subtotal and the gross − taken = net check
+    but isn't federal, state or Medicare withholding in the tax figures, and a pre-tax line doesn't lower FICA wages or count toward
+    the HSA limit. Gross, net, taxes, deductions and the year-to-date amounts stay as printed. The line is an `income_lines` row with
+    `added_key` set; the History tab lists it as "Added line: <description>" with its group and amounts.
 - **Transactions:** the same endpoint (`ledger.correct_transaction`): the date, the amount (entered positive), its
   direction (money out or in), the merchant and the type. A statement read again puts them back on its lines. A
   manual entry its statement line replaced can't be corrected; the line can. Setting a category by hand is kept as a

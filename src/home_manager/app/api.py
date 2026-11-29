@@ -250,6 +250,18 @@ class AddItemInput(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
 
 
+class AddPayLineInput(BaseModel):
+    """A line the model missed, added to a pay stub (docs/money.md "Corrections"). The key names this one Add, as for AddItemInput; the group is
+    checked in the ledger so a wrong one comes back as a message."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    key: str = Field(pattern=r"^[0-9a-f]{32}$")
+    description: str | None = Field(default=None, max_length=2000)
+    group: str | None = Field(default=None, max_length=200)
+    current: str | None = Field(default=None, max_length=200)
+    ytd: str | None = Field(default=None, max_length=200)
+    reason: str | None = Field(default=None, max_length=2000)
+
+
 class ReasoningInput(BatchInput):
     parse_run_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
@@ -1086,6 +1098,13 @@ def create_app(control: Path | None = None, token: str | None = None,
         store()
         changes = {name: getattr(value, name) for name in value.model_fields_set - {"reason"}}
         return manager().ledger.correct_item_fields(receipt_id, position, changes, value.reason)
+
+    @app.post("/api/paystubs/{income_id}/lines")
+    def add_paystub_line(income_id: int, value: AddPayLineInput):
+        """Add a line the model missed to a pay stub; it goes after the read lines (docs/money.md "Corrections")."""
+        store()
+        fields = {name: getattr(value, name) for name in ("description", "group", "current", "ytd")}
+        return manager().ledger.add_pay_line(income_id, value.key, fields, value.reason)
 
     @app.patch("/api/paystubs/{income_id}/lines/{position}")
     def correct_paystub_line(income_id: int, position: int, value: CorrectionInput):

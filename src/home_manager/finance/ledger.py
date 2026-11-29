@@ -2308,6 +2308,7 @@ class Ledger:
                     source = json.loads(line.pop("locator_json"))
                     line["line_ids"] = source.get("line_ids", [])
                     line["cell_evidence"] = source.get("cells", {})
+                    line["added"] = line.pop("added_key") is not None  # As a receipt's item: the key is the ledger's, the page gets whether you added it.
                     line["correctable"] = [{"field": field, "label": label, "kind": "money",
                                             "value": money(line[column], row["currency"])["decimal"] if line[column] is not None else None}
                                            for field, label, column in (("current", "This period", "current_minor"),
@@ -2915,7 +2916,7 @@ class Ledger:
                          else {field: value_kind for field, (_, value_kind, _) in CORRECTABLE.get(kind, {}).items()})
                 latest = dict(db.execute("SELECT field,max(id) FROM record_corrections WHERE record_type=? AND record_id=? GROUP BY field", (kind, target)).fetchall())
                 for item in db.execute("SELECT * FROM record_corrections WHERE record_type=? AND record_id=?", (kind, target)):
-                    if kind == "receipt" and item["field"].startswith(ADDED_LINE):
+                    if kind in ("receipt", "income_record") and item["field"].startswith(ADDED_LINE):
                         entries.append(self._added_line_entry(item, currency, latest))
                         continue
                     value_kind = ("money" if item["field"].startswith(("price:", "unit_price:")) else "text") if kind == "receipt_item" else (
@@ -3449,6 +3450,11 @@ class Ledger:
         return row
 
     @staticmethod
+    def check_added_key(key):
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
+            raise ValueError("Send the line's key: 32 characters, 0-9 and a-f.")
+
+    @staticmethod
     def added_line_json(item, currency):
         """A receipt or bill line as its chain keeps it: money as exact decimal text, magnitudes (the receipt's direction signs the row)."""
         decimal = lambda minor: money(abs(minor), currency)["decimal"] if minor is not None else None
@@ -3461,6 +3467,10 @@ class Ledger:
         """One line of text for a chain row's line, for the history: "Bag fee · 0.50 USD" (· "2 × 0.25 USD" · "for Sam")."""
         if line is None:
             return None
+        if "group" in line:  # A pay stub's line: "Bonus · Earnings · 100.00 USD this period · 1,200.00 USD year to date".
+            title = dict(paystub.GROUPS).get(line["group"], line["group"])
+            return " · ".join([line["description"], title, *(f"{format_minor(to_minor(line[name], currency), currency)} {when}"
+                                                                  for name, when in (("current", "this period"), ("ytd", "year to date")) if line.get(name) is not None)])
         parts = [line["description"], format_minor(to_minor(line["price"], currency), currency)]
         if line.get("quantity") and line.get("unit_price"):
             parts.append(f"{line['quantity']} \u00d7 {format_minor(to_minor(line['unit_price'], currency), currency)}")
@@ -3496,8 +3506,7 @@ class Ledger:
         """Add a line the model missed to a receipt or bill: a row after the read lines and the first row of its chain, in one transaction. The
         page sends one key per opened form, so the same key again (a double click, a retry) adds nothing and answers with no correction ids.
         values: description, price, and for a receipt quantity and unit_price, for a bill line_holder."""
-        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key):
-            raise ValueError("Send the line's key: 32 characters, 0-9 and a-f.")
+        self.check_added_key(key)
         with self.store.transaction():
             with self.store.connection() as db:
                 receipt = self.lines_open(db, "receipt", receipt_id)
@@ -3553,6 +3562,45 @@ class Ledger:
             db.execute("UPDATE receipts SET total_minor=total_minor+?,updated_at=? WHERE id=?", (line_total, now(), receipt_id))
         self.refresh_splits(db, receipt_id)
         return correction_id
+
+    def add_pay_line(self, income_id, key, values, reason=None):
+        """Add a line the model missed to a pay stub: a row after the read lines and the first row of its chain, in one transaction. The same key
+        again adds nothing and answers with no correction ids (as add_item). values: description, group, current, ytd (this period and year to
+        date, at least one). Nothing printed on the stub is written."""
+        self.check_added_key(key)
+        with self.store.transaction():
+            with self.store.connection() as db:
+                stub = self.lines_open(db, "income_record", income_id)
+                if db.execute("SELECT 1 FROM record_corrections WHERE record_type='income_record' AND record_id=? AND field=?", (income_id, ADDED_LINE + key)).fetchone():
+                    ids = []
+                else:
+                    ids = [self._add_pay_line(db, stub, key, values or {}, reason)]
+        return {**self.record("income_record", income_id), "correction_ids": ids}
+
+    def _add_pay_line(self, db, stub, key, values, reason):
+        currency, income_id = stub["currency"], stub["id"]
+        description, _ = self.item_value("description", values.get("description"), currency)
+        group = str(values.get("group") or "").strip()
+        if group not in dict(paystub.GROUPS):
+            raise ValueError("Choose the line's group: earnings, pre-tax deductions, taxes, post-tax deductions or paid by your employer.")
+        amounts = {}
+        for name in ("current", "ytd"):
+            text = values.get(name)
+            amounts[name] = self._correction_value(db, "money", name, text, currency=currency)[0] if str(text or "").strip() else None
+        if amounts["current"] is None and amounts["ytd"] is None:
+            raise ValueError("Enter this period's amount, the year-to-date amount, or both.")
+        # As a reading stores a line: earnings keep their sign (a reversal is negative); every other group is a magnitude, so a tax typed
+        # as "-12,000.00" still counts as taken from gross pay (the stub's gross - taken = net check).
+        if group != "earnings":
+            amounts = {name: abs(minor) if minor is not None else None for name, minor in amounts.items()}
+        position = (db.execute("SELECT max(position) FROM income_lines WHERE income_record_id=?", (income_id,)).fetchone()[0] or 0) + 1
+        db.execute("INSERT INTO income_lines(income_record_id,position,description,line_group,category,current_minor,ytd_minor,locator_json,details_json,"
+                   "added_key,created_at,updated_at) VALUES(?,?,?,?,'other',?,?,'{}',NULL,?,?,?)",
+                   (income_id, position, description, group, amounts["current"], amounts["ytd"], key, now(), now()))
+        decimal = lambda minor: money(minor, currency)["decimal"] if minor is not None else None
+        line = json.dumps({"description": description, "group": group, "current": decimal(amounts["current"]), "ytd": decimal(amounts["ytd"])}, sort_keys=True)
+        return db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,resolved_issues_json,reason,actor,created_at) "
+                          "VALUES('income_record',?,?,?,NULL,'[]',?,?,?)", (income_id, ADDED_LINE + key, line, clean_reason(reason), actor.current(), now())).lastrowid
 
     @staticmethod
     def set_receipt_direction(db, receipt_id, direction):
