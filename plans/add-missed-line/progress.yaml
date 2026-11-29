@@ -7,7 +7,20 @@ checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-pac
 start_head: 6d873e1
 baseline_failures: plans/receipt-layout-eval/baseline-failures.txt
 slices:
-  SL-01: {status: todo}
+  SL-01:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: ebc2d6f
+    end_head: e10e0be  # code 2bae30e, handoff e10e0be
+    verification: >-
+      Orchestrator rerun 2026-11-28: the plan's SL-01 command (14 files) 411 passed, 1 skipped (opt-in browser), exit 0
+      (7m31s); ruff src tests: only the 2 known findings; plan hash matches; 083 matches P1 verbatim; no protected files
+      touched.
+    notes: >-
+      Worker deviations: a temporary guard makes Undo of an added line a clean 400 until SL-04 adds the real branch; the
+      SC-07 grade call uses proposal["rows"] (proposal.json has rows, not items); manual provenance names no person in tests
+      (no current actor). Pay-stub record() still returns added_key until SL-02.
   SL-02: {status: todo}
   SL-03: {status: todo}
   SL-04: {status: todo}
