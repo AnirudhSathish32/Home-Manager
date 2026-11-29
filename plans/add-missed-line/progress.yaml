@@ -161,3 +161,11 @@ human_decisions:
       core/money.py check), (2) Correct… closing after Add a line, and (3) adopt plan OD-4's listed alternative: re-check the
       reading's "Item line totals … do not equal the subtotal" warning whenever lines change, for price corrections too
       (removes the docs/open-work.md "Money" entry). The approved plan.md is not edited; this record is the decision.
+  - date: 2026-11-29
+    by: Anirudh Sathish
+    words: "Fix + 4th Codex (Recommended)"; "Back to To check (Recommended)"
+    meaning: >-
+      Fix R3-1, R3-2 and R3-3 in one slice (SL-10); the user raises codex_budget_per_feature in ~/.agent-harness/models.conf
+      to 4 for an independent 4th Codex review of that fix. When the item-sum re-check adds the warning back to a record that
+      was automatically verified (review_source not 'user'), the record goes to needs_review, as refresh_paid already does;
+      a record the user confirmed stays as it is.
