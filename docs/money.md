@@ -472,9 +472,15 @@ reading the document again.
     reading's own arithmetic (`document_checks.item_sum_check`: the same discount conditions, a line with no amount or a discount of
     its own is not checked). The warning is removed when the lines now add up, takes the new sum when they still don't, and is added
     when a change breaks a sum that matched (worded as a printed subtotal's, since the record doesn't keep how its subtotal was
-    found). Only this warning moves: every other stored warning and the record's review status are left as they are, so a record
-    that was waiting for review stays there with one warning fewer, for you to Confirm. Changing the subtotal itself, or reading the
-    document again, is not a change to the lines here.
+    found). Only this warning moves: every other stored warning is left as it is, and a record that was waiting for review stays
+    there with one warning fewer, for you to Confirm. The review status moves in one case only: when the warning is added back (it was
+    absent and is present after the change) to a record that was verified automatically, the record goes to needs review, as a note
+    added by a gift card does (`refresh_paid`); a record you confirmed keeps its status, and removing or updating the warning never
+    changes one. The same check runs when a sale-or-return change (and its Undo) signs the lines and the subtotal, and when a document
+    is read again: the reading publishes its lines, then re-applies the lines you added and your price corrections, and only then
+    stores the warning, worked out from the lines as they stand, so a reading again never brings back a warning your lines already
+    cleared (a reading that finds the same lines and no change of yours stores what it read). Changing the subtotal itself is not a
+    change to the lines here.
 - **Transactions:** the same endpoint (`ledger.correct_transaction`): the date, the amount (entered positive), its
   direction (money out or in), the merchant and the type. A statement read again puts them back on its lines. A
   manual entry its statement line replaced can't be corrected; the line can. Setting a category by hand is kept as a

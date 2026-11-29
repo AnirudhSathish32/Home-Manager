@@ -904,7 +904,9 @@ def test_od3_a_reading_that_newly_finds_a_line_with_the_added_lines_amount_keeps
     assert (status, source) == ("needs_review", None) and NOTE in json.loads(issues)
     # A line the reading before already had does not ask again: the same reading once more.
     reread(ledger, docs["r1.png"], items=(("EGGS", 4000, "groceries"), ("SOAP", 1000, "household supplies"), ("STORE BAG FEE", 50, "groceries")), status="verified")
-    assert query(store, "SELECT review_status,validation_json FROM receipts WHERE id=?", rid) == [("verified", json.dumps([SHORT]))]  # Only the reading's own.
+    # No second note, and the item-sum warning is the one for the lines as they stand (the read fee line and the added one: 51.00), not the reading's own.
+    assert query(store, "SELECT review_status,validation_json FROM receipts WHERE id=?", rid) == [
+        ("verified", json.dumps(["Item line totals (51.00 USD) do not equal the subtotal (50.50 USD)."]))]
 
 
 def test_od3_a_reading_whose_only_matching_line_was_found_before_adds_no_note(client):
@@ -914,7 +916,8 @@ def test_od3_a_reading_whose_only_matching_line_was_found_before_adds_no_note(cl
     rid = receipt(ledger, docs["r1.png"], items=fee, issues=())
     assert add(api, rid, 1).status_code == 200  # The same amount as a line the reading already found: added on purpose.
     reread(ledger, docs["r1.png"], items=fee, issues=())
-    assert query(store, "SELECT validation_json FROM receipts WHERE id=?", rid) == [("[]",)]
+    # No note about the added line; the lines as they stand (the read fee line and the added one) add up to 51.00, so that warning is stored.
+    assert stored_issues(store, rid) == ["Item line totals (51.00 USD) do not equal the subtotal (50.50 USD)."]
     assert [row[1] for row in items_of(store, rid)] == ["EGGS", "SOAP", "STORE BAG FEE", "Bag fee"]
 
 
@@ -1583,3 +1586,106 @@ def test_cr4_the_quantity_and_unit_price_of_an_added_bill_lines_check_are_entere
         row = db.execute("SELECT * FROM receipts WHERE id=?", (rid,)).fetchone()
         checks = {spec["name"]: spec for spec in receipt_checks(db, row)}
     assert {inputs[1]: inputs[-1]["kind"] for inputs in checks["product:2"]["inputs"]} == {"quantity": "manual", "unit_price": "manual", "line_total": "manual"}
+
+
+# SL-10: the item-sum warning after a reading again, a sale-or-return change and its Undo, and what it does to the review status ------------------
+
+def test_r31_reading_the_same_document_again_keeps_the_warning_gone_for_an_added_line(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], issues=(OTHER, SHORT))
+    assert add(api, rid, 1).status_code == 200
+    assert stored_issues(store, rid) == [OTHER]
+    assert reread(ledger, docs["r1.png"], issues=(OTHER, SHORT)) == rid  # The reading prints the short sum again.
+    assert [row[:4] for row in items_of(store, rid)][-1] == (3, "Bag fee", 50, key(1))
+    assert stored_issues(store, rid) == [OTHER]
+    assert api.get(f"/api/finance/records/receipt/{rid}").json()["issues"] == [OTHER]
+    assert reread(ledger, docs["r1.png"], issues=(OTHER, SHORT)) == rid  # And once more.
+    assert stored_issues(store, rid) == [OTHER]
+
+
+def test_r31_reading_the_same_document_again_keeps_the_warning_gone_for_a_read_lines_price_correction(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], issues=(OTHER, SHORT))
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.50"}).status_code == 200
+    assert stored_issues(store, rid) == [OTHER]
+    assert reread(ledger, docs["r1.png"], issues=(OTHER, SHORT)) == rid
+    assert [row[2] for row in items_of(store, rid)] == [4050, 1000]
+    assert stored_issues(store, rid) == [OTHER]
+
+
+def test_r31_a_reading_that_finds_a_line_again_and_keeps_one_you_added_takes_the_sum_of_the_lines_as_they_stand(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], issues=(SHORT,))
+    assert add(api, rid, 1, price="0.20").status_code == 200
+    assert reread(ledger, docs["r1.png"], issues=(SHORT,)) == rid
+    assert stored_issues(store, rid) == ["Item line totals (50.20 USD) do not equal the subtotal (50.50 USD)."]
+    # A reading that no longer finds a line you worked on keeps it and its own note, in the order a reading stores them.
+    reread(ledger, docs["r1.png"], items=(("EGGS", 4000, "groceries"),), issues=(OTHER, "Item line totals (40.00 USD) do not equal the subtotal (50.50 USD)."))
+    issues = stored_issues(store, rid)
+    assert issues[0] == OTHER and sum(issue.startswith(ITEM_SUM) for issue in issues) == 1
+    assert [issue for issue in issues if issue.startswith(ITEM_SUM)] == ["Item line totals (40.20 USD) do not equal the subtotal (50.50 USD)."]
+
+
+def test_r31_a_fresh_reading_of_a_short_receipt_with_nothing_changed_stores_the_readings_own_issues_exactly(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    for number, issues in enumerate(((SHORT,), (OTHER, SHORT), (SHORT, OTHER)), 1):
+        doc = docs[f"r{number}.png"]
+        rid = receipt(ledger, doc, issues=issues)
+        assert stored_issues(store, rid) == list(issues)
+        reread(ledger, doc, issues=issues)
+        assert stored_issues(store, rid) == list(issues)
+        assert review_state(store, rid) == ("needs_review", None)
+
+
+def test_r33_a_return_change_signs_the_warning_and_its_undo_puts_the_sale_numbers_back(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], issues=(OTHER, SHORT))
+    add(api, rid, 1, price="0.20")
+    sale = [OTHER, "Item line totals (50.20 USD) do not equal the subtotal (50.50 USD)."]
+    assert stored_issues(store, rid) == sale
+    ids = ledger.correct("receipt", rid, {"direction": "return"})["correction_ids"]
+    assert [row[2] for row in items_of(store, rid)] == [-4000, -1000, -20]
+    assert stored_issues(store, rid) == [OTHER, "Item line totals (-50.20 USD) do not equal the subtotal (-50.50 USD)."]
+    assert undo(api, "receipt", rid, *ids).status_code == 200
+    assert [row[2] for row in items_of(store, rid)] == [4000, 1000, 20]
+    assert stored_issues(store, rid) == sale
+    # Switching a receipt whose lines add up leaves no warning behind, either way.
+    even = receipt(ledger, docs["r2.png"], issues=(OTHER,))
+    add(api, even, 2)
+    ledger.correct("receipt", even, {"direction": "return"})
+    assert stored_issues(store, even) == [OTHER]
+
+
+def test_sl10_a_warning_added_back_to_an_automatically_verified_receipt_sends_it_to_review_and_removing_it_changes_no_status(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], subtotal=5000, total=5000, issues=(), status="verified")
+    assert review_state(store, rid) == ("verified", "automatic")
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.50"}).status_code == 200  # Breaks a sum that matched.
+    assert stored_issues(store, rid) == ["Item line totals (50.50 USD) do not equal the subtotal (50.00 USD)."]
+    assert review_state(store, rid) == ("needs_review", None)
+    # Removing or updating the warning leaves the status where it is.
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.20"}).status_code == 200
+    assert review_state(store, rid) == ("needs_review", None)
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.00"}).status_code == 200
+    assert stored_issues(store, rid) == [] and review_state(store, rid) == ("needs_review", None)
+    other = receipt(ledger, docs["r2.png"], issues=(SHORT,), status="verified")
+    assert review_state(store, other) == ("verified", "automatic")
+    add(api, other, 3)
+    assert stored_issues(store, other) == [] and review_state(store, other) == ("verified", "automatic")
+
+
+def test_sl10_a_receipt_you_confirmed_keeps_its_status_when_the_warning_comes_back(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"], subtotal=5000, total=5000, issues=(), status="needs_review")
+    ledger.review("receipt", rid, "verified")
+    assert review_state(store, rid) == ("verified", "user")
+    assert api.patch(f"/api/receipts/{rid}/items/1", json={"price": "40.50"}).status_code == 200
+    assert stored_issues(store, rid) == ["Item line totals (50.50 USD) do not equal the subtotal (50.00 USD)."]
+    assert review_state(store, rid) == ("verified", "user")
