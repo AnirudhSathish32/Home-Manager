@@ -446,6 +446,24 @@ reading the document again.
     but isn't federal, state or Medicare withholding in the tax figures, and a pre-tax line doesn't lower FICA wages or count toward
     the HSA limit. Gross, net, taxes, deductions and the year-to-date amounts stay as printed. The line is an `income_lines` row with
     `added_key` set; the History tab lists it as "Added line: <description>" with its group and amounts.
+  - **Changing, removing and undoing a line you added.** The row routes stay the same (`PATCH /api/receipts/{id}/items/{position}`,
+    `PATCH /api/receipts/{id}/lines/{position}`, `DELETE /api/receipts/{id}/items/{position}`, `PATCH /api/paystubs/{id}/lines/{position}`),
+    but on a line you added each save writes one new version of its `added_line:<key>` chain (the line before and after, as JSON) instead
+    of a correction kept by printed position, so no `price:<n>`, `line_kind:<n>` or `member:<n>` row is made and a reading never applies one
+    to it. The save has the read line's rules (the name, code, quantity and unit price, and a positive line total; a bill's Type, rent type
+    and Person; a pay line's this period and year to date, by the sign rule above, with at least one amount left). **Delete** (a receipt or
+    bill line) writes a version with no line, detaches the household lot from it and remembers nothing in `deleted_receipt_items`, which
+    only hides a line a reading read. A pay stub's line you added has **Remove** (`DELETE /api/paystubs/{id}/lines/{position}`); a line the
+    reading read can't be removed (correct its amounts instead), and neither is allowed on a rejected record. The History tab lists a
+    removal as "Removed line: <description>" and a change as "Line you added: <description>", each with the line before and after.
+    **Undo** (`POST /api/finance/records/{type}/{id}/corrections/undo`, the entry's id, while it is the line's latest entry) writes the
+    next version of the chain, with the reason "Undid a change": undoing an add removes the line; undoing a removal puts it back after
+    every other line as a new row (the receipt's direction signs a receipt line, a bill line is a charge, the category is looked up
+    again, and it is allowed only where an add is: not rejected, the latest version, not in Trash); undoing a change sets back only the
+    fields that change changed, so a field another path set since (family routing's person, a rent type cleared when a bill's kind was undone) stays.
+    After the add has been changed, undoing the add is refused ("It was changed again since; correct it instead."), as for any
+    correction. A bill that counts its lines' sum keeps counting it through every change, removal and Undo; what re-runs is the category
+    splits, as after a price correction.
 - **Transactions:** the same endpoint (`ledger.correct_transaction`): the date, the amount (entered positive), its
   direction (money out or in), the merchant and the type. A statement read again puts them back on its lines. A
   manual entry its statement line replaced can't be corrected; the line can. Setting a category by hand is kept as a

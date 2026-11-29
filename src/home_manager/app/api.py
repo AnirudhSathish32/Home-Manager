@@ -1111,6 +1111,12 @@ def create_app(control: Path | None = None, token: str | None = None,
         store()
         return manager().ledger.correct_income_line(income_id, position, value.changes, value.reason)
 
+    @app.delete("/api/paystubs/{income_id}/lines/{position}")
+    def remove_paystub_line(income_id: int, position: int):
+        """Remove a pay line you added; a line the reading read can't be removed (docs/money.md "Corrections")."""
+        store()
+        return manager().ledger.remove_pay_line(income_id, position)
+
     @app.delete("/api/receipts/{receipt_id}/items/{position}")
     def delete_receipt_item(receipt_id: int, position: int):
         store()

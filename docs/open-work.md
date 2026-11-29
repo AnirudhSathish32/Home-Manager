@@ -104,6 +104,22 @@ and link here for what isn't. When an item is built, remove it from this list an
 
 ## Money
 
+- **Lines you add: the reading's item-sum warning stays.** "Item line totals … do not equal the subtotal …" is stored by the reading
+  and stays after a line is added, changed, removed or undone, as it does after a price correction, until you Confirm; the live checks
+  (a bill's Charge lines and Not accounted for row, a dining receipt's Not matched row, a pay stub's net check) follow the rows.
+  Wanted: re-check that warning whenever lines change, for price corrections too (`specs/add-missed-line` OD-4).
+- **Lines you add can't be money off.** An amount is entered positive and a bill line is always a charge, so a missed coupon, credit or
+  discount can't be added as money off yet (OD-5).
+- **A pay line you add has the category `other`.** It counts in its group's totals and the net check, but an added tax line isn't federal,
+  state or Medicare withholding in "How your taxes were figured" or the tax-year projection, and an added pre-tax line doesn't lower FICA
+  wages or count toward the HSA limit (OD-6). Wanted: a category choice on the form, or naming it from the description.
+- **Undo for every correction in the History tab.** The page offers Undo only right after a save, and, for a line you added, on its
+  History entries (OD-1). Wanted: Undo on every undoable entry.
+- **A price correction or removal of a read line on a bill that counts its lines' sum doesn't move that sum** (OD-9). The total stays and
+  the line's money is spread over the other lines; a line you add, change or remove does move it. Wanted: one rule for both.
+- **Undoing a `total` correction on a bill after a line was added.** The total goes back to the corrected-from value, not to the lines'
+  sum including the added line, until the next reading counts it again; no printed amount changes.
+
 - **Recurring bills every N days** (user report, 2026-11-09). A recurring payment is weekly, monthly, quarterly,
   semiannual or annual only (`core/categories.FREQUENCIES`, the `recurring_obligations.frequency` check), so a bill that
   prints "every 45 days" can't be recorded as such. Wanted: an editable number of days, filled in with the model's

@@ -918,3 +918,420 @@ def test_s4_a_counted_bill_that_keeps_a_line_it_no_longer_reads_does_not_move_it
         read_again(manager, local_model, rent_replies(rows=[water_row()]))
         assert [item[1] for item in items_of(manager.store, rid)] == ["Water Usage", "Rent", "Late fee"]
         assert stored(manager, rid)[0] == 3842  # The reading's own lines' sum; a kept line means the sum no longer matches, so nothing moves.
+
+
+# Changing, removing and undoing a line you added (SL-04: FR-02, FR-03, SC-01 Undo, SC-05) ----------------------------------------------------------
+
+UNDO = "Undid a change"
+
+
+def money_text(minor):
+    return None if minor is None else f"{abs(minor) / 100:.2f}"
+
+
+def assert_chain_is_row(store, receipt_id, number):
+    """P2's invariant, read from SQL: the chain's latest value is the row's chain fields (money as magnitudes), and None means there is no row."""
+    [(latest,)] = query(store, "SELECT value FROM record_corrections WHERE record_type='receipt' AND record_id=? AND field=? ORDER BY id DESC LIMIT 1",
+                        receipt_id, "added_line:" + key(number))
+    rows = query(store, "SELECT description,line_total_minor,quantity,unit_price_minor,product_code,line_holder,line_kind,line_type,member_id FROM receipt_items "
+                        "WHERE receipt_id=? AND added_key=?", receipt_id, key(number))
+    if latest is None:
+        assert rows == []
+        return
+    [row] = rows
+    assert json.loads(latest) == {"description": row[0], "price": money_text(row[1]), "quantity": row[2], "unit_price": money_text(row[3]), "product_code": row[4],
+                                  "line_holder": row[5], "line_kind": row[6], "line_type": row[7], "member_id": row[8]}
+
+
+def assert_pay_chain_is_row(store, income_id, number):
+    [(latest,)] = query(store, "SELECT value FROM record_corrections WHERE record_type='income_record' AND record_id=? AND field=? ORDER BY id DESC LIMIT 1",
+                        income_id, "added_line:" + key(number))
+    rows = query(store, "SELECT description,line_group,current_minor,ytd_minor FROM income_lines WHERE income_record_id=? AND added_key=?", income_id, key(number))
+    if latest is None:
+        assert rows == []
+        return
+    [row] = rows
+    assert json.loads(latest) == {"description": row[0], "group": row[1], "current": money_text(row[2]) if row[2] is None or row[2] >= 0 or row[1] != "earnings" else f"-{abs(row[2]) / 100:.2f}",
+                                  "ytd": money_text(row[3]) if row[3] is None or row[3] >= 0 or row[1] != "earnings" else f"-{abs(row[3]) / 100:.2f}"}
+
+
+def undo(api, record_type, record_id, *ids):
+    return api.post(f"/api/finance/records/{record_type}/{record_id}/corrections/undo", json={"ids": list(ids)})
+
+
+def history_of(api, record_type, record_id):
+    return [entry for entry in api.get(f"/api/finance/records/{record_type}/{record_id}/history").json()["entries"] if entry.get("added")]
+
+
+def own_state(store, receipt_id):
+    """One receipt's rows, splits and corrections (state_of's corrections are the whole library's)."""
+    return {"items": query(store, "SELECT * FROM receipt_items WHERE receipt_id=? ORDER BY position", receipt_id),
+            "corrections": query(store, "SELECT * FROM record_corrections WHERE record_id=? AND record_type IN ('receipt','receipt_item') ORDER BY id", receipt_id),
+            "splits": query(store, "SELECT * FROM category_splits WHERE receipt_id=? ORDER BY id", receipt_id),
+            "receipt": query(store, "SELECT * FROM receipts WHERE id=?", receipt_id)}
+
+
+def correction_rows(store, receipt_id, like):
+    return query(store, "SELECT record_type,field FROM record_corrections WHERE record_id=? AND field LIKE ? AND record_type IN ('receipt_item','receipt') ORDER BY id",
+                 receipt_id, like)
+
+
+def test_sc05_a_price_you_correct_on_an_added_line_is_a_chain_version_kept_when_read_again_and_delete_removes_it_for_good(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"])
+    other = receipt(ledger, docs["r2.png"])
+    assert add(api, rid, 1).status_code == 200
+    ledger.set_item_category(rid, 3, "household supplies")
+    before, other_before = printed(store, rid), own_state(store, other)
+    answer = api.patch(f"/api/receipts/{rid}/items/3", json={"price": "0.75", "reason": "Misread"})
+    assert answer.status_code == 200 and len(answer.json()["correction_ids"]) == 1
+    assert items_of(store, rid)[2][:4] == (3, "Bag fee", 75, key(1))
+    assert [row[0] for row in chain(store, rid)] == ["added_line:" + key(1)] * 2
+    assert chain(store, rid)[1][1:4] == (chain(store, rid)[0][2], json.dumps({**json.loads(chain(store, rid)[0][2]), "price": "0.75"}, sort_keys=True), "Misread")
+    assert correction_rows(store, rid, "price:%") == [] and query(store, "SELECT count(*) FROM record_corrections WHERE record_type='receipt_item'")[0][0] == 0
+    assert printed(store, rid) == before
+    assert_chain_is_row(store, rid, 1)
+    assert split_sum(store, rid) == 5050 and "Bag fee" in dict(query(store, "SELECT i.description,s.amount_minor FROM category_splits s JOIN receipt_items i "
+                                                                    "ON i.id=s.receipt_item_id WHERE s.receipt_id=?", rid))
+    reread(ledger, docs["r1.png"])
+    assert items_of(store, rid)[2][:4] == (3, "Bag fee", 75, key(1))  # The corrected price survives the reading.
+    assert_chain_is_row(store, rid, 1)
+    # A lot of the household and the row's id: Delete detaches the lot, deletes the row and remembers nothing as a removed read line.
+    [(added_id,)] = query(store, "SELECT id FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL", rid)
+    with store.connection() as db:
+        product = db.execute("INSERT INTO products(name,normalized_name,category,consumable,created_at,updated_at) VALUES('Bag','BAG','household supplies',1,?,?)",
+                             (now(), now())).lastrowid
+        db.execute("INSERT INTO inventory_lots(product_id,receipt_id,position,status,created_at,updated_at) VALUES(?,?,3,'in_stock',?,?)", (product, rid, now(), now()))
+    assert api.delete(f"/api/receipts/{rid}/items/3").status_code == 200
+    assert [row[1] for row in items_of(store, rid)] == ["EGGS", "SOAP"]
+    assert query(store, "SELECT count(*) FROM deleted_receipt_items")[0][0] == 0
+    assert query(store, "SELECT receipt_id,position FROM inventory_lots") == [(rid, None)]
+    assert chain(store, rid)[-1][2] is None and chain(store, rid)[-1][1] == json.dumps(json.loads(chain(store, rid)[-2][2]), sort_keys=True)
+    assert_chain_is_row(store, rid, 1)
+    assert printed(store, rid) == before and split_sum(store, rid) == 5050  # The receipt's own split always sums to its total.
+    entry = history_of(api, "receipt", rid)[0]
+    assert (entry["label"], entry["from"], entry["to"], entry["undoable"]) == ("Removed line: Bag fee", "Bag fee · 0.75 USD", None, True)
+    reread(ledger, docs["r1.png"])
+    assert [row[1] for row in items_of(store, rid)] == ["EGGS", "SOAP"]  # Not back after another reading.
+    assert own_state(store, other) == other_before  # Another receipt's rows and corrections are untouched.
+    assert_ledger_healthy(store)
+    assert added_id not in [row[0] for row in query(store, "SELECT id FROM receipt_items")]
+
+
+def test_the_item_fields_of_an_added_line_are_validated_like_a_read_lines_and_a_refused_save_writes_nothing(client):
+    api, manager, docs = client
+    rid = receipt(manager.ledger, docs["r1.png"])
+    add(api, rid, 1, quantity="2", unit_price="0.25")
+    before = state_of(manager.store, rid)
+    for body, message in (({"price": ""}, "Enter the line total."), ({"price": "-1.00"}, "Enter a positive amount"), ({"price": "0"}, "Enter a positive amount"),
+                          ({"price": "abc"}, ""), ({"description": ""}, "Enter the item's name"), ({"quantity": "lots"}, "Enter the quantity as a number"),
+                          ({"unit_price": "-1.00"}, "positive amount")):
+        answer = api.patch(f"/api/receipts/{rid}/items/3", json=body)
+        assert answer.status_code == 400 and message in answer.json()["detail"]
+    assert state_of(manager.store, rid) == before
+    answer = api.patch(f"/api/receipts/{rid}/items/3", json={"description": "Carrier bag", "quantity": "3", "unit_price": "0.30", "product_code": "BAG1", "price": "0.90"})
+    assert answer.status_code == 200 and len(answer.json()["correction_ids"]) == 1  # One chain row for the whole save.
+    assert query(manager.store, "SELECT description,quantity,unit_price_minor,product_code,line_total_minor FROM receipt_items WHERE added_key IS NOT NULL") == [
+        ("Carrier bag", "3", 30, "BAG1", 90)]
+    assert_chain_is_row(manager.store, rid, 1)
+    assert len(chain(manager.store, rid)) == 2 and correction_rows(manager.store, rid, "%:3") == []
+    # A line you added is never suppressed by a description match: Delete wrote no deleted_receipt_items row, and a return receipt's keeps its sign.
+    ret = receipt(manager.ledger, docs["r3.png"], items=(("EGGS", -4000, "groceries"),), subtotal=-4000, total=-4000)
+    add(api, ret, 2)
+    assert api.patch(f"/api/receipts/{ret}/items/2", json={"price": "0.75"}).status_code == 200
+    assert items_of(manager.store, ret)[1][2] == -75
+    assert_chain_is_row(manager.store, ret, 2)
+
+
+def test_sc01_undo_of_the_add_after_a_reading_removes_the_line_and_records_the_undo(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"])
+    before = printed(store, rid)
+    created = add(api, rid, 1).json()["correction_ids"][0]
+    reread(ledger, docs["r1.png"])
+    entry = history_of(api, "receipt", rid)[0]
+    assert entry["id"] == created and entry["undoable"]
+    answer = undo(api, "receipt", rid, entry["id"])
+    assert answer.status_code == 200
+    assert [item["description"] for item in answer.json()["record"]["items"]] == ["EGGS", "SOAP"]
+    rows = chain(store, rid)
+    assert len(rows) == 2 and (rows[1][1], rows[1][2], rows[1][3]) == (rows[0][2], None, UNDO)
+    assert_chain_is_row(store, rid, 1)
+    assert query(store, "SELECT count(*) FROM deleted_receipt_items")[0][0] == 0
+    entries = history_of(api, "receipt", rid)
+    assert [(item["label"], item["reason"]) for item in entries] == [("Removed line: Bag fee", UNDO), ("Added line: Bag fee", None)]
+    assert printed(store, rid) == before and split_sum(store, rid) == 5050
+    assert_ledger_healthy(store)
+
+
+def test_sc01_undo_of_a_removal_puts_the_line_back_last_with_memorys_category_and_undo_of_a_change_sets_back_the_earlier_values(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"])
+    add(api, rid, 1, quantity="2", unit_price="0.25")
+    ledger.set_item_category(rid, 3, "household supplies")  # Remembered for this item at this seller.
+    removal = api.delete(f"/api/receipts/{rid}/items/3")
+    assert removal.status_code == 200
+    removed = history_of(api, "receipt", rid)[0]
+    assert removed["label"] == "Removed line: Bag fee" and removed["undoable"]
+    add(api, rid, 2, "Cup", "1.00")  # Another line added meanwhile: the put-back goes after it.
+    assert undo(api, "receipt", rid, removed["id"]).status_code == 200
+    assert [row[:4] for row in items_of(store, rid)] == [(1, "EGGS", 4000, None), (2, "SOAP", 1000, None), (3, "Cup", 100, key(2)), (4, "Bag fee", 50, key(1))]
+    assert items_of(store, rid)[3][4:7] == ("household supplies", "memory", "needs_review")
+    assert query(store, "SELECT quantity,unit_price_minor FROM receipt_items WHERE added_key=?", key(1)) == [("2", 25)]
+    rows = [row for row in chain(store, rid) if row[0] == "added_line:" + key(1)]
+    assert [(row[1] is None, row[2] is None) for row in rows] == [(True, False), (False, True), (True, False)] and rows[2][3] == UNDO
+    assert_chain_is_row(store, rid, 1)
+    assert split_sum(store, rid) == 5050
+    # A change, then Undo of the change: the earlier values are back, and the add can't be undone after a change.
+    changed = api.patch(f"/api/receipts/{rid}/items/4", json={"price": "0.75", "description": "Bag"}).json()["correction_ids"][0]
+    latest_add = next(entry for entry in history_of(api, "receipt", rid) if entry["field"] == "added_line:" + key(1) and entry["label"] == "Added line: Bag fee")
+    refused = undo(api, "receipt", rid, latest_add["id"])
+    assert refused.status_code == 400 and "changed again since" in refused.json()["detail"]
+    assert undo(api, "receipt", rid, changed).status_code == 200
+    assert query(store, "SELECT description,line_total_minor,quantity,unit_price_minor FROM receipt_items WHERE added_key=?", key(1)) == [("Bag fee", 50, "2", 25)]
+    after = [row for row in chain(store, rid) if row[0] == "added_line:" + key(1)]
+    assert after[-1][1] == after[-2][2] and after[-1][3] == UNDO
+    assert_chain_is_row(store, rid, 1)
+    assert_ledger_healthy(store)
+
+
+def test_undo_of_a_removal_refuses_on_a_rejected_receipt_an_earlier_version_and_a_document_in_trash_and_writes_nothing(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    numbers = {name: receipt(ledger, docs[name]) for name in ("r1.png", "r2.png", "r3.png")}
+    removed = {}
+    for index, (name, number) in enumerate(numbers.items(), 1):
+        add(api, number, index)
+        assert api.delete(f"/api/receipts/{number}/items/3").status_code == 200
+        removed[name] = history_of(api, "receipt", number)[0]["id"]
+    ledger.review("receipt", numbers["r1.png"], "rejected")
+    with store.connection() as db:
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,?,?)", ("b" * 64, 1, "2026-09-23T00:00:00Z"))
+        db.execute("INSERT INTO versions(occurrence_id,hash,captured_at,source_mtime_ns) VALUES(?,?,?,?)", (docs["r2.png"]["id"], "b" * 64, "2026-09-23T00:00:00Z", 1))
+        db.execute("UPDATE occurrences SET current_hash=? WHERE id=?", ("b" * 64, docs["r2.png"]["id"]))
+    manager.library_action(docs["r3.png"]["id"], docs["r3.png"]["current_hash"], "trash")
+    before = {number: state_of(store, number) for number in numbers.values()}
+    for name, message in (("r1.png", "A rejected record can't take a new line."), ("r2.png", "Open the latest version of this document to add a line."),
+                          ("r3.png", "Restore this document from Trash to add a line.")):
+        answer = undo(api, "receipt", numbers[name], removed[name])
+        assert answer.status_code == 400 and answer.json()["detail"] == message
+    assert {number: state_of(store, number) for number in numbers.values()} == before
+
+
+def test_s2_the_counted_total_of_a_rent_bill_follows_a_change_its_undo_a_removal_and_the_undo_of_an_add(tmp_path, local_model):
+    with read_bill(tmp_path, local_model, RENT, rent_replies(rows=[rent_row()])) as (manager, _run, _record, row):
+        rid, ledger, store = row["id"], manager.ledger, manager.store
+        add_water(manager, rid)
+        assert stored(manager, rid)[0] == 148842
+        changed = ledger.correct_item_fields(rid, 2, {"price": "40.00"})["correction_ids"][0]
+        assert stored(manager, rid) == (149000, 148842, 1) and split_sum(store, rid) == 149000
+        assert_chain_is_row(store, rid, 1)
+        manager.undo_corrections("receipt", rid, [changed])
+        assert stored(manager, rid) == (148842, 148842, 1) and split_sum(store, rid) == 148842
+        assert query(store, "SELECT line_total_minor FROM receipt_items WHERE added_key=?", key(1)) == [(3842,)]
+        assert_chain_is_row(store, rid, 1)
+        ledger.delete_item(rid, 2)
+        assert stored(manager, rid) == (145000, 148842, 1) and split_sum(store, rid) == 145000
+        assert query(store, "SELECT count(*) FROM deleted_receipt_items")[0][0] == 0
+        removal = next(entry for entry in ledger.history("receipt", rid) if entry["label"] == "Removed line: Water Usage")
+        manager.undo_corrections("receipt", rid, [removal["id"]])
+        assert stored(manager, rid)[0] == 148842 and split_sum(store, rid) == 148842
+        assert_chain_is_row(store, rid, 1)
+        # A second line, never changed: Undo of its add takes its amount back out.
+        created = add_water(manager, rid, 2, "Late fee", "25.00")["correction_ids"][0]
+        assert stored(manager, rid)[0] == 151342
+        manager.undo_corrections("receipt", rid, [created])
+        assert stored(manager, rid)[0] == 148842 and split_sum(store, rid) == 148842
+        assert [check["passes"] for check in ledger.record("receipt", rid)["checks"] if check["name"] == "lines"] == [True]
+        assert_chain_is_row(store, rid, 2)
+        assert_ledger_healthy(store)
+
+
+def test_r3_a_credit_bills_added_line_comes_back_as_a_charge_after_its_removal_is_undone(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = bill(ledger, docs["bill.png"], "Oakwood Apartments", "2026-09-28", [line("Refund", -20000, "housing")])
+    assert query(store, "SELECT total_minor FROM receipts WHERE id=?", rid) == [(-20000,)]
+    assert add(api, rid, 1, "Parking", "5.00").status_code == 200
+    assert query(store, "SELECT line_total_minor FROM receipt_items WHERE added_key=?", key(1)) == [(500,)]
+    assert api.delete(f"/api/receipts/{rid}/items/2").status_code == 200
+    removal = history_of(api, "receipt", rid)[0]["id"]
+    assert undo(api, "receipt", rid, removal).status_code == 200
+    assert query(store, "SELECT line_total_minor FROM receipt_items WHERE added_key=?", key(1)) == [(500,)]
+    assert_chain_is_row(store, rid, 1)
+    assert api.patch(f"/api/receipts/{rid}/items/2", json={"price": "6.00"}).status_code == 200
+    assert query(store, "SELECT line_total_minor FROM receipt_items WHERE added_key=?", key(1)) == [(600,)]
+
+
+def test_a_bill_added_lines_type_and_person_are_chain_versions_and_undo_sets_back_only_what_the_change_changed(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = bill(ledger, docs["bill.png"], "Oakwood Apartments", "2026-09-28", [line("Rent", 150000, "housing")])
+    assert add(api, rid, 1, "Parking", "25.00", line_holder="Sam").status_code == 200
+    before = printed(store, rid)
+    typed = api.patch(f"/api/receipts/{rid}/lines/2", json={"field": "line_kind", "value": "tax_fee"})
+    assert typed.status_code == 200 and len(typed.json()["correction_ids"]) == 1
+    ledger.correct_line(rid, 2, "member", "alex", members=["alex"])
+    assert query(store, "SELECT line_kind,member_id,member_source FROM receipt_items WHERE added_key IS NOT NULL") == [("tax_fee", "alex", "user")]
+    assert query(store, "SELECT count(*) FROM record_corrections WHERE record_type='receipt_item'")[0][0] == 0
+    assert len(chain(store, rid)) == 3 and printed(store, rid) == before
+    assert_chain_is_row(store, rid, 1)
+    # The person another path sets (family routing) is left alone when the Type change is undone.
+    with store.connection() as db:
+        db.execute("UPDATE receipt_items SET member_id='blair' WHERE added_key IS NOT NULL")
+    ledger.correct_line(rid, 2, "line_kind", "usage")
+    with store.connection() as db:
+        db.execute("UPDATE receipt_items SET member_id='casey' WHERE added_key IS NOT NULL")
+    latest = history_of(api, "receipt", rid)[0]["id"]
+    assert undo(api, "receipt", rid, latest).status_code == 200
+    assert query(store, "SELECT line_kind,member_id FROM receipt_items WHERE added_key IS NOT NULL") == [("tax_fee", "casey")]
+    undone = chain(store, rid)[-1]
+    assert json.loads(undone[1])["member_id"] == "casey" and json.loads(undone[2])["member_id"] == "casey" and undone[3] == UNDO
+    assert_chain_is_row(store, rid, 1)
+    # A refused value writes nothing, and a rent type on a general bill is refused as for a read line.
+    count = len(chain(store, rid))
+    assert api.patch(f"/api/receipts/{rid}/lines/2", json={"field": "line_kind", "value": "nonsense"}).status_code == 400
+    assert api.patch(f"/api/receipts/{rid}/lines/2", json={"field": "line_type", "value": "parking"}).status_code == 400
+    assert len(chain(store, rid)) == count
+
+
+def test_a_rent_bills_added_line_type_sets_its_line_kind_too_and_undo_puts_both_back(tmp_path, local_model):
+    with read_bill(tmp_path, local_model, RENT, rent_replies(rows=[rent_row()])) as (manager, _run, _record, row):
+        rid, ledger, store = row["id"], manager.ledger, manager.store
+        add_water(manager, rid)
+        ledger.correct_line(rid, 2, "line_type", "utility")
+        assert query(store, "SELECT line_type,line_kind FROM receipt_items WHERE added_key IS NOT NULL") == [("utility", "usage")]
+        assert_chain_is_row(store, rid, 1)
+        manager.undo_corrections("receipt", rid, [history_of_ledger(ledger, rid)[0]["id"]])
+        assert query(store, "SELECT line_type,line_kind FROM receipt_items WHERE added_key IS NOT NULL") == [(None, None)]
+        assert_chain_is_row(store, rid, 1)
+
+
+def history_of_ledger(ledger, receipt_id):
+    return [entry for entry in ledger.history("receipt", receipt_id) if entry.get("added")]
+
+
+def test_a_stale_position_correction_survives_delete_of_the_added_line_that_now_holds_its_position(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    three = (("EGGS", 1000, "groceries"), ("SOAP", 2000, "household supplies"), ("TOWEL", 3000, "household supplies"))
+    rid = receipt(ledger, docs["r1.png"], items=three, subtotal=6000, total=6000, issues=())
+    assert api.patch(f"/api/receipts/{rid}/items/3", json={"price": "31.00"}).status_code == 200
+    reread(ledger, docs["r1.png"], items=three[:2], subtotal=3000, total=3000, issues=())
+    assert add(api, rid, 1).status_code == 200
+    assert api.delete(f"/api/receipts/{rid}/items/3").status_code == 200
+    assert query(store, "SELECT field,value FROM record_corrections WHERE record_type='receipt_item'") == [("price:3", "31.00")]
+    assert query(store, "SELECT count(*) FROM deleted_receipt_items")[0][0] == 0
+    assert [row[1] for row in items_of(store, rid)] == ["EGGS", "SOAP"]
+
+
+# Pay stub lines you add: change, Remove, Undo ------------------------------------------------------------------------------------------------------
+
+def test_a_pay_lines_correct_is_a_chain_version_in_the_reading_sign_rule_and_remove_takes_it_off(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid = stub(ledger, docs["r5.png"])
+    assert add_line(api, sid, 1).status_code == 200
+    other = stub_state(store)
+    before = query(store, "SELECT * FROM income_records WHERE id=?", sid)
+    answer = api.patch(f"/api/paystubs/{sid}/lines/2", json={"changes": {"current": "-100.00", "ytd": "200.00"}, "reason": "Typo"})
+    assert answer.status_code == 200 and len(answer.json()["correction_ids"]) == 1
+    assert pay_lines(store, sid)[1][4:6] == (10000, 20000)  # A tax typed negative is stored as a magnitude.
+    assert [row[0] for row in pay_chain(store, sid)] == ["added_line:" + key(1)] * 2
+    assert json.loads(pay_chain(store, sid)[1][2]) == {"description": "Federal tax", "group": "tax", "current": "100.00", "ytd": "200.00"}
+    assert pay_chain(store, sid)[1][3] == "Typo"
+    assert query(store, "SELECT count(*) FROM record_corrections WHERE field LIKE 'income_line:%'")[0][0] == 0
+    assert_pay_chain_is_row(store, sid, 1)
+    assert query(store, "SELECT * FROM income_records WHERE id=?", sid) == before
+    # Neither amount may be left empty.
+    refused = api.patch(f"/api/paystubs/{sid}/lines/2", json={"changes": {"current": "", "ytd": ""}})
+    assert refused.status_code == 400 and "this period's amount" in refused.json()["detail"]
+    assert pay_lines(store, sid)[1][4:6] == (10000, 20000)
+    assert api.patch(f"/api/paystubs/{sid}/lines/2", json={"changes": {"ytd": ""}}).status_code == 200
+    assert pay_lines(store, sid)[1][4:6] == (10000, None)
+    assert_pay_chain_is_row(store, sid, 1)
+    removed = api.delete(f"/api/paystubs/{sid}/lines/2")
+    assert removed.status_code == 200 and [line["description"] for line in removed.json()["lines"]] == ["Regular pay"]
+    assert pay_chain(store, sid)[-1][2] is None
+    assert_pay_chain_is_row(store, sid, 1)
+    entry = history_of(api, "income_record", sid)[0]
+    assert (entry["label"], entry["undoable"]) == ("Removed line: Federal tax", True)
+    assert stub_state(store)["records"] == other["records"]
+
+
+def test_remove_refuses_a_read_line_a_missing_line_a_missing_stub_and_a_rejected_stub(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid, rejected = stub(ledger, docs["r5.png"]), stub(ledger, docs["r6.png"])
+    add_line(api, sid, 1)
+    add_line(api, rejected, 2)
+    ledger.review("income_record", rejected, "rejected")
+    before = stub_state(store)
+    for path, message in ((f"/api/paystubs/{sid}/lines/1", "Only a line you added can be removed; correct a read line's amounts instead."),
+                          (f"/api/paystubs/{sid}/lines/9", "Pay line not found."), ("/api/paystubs/999/lines/1", "Financial record not found."),
+                          (f"/api/paystubs/{rejected}/lines/2", "A rejected record's lines can't be removed.")):
+        answer = api.delete(path)
+        assert answer.status_code == 400 and answer.json()["detail"] == message
+    assert stub_state(store) == before
+
+
+def test_undo_of_a_pay_lines_add_removal_and_change_and_the_stale_read_line_correction(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid = stub(ledger, docs["r5.png"])
+    created = add_line(api, sid, 1).json()["correction_ids"][0]
+    changed = api.patch(f"/api/paystubs/{sid}/lines/2", json={"changes": {"current": "100.00"}}).json()["correction_ids"][0]
+    refused = undo(api, "income_record", sid, created)
+    assert refused.status_code == 400 and "changed again since" in refused.json()["detail"]
+    assert undo(api, "income_record", sid, changed).status_code == 200
+    assert pay_lines(store, sid)[1][4:6] == (1200000, 1200000)
+    assert_pay_chain_is_row(store, sid, 1)
+    assert api.delete(f"/api/paystubs/{sid}/lines/2").status_code == 200
+    removal = history_of(api, "income_record", sid)[0]["id"]
+    assert undo(api, "income_record", sid, removal).status_code == 200
+    assert pay_lines(store, sid)[1][1:6] == ("Federal tax", "tax", "other", 1200000, 1200000) and pay_lines(store, sid)[1][7] == key(1)
+    assert_pay_chain_is_row(store, sid, 1)
+    rows = pay_chain(store, sid)
+    assert [(row[1] is None, row[2] is None, row[3]) for row in rows] == [(True, False, None), (False, False, None), (False, False, UNDO), (False, True, None), (True, False, UNDO)]
+    # Undo of the add (the latest row is an Undo now: undo that first, then the add is the line's change again).
+    assert [(check["label"], check["matches"]) for check in ledger.record("income_record", sid)["breakdown"]["checks"]] == [("This period", True), ("Year to date", True)]
+    assert undo(api, "income_record", sid, history_of(api, "income_record", sid)[0]["id"]).status_code == 200  # Undo of the put-back removes it.
+    assert [line["description"] for line in ledger.record("income_record", sid)["lines"]] == ["Regular pay"]
+    assert_pay_chain_is_row(store, sid, 1)
+    assert_ledger_healthy(store)
+
+
+def test_undo_of_a_pay_lines_removal_refuses_on_a_rejected_stub_and_writes_nothing(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid = stub(ledger, docs["r5.png"])
+    add_line(api, sid, 1)
+    api.delete(f"/api/paystubs/{sid}/lines/2")
+    removal = history_of(api, "income_record", sid)[0]["id"]
+    ledger.review("income_record", sid, "rejected")
+    before = stub_state(store)
+    answer = undo(api, "income_record", sid, removal)
+    assert answer.status_code == 400 and answer.json()["detail"] == "A rejected record can't take a new line."
+    assert stub_state(store) == before
+
+
+# SC-04 carry-over from SL-03: a pay stub read again with nothing else changed --------------------------------------------------------------------
+
+def test_sc04_a_stub_with_its_tax_line_added_and_read_again_with_no_other_change_has_the_line_once_with_its_values(client):
+    api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid = stub(ledger, docs["r5.png"])
+    assert add_line(api, sid, 1).status_code == 200
+    [(added_id,)] = query(store, "SELECT id FROM income_lines WHERE added_key IS NOT NULL")
+    before = query(store, "SELECT gross_pay_minor,net_pay_minor,gross_pay_ytd_minor,net_pay_ytd_minor FROM income_records WHERE id=?", sid)
+    assert stub(ledger, docs["r5.png"]) == sid
+    assert query(store, "SELECT id,position,description,line_group,current_minor,ytd_minor FROM income_lines WHERE income_record_id=? AND added_key IS NOT NULL", sid) == [
+        (added_id, 2, "Federal tax", "tax", 1200000, 1200000)]
+    assert query(store, "SELECT count(*) FROM income_lines WHERE income_record_id=?", sid)[0][0] == 2
+    assert len(pay_chain(store, sid)) == 1
+    assert_pay_chain_is_row(store, sid, 1)
+    assert query(store, "SELECT gross_pay_minor,net_pay_minor,gross_pay_ytd_minor,net_pay_ytd_minor FROM income_records WHERE id=?", sid) == before
+    assert [(check["label"], check["matches"]) for check in ledger.record("income_record", sid)["breakdown"]["checks"]] == [("This period", True), ("Year to date", True)]
