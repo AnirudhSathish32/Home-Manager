@@ -90,8 +90,22 @@ slices:
       CR-1: correct_item_fields, correct_line, correct_income_line, remove_pay_line, delete_item, undo_corrections take
       store.transaction() first (whole function; read lines only lock earlier). CR-2: responses built after commit. CR-3:
       receipt.js shownRows() = first 200 + every added row. CR-4: added lines' count/unit price provenance manual.
+  SL-07:
+    status: done
+    title: "fix for code review round 2 (CR-3 residual)"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 200818a
+    end_head: efce2e2  # code bb53501, handoff efce2e2
+    verification: >-
+      Orchestrator rerun 2026-11-29, twice: browser (add_missed_line, document_v2, receipt_items, record_components,
+      donate_from_viewer) 31 passed, exit 0 both times; plan hash matches. Worker: the extended CR-3 test failed on the old
+      document_v2.js. Worker saw one timing flake of test_sc02_sc01_sc05_sc06_... under load; not reproduced in 2 reruns.
+    notes: doc2RowCorrect binds by shownRows(record.items) for receipts/bills; statements unchanged.
 code_review:
   round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
+  round_2: {reviewer: codex/gpt-6.1-sol, revision: 200818a, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
+  codex_budget_used: 2 of 3
 final_verification:
   date: 2026-11-29
   head: de83138
