@@ -135,8 +135,9 @@ def bill_checks(db, row):
         found.append({"name": f"product:{item['position']}", "label": f"{item['description']}: quantity × unit price",
                       "ref": ref("bill.product", receipt_id=row["id"], position=item["position"]), "check": document_checks.unit_line,
                       "args": (item["quantity"], rate, abs(item["line_total_minor"])),
-                      "inputs": [("text", "quantity", "Quantity", item["quantity"], None, provenance(db, "receipt", row, None, locator)),
-                                 ("text", "unit_price", "Unit price", rate, None, provenance(db, "receipt", row, None, (unit or {}).get("locator") or locator)),
+                      "inputs": [("text", "quantity", "Quantity", item["quantity"], None, added_provenance(db, row, item) or provenance(db, "receipt", row, None, locator)),
+                                 ("text", "unit_price", "Unit price", rate, None,
+                                  added_provenance(db, row, item) or provenance(db, "receipt", row, None, (unit or {}).get("locator") or locator)),
                                  ("money", "line_total", "Line total", abs(item["line_total_minor"]), line_provenance(db, row, item, locator))],
                       "formula": "The printed quantity times the unit price as printed, rounded half-up to the cent, against the line total (within a cent)."})
     previous, payments = ((details.get(name) or {}).get("minor") for name in ("previous_balance", "payments_received"))
@@ -195,8 +196,9 @@ def receipt_checks(db, row):
             found.append({"name": f"unit_line:{item['position']}", "label": f"{item['description']}: count × unit price",
                           "ref": ref("receipt.unit_line", receipt_id=row["id"], position=item["position"]), "check": document_checks.unit_line,
                           "args": (item["quantity"], unit_price, item["line_total_minor"]),
-                          "inputs": [("text", "count", "Count", item["quantity"], None, provenance(db, "receipt", row, None, locator)),
-                                     ("money", "unit_price", "Unit price", item["unit_price_minor"], provenance(db, "receipt", row, None, locator)),
+                          "inputs": [("text", "count", "Count", item["quantity"], None, added_provenance(db, row, item) or provenance(db, "receipt", row, None, locator)),
+                                     ("money", "unit_price", "Unit price", item["unit_price_minor"],
+                                      added_provenance(db, row, item) or provenance(db, "receipt", row, None, locator)),
                                      ("money", "line_total", "Line total", item["line_total_minor"], line_provenance(db, row, item, locator))],
                           "formula": "The printed count times the unit price, rounded half-up to the cent, against the line total (within a cent)."})
     tenders = details.get("tenders") or []

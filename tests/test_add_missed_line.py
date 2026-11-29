@@ -18,6 +18,8 @@ from evals.graders import grade
 from home_manager.app.api import create_app
 from home_manager.app.manager import Manager
 from home_manager.core.answers import Answers
+from home_manager.finance.document_traces import receipt_checks
+from home_manager.finance.ledger import Ledger
 from home_manager.library.scanner import ScanLimits
 from home_manager.library.storage import Store, now
 from test_bill_kinds import read_bill
@@ -1335,3 +1337,157 @@ def test_sc04_a_stub_with_its_tax_line_added_and_read_again_with_no_other_change
     assert_pay_chain_is_row(store, sid, 1)
     assert query(store, "SELECT gross_pay_minor,net_pay_minor,gross_pay_ytd_minor,net_pay_ytd_minor FROM income_records WHERE id=?", sid) == before
     assert [(check["label"], check["matches"]) for check in ledger.record("income_record", sid)["breakdown"]["checks"]] == [("This period", True), ("Year to date", True)]
+
+
+# Code review round 1 (plans/add-missed-line/code-review.md): CR-1 concurrent changes, CR-2 answers after the commit, CR-4 provenance ----------------
+
+def race(monkeypatch, name, *jobs):
+    """Run jobs on threads that each reach the ledger's `name` step together, as the reviewer's race did: both have read the row before either writes.
+    With the write lock taken first only one job gets there, so the other waits for it and the rendezvous times out (2 seconds) and lets it go on.
+    Returns [(result, error)] in the order of jobs."""
+    barrier, original, out = threading.Barrier(2), getattr(Ledger, name), [None] * len(jobs)
+
+    def hooked(self, *args, **kwargs):
+        try:
+            barrier.wait(timeout=2)
+        except threading.BrokenBarrierError:
+            pass
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Ledger, name, hooked)
+
+    def run(index, job):
+        try:
+            out[index] = (job(), None)
+        except Exception as error:  # noqa: BLE001 (returned for the test to assert on)
+            out[index] = (None, error)
+    threads = [threading.Thread(target=run, args=(index, job)) for index, job in enumerate(jobs)]
+    [thread.start() for thread in threads]
+    [thread.join(60) for thread in threads]
+    return out
+
+
+def assert_unbroken_chain(store, record_type, record_id, number):
+    """Each version of a line's chain starts from the one before it (what its row was when it was written), and the last is the row."""
+    rows = query(store, "SELECT previous,value FROM record_corrections WHERE record_type=? AND record_id=? AND field=? ORDER BY id",
+                 record_type, record_id, "added_line:" + key(number))
+    assert rows[0][0] is None
+    for before, after in zip(rows, rows[1:]):
+        assert after[0] == before[1]
+    return rows
+
+
+def last_chain_id(store, record_type, record_id, number):
+    return query(store, "SELECT max(id) FROM record_corrections WHERE record_type=? AND record_id=? AND field=?", record_type, record_id, "added_line:" + key(number))[0][0]
+
+
+def test_cr1_a_price_change_and_a_name_change_racing_on_an_added_line_both_land_and_each_version_starts_from_the_one_before(client, monkeypatch):
+    _api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"])
+    ledger.add_item(rid, key(1), {"description": "Bag fee", "price": "0.50"})
+    out = race(monkeypatch, "_set_added_item", lambda: ledger.correct_item_fields(rid, 3, {"price": "0.75"}),
+               lambda: ledger.correct_item_fields(rid, 3, {"description": "Carrier bag"}))
+    assert [error for _, error in out] == [None, None]
+    assert items_of(store, rid)[2][:4] == (3, "Carrier bag", 75, key(1))
+    assert len(assert_unbroken_chain(store, "receipt", rid, 1)) == 3
+    assert_chain_is_row(store, rid, 1)
+
+
+def test_cr1_an_undo_racing_a_change_never_puts_back_a_value_another_change_committed(client, monkeypatch):
+    _api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    rid = receipt(ledger, docs["r1.png"])
+    ledger.add_item(rid, key(1), {"description": "Bag fee", "price": "0.50"})
+    ledger.correct_item_fields(rid, 3, {"price": "0.75"})
+    change = last_chain_id(store, "receipt", rid, 1)
+    out = race(monkeypatch, "_set_added_item", lambda: ledger.undo_corrections("receipt", rid, [change]),
+               lambda: ledger.correct_item_fields(rid, 3, {"price": "0.90"}))
+    (_, undo_error), (_, change_error) = out
+    assert change_error is None and (undo_error is None or "changed again since" in str(undo_error))
+    assert items_of(store, rid)[2][2] == 90  # The 0.90 that committed is never lost to the undo of 0.75.
+    assert_unbroken_chain(store, "receipt", rid, 1)
+    assert_chain_is_row(store, rid, 1)
+
+
+def test_cr1_two_changes_racing_on_an_added_pay_line_both_land_and_an_undo_racing_a_change_never_loses_it(client, monkeypatch):
+    _api, manager, docs = client
+    store, ledger = manager.store, manager.ledger
+    sid = stub(ledger, docs["r5.png"])
+    ledger.add_pay_line(sid, key(1), {"description": "Federal tax", "group": "tax", "current": "100.00", "ytd": "100.00"})
+    out = race(monkeypatch, "_set_added_pay_line", lambda: ledger.correct_income_line(sid, 2, {"current": "150.00"}),
+               lambda: ledger.correct_income_line(sid, 2, {"ytd": "400.00"}))
+    assert [error for _, error in out] == [None, None]
+    assert pay_lines(store, sid)[1][4:6] == (15000, 40000)
+    assert len(assert_unbroken_chain(store, "income_record", sid, 1)) == 3
+    assert_pay_chain_is_row(store, sid, 1)
+    # The same race, an undo of the first change against a new one.
+    out = race(monkeypatch, "_set_added_pay_line", lambda: ledger.undo_corrections("income_record", sid, [last_chain_id(store, "income_record", sid, 1)]),
+               lambda: ledger.correct_income_line(sid, 2, {"current": "175.00"}))
+    (_, undo_error), (_, change_error) = out
+    assert change_error is None and (undo_error is None or "changed again since" in str(undo_error))
+    assert pay_lines(store, sid)[1][4] == 17500
+    assert_unbroken_chain(store, "income_record", sid, 1)
+    assert_pay_chain_is_row(store, sid, 1)
+
+
+def test_cr1_two_price_changes_racing_on_a_counted_bills_added_line_keep_the_total_the_sum_of_its_lines(tmp_path, local_model, monkeypatch):
+    with read_bill(tmp_path, local_model, RENT, rent_replies(rows=[rent_row()])) as (manager, _run, _record, row):
+        rid, ledger = row["id"], manager.ledger
+        add_water(manager, rid)
+        out = race(monkeypatch, "_set_added_item", lambda: ledger.correct_item_fields(rid, 2, {"price": "40.00"}),
+                   lambda: ledger.correct_item_fields(rid, 2, {"price": "50.00"}))
+        assert [error for _, error in out] == [None, None]
+        [(line_total,)] = query(manager.store, "SELECT line_total_minor FROM receipt_items WHERE added_key IS NOT NULL")
+        assert line_total in (4000, 5000) and stored(manager, rid)[0] == 145000 + line_total
+        assert len(assert_unbroken_chain(manager.store, "receipt", rid, 1)) == 3
+        assert_ledger_healthy(manager.store)
+
+
+def test_cr2_deleting_an_added_line_answers_with_the_record_after_the_delete(client):
+    api, manager, docs = client
+    rid = receipt(manager.ledger, docs["r1.png"])
+    add(api, rid, 1)
+    answer = api.delete(f"/api/receipts/{rid}/items/3")
+    assert answer.status_code == 200
+    assert [item["description"] for item in answer.json()["items"]] == [row[1] for row in items_of(manager.store, rid)] == ["EGGS", "SOAP"]
+    assert answer.json() == manager.ledger.record("receipt", rid)
+
+
+def test_cr2_changing_an_added_bill_lines_type_and_person_answers_with_the_line_as_stored(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = bill(manager.ledger, docs["bill.png"], "Oakwood Apartments", "2026-09-28", [line("Rent", 150000, "housing")])
+    add(api, rid, 1, "Parking", "25.00", line_holder="Sam")
+    typed = api.patch(f"/api/receipts/{rid}/lines/2", json={"field": "line_kind", "value": "tax_fee"})
+    assert typed.status_code == 200 and query(store, "SELECT line_kind FROM receipt_items WHERE added_key IS NOT NULL") == [("tax_fee",)]
+    assert [item["line_kind"] for item in typed.json()["record"]["items"]][1:] == ["tax_fee"]
+    assert typed.json()["record"] == manager.ledger.record("receipt", rid)
+    person = manager.ledger.correct_line(rid, 2, "member", "alex", members=["alex"])
+    assert person["record"] == manager.ledger.record("receipt", rid) and [item["member_id"] for item in person["record"]["items"]][1:] == ["alex"]
+
+
+def test_cr4_the_count_and_unit_price_of_an_added_lines_check_are_entered_by_you_and_a_read_lines_are_read_by_the_model(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = receipt(manager.ledger, docs["r1.png"])
+    assert add(api, rid, 1, "Bags", "0.50", quantity="2", unit_price="0.25").status_code == 200
+    with store.connection() as db:
+        db.execute("UPDATE receipts SET receipt_kind='grocery' WHERE id=?", (rid,))
+        row = db.execute("SELECT * FROM receipts WHERE id=?", (rid,)).fetchone()
+        checks = {spec["name"]: spec for spec in receipt_checks(db, row)}
+    kinds = lambda spec: {inputs[1]: inputs[-1]["kind"] for inputs in spec["inputs"]}
+    assert kinds(checks["unit_line:3"]) == {"count": "manual", "unit_price": "manual", "line_total": "manual"}
+    assert kinds(checks["unit_line:1"]) == {"count": "extracted", "unit_price": "extracted", "line_total": "extracted"}
+
+
+def test_cr4_the_quantity_and_unit_price_of_an_added_bill_lines_check_are_entered_by_you(client):
+    api, manager, docs = client
+    store = manager.store
+    rid = bill(manager.ledger, docs["bill.png"], "Oakwood Apartments", "2026-09-28", [line("Rent", 150000, "housing")])
+    add(api, rid, 1, "Water", "38.42", line_holder="Resident")
+    manager.ledger.correct_item_fields(rid, 2, {"quantity": "2", "unit_price": "19.21"})
+    with store.connection() as db:
+        db.execute("UPDATE receipts SET bill_kind='general' WHERE id=?", (rid,))
+        row = db.execute("SELECT * FROM receipts WHERE id=?", (rid,)).fetchone()
+        checks = {spec["name"]: spec for spec in receipt_checks(db, row)}
+    assert {inputs[1]: inputs[-1]["kind"] for inputs in checks["product:2"]["inputs"]} == {"quantity": "manual", "unit_price": "manual", "line_total": "manual"}

@@ -212,6 +212,9 @@ function invoiceDetails(record, find) {
 }
 // A line you added says so under its description, in every table that lists lines (docs/ui.md "The document page").
 function addedMark() { return element("small", "Added by you", "doc2-added"); }
+// A long record shows its first 200 rows; a line you added is always shown, wherever it falls, so it can be marked, corrected and removed.
+const ROW_LIMIT = 200;
+const shownRows = rows => rows.filter((row, index) => index < ROW_LIMIT || row.added);
 function billLines(record, categories, onSaved, find, correctField = null) {
   const people = familyMode ? (familyView?.members || []) : [];
   const nameOf = id => people.find(person => person.member_id === id)?.name;
@@ -231,7 +234,7 @@ function billLines(record, categories, onSaved, find, correctField = null) {
       await onSaved?.();
     } catch (error) { notice(error, true); select.disabled = false; }
   };
-  for (const row of record.items.slice(0, 200)) {
+  for (const row of shownRows(record.items)) {
     const tr = document.createElement("tr");
     if (row.line_ids?.length) tr.dataset.lines = row.line_ids.join(" ");
     if (row.added) tr.dataset.added = "true";
@@ -376,7 +379,8 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
   });
   table.appendChild(document.createElement("thead")).appendChild(head);
   const body = table.appendChild(document.createElement("tbody"));
-  for (const row of rows.slice(0, 200)) {
+  const visible = shownRows(rows);
+  for (const row of visible) {
     const tr = document.createElement("tr");
     if (row.line_ids?.length) tr.dataset.lines = row.line_ids.join(" ");  // For reverse lookup from the image.
     if (row.added) tr.dataset.added = "true";
@@ -434,7 +438,7 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
   if (record.totals_mismatch) wrap.append(element("p", `Doesn't add up: subtotal ${record.discount_minor ? "− discounts " : ""}+ tax + tip differs from total by more than one cent.`, "item-warning"));
   // Why tax was shared as it was, or which items got no tax line's share (also in the record's issues, which the warnings block leaves out).
   for (const issue of record.tax_issues || []) wrap.append(element("p", issue, "item-warning"));
-  if (rows.length > 200) wrap.appendChild(element("p", `Showing 200 of ${rows.length} rows.`, "muted"));
+  if (rows.length > visible.length) wrap.appendChild(element("p", `Showing ${visible.length} of ${rows.length} rows.`, "muted"));
   if (record.splits?.length) {
     // What this receipt counts as, by category, and whether a statement line confirms it.
     const split = element("p", "", "receipt-splits small");
