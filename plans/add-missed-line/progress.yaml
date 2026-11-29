@@ -124,10 +124,24 @@ slices:
     start_head: eef1e27
     end_head: f827ffa  # code 09b5f5b, handoff f827ffa
     verification: "Worker: browser set 32 passed x3. Orchestrator rerun: 32 passed, exit 0."
+  SL-10:
+    status: done
+    title: "fixes for code review round 3 (R3-1..R3-3) and the review-status decision"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 8f05c58
+    end_head: 83e8a9a  # code 7e2961b, a023a12; handoff 83e8a9a
+    verification: >-
+      Orchestrator rerun 2026-11-29: 18 server files (SL-08 set + test_returns.py) 1156 passed, 1 skipped, exit 0; browser
+      set 33 passed, exit 0; ruff: 2 known findings only; plan hash unchanged.
+    notes: >-
+      Two OD-3 tests' expectations changed: a re-read finding a 0.50 line beside an added 0.50 line now stores the item-sum
+      warning (51.00 vs 50.50), alongside the OD-3 note. Family view copy's set_receipt_direction not refreshed; the status
+      change writes no review_events row (as refresh_paid).
 code_review:
   round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
   round_2: {reviewer: codex/gpt-6.1-sol, revision: 200818a, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
-  round_3: {reviewer: codex/gpt-6.1-sol, revision: 39037a5, verdict: REVISE, findings: "R3-1 MAJOR (read again restores stale item-sum warning), R3-2 and R3-3 MINOR", disposition: "PENDING REVIEW: MAJOR remains after the last round; human decision needed"}
+  round_3: {reviewer: codex/gpt-6.1-sol, revision: 39037a5, verdict: REVISE, findings: "R3-1 MAJOR (read again restores stale item-sum warning), R3-2 and R3-3 MINOR", disposition: "fixed in SL-10 at the user's choice; round 4 (Codex) waits for the user to raise codex_budget_per_feature to 4"}
   codex_budget_used: 3 of 3
 final_verification:
   date: 2026-11-29
