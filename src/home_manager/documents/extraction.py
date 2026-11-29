@@ -43,7 +43,7 @@ from ..finance import bill_tables, document_checks, paystub_tables, statement_ta
 from ..finance.investments import ACTIVITY_TYPES, CONTRIBUTION_SOURCES, INSTRUMENT_CLASSES, TAX_FORMS, TERM_CLASSES, Investments, add_months, printed_kind
 from ..finance.ledger import Ledger, normalize_name, says_return, statement_types
 from ..finance.reconcile import Reconciler, due_after
-from ..finance.splits import DINING, discount_off, printed_code
+from ..finance.splits import DINING, printed_code
 from ..household.items import printed_return_days
 from ..library.managed_library import iso_date
 from ..library.storage import now
@@ -2578,11 +2578,7 @@ def readable_text(text):
 RECEIPT_AMOUNTS = ("subtotal_minor", "discount_minor", "tax_minor", "tip_minor", "total_minor")
 
 
-def discount_parts(amounts):
-    """(the order-wide discount taken off the subtotal, the part already inside it) for a receipt's amounts (splits.discount_off)."""
-    discount = amounts.get("discount_minor") or 0
-    off = discount_off(amounts["subtotal_minor"], discount, amounts["tax_minor"], amounts["tip_minor"], amounts["total_minor"])
-    return off, discount - off
+discount_parts = document_checks.discount_parts
 
 
 def receipt_checks(amounts, items):
@@ -2854,14 +2850,12 @@ def unprinted_amounts(record, line_text, issues, money, currency, off):
     if printed or (tax is None and base is None):
         return
     # Total less tax and tip, plus the discount taken off (with no tax read, only reached when the item lines make the total).
-    record["subtotal_minor"] = subtotal = charged - (tax or 0) - tip + off
-    if lines is None:
-        return
-    if lines == subtotal:
-        record["cross_checks"] += read
+    record["subtotal_minor"] = charged - (tax or 0) - tip + off
+    checked, mismatch = document_checks.item_sum_check(items, record, currency, derived=True)
+    if mismatch:
+        issues.append(mismatch)
     else:
-        issues.append(f"Item line totals ({format_minor(lines, currency)}) do not equal the subtotal worked out from the total "
-                      f"less tax{' and tip' if tip else ''} ({format_minor(subtotal, currency)}).")
+        record["cross_checks"] += read and checked
 
 
 PAGE_ID = re.compile(r"page-(\d+)-")
@@ -2971,7 +2965,7 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
         gratuity = (record["details"].get("gratuity") or {}).get("minor")
         checked = document_checks.dining(record["subtotal_minor"], record["tax_minor"], record["tip_minor"], gratuity, record["total_minor"], currency)             if receipt_kind == "dining" and currency else None
         charged = checked[0] if checked else total([record["subtotal_minor"], record["tax_minor"], record["tip_minor"] or 0])
-        off, inside = discount_parts(record)
+        off, _ = discount_parts(record)
         charged = charged - off if charged is not None else None
         if charged is not None and record["total_minor"] is not None:
             if charged != record["total_minor"]:
@@ -2979,13 +2973,11 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
                 issues.append(f"{what} ({format_minor(charged, currency)}) do not equal the total ({format_minor(record['total_minor'], currency)}).")
             else:
                 record["cross_checks"] += 1
-        lines = total([item["line_total_minor"] for item in record["items"]]) if record["items"] else None
-        if lines is not None and record["subtotal_minor"] is not None and not any(item["discount_minor"] for item in record["items"]):
-            lines -= inside  # A discount the printed subtotal already has taken off.
-            if lines != record["subtotal_minor"]:
-                issues.append(f"Item line totals ({format_minor(lines, currency)}) do not equal the subtotal ({format_minor(record['subtotal_minor'], currency)}).")
-            else:
-                record["cross_checks"] += 1
+        checked, mismatch = document_checks.item_sum_check(record["items"], record, currency)
+        if mismatch:
+            issues.append(mismatch)
+        else:
+            record["cross_checks"] += checked
         if gratuity is None:
             unprinted_amounts(record, line_text, issues, money, currency, off)
     elif kind in ("bank_statement", "credit_card_statement"):

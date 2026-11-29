@@ -419,7 +419,7 @@ reading the document again.
   (`ledger.correct_item_fields`, `ITEM_FIELDS`). Correct beside a receipt item opens its whole row (Item, Code, Qty,
   Unit price, Line total); a bill line's Correct is its price only. A name is required, a quantity is a number above
   zero, and prices are entered positive. Each field is kept by printed position across re-readings, the price refreshes
-  category shares, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
+  category shares and the item-sum warning, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
 - **Lines you add (receipts and bills):** `POST /api/receipts/{id}/items` with `key` (32 lower-case hex characters, one per opened
   form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity` and `unit_price` on a
   receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
@@ -434,8 +434,9 @@ reading the document again.
   (`added: true`, `value_kind: "line"`, labels "Added line", "Line you added" for a change and "Removed line", with Undo while it
   is the line's latest entry). It counts everywhere lines count (the item list, the splits, the checks): adding it re-runs
   what a price correction re-runs, which is the category splits, and every figure drawn from the rows (a bill's Charge lines check and
-  Not accounted for row, a dining receipt's Not matched to an item row) follows on the next view. The reading's own stored
-  warnings, such as "Item line totals … do not equal the subtotal …", stay until you Confirm, as after a price correction.
+  Not accounted for row, a dining receipt's Not matched to an item row) follows on the next view. The reading's stored
+  "Item line totals … do not equal the subtotal …" warning follows the lines (`ledger.refresh_item_sum`, see
+  "The item-sum warning" below); the reading's other stored warnings stay until you Confirm.
   Where the line's amount is a check's input, its trace shows it as entered by you, not read.
   - **Pay stub lines:** `POST /api/paystubs/{id}/lines` with `key`, `description`, `group` (`earnings`, `pre_tax`, `tax`, `post_tax` or
     `employer_paid`), `current` and `ytd` (this period and year to date, exact amounts, at least one) and an optional `reason`
@@ -463,7 +464,17 @@ reading the document again.
     fields that change changed, so a field another path set since (family routing's person, a rent type cleared when a bill's kind was undone) stays.
     After the add has been changed, undoing the add is refused ("It was changed again since; correct it instead."), as for any
     correction. A bill that counts its lines' sum keeps counting it through every change, removal and Undo; what re-runs is the category
-    splits, as after a price correction.
+    splits and the item-sum warning, as after a price correction.
+  - **The item-sum warning.** A receipt's or bill's reading stores "Item line totals (X) do not equal the subtotal (Y)." (or, when the
+    reading worked the subtotal out from the total, "… the subtotal worked out from the total less tax (Y).") when its lines don't
+    add up to its subtotal. Whenever the lines change (a line added, changed, removed or put back by Undo, a read line's price
+    corrected or deleted, and the Undo of a price correction) the ledger works that check out again from the stored lines, with the
+    reading's own arithmetic (`document_checks.item_sum_check`: the same discount conditions, a line with no amount or a discount of
+    its own is not checked). The warning is removed when the lines now add up, takes the new sum when they still don't, and is added
+    when a change breaks a sum that matched (worded as a printed subtotal's, since the record doesn't keep how its subtotal was
+    found). Only this warning moves: every other stored warning and the record's review status are left as they are, so a record
+    that was waiting for review stays there with one warning fewer, for you to Confirm. Changing the subtotal itself, or reading the
+    document again, is not a change to the lines here.
 - **Transactions:** the same endpoint (`ledger.correct_transaction`): the date, the amount (entered positive), its
   direction (money out or in), the merchant and the type. A statement read again puts them back on its lines. A
   manual entry its statement line replaced can't be corrected; the line can. Setting a category by hand is kept as a

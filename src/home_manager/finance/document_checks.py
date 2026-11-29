@@ -9,8 +9,9 @@ count × unit price) round half-up to the minor unit and pass within one minor u
 
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from ..core.money import EXPONENTS, NUMBER
+from ..core.money import EXPONENTS, NUMBER, format_minor
 from ..core.trace import NULL
+from .splits import discount_off
 
 TOLERANCE = 1  # Minor units a rounded product may differ from its printed amount.
 
@@ -105,6 +106,36 @@ def bank_summary(opening, deposits, withdrawals, closing, currency, recorder=NUL
     recorder.step("Withdrawals", "−", abs(withdrawals), currency)
     computed = opening + abs(deposits) - abs(withdrawals)
     return computed, closing, computed == closing
+
+
+def discount_parts(amounts):
+    """(the order-wide discount taken off the subtotal, the part already inside it) for a receipt's amounts (splits.discount_off)."""
+    discount = amounts.get("discount_minor") or 0
+    off = discount_off(amounts["subtotal_minor"], discount, amounts["tax_minor"], amounts["tip_minor"], amounts["total_minor"])
+    return off, discount - off
+
+
+ITEM_SUM = "Item line totals ("
+SUBTOTAL_DERIVED = "worked out from the total"
+
+
+def item_sum_check(items, amounts, currency, derived=False):
+    """A receipt's item-sum check: its lines add up to its subtotal (less a discount the subtotal already has taken off). (checked, issue):
+    checked is False when the lines can't be checked (no subtotal, no lines, a line with no amount or a discount of its own) and issue
+    is the warning text when they don't add up, else None. derived: the subtotal was worked out from the total, so no discount comes
+    off the lines and the warning says so. Run when a document is read (documents/extraction.py normalize) and again when its lines
+    change (finance/ledger.py refresh_item_sum), so a stored warning is always this calculation's."""
+    lines = [item["line_total_minor"] for item in items]
+    subtotal = amounts["subtotal_minor"]
+    if not lines or None in lines or subtotal is None or any(item["discount_minor"] for item in items):
+        return False, None
+    counted = sum(lines) - (0 if derived else discount_parts(amounts)[1])
+    if counted == subtotal:
+        return True, None
+    if derived:
+        return True, (f"Item line totals ({format_minor(counted, currency)}) do not equal the subtotal {SUBTOTAL_DERIVED} "
+                      f"less tax{' and tip' if amounts['tip_minor'] else ''} ({format_minor(subtotal, currency)}).")
+    return True, f"Item line totals ({format_minor(counted, currency)}) do not equal the subtotal ({format_minor(subtotal, currency)})."
 
 
 def bill_lines(lines, compared_minor, currency, recorder=NULL):

@@ -1195,6 +1195,7 @@ class Ledger:
                 db.execute("UPDATE inventory_lots SET position=NULL,updated_at=? WHERE receipt_id=? AND position=?", (now(), receipt_id, position))
                 db.execute("DELETE FROM receipt_items WHERE id=?", (item["id"],))
                 self.refresh_splits(db, receipt_id)
+                self.refresh_item_sum(db, receipt_id)
         return self.record("receipt", receipt_id)  # After the commit, so the answer is the stored state.
 
     @staticmethod
@@ -1309,6 +1310,31 @@ class Ledger:
         if not found and not Ledger.one_category(row):
             found = [item[0] or fallback for item in db.execute("SELECT category FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected'", (row["id"],))]
         return any(category != fallback for category in found)
+
+    def refresh_item_sum(self, db, receipt_id):
+        """After a receipt's or bill's lines change (a line added, changed, removed or put back by Undo, a read line's price corrected or
+        deleted): its stored "Item line totals … do not equal the subtotal …" warning is worked out again from the lines as they stand, by
+        the reading's own check (finance/document_checks.py item_sum_check). It goes when they add up, takes the new sum when they still
+        don't, and comes back when a change breaks a sum that matched. No other warning and no review status is touched (docs/money.md
+        "Corrections")."""
+        row = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+        if row is None or row["review_status"] == "rejected":
+            return
+        stored = json.loads(row["validation_json"])
+        old = [issue for issue in stored if issue.startswith(document_checks.ITEM_SUM)]
+        derived = any(document_checks.SUBTOTAL_DERIVED in issue for issue in old)  # A subtotal the reading worked out keeps its wording.
+        items = [dict(item) for item in db.execute("SELECT line_total_minor,discount_minor FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,))]
+        printed = row["printed_total_minor"] if row["printed_total_minor"] is not None else row["total_minor"]  # As net_subtotal reads the discount.
+        amounts = {"subtotal_minor": row["subtotal_minor"], "discount_minor": row["discount_minor"], "tax_minor": row["tax_minor"], "tip_minor": row["tip_minor"],
+                   "total_minor": printed}
+        _, mismatch = document_checks.item_sum_check(items, amounts, row["currency"], derived)
+        if ([mismatch] if mismatch else []) == old:
+            return
+        kept = [issue for issue in stored if issue not in old]
+        if mismatch:  # In the place the old warning held, else last, as a reading adds it.
+            at = stored.index(old[0]) if old else len(kept)
+            kept.insert(min(at, len(kept)), mismatch)
+        db.execute("UPDATE receipts SET validation_json=?,updated_at=? WHERE id=?", (json.dumps(kept), now(), receipt_id))
 
     def refresh_splits(self, db, receipt_id=None):
         """Rebuild the category shares of one receipt (or every receipt) and of each charge linked to it."""
@@ -3509,6 +3535,7 @@ class Ledger:
         self.remember_line_amount(db, receipt_id, position, "price", correction_id)
         db.execute("UPDATE receipt_items SET line_total_minor=?,updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, now(), receipt_id, position))
         self.refresh_splits(db, receipt_id)
+        self.refresh_item_sum(db, receipt_id)
         return correction_id
 
     # Lines you add (docs/money.md "Corrections") --------------------------------------------------------------------
@@ -3638,6 +3665,7 @@ class Ledger:
         correction_id = self._write_added_chain(db, "receipt", receipt_id, key, None, self.added_line_json(item, currency), reason)
         self._move_counted_total(db, receipt, counted, line_total)  # A bill that counts its lines' sum keeps counting it (docs/money.md "Bills and their lines").
         self.refresh_splits(db, receipt_id)
+        self.refresh_item_sum(db, receipt_id)
         return correction_id
 
     def _insert_added_item(self, db, receipt, key, item):
@@ -3712,6 +3740,7 @@ class Ledger:
         correction_id = self._write_added_chain(db, "receipt", receipt["id"], item["added_key"], before, self.added_line_json(changed, currency), reason)
         self._move_counted_total(db, receipt, counted, changed["line_total_minor"] - item["line_total_minor"])
         self.refresh_splits(db, receipt["id"])
+        self.refresh_item_sum(db, receipt["id"])
         return correction_id
 
     def _remove_added_item(self, db, receipt, item, reason):
@@ -3725,6 +3754,7 @@ class Ledger:
         correction_id = self._write_added_chain(db, "receipt", receipt["id"], item["added_key"], previous, None, reason)
         self._move_counted_total(db, receipt, counted, -item["line_total_minor"])
         self.refresh_splits(db, receipt["id"])
+        self.refresh_item_sum(db, receipt["id"])
         return correction_id
 
     def _put_back_added_item(self, db, receipt, key, line, reason):
@@ -3741,6 +3771,7 @@ class Ledger:
         correction_id = self._write_added_chain(db, "receipt", receipt["id"], key, None, self.added_line_json(item, currency), reason)
         self._move_counted_total(db, receipt, counted, item["line_total_minor"])
         self.refresh_splits(db, receipt["id"])
+        self.refresh_item_sum(db, receipt["id"])
         return correction_id
 
     def _undo_added_line(self, db, chosen):
