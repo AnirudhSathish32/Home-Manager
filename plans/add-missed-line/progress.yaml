@@ -128,4 +128,13 @@ final_verification_after_review:
     exit_code: 1
     result: "54 failed, 5279 passed, 137 skipped, 1 deselected, 20 errors in 53m17s"
     baseline_check: "67 unique failing/erroring ids; none outside plans/receipt-layout-eval/baseline-failures.txt"
-  status: awaiting human final acceptance
+  status: superseded by SL-08 (user asked for follow-up fixes)
+human_decisions:
+  - date: 2026-11-29
+    by: Anirudh Sathish
+    words: "fix points 1 to 3 then do code review"
+    meaning: >-
+      Fix (1) the unparseable-amount message ("abc" -> "The printed currency differs from the declared currency.", shared
+      core/money.py check), (2) Correct… closing after Add a line, and (3) adopt plan OD-4's listed alternative: re-check the
+      reading's "Item line totals … do not equal the subtotal" warning whenever lines change, for price corrections too
+      (removes the docs/open-work.md "Money" entry). The approved plan.md is not edited; this record is the decision.
