@@ -39,7 +39,7 @@ from ..core.money import (
     printed_decimal,
     to_minor,
 )
-from ..finance import bill_tables, document_checks, paystub_tables, statement_tables
+from ..finance import bill_tables, document_checks, paystub_tables, receipt_tables, statement_tables
 from ..finance.investments import ACTIVITY_TYPES, CONTRIBUTION_SOURCES, INSTRUMENT_CLASSES, TAX_FORMS, TERM_CLASSES, Investments, add_months, printed_kind
 from ..finance.ledger import Ledger, normalize_name, says_return, statement_types
 from ..finance.reconcile import Reconciler, due_after
@@ -53,6 +53,7 @@ from ..models.model_client import request_completion, resolve_identity
 from . import bill_split, dining_total
 from .charge_tables import DUE_NOW, ChargeTotal, account_holder_of, anchor_kind, clean_label, due_now_of, key_kind
 from .dining_total import decide as decide_dining
+from .item_tables import COUNT_LINE, NOT_CODES
 from .layout_context import evidence_lines, evidence_tables, native_page, project_page
 from .paystub_split import stub_parts
 from .pdf_reader import read_result
@@ -62,7 +63,7 @@ from .table_engine import value_of
 
 log = logging.getLogger(__name__)
 
-EXTRACTION_VERSION = "typed-extraction-v58-tenders-every-receipt"
+EXTRACTION_VERSION = "typed-extraction-v59-receipt-engine"
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "bill", "paystub", "employment_document", "investment_statement",
                   "investment_confirmation", "investment_tax_form", "loan_document", "insurance_document", "housing_document", "tax_document", "unknown")
 LINES_PER_CALL, BYTES_PER_CALL = 80, 24 * 1024
@@ -1233,14 +1234,14 @@ def paystub_table_context(tables, part):
         rows = [row for row in table.rows if row.line_id in ids]
         if rows:
             # The pay engine's cells are the printed page's own: the model is told so, as for a printed table's.
-            context.append({"table_id": table.id, "source": {"pay_engine": "pdf_text", "bill_engine": "pdf_text"}.get(getattr(table, "source", None),
-                                                                 getattr(table, "source", "transcription")),
+            context.append({"table_id": table.id, "source": {"pay_engine": "pdf_text", "bill_engine": "pdf_text", "item_engine": "pdf_text"}.get(
+                                getattr(table, "source", None), getattr(table, "source", "transcription")),
                             "header_rows": [{"row_id": row.id, "cells": [{"cell_id": cell.id, "text": cell.quote} for cell in row.cells]}
                                             for row in table.header_rows],
                             "rows": [{"row_id": row.id, "line_id": row.line_id,
                                       "cells": [{"cell_id": cell.id, "text": cell.quote} for cell in row.cells]} for row in rows],
-                            # The bill engine says what each column is (cell 0 is the label): charge, quantity, unit_price or other (FR-105).
-                            **({"roles": {str(number): role for number, role in table.roles.items()}} if getattr(table, "source", None) == "bill_engine" else {})})
+                            # The bill and item engines say what each column is (cell 0 is the label): charge or line_total, quantity, unit_price or other (FR-105, FR-156).
+                            **({"roles": {str(number): role for number, role in table.roles.items()}} if getattr(table, "source", None) in ("bill_engine", "item_engine") else {})})
     return context
 
 
@@ -1724,6 +1725,229 @@ def anchor_bill(header, rows, part, evidence, lines, rent=False):
             references.pop("new_charges", None)
     return (header.model_copy(update=updates) if updates else header, [model for model, _, _ in out], [refs for _, refs, _ in out], references, bill_fields,
             [line for _, _, line in out], notes, guesses, worked_out, due_now)
+
+
+# Receipts read from their printed columns (specs/pdf-table-engine-receipts; plan P5, P6) --------------------------------------
+
+ITEMS_FAILED = object()  # What `run` passes `read` when the item engine raised: the receipt is read like a photographed one with ITEMS_FAILED_NOTE (FR-165).
+ITEMS_FAILED_NOTE = "The item lines couldn't be read from the printed columns, so the reading's amounts were used; check them."
+NO_ITEM_TABLE = "Page {page}: no item table was found in the printed columns, so its amounts are the reading's; check them."
+SUMMARY_LABELS = {"subtotal": "subtotal", "tax": "tax", "tip": "tip", "gratuity": "gratuity", "order_discount": "order discount", "total": "total"}
+
+
+def items_tables_of(tables, part, line_ids):
+    """The tables of one part of a receipt PDF, as `pay_tables_of` makes them: every printed table of the reader is dropped (OD-1), the item engine's tables
+    stand in for them, and the vision tables of scanned pages keep only the part's rows."""
+    return pay_tables_of(tables, None, part, line_ids)
+
+
+def item_currency(lines, home_currency):
+    """The currency the item engine judges a part's whole-number columns by (OD-9): the one ISO code the part prints, else the home currency; the record's own
+    currency still comes from `currency_for`."""
+    codes = {code for code in re.findall(r"\b[A-Z]{3}\b", " ".join(line.text for line in lines)) if code in EXPONENTS}
+    return next(iter(codes)) if len(codes) == 1 else home_currency
+
+
+def anchor_items(header, rows, part, evidence, lines, kind):
+    """What a receipt's engine-read part decides, over the model's classes (plan P5): (header, rows, cell_references, summary_references, item_lines, notes,
+    guesses). Each item row of the printed columns is one item: its amount, quantity, unit price, product code and tax-code mark copied from its cells and joined
+    lines, its evidence all its lines (FR-158, FR-166). A model line takes the first row it cites, preferring one it cites by the row's own lines; a second line on a
+    row, one citing a printed summary amount, and one citing nothing printed are left out with a note (FR-160). A printed row no line took is added with its printed
+    name. The summary amounts are the printed ones where a kind prints a single value (FR-159); a dining receipt's tip and total are `dining_total.decide`'s."""
+    from .native_values import reference
+    texts = {line.id: line.text for line in lines}
+    position = {line.id: place for place, line in enumerate(lines)}
+    maps = {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    notes, guesses = [], []
+    engine = {f"{table.id}-row-{row.row}": row for table in part.reading.tables for row in table.rows}
+    found_roles = {table.id: roles for table, roles in zip(part.reading.tables, part.roles)}
+    owner = {}  # An evidence line to (table, row, whether it is the row's own line and not a joined one).
+    for table in part.adapted:
+        for row in table.rows:
+            joined = {item.line_id for item in row.joined}
+            for line_id in row.line_ids:
+                owner.setdefault(line_id, (table, row, line_id not in joined))
+    special = {}  # The evidence lines of a printed summary amount (label and amount): never an item.
+    for anchor in part.reading.anchors:
+        mapping = maps.get(anchor.page)
+        for line_id in (mapping.lines([*anchor.word_ids, *anchor.token.word_ids]) if mapping is not None else [part.lines_of.get(anchor.line_id, anchor.line_id)]):
+            special.setdefault(line_id, "a printed total")
+
+    claims = []  # (model, (table, row) or None, cited only a joined line of the row)
+    for model in rows:
+        cites = [cite.line_id for cite in model.evidence]
+        own = next((owner[line_id] for line_id in cites if line_id in owner and owner[line_id][2]), None)
+        found = own or next((owner[line_id] for line_id in cites if line_id in owner), None)
+        claims.append((model, found[:2] if found else None, found is not None and own is None))
+    taken, kept = {}, []
+    for first in (False, True):  # A line citing a row's own lines claims it before one citing only its joined lines.
+        for model, found, side_only in claims:
+            if found is None or side_only != first:
+                continue
+            table, row = found
+            if row.id in taken:
+                if side_only:
+                    notes.append(f"\"{collapsed(model.description)}\" is printed under \"{collapsed(row.label)}\", so it was kept with that item, not as an item.")
+                else:
+                    notes.append(f"Two items were read from the printed line \"{collapsed(row.label)}\"; the first was kept.")
+                continue
+            taken[row.id] = model
+            kept.append((model, found))
+    for model, found, _ in claims:
+        if found is not None:
+            continue
+        cites = [cite.line_id for cite in model.evidence]
+        why = next((special[line_id] for line_id in cites if line_id in special), None)
+        if why is not None:
+            notes.append(f"\"{collapsed(model.description)}\" is {why}, not an item; it was left out.")
+        elif model.line_total and amount_supported(model.line_total, model.evidence):
+            kept.append((model, None))
+            if any(line_page(line_id) in part.engine_pages for line_id in cites):
+                notes.append(f"\"{collapsed(model.description)}\" isn't in the printed item columns, so its amount is the reading's.")
+        else:
+            notes.append(f"The item \"{collapsed(model.description)}\" isn't printed with its amount in the line it cites, so it was left out.")
+
+    def copy(table, row, model):
+        """(the values the printed row decides, its cell references, its item line) for an item row; model: the line that took it, or None."""
+        cells, roles = row.cells, {role: number for number, role in table.roles.items() if role != "other"}
+        found = engine.get(row.id)
+        cites = [EvidenceQuote(line_id=line_id, quote=texts[line_id]) for line_id in dict.fromkeys(row.line_ids) if line_id in texts][:10]
+        total = None
+        if row.worked is not None:
+            total = row.worked.product
+        elif "line_total" in roles and found is not None:
+            column = receipt_tables.line_total_column(found_roles[table.id])
+            token = found.amounts.get(column)
+            total = receipt_tables.signed(token, receipt_tables.money_off_label(found)) if receipt_tables.numeric(token) else None
+        counts = next((item for item in row.joined if item.kind == "count"), None)
+        weights = next((item for item in row.joined if item.kind == "weight"), None)
+        quantity = cells[roles["quantity"]].quote.strip() or None if "quantity" in roles else None
+        unit_price = cells[roles["unit_price"]].quote.strip() or None if "unit_price" in roles else None
+        if counts is not None and quantity is None:
+            quantity, unit_price = format(counts.count, "f"), counts.price.text if counts.price is not None else None
+        values = {"line_total": format(total, "f") if total is not None else None, "quantity": quantity, "unit_price": unit_price,
+                  "product_code": row.code or (model.product_code if model is not None else None), "tax_code": row.mark or (model.tax_code if model is not None else None),
+                  "discount": model.discount if model is not None and model.discount and amount_supported(model.discount, cites) else None, "evidence": cites}
+        if weights is not None:
+            values.update(weight=format(weights.weight, "f"), weight_unit=weights.unit, price_per_weight=weights.price.text if weights.price is not None else None)
+        refs = {name: reference(cells[roles[role]]) for name, role in (("amount", "line_total"), ("quantity", "quantity"), ("unit_price", "unit_price"))
+                if role in roles and cells[roles[role]].word_ids}
+        return values, refs, {"copied": True, "added": False, "worked": row.worked is not None, "row": row.id}
+
+    out = []  # (model line, cell references, item line)
+    for model, found in kept:
+        if found is None:
+            out.append((model, {}, {"copied": False, "added": False, "worked": False, "row": None}))
+            continue
+        values, refs, line = copy(*found, model)
+        out.append((model.model_copy(update={name: value for name, value in values.items() if name in type(model).model_fields}), refs, line))
+    shape = GroceryItem if kind == "grocery" else Item
+    for table in part.adapted:
+        for row in table.rows:
+            if row.id in taken:
+                continue
+            values, refs, line = copy(table, row, None)
+            label = collapsed(row.label)[:500] or "Unlabeled item"
+            model = shape(description=label, taxed=None, returned=None, **{name: value for name, value in values.items() if name in shape.model_fields})
+            out.append((model, refs, {**line, "added": True}))
+            text = f"Page {row.page}: the printed item line \"{label}\" wasn't classified, so it was recorded with its printed name."
+            notes.append(text)
+            guesses.append(asdict(receipt_tables.Guess(receipt_tables.UNCLASSIFIED_ROW, row.page, table.id, text)))
+    out.sort(key=lambda entry: position.get(entry[0].evidence[0].line_id, len(position)))
+
+    # FR-159: a kind that prints a single value takes it from the print; a kind that prints several uses the first on the part's first page, with a note.
+    anchors = sorted((anchor for anchor in part.reading.anchors if receipt_tables.numeric(anchor.token)), key=lambda anchor: anchor.order)
+    updates, references = {}, {}
+
+    def cited(anchor, name):
+        """(the amount's own line, its quote, the cell reference or None) for a summary anchor, or None when its line isn't in the part."""
+        mapping = maps.get(anchor.page)
+        line_id = mapping.line_of.get(anchor.token.word_ids[0]) if mapping is not None and anchor.token.word_ids else part.lines_of.get(anchor.line_id)
+        if line_id not in texts:
+            return None
+        quote = anchor.token.text if anchor.token.text in texts[line_id] else texts[line_id]
+        found = reference(paystub_tables.cell_of(f"{anchor.line_id}-{name}", line_id, anchor.token.text, anchor.token.word_ids, mapping,
+                                                 mapping.lines(anchor.token.word_ids), native=True)) if mapping is not None else None
+        return line_id, quote, found
+
+    def listed(values):
+        shown = [anchor.token.text for _, anchor in values]
+        return f"{', '.join(shown[:-1])} and {shown[-1]}"
+
+    def choose(name, found):
+        """The first of the distinct printed values of a kind, in reading order, noting when several differ."""
+        values = list(dict.fromkeys(receipt_tables.magnitude(anchor.token) for anchor in found))
+        first = {receipt_tables.magnitude(anchor.token): anchor for anchor in reversed(found)}
+        shown = [(value, first[value]) for value in values]
+        if len(shown) > 1:
+            notes.append(f"The {SUMMARY_LABELS[name]} is printed as {listed(shown)}; {shown[0][1].token.text}, the first on page {shown[0][1].page}, was used.")
+        return shown[0][1]
+
+    def proposed(name, anchors_found, value):
+        pieces = [cited(anchor, name) for anchor in anchors_found]
+        if not all(pieces) or not hasattr(header, name):
+            return
+        updates[name] = Value(value=format(abs(value), "f"), status="proposed", evidence=[EvidenceQuote(line_id=line_id, quote=quote) for line_id, quote, _ in pieces])
+        if len(pieces) == 1 and pieces[0][2] is not None:
+            references[name] = pieces[0][2]
+
+    for name in ("subtotal", "tip", "gratuity", "order_discount", "total"):
+        if kind == "dining" and name in ("tip", "total"):
+            continue  # OD-12: `dining_total.decide` decides a dining receipt's tip and total from the printed lines.
+        found = [anchor for anchor in anchors if anchor.kind == name]
+        if found:
+            pick = choose(name, found)
+            proposed(name, [pick], receipt_tables.magnitude(pick.token))
+    plain, coded = ([anchor for anchor in anchors if anchor.kind == "tax" and (anchor.code is None) == want] for want in (True, False))
+    if plain:
+        pick = choose("tax", plain)
+        proposed("tax", [pick], receipt_tables.magnitude(pick.token))
+    elif coded:
+        proposed("tax", coded, sum((receipt_tables.magnitude(anchor.token) for anchor in coded), Decimal(0)))
+
+    def anchor_lines(anchor):
+        mapping = maps.get(anchor.page)
+        return mapping.lines([*anchor.word_ids, *anchor.token.word_ids]) if mapping is not None else [part.lines_of.get(anchor.line_id, anchor.line_id)]
+
+    def anchor_evidence(anchor, name):
+        """(cited(anchor), its citations): the label's lines, then the amount's word; a label and amount printed in one line cite that whole line."""
+        found = cited(anchor, name)
+        label = [EvidenceQuote(line_id=line_id, quote=texts[line_id]) for line_id in anchor_lines(anchor) if line_id in texts and line_id != (found[0] if found else None)]
+        amount = [EvidenceQuote(line_id=found[0], quote=found[1] if label else texts[found[0]])] if found else []
+        return found, [*label, *amount][:5]
+
+    # Tax lines: a coded tax anchor gives its line's amount (cited at the amount's word); a code no line cites is added (FR-159).
+    if coded and hasattr(header, "tax_lines"):
+        lines_found, used = list(header.tax_lines), set()
+        for anchor in coded:
+            located, quotes = anchor_evidence(anchor, "tax")
+            if located is None:
+                continue
+            mine = set(anchor_lines(anchor))
+            index = next((number for number, entry in enumerate(lines_found) if number not in used and any(cite.line_id in mine for cite in entry.evidence)), None)
+            amount = format(receipt_tables.magnitude(anchor.token), "f")
+            if index is None:
+                lines_found.append(TaxLine(code=anchor.code, rate=None, taxable_amount=None, amount=amount, evidence=quotes))
+                used.add(len(lines_found) - 1)
+            else:
+                used.add(index)
+                lines_found[index] = lines_found[index].model_copy(update={"amount": amount, "evidence": quotes})
+        updates["tax_lines"] = lines_found
+    # Tenders: each model tender citing a tender anchor takes its printed amount.
+    if hasattr(header, "tenders") and header.tenders:
+        tenders, tender_anchors, used = [], [anchor for anchor in anchors if anchor.kind == "tender"], set()
+        for entry in header.tenders:
+            cites = {cite.line_id for cite in entry.evidence}
+            anchor = next((anchor for number, anchor in enumerate(tender_anchors) if number not in used and cites & set(anchor_lines(anchor))), None)
+            located, quotes = anchor_evidence(anchor, "tender") if anchor is not None else (None, [])
+            if anchor is None or located is None:
+                tenders.append(entry)
+                continue
+            used.add(tender_anchors.index(anchor))
+            tenders.append(entry.model_copy(update={"amount": format(receipt_tables.magnitude(anchor.token), "f"), "evidence": quotes}))
+        updates["tenders"] = tenders
+    return (header.model_copy(update=updates) if updates else header, [model for model, _, _ in out], [refs for _, refs, _ in out], references,
+            [line for _, _, line in out], notes, guesses)
 
 
 # A pay stub's printed totals row, which may be lettered: "Total Earnings (A)", "Net Payment (A-B)".
@@ -2690,7 +2914,6 @@ def code_printed(code, evidence, line_text):
 # A tax code printed as its own mark just before or after the price that ends an item's line ("RUFFLES BF $4.29", "MILK 3.49 X").
 CODE_BEFORE_PRICE = re.compile(r"(?:^|\s)([A-Z]{1,3})\s+-?\$?\s?-?\d[\d,]*\.\d{2}-?\s*$")
 CODE_AFTER_PRICE = re.compile(r"\d\.\d{2}-?\s+([A-Z]{1,3})\s*$")
-NOT_CODES = {"LB", "LBS", "KG", "OZ", "EA", "G", "L", "ML", "QTY", "PC", "PCS"}  # Units printed beside a price, never a tax code.
 
 
 def code_beside_price(evidence, line_text, known):
@@ -3265,8 +3488,6 @@ def grocery_item(record, item, row, index, line_text, issues, currency):
                           f"not the printed line total {format_minor(item['line_total_minor'], currency)}.")
 
 
-# A line holding only a count and a price each ("9 @ $4.19 ea", "2 @ 1.50", "3 x 0.99 EA"), printed under its item's line.
-COUNT_LINE = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(?:@|x|×)\s*\$?\s*(\d[\d,]*\.\d+)\s*(?:ea\.?|each|/\s*ea\.?)?\s*", re.IGNORECASE)
 
 
 def count_lines(items, line_text, currency):
@@ -4448,7 +4669,7 @@ class ExtractionService:
         header = ask(config, work, forms.get(chosen) or HEADER_MODELS[kind], f"Extract the {LABELS[kind]} summary fields in the schema. "
                      f"The lines are {scope}; rows are extracted separately.{labels.get(chosen, '')} " + known, summary_lines,
                      4096 if kind == "bill" else 2048, notes=notes, table_context=summary_context)
-        engine_tables = {table.id for table in tables if getattr(table, "source", None) == "bill_engine"}
+        engine_tables = {table.id for table in tables if getattr(table, "source", None) in ("bill_engine", "item_engine")}
         if kind == "bill" and suppressed and invoice_header(header):
             raise InvoiceBill()  # An invoice stays on today's path (D5, FR-120): the part is read again with the printed tables.
         identity = None
@@ -4520,6 +4741,9 @@ class ExtractionService:
                 classified_cells = kind == "paystub" and bool(context)
                 # A bill's lines the bill engine covers with charge rows: the application copies their numbers from the cells, so the model's are not checked.
                 copied_cells = any(entry["table_id"] in engine_tables for entry in context)
+                # A receipt the item engine read: no row's amount is checked against its citation here, because `anchor_items` does it for every row the engine's
+                # cells don't decide, and leaves a line whose amount isn't printed where it cites out with a note (FR-160) rather than failing the document.
+                unchecked = copied_cells or kind == "receipt" and bool(engine_tables)
                 answer_schema = PayRowClasses if classified_cells else schema
                 row_direction = (" Classify each printed earning, deduction, tax and employer contribution row by group and "
                                  "category. Never list totals such as gross pay, net pay, total deductions or total taxes. "
@@ -4532,7 +4756,7 @@ class ExtractionService:
                                         + ("The reported_tables include stable row and cell IDs and repeat their headings; "
                                            "classify each earning, deduction, tax, or employer contribution row. "
                                            "The application copies money from the reported cells; cite the exact source line. " if classified_cells else ""),
-                                        part, 8192, None if classified_cells or copied_cells else amount_field, notes, context, kind == "receipt")
+                                        part, 8192, None if classified_cells or unchecked else amount_field, notes, context, kind == "receipt")
                 if classified_cells:
                     rows.extend(PayLine(description=row.description, group=row.group, category=row.category,
                                         current=None, ytd=None, evidence=row.evidence, hours=row.hours, rate=row.rate) for row in answer.lines)
@@ -4725,7 +4949,7 @@ class ExtractionService:
     def publish(self, run, parse, kind, header, rows, lines, home_currency, notes, classification, description=None, decision=None, identity=None,
                 category=None, recurrence=None, item_categories=None, rewards=None, segment=0, cell_references=None, summary_references=None,
                 receipt_kind=None, kind_change=False, printed_columns=False, evidence=None, engine_notes=None, guesses=None, engine_lines=None,
-                bill_fields=None, worked_out=None, due_now=None, dining=None):
+                bill_fields=None, worked_out=None, due_now=None, dining=None, item_engine=False):
         record_notes = []
         if DETAILS_FAILED in notes:  # One of its new fields failed: none of them is kept, in the summary or the rows (FR-14).
             header, rows = plain(header), [plain(row) for row in rows]
@@ -4839,9 +5063,10 @@ class ExtractionService:
                     record["details"].setdefault("notes", []).append(bill_note)
         if record_notes:
             record["notes"] = record_notes
-            if kind in ("bank_statement", "credit_card_statement", "paystub"):  # Kept with the record, which stores its details but not its notes (P19).
+            # Kept with the record, which stores its details but not its notes (P19). A receipt read by the item engine keeps them in its kind's details (G6).
+            if kind in ("bank_statement", "credit_card_statement", "paystub") or kind == "receipt" and item_engine:
                 record.setdefault("details", {})["notes"] = record_notes
-        if guesses and (kind == "paystub" or kind == "bill" and record.get("details") is not None):  # FR-74: every guess the engine made, by kind.
+        if guesses and (kind == "paystub" or kind == "bill" and record.get("details") is not None or kind == "receipt" and item_engine):  # FR-74: every guess, by kind.
             record.setdefault("details", {})["guesses"] = guesses
         # Exception-based review: a record counts on its own only when every automatic check passed.
         status = "needs_review" if issues else "verified"
@@ -4919,6 +5144,14 @@ class ExtractionService:
                     except Exception as exc:
                         log_failure(log, "bill table read", exc, run=run_id)
                         bills = BILL_FAILED
+                items = None
+                if classification.document_type == "receipt" and hasattr(evidence, "pages") and any(page.method == "embedded_text" and page.layout is not None
+                                                                                                  for page in evidence.pages):
+                    try:  # The item engine reads the whole file once; any failure reads the receipt like a photographed one with a note (FR-165).
+                        items = receipt_tables.read(evidence)
+                    except Exception as exc:
+                        log_failure(log, "item table read", exc, run=run_id)
+                        items = ITEMS_FAILED
                 # A file holding several receipts or pay stubs is read one at a time; anything else stays one document.
                 parts, split_notes, pay_notes, changed, reasons = [(0, len(lines))], [], [], False, {}
                 if classification.document_type == "receipt":
@@ -4939,16 +5172,19 @@ class ExtractionService:
                     kinds.append((kind, part_notes))
                 requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
                                                  [part_notes for _, part_notes in kinds] or [notes])
-                readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills)
+                readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
+                                       items=items, home_currency=home_currency)
                             for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
                 if not readings:
-                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills)]
+                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
+                                   items=items, home_currency=home_currency)]
                 elif classification.document_type == "bill" and len(readings) > 1 and any(invoice_header(reading["header"]) for reading in readings):
                     # D16: a file of several invoices is not split. It is read again as one document on today's path.
                     split_notes.append("A part of this file is an invoice, so the file was read as one document.")
                     parts, changed, reasons = [(0, len(lines))], False, {}
                     requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type, [notes])
-                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills)]
+                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
+                                   items=items, home_currency=home_currency)]
                 for (first, _), reading in zip(parts, readings):
                     if classification.document_type == "paystub":  # Notes about the split are record notes; a split the user changed is one guess (FR-74).
                         reading["record_notes"] += [note for note in pay_notes if note not in reading["record_notes"]]
@@ -5017,15 +5253,19 @@ class ExtractionService:
                                          f"{(document_type or 'document').replace('_', ' ')}.")
         return found
 
-    def read(self, config, work, run_id, evidence, lines, decision, notes, classification=None, requested_kind=None, *, pay=None, bill=None):
+    def read(self, config, work, run_id, evidence, lines, decision, notes, classification=None, requested_kind=None, *, pay=None, bill=None, items=None,
+             home_currency=None):
         """Every model question for one document, or one receipt of a file holding several; nothing is published here.
         requested_kind: the receipt kind this reading must use (a kind change). pay: for a pay stub, what the pay engine read from the whole file
         (paystub_tables.read), or PAY_FAILED; this reading takes the part of it that lies in `lines`. None for any other document.
-        bill: the same for a bill (bill_tables.read, or BILL_FAILED), which is None for a bill with no text page (a scan or a photo)."""
+        bill: the same for a bill (bill_tables.read, or BILL_FAILED), which is None for a bill with no text page (a scan or a photo).
+        items: the same for a receipt (receipt_tables.read, or ITEMS_FAILED), which is None for a receipt with no text page; this reading takes the part of it
+        that lies in `lines`, its whole-number columns judged by the part's printed currency, else home_currency (OD-9)."""
         # Incomplete or ambiguous native source coverage requires review even when
         # the typed extractor can resolve individual cells.
         engine = pay if pay is not None and pay is not PAY_FAILED else None
-        record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else []), []
+        record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else [ITEMS_FAILED_NOTE] if items is ITEMS_FAILED
+                                 else []), []
         reading_bill = bill if bill is not None and bill is not BILL_FAILED else None
         ids = {line.id for line in lines}
         # P7.1: the bill engine's path for this part. A part with a charge table is read from its columns; one with text pages and none is read like a
@@ -5033,17 +5273,27 @@ class ExtractionService:
         text_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if reading_bill else set()
         bill_part = bill_tables.for_lines(reading_bill, ids) if reading_bill and text_pages & {line_page(line_id) for line_id in ids} else None
         from_columns = bill_part is not None and bool(bill_part.engine_pages)
+        # P6.2: the item engine's path for this part of a receipt, as the bill's: a part with an item table is read from its columns; one with text pages and
+        # none is read like a photographed receipt (with a note per page); one with no text page (a scan, a photo) is read as before.
+        reading_items = items if items is not None and items is not ITEMS_FAILED else None
+        layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if reading_items is not None else set()
+        item_part = (receipt_tables.for_lines(reading_items, ids, item_currency(lines, home_currency))
+                     if layout_pages & {line_page(line_id) for line_id in ids} else None)
+        from_items = item_part is not None and bool(item_part.engine_pages)
         layout_notes = (pay_layout_notes(evidence, engine or reading_bill, lines, None if engine else text_pages) if engine or bill_part is not None
+                        else pay_layout_notes(evidence, item_part, lines, layout_pages) if item_part is not None
                         else [issue.message for issue in evidence.issues if issue.code == "pdf_layout_review"])
         notes.extend(message for message in layout_notes if message not in notes)
         tables = reported_tables(evidence)
         part = None
-        suppressed = bill is BILL_FAILED or bill_part is not None  # The reader's printed tables are taken away, whether or not the engine found a charge table.
+        # The reader's printed tables are taken away, whether or not the engine found a charge or item table.
+        suppressed = bill is BILL_FAILED or bill_part is not None or items is ITEMS_FAILED or item_part is not None
         if engine:
             part = paystub_tables.for_lines(engine, ids)
             tables = pay_tables_of(tables, engine, part, ids)
         elif pay is PAY_FAILED or suppressed:
-            tables = bill_tables_of(tables, bill_part, ids) if from_columns else without_printed_tables(tables)
+            tables = (bill_tables_of(tables, bill_part, ids) if from_columns else items_tables_of(tables, item_part, ids) if from_items
+                      else without_printed_tables(tables))
         try:
             classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, tables, requested_kind, suppressed)
         except InvoiceBill:  # D5: the engine's work is thrown away, and the part is read again as today (one more summary question).
@@ -5063,7 +5313,7 @@ class ExtractionService:
                 log_failure(log, "statement row rebuild", exc)
                 rebuild_failed = True
                 notes.append(REBUILD_FAILED)
-        cell_references, summary_references, bill_fields, engine_lines, worked_out, due_now = [], {}, {}, None, None, None
+        cell_references, summary_references, bill_fields, engine_lines, worked_out, due_now, item_lines = [], {}, {}, None, None, None, []
         # A pay stub with no validated table (a photo, a scan, a text PDF with no rebuilt table) is read like flat text:
         # the column checks run instead of cell anchoring (docs/money.md "Money in and paystubs").
         printed_columns = classification.document_type == "paystub" and not tables
@@ -5097,6 +5347,10 @@ class ExtractionService:
                 header, rows, bill_part, evidence, lines, rent=kind == "rent")
             record_notes += [note for note in bill_notes if note not in record_notes]
             guesses = bill_guesses
+        elif from_items and classification.document_type == "receipt" and header is not None:
+            header, rows, cell_references, summary_references, item_lines, item_notes, item_guesses = anchor_items(header, rows, item_part, evidence, lines, kind)
+            record_notes += [note for note in item_notes if note not in record_notes]
+            guesses = item_guesses
         elif tables and header is not None:
             from .native_values import anchor_rows, anchor_summary
             header, summary_references = anchor_summary(header, tables, notes)
@@ -5142,6 +5396,9 @@ class ExtractionService:
             # The seller the record will carry: the seller answer or header, else the classifier's issuer.
             merchant = next((field.value for field in (header.merchant, classification.issuer) if field.status == "proposed"), None)
             description, category, recurrence, item_categories = self.describe_purchase(config, work, lines, rows, merchant, (identity or {}).get("location"))
+            for number, line in enumerate(item_lines):  # A printed row no model line took has no category of its own: it counts under the receipt's (FR-160).
+                if line["added"] and item_categories:
+                    item_categories[number] = None
         if classification.document_type == "receipt" and header is not None:
             # Rewards and offers sit at the bottom or in a QR code: the whole receipt plus each decoded code, citable by its id.
             codes = [SimpleNamespace(id=code.id, text=" ".join(code.text.split())[:CODE_TEXT]) for code in codes_within(evidence, lines)]
@@ -5167,11 +5424,16 @@ class ExtractionService:
             record_notes += [note for note in (*bill_part.notes, *bill_mismatches(bill_part), *bill_unplaced_notes(bill_part),
                                                *[NO_BILL_TABLE.format(page=page) for page in bill_part.reading.pages_without_tables]) if note not in record_notes]
             guesses = [*(asdict(guess) for guess in bill_part.guesses), *guesses]
+        if item_part is not None and classification.document_type == "receipt":  # What the item engine says beside the cells (plan P6.3, P6.4).
+            record_notes += [note for note in (*item_part.notes, *bill_unplaced_notes(item_part),
+                                               *[NO_ITEM_TABLE.format(page=page) for page in item_part.reading.pages_without_tables]) if note not in record_notes]
+            guesses = [*(asdict(guess) for guess in item_part.guesses), *guesses]
         return {"classification": classification, "header": header, "rows": rows, "identity": identity, "receipt_kind": kind, "description": description,
                 "record_notes": record_notes, "guesses": guesses, "bill_fields": bill_fields, "engine_lines": engine_lines, "worked_out": worked_out,
                 "due_now": due_now, "category": category, "recurrence": recurrence, "item_categories": item_categories, "rewards": rewards,
                 "terms": terms, "term_notes": term_notes, "decision": checks, "notes": notes,
-                "cell_references": cell_references, "summary_references": summary_references, "printed_columns": printed_columns,
+                "cell_references": cell_references, "summary_references": summary_references, "printed_columns": printed_columns, "item_lines": item_lines,
+                "item_engine": classification.document_type == "receipt" and (items is ITEMS_FAILED or item_part is not None),
                 "evidence": evidence if statement_pdf and not rebuild_failed else None}
 
     def record(self, run, parse, reading, lines, home_currency, segment=0, split=False):
@@ -5221,7 +5483,7 @@ class ExtractionService:
                                                              reading.get("receipt_kind"), reading.get("kind_change", False),
                                                              reading.get("printed_columns", False), reading.get("evidence"),
                                                              engine_notes, reading.get("guesses"), reading.get("engine_lines"), reading.get("bill_fields"), reading.get("worked_out"),
-                                                             reading.get("due_now"), dining)
+                                                             reading.get("due_now"), dining, reading.get("item_engine", False))
         return scrubbed(result), publication
 
     # Several receipts in one file ------------------------------------------------

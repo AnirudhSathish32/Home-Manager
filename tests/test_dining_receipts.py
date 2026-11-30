@@ -755,7 +755,7 @@ def test_sc05_old_receipts_stay_until_read_again(tmp_path, local_model):
         # 5. Extract again on A: the current version, the charged total and the worked-out tip, one category.
         run_a = read_again_of(manager, local_model, ids["A"], breakfast_stub("B0")[2])
         with manager.store.connection() as db:
-            versions = [row[0] for row in db.execute("SELECT prompt_version FROM extraction_runs WHERE prompt_version LIKE 'typed-extraction-v58%'")]
+            versions = [row[0] for row in db.execute("SELECT prompt_version FROM extraction_runs WHERE prompt_version LIKE 'typed-extraction-v59%'")]
             assert len(versions) == 2 and db.execute("SELECT count(*) FROM extraction_runs WHERE prompt_version='typed-extraction-v56-money-sign-rule'").fetchone()[0] == 3
         row, shown = receipt_of(manager, run_a)
         assert (row["total_minor"], row["tip_minor"], shown["tip_worked_out"]) == (6155, 879, True) and cited(run_a, "tip") == ["line-22", "line-23"]

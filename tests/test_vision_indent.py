@@ -441,7 +441,7 @@ def test_sc12_step3_and_e_an_old_reading_sends_today_s_requests_but_for_the_row_
             _, replies = breakfast_stub("B0", ids[kind])[1:]
             run, requests = record(manager, local_model, doc_id, old_id, replies)
             capture = with_tenders(json.loads(CAPTURES["requests"][kind].read_text(encoding="utf-8")), requests)
-            assert run["prompt_version"] == EXTRACTION_VERSION and EXTRACTION_VERSION == "typed-extraction-v58-tenders-every-receipt"
+            assert run["prompt_version"] == EXTRACTION_VERSION and EXTRACTION_VERSION == "typed-extraction-v59-receipt-engine"
             # Same number of requests, in the same order.
             names = [request["response_format"]["json_schema"]["name"] for request in requests]
             assert names == [request["response_format"]["json_schema"]["name"] for request in capture] and len(names) == 7
