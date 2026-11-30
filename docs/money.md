@@ -311,16 +311,23 @@ prints only one combined total (Total Deductions): it covers both, and a total i
 
 - **A verified pay stub counts as net pay on its pay date** (`STANDALONE_INCOME`) until the bank deposit that paid it is
   linked in `transaction_income_links` (migration 067). Then the deposit counts and the pay stub doesn't. Never both.
+  Precisely, a stub counts its net pay less the deposits linked to it (`STANDALONE_INCOME_MINOR`), which is nothing once its
+  one deposit is linked.
 - **The match** (`Reconciler.income`): a deposit (or other credit) of exactly the net pay, posted from two days before the
   pay date to five after, that no other pay stub has. One such deposit is linked (proposed). With several, the one that
   names the payer is linked; otherwise To check asks "Which deposit paid this pay stub?". A pair the user rejected is
   never proposed again.
-- **Cash flow** (`calculate_cashflow`) adds pay stubs no deposit has replaced to money in. Like receipts, they have no
+- **A direct deposit split across accounts** (`reconcile.deposit_parts`): a stub that prints two or more deposit splits adding
+  up to its net pay is matched part by part. Each split is linked (proposed) to a deposit of exactly its amount in the same
+  window, preferring the account ending in the split's last four, then the one naming the payer. A part with several such
+  deposits stays unlinked, with no question asked. A part paid into an account that isn't in the library still counts on the
+  stub: a $1,603.17 stub with its $1,403.17 deposit linked counts $200. Splits that don't add up to net pay are ignored, and
+  the stub is matched as one deposit.- **Cash flow** (`calculate_cashflow`) adds pay stubs no deposit has replaced to money in. Like receipts, they have no
   account, so a single account's cash flow leaves them out. The forecast's income is cash flow's, so a paycheck counts
   once there too.
-- **The page.** A pay stub's page shows its deposit under **Deposit**. Its correction preview shows the months whose money
+- **The page.** A pay stub's page shows its deposit under **Deposit** (**Deposits** when split). Its correction preview shows the months whose money
   in moves.
-- Not built: manually linking a paystub deposit split across two accounts ([open work](open-work.md)).
+- Not built: linking a deposit to a pay stub by hand, for a split the stub doesn't print ([open work](open-work.md)).
 
 ## Gift cards
 
@@ -533,6 +540,9 @@ earlier one can be recorded again (`ledger.earlier_extractions`, `ledger.restore
   so your corrections, the lines you added and the items you worked on stay on top, and a gift card is counted as it was read
   ([Gift cards](#gift-cards)). The record waits for your Confirm with the review note "Restored the extraction of <date>
   (<version>); check it and Confirm.", and History gets that note as a review entry.
+- Then a reconciliation pass runs, as after Extract again (`Manager.restore_extraction`), so a charge whose match a later reading
+  removed is matched again when the restored total fits it. The match comes back as reconciliation makes it, so one you had
+  confirmed may need confirming again.
 - All or nothing. Refused with a message, nothing changed: a record you confirmed (send it back to review first) or rejected, a
   document in Trash or an earlier version, the run recorded now, a run of another document version, one that isn't restorable, and
   a result saved in a shape this version can't record ("This extraction was saved by an older version of the app and can't be

@@ -1017,7 +1017,7 @@ function doc2ShareByLine(state, record) {
 }
 function doc2Links(record, type) {
   const section = element("section", "", "doc2-section"), list = element("ul", "", "finance-list doc2-links");
-  section.append(element("h3", record.document_kind === "bill" ? "Payment" : type === "receipt" ? "Matched charge" : type === "income_record" ? "Deposit" : "Matched records"));
+  section.append(element("h3", record.document_kind === "bill" ? "Payment" : type === "receipt" ? "Matched charge" : type === "income_record" ? (record.links.length > 1 ? "Deposits" : "Deposit") : "Matched records"));
   for (const link of record.links) {
     const other = link.counterpart, item = element("li");
     if (!other) continue;

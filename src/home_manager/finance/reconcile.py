@@ -175,6 +175,16 @@ def income_match(record, transaction):
     return points, "+".join(signals)
 
 
+def deposit_parts(stub):
+    """A pay stub's direct deposit split across accounts, [(amount, last four or None)], or None: two or more printed splits, each with
+    an amount, that add up to its net pay (docs/money.md "Money in and paystubs")."""
+    splits = (json.loads(stub["details_json"]) if stub["details_json"] else {}).get("deposit_splits") or []
+    amounts = [split.get("minor") for split in splits]
+    if len(splits) < 2 or None in amounts or sum(amounts) != stub["net_pay_minor"]:
+        return None
+    return [(split["minor"], split.get("last_four")) for split in splits]
+
+
 def transfer_match(outflow, inflow):
     points = 70 + (10 if outflow["posted_date"] == inflow["posted_date"] else 0) + (
         20 if outflow["transaction_type"] in TRANSFERISH and inflow["transaction_type"] in TRANSFERISH else 0)
@@ -592,27 +602,42 @@ class Reconciler:
         self.resolve(db, "ambiguous_income_match", "income_record", record["id"])
 
     def income(self, db):
-        """A verified pay stub's deposit: money in of exactly its net pay, posted from two days before its pay date to five
-        after, that no other pay stub has. One such line is linked and replaces the pay stub's net pay; several are a
-        question, unless exactly one names the payer. A pair the user rejected is never proposed again."""
+        """A verified pay stub's deposits (docs/money.md "Money in and paystubs"): money in of exactly its net pay, posted from two days
+        before its pay date to five after, that no other pay stub has. One such line is linked and replaces the pay stub's net pay;
+        several are a question, unless exactly one names the payer. A stub that prints its direct deposit split across accounts
+        (deposit_splits adding up to its net pay) is matched part by part instead: each split to a deposit of exactly its amount,
+        preferring the account that ends in the split's digits, then the one naming the payer; a part with several such deposits
+        stays unlinked. A pair the user rejected is never proposed again."""
         created = 0
         stubs = db.execute("SELECT i.*,m.canonical_name AS payer FROM income_records i LEFT JOIN merchants m ON m.id=i.payer_merchant_id "
-                           "WHERE i.review_status='verified' AND i.net_pay_minor>0 AND i.pay_date IS NOT NULL AND NOT EXISTS("
-                           "SELECT 1 FROM transaction_income_links l WHERE l.income_record_id=i.id AND l.review_status<>'rejected')").fetchall()
+                           "WHERE i.review_status='verified' AND i.net_pay_minor>0 AND i.pay_date IS NOT NULL").fetchall()
         before, after = PAY_DEPOSIT_DAYS
         for stub in stubs:
-            candidates = db.execute(
-                f"SELECT t.* FROM transactions t WHERE t.currency=? AND t.amount_minor=? AND {MATCHABLE} AND t.transaction_type IN ('deposit','other') "
-                "AND t.posted_date BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM transaction_income_links l WHERE l.transaction_id=t.id "
-                "AND (l.review_status<>'rejected' OR l.income_record_id=?))",
-                (stub["currency"], stub["net_pay_minor"], shift(stub["pay_date"], before), shift(stub["pay_date"], after), stub["id"])).fetchall()
-            named = [row for row in candidates if stub["payer"] and name_tokens(stub["payer"]) & name_tokens(row["description_raw"])]
-            chosen = candidates if len(candidates) == 1 else named if len(named) == 1 else []
-            if chosen:
-                self.link_income(db, stub, chosen[0], *income_match(stub, chosen[0]))
-                created += 1
-            elif candidates:
-                self.issue(db, "ambiguous_income_match", "income_record", stub["id"], [row["id"] for row in candidates])
+            linked = [row[0] for row in db.execute("SELECT t.amount_minor FROM transaction_income_links l JOIN transactions t ON t.id=l.transaction_id "
+                                                   "WHERE l.income_record_id=? AND l.review_status<>'rejected'", (stub["id"],))]
+            splits = deposit_parts(stub)
+            if splits is None and linked:
+                continue
+            parts = [(stub["net_pay_minor"], None)] if splits is None else []
+            for minor, four in splits or []:  # A part already linked (by its amount) is done.
+                if minor in linked:
+                    linked.remove(minor)
+                else:
+                    parts.append((minor, four))
+            for minor, four in parts:
+                candidates = db.execute(
+                    f"SELECT t.*,a.account_last_four FROM transactions t LEFT JOIN accounts a ON a.id=t.account_id WHERE t.currency=? AND t.amount_minor=? "
+                    f"AND {MATCHABLE} AND t.transaction_type IN ('deposit','other') AND t.posted_date BETWEEN ? AND ? AND NOT EXISTS("
+                    "SELECT 1 FROM transaction_income_links l WHERE l.transaction_id=t.id AND (l.review_status<>'rejected' OR l.income_record_id=?))",
+                    (stub["currency"], minor, shift(stub["pay_date"], before), shift(stub["pay_date"], after), stub["id"])).fetchall()
+                account = [row for row in candidates if four and row["account_last_four"] == four]
+                named = [row for row in candidates if stub["payer"] and name_tokens(stub["payer"]) & name_tokens(row["description_raw"])]
+                chosen = next((found for found in (candidates, account, named) if len(found) == 1), [])
+                if chosen:
+                    self.link_income(db, stub, chosen[0], *income_match(stub, chosen[0]))
+                    created += 1
+                elif candidates and splits is None:
+                    self.issue(db, "ambiguous_income_match", "income_record", stub["id"], [row["id"] for row in candidates])
         return created
 
     def recurring(self, db):

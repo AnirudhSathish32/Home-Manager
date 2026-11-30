@@ -1098,7 +1098,7 @@ def create_app(control: Path | None = None, token: str | None = None,
     def restore_extraction(receipt_id: int, run_id: str):
         """Record an earlier extraction again; corrections stay on top and the record waits for Confirm."""
         store()
-        return manager().ledger.restore_extraction(receipt_id, run_id)
+        return manager().restore_extraction(receipt_id, run_id)
 
     @app.post("/api/receipts/{receipt_id}/items")
     def add_receipt_item(receipt_id: int, value: AddItemInput):

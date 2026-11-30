@@ -168,7 +168,8 @@ and link here for what isn't. When an item is built, remove it from this list an
   once came back with an empty transactions list and the run succeeded. Nothing checks the row count against the
   printed rows; the balance check is the only catch. Found 2026-10-25 while tracing the K Record failure.
 - **Bills and money in, still open** ([money](money.md#bills-and-their-lines)):
-  - Manually linking a paystub deposit split across two accounts.
+  - Linking a deposit to a pay stub by hand, for a split the stub doesn't print. A printed split is matched part by part
+    ([money](money.md#money-in-and-paystubs)).
   - A bill line's person can be chosen only in the family's inbox, where the family's people are known; a person's own
     library shows who each line is for as printed.
   - A member's request to share a bill by line reaches the family's inbox when the inbox is next opened on the family

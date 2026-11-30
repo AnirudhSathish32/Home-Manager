@@ -332,6 +332,62 @@ def test_two_deposits_for_one_pay_stub_are_asked_about(books):
     assert_ledger_healthy(store)
 
 
+def split_stub(ledger, docs, splits=(("1111", 140317), ("2222", 20000)), net=160317):
+    """A pay stub whose direct deposit is split across two accounts, as it prints it."""
+    return ledger.publish_income({"payer_or_employer": "Acme Widgets", "pay_date": "2026-09-15", "period_start": None, "period_end": None,
+                                  "gross_pay_minor": 210000, "net_pay_minor": net, "taxes_minor": None, "deductions_minor": None, "currency": "USD",
+                                  "issues": [], "locator": {},
+                                  "details": {"deposit_splits": [{"last_four": four, "minor": minor, "locator": {}} for four, minor in splits]}},
+                                 source_of(docs["stub.png"], "extraction:stub"), "verified")["id"]
+
+
+def test_a_stub_split_across_two_accounts_is_matched_to_each_deposit_and_counted_once(books):
+    store, ledger, docs = books
+    stub = split_stub(ledger, docs)
+    tools = FinanceTools(store)
+
+    def money_in():
+        return tools.calculate_cashflow(SEPTEMBER)["by_currency"][0]["inflow"]["minor"]
+    checking = ledger.create_account("First Local Bank", "checking", "USD", last_four="1111")
+    [main] = add(store, ledger, checking, docs["export.csv"], [("2026-09-15", "ACME WIDGETS PAYROLL", 140317)])
+    assert money_in() == 160317 + 140317  # Until reconciliation links them, both are money in.
+    assert Reconciler(store).run()["income_links"] == 1
+    # The $200 went to an account that isn't here: the stub counts that part only, so the paycheck is counted once.
+    assert money_in() == 160317
+    listed = tools.get_transactions(TransactionsInput(start="2026-09-01", end="2026-09-30", include_documents=True))
+    assert sorted((row["source"], row["amount_minor"]) for row in listed["transactions"]) == [("paystub", 20000), ("transaction", 140317)]
+    # The savings account's statement arrives: its $200 is the other part, and nothing of the stub counts on its own.
+    savings = ledger.create_account("First Local Bank", "savings", "USD", last_four="2222")
+    [side] = add(store, ledger, savings, docs["export.csv"], [("2026-09-15", "ACME WIDGETS PAYROLL", 20000)])
+    assert Reconciler(store).run()["income_links"] == 1
+    assert money_in() == 160317
+    assert sorted(link["counterpart"]["id"] for link in ledger.record("income_record", stub)["links"]) == sorted([main, side])
+    assert Reconciler(store).run()["income_links"] == 0  # Done: nothing proposed again.
+    assert_ledger_healthy(store)
+
+
+def test_a_split_part_goes_to_the_account_ending_in_its_digits(books):
+    store, ledger, docs = books
+    stub = split_stub(ledger, docs, splits=(("1111", 80000), ("2222", 80000)), net=160000)
+    one = ledger.create_account("First Local Bank", "checking", "USD", last_four="1111")
+    two = ledger.create_account("First Local Bank", "savings", "USD", last_four="2222")
+    [first] = add(store, ledger, one, docs["export.csv"], [("2026-09-15", "DEPOSIT", 80000)])
+    [second] = add(store, ledger, two, docs["export.csv"], [("2026-09-15", "DEPOSIT", 80000)])
+    assert Reconciler(store).run()["income_links"] == 2
+    assert sorted(link["counterpart"]["id"] for link in ledger.record("income_record", stub)["links"]) == sorted([first, second])
+    assert FinanceTools(store).calculate_cashflow(SEPTEMBER)["by_currency"][0]["inflow"]["minor"] == 160000
+    assert_ledger_healthy(store)
+
+
+def test_splits_that_dont_add_up_to_net_pay_are_matched_as_one_deposit_as_before(books):
+    store, ledger, docs = books
+    split_stub(ledger, docs, splits=(("1111", 140317), ("2222", 10000)))  # 1,503.17: not the net pay, so the splits aren't used.
+    checking = ledger.create_account("First Local Bank", "checking", "USD", last_four="1111")
+    add(store, ledger, checking, docs["export.csv"], [("2026-09-15", "ACME WIDGETS PAYROLL", 140317)])
+    assert Reconciler(store).run()["income_links"] == 0
+    assert FinanceTools(store).calculate_cashflow(SEPTEMBER)["by_currency"][0]["inflow"]["minor"] == 160317 + 140317
+
+
 @pytest.mark.skipif(os.environ.get("RUN_BROWSER_TESTS") != "1", reason="Opt-in local browser test")
 def test_bills_and_pay_stubs_on_transactions_and_the_document_page(tmp_path, local_model):
     """Charges lists a bill and a pay stub with their source; Out and In filter it with totals; the bill's page edits its lines."""
