@@ -14,13 +14,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .money import EXPONENTS
 
-ANSWERS_FORMAT = "home-manager-answers/1"
+ANSWERS_FORMAT = "home-manager-answers/2"
+# /2 added a receipt's kind (receipt_kind). A /1 file is read as /2 with the kind not checked (Answers.upgrade).
+FORMATS = ("home-manager-answers/1", ANSWERS_FORMAT)
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "paystub", "bill")
 STATES = ("correct", "fixed", "unchecked")
 PAY_GROUPS = ("earnings", "pre_tax", "tax", "post_tax", "employer_paid")
+# The kinds a receipt is read as (documents/extraction.py RECEIPT_KINDS; docs/documents.md "Receipt kinds"): which form the reading used.
+RECEIPT_KINDS = ("fuel", "dining", "grocery", "general")
+# Fields whose value is one of a fixed list.
+CHOICES = {"receipt_kind": RECEIPT_KINDS}
 # The fields a person checks for each document type, in the order they are shown.
 CRITICAL = {
-    "receipt": ("merchant", "purchase_date", "currency", "subtotal_minor", "tax_minor", "tip_minor", "total_minor"),
+    "receipt": ("receipt_kind", "merchant", "purchase_date", "currency", "subtotal_minor", "tax_minor", "tip_minor", "total_minor"),
     "bank_statement": ("institution", "period_start", "period_end", "currency", "opening_balance_minor", "closing_balance_minor"),
     "credit_card_statement": ("institution", "period_start", "period_end", "due_date", "currency", "previous_balance_minor",
                               "statement_balance_minor", "minimum_payment_minor"),
@@ -37,7 +43,7 @@ ROWS = {
     "paystub": ("lines", ("description", "line_group", "current_minor", "ytd_minor")),
     "bill": ("items", ("description", "line_total_minor", "line_holder")),
 }
-LABELS = {"merchant": "Merchant", "purchase_date": "Purchase date", "currency": "Currency", "subtotal_minor": "Subtotal", "tax_minor": "Tax",
+LABELS = {"receipt_kind": "Receipt kind", "merchant": "Merchant", "purchase_date": "Purchase date", "currency": "Currency", "subtotal_minor": "Subtotal", "tax_minor": "Tax",
           "tip_minor": "Tip", "total_minor": "Total", "institution": "Bank or card issuer", "period_start": "Period start",
           "period_end": "Period end", "due_date": "Due date", "opening_balance_minor": "Opening balance", "closing_balance_minor": "Closing balance",
           "previous_balance_minor": "Previous balance", "statement_balance_minor": "Statement balance", "minimum_payment_minor": "Minimum payment",
@@ -53,7 +59,9 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def kind_of(name):
-    """money, date, currency, group or text: how a field's value is written and compared."""
+    """money, date, currency, group, choice or text: how a field's value is written and compared."""
+    if name in CHOICES:
+        return "choice"
     if name.endswith("_minor"):
         return "money"
     if name in DATES:
@@ -88,6 +96,10 @@ def check_value(name, value):
         if value not in PAY_GROUPS:
             raise ValueError("A pay line's group must be one of: " + ", ".join(PAY_GROUPS) + ".")
         return value
+    if kind == "choice":
+        if value not in CHOICES[name]:
+            raise ValueError(f"{LABELS.get(name, name)} must be one of: " + ", ".join(CHOICES[name]) + ".")
+        return value
     value = " ".join(value.split())
     if not value or len(value) > 200:
         raise ValueError(f"{LABELS.get(name, name)} must be 1 to 200 characters.")
@@ -103,12 +115,22 @@ class FieldAnswer(BaseModel):
 class Answers(BaseModel):
     """answers.json for one case. rows is None until someone looks at the row list."""
     model_config = ConfigDict(extra="forbid")
-    format: Literal["home-manager-answers/1"] = "home-manager-answers/1"
+    format: Literal["home-manager-answers/2"] = ANSWERS_FORMAT
     document_type: Literal["receipt", "bank_statement", "credit_card_statement", "paystub", "bill"]
     fields: dict[str, FieldAnswer]
     rows: list[dict[str, int | str | None]] | None = Field(default=None, max_length=MAX_ROWS)
     rows_state: Literal["correct", "fixed", "unchecked"] = "unchecked"
     rows_complete: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def upgrade(cls, data):
+        """A /1 answers file (before the receipt's kind was checked): the same answers with the kind not checked."""
+        if isinstance(data, dict) and data.get("format") == FORMATS[0]:
+            data = {**data, "format": ANSWERS_FORMAT}
+            if data.get("document_type") == "receipt" and isinstance(data.get("fields"), dict) and "receipt_kind" not in data["fields"]:
+                data["fields"] = {"receipt_kind": {"value": None, "state": "unchecked"}, **data["fields"]}
+        return data
 
     @model_validator(mode="after")
     def consistent(self):

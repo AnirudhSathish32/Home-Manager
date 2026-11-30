@@ -18,7 +18,7 @@ import zipfile
 
 from PIL import Image
 
-from ..core.answers import ANSWERS_FORMAT, CRITICAL, LABELS, ROWS, Answers, check_value, empty_answers, kind_of
+from ..core.answers import ANSWERS_FORMAT, CHOICES, CRITICAL, LABELS, ROWS, Answers, check_value, empty_answers, kind_of
 from ..core.formats import extension
 from ..core.jobs import Work
 from ..core.logs import log_failure
@@ -201,7 +201,7 @@ class Donations:
             cursor = db.execute("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,"
                                 "proposal_json,answers_json,source_kind,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?)",
                                 (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
-                                 json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
+                                 json.dumps({"normalized": self.model_proposal(record_type, record_id, kind, normalized), "home_currency": options.get("home_currency")}),
                                  answers.model_dump_json(), kind_of_source, stamp, stamp))
             check_id = cursor.lastrowid
         try:
@@ -231,6 +231,18 @@ class Donations:
                     clean[name] = None
             rows.append(clean)
         return {"document_type": kind, "fields": fields, "rows": rows}
+
+    def model_proposal(self, record_type, record_id, kind, normalized):
+        """project() of the reading, less what the model didn't choose: a receipt's kind you chose (Change kind…, a standing receipt_kind
+        correction) was read as yours, so the proposal holds no kind and the answer's kind is fixed, never correct."""
+        proposal = self.project(kind, normalized)
+        if kind == "receipt":
+            with self.store.connection() as db:
+                changes = [dict(row) for row in db.execute("SELECT value,previous,reason FROM record_corrections WHERE record_type=? AND record_id=? "
+                                                          "AND field='receipt_kind' ORDER BY id", (record_type, record_id))]
+            if donation_answers.standing(changes):
+                proposal["fields"]["receipt_kind"] = None
+        return proposal
 
     # Donate: a finished check built from the record's review (docs/evals.md "Donating documents") ------
 
@@ -283,7 +295,7 @@ class Donations:
 
     def answers_for(self, record_type, record_id, kind, run, normalized):
         """(answers, accepted into the ledger, worked-out fields) for the record as it is now; ValueError when nothing on it is graded."""
-        proposal = self.project(kind, normalized)
+        proposal = self.model_proposal(record_type, record_id, kind, normalized)
         now_ = self.current_record(record_type, record_id, kind, run)
         fields = donation_answers.current_fields(kind, proposal["fields"], now_["columns"], now_["names"], now_["texts"], now_["worked_out"])
         answers = donation_answers.build(kind, proposal, fields, now_["rows"], now_["reviewed"], now_["corrected"], now_["worked_out"])
@@ -313,7 +325,7 @@ class Donations:
                                       "extraction_version,proposal_json,answers_json,source_kind,status,built_from,created_at,updated_at) "
                                       "VALUES(?,?,?,?,?,?,?,?,?,?,'checked',?,?,?)",
                                       (row["document_id"], row["blob_hash"], record_type, record_id, kind, run["id"], run["prompt_version"],
-                                       json.dumps({"normalized": self.project(kind, normalized), "home_currency": options.get("home_currency")}),
+                                       json.dumps({"normalized": self.model_proposal(record_type, record_id, kind, normalized), "home_currency": options.get("home_currency")}),
                                        answers.model_dump_json(), found_kind, "review" if reviewed else "corrections", stamp, stamp)).lastrowid
         except sqlite3.IntegrityError:
             with self.store.connection() as db:
@@ -589,7 +601,8 @@ class Donations:
                 "redactions": json.loads(row["redactions_json"]), "pages": len(list((self.folder(row["id"]) / "pages").glob("page-*.png"))),
                 "fields": [{"name": name, "label": LABELS[name], "kind": kind_of(name), "value": answer.value, "display": shown(name, answer.value),
                             "input": self.input_text(name, answer.value, currency), "state": answer.state,
-                            "proposed": shown(name, proposal["fields"].get(name))}
+                            "proposed": shown(name, proposal["fields"].get(name)),
+                            **({"options": list(CHOICES[name])} if name in CHOICES else {})}
                            for name, answer in answers.fields.items()],
                 "columns": [{"name": name, "label": LABELS[name], "kind": kind_of(name)} for name in columns],
                 "rows": [{name: {"value": item[name], "display": shown(name, item[name]), "input": self.input_text(name, item[name], currency)}

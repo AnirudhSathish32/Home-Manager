@@ -231,6 +231,9 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         page.locator("#donate-source-kind").select_option("phone_photo")
         for field in page.locator("#donate-fields input").all():
             assert field.is_disabled()
+        kind = page.locator("select#donate-field-receipt_kind")  # The receipt's kind is a checked value too, one of the four (locked like the rest).
+        expect(kind).to_have_value("general")
+        assert kind.locator("option").all_inner_texts() == ["Fuel", "Dining", "Grocery", "General"] and kind.is_disabled()
         for button in page.locator("#donate-fields .donate-check button").all():
             assert button.is_disabled()
         assert page.locator("#donate-source-kind").is_enabled() and page.locator("#donate-clear-boxes").is_enabled()
