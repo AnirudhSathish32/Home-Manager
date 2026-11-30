@@ -43,11 +43,13 @@ from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_V
 
 from .corpus import Corpus, write_json
 from .decision import rules as decision_rules
-from .graders import bill_reader, failure_kind, grade, grade_stubs, guess_counts, pay_reader, split_is_right, table_reader
+from .graders import bill_reader, failure_kind, grade, grade_stubs, guess_counts, pay_reader, receipt_reader, split_is_right, table_reader
 from .guard import GuardError, check_server, install_network_guard
 
 RUN_FORMAT = "home-manager-eval-run/1"
 LABEL = re.compile(r"[A-Za-z0-9._:/@+-]{1,80}")
+# A printed price with cents, also when a letter follows it ("3.95A", a tax code), which line_amounts leaves out as part of a label.
+CENTS = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?!\d)")
 CASE_TIMEOUT = 1800
 
 
@@ -367,6 +369,24 @@ def bill_readers(case, bills, evidence):
         return {"engine": bill_reader(bills, [], [], 0, failed=True)}
 
 
+def receipt_readers(case, answers, evidence):
+    """docs/evals.md "Receipt items on their printed row": for a receipt whose items the donor checked, whether the reading kept each item's name and
+    amount on one line. It reads the saved reading's lines, with no model, so under --formats it compares the formats. None when the case is not such a
+    receipt."""
+    if case.info.document_type != "receipt" or evidence is None or answers.rows_state == "unchecked" or not answers.rows:
+        return None
+    given = answers.fields["currency"]
+    currency = (given.value if given.state != "unchecked" else None) or case.info.home_currency or "USD"
+    try:
+        lines = []
+        for line in evidence_lines(evidence):
+            printed = [format(amount, "f") for amount in line_amounts(line.text)] + CENTS.findall(line.text or "")
+            lines.append((line.text or "", {abs(value) for value in (minor(text.replace(",", ""), currency) for text in printed) if value is not None}))
+        return receipt_reader(answers.rows, lines)
+    except Exception:  # Lines that can't be counted are a result, not a stop.
+        return receipt_reader(answers.rows, [], failed=True)
+
+
 def review_count(publication):
     """How many pay stubs or bills of an extraction run were sent to review: published and not counted automatically (a stub rejected as a duplicate or
     VOID is not). None when the run published nothing."""
@@ -436,6 +456,9 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
             billed = bill_readers(case, case.stubs(), evidence) if case.info.document_type == "bill" else None
             if billed:
                 details["bill_readers"] = billed
+            items = receipt_readers(case, case.answers(), evidence)
+            if items:
+                details["receipt_rows"] = items
             with manager.store.connection() as db:
                 row = db.execute("SELECT id FROM extraction_runs WHERE document_id=? ORDER BY created_at DESC LIMIT 1", (document["id"],)).fetchone()
             if row is None:

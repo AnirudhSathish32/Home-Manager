@@ -210,6 +210,56 @@ def table_reader(answers, rebuild, unplaced=None, failed=False):
             "dropped": 0 if failed else rebuild.dropped, "unplaced": unplaced, "failed": failed}
 
 
+RECEIPT_ROW_COUNTS = ("items", "on_row", "split_rows", "amount_only", "amount_missing", "whole")
+NEAR = 2  # A price read this many lines from its item's name is split from it: on the next line, or after a side line below it.
+
+
+def receipt_reader(rows, lines, failed=False):
+    """docs/evals.md "Receipt items on their printed row": whether the reading kept each checked receipt item on one line. `rows` is the answers' item
+    rows; `lines` is the reading's lines in order, each (text, the set of amounts printed on it as absolute minor units). No model is involved.
+    Counts only, no values.
+
+    items          checked items with a nonzero amount (a $0.00 side line could sit on any line, so it proves nothing)
+    on_row         items whose amount was read on a line that also holds their name
+    split_rows     items whose amount was read only on a line of its own, within two lines of their name: the row was split
+    amount_only    items whose amount was read but their name was found on no line near it (a name the donor reworded can't be placed)
+    amount_missing items whose amount was read on no line
+    whole          1 when the receipt has items and every one is on_row
+    failed         the lines could not be counted
+
+    Each line holds one item's amount at most, so two identical lattes need two lines. Items on their row are placed first.
+    """
+    priced = [] if failed else [(set(tokens(row["description"])), abs(row["line_total_minor"])) for row in rows if row.get("line_total_minor")]
+    out = {key: 0 for key in RECEIPT_ROW_COUNTS} | {"items": len(priced) if not failed else sum(bool(row.get("line_total_minor")) for row in rows),
+                                                    "failed": failed}
+    if failed:
+        return out
+    words = [set(tokens(text)) for text, _ in lines]
+
+    def named(index, name):
+        return bool(name) and 2 * len(name & words[index]) >= len(name)
+
+    used, apart = set(), []
+    for name, amount in priced:
+        index = next((index for index, (_, amounts) in enumerate(lines) if index not in used and amount in amounts and named(index, name)), None)
+        if index is None:
+            apart.append((name, amount))
+        else:
+            used.add(index)
+            out["on_row"] += 1
+    for name, amount in apart:
+        holding = [index for index, (_, amounts) in enumerate(lines) if index not in used and amount in amounts]
+        near = [index for index in holding if any(named(other, name) for other in range(max(0, index - NEAR), min(len(lines), index + NEAR + 1))
+                                                   if other != index)]
+        if not holding:
+            out["amount_missing"] += 1
+            continue
+        used.add((near or holding)[0])
+        out["split_rows" if near else "amount_only"] += 1
+    out["whole"] = int(bool(priced) and out["on_row"] == len(priced))
+    return out
+
+
 def label_key(text):
     return " ".join((text or "").casefold().split())
 
