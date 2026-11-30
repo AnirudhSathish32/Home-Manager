@@ -242,6 +242,14 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         assert len(json.loads(saved["redactions_json"])) == 1 and saved["opened_at"] is not None
         assert json.loads(saved["answers_json"])["fields"]["total_minor"] == {"value": 1299, "state": "fixed"}
 
+        # Open document: the document's own page at the version this check is of, and back again.
+        page.locator("#donate-open-document").click()
+        expect(page).to_have_url(f"{base}/#/documents/{saved['document_id']}?version={saved['blob_hash']}")
+        page.wait_for_selector("#doc2-panel:not([hidden]) #doc2-steps li")
+        expect(page.locator("#doc2-record-title")).to_contain_text("Built Deli")
+        page.go_back()
+        expect(page.locator("#donate-check-view")).to_be_visible()
+
         # Back on the list the mark and the count have gone for that check; the other is still waiting.
         page.locator("#donate-check-view .back-link").click()
         expect(page.locator("[data-not-opened]")).to_have_count(1)

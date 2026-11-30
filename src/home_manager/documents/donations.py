@@ -582,7 +582,7 @@ class Donations:
             return format_minor(value, currency) if kind_of(name) == "money" and currency else str(value)
 
         _, columns = ROWS[kind]
-        return {"id": row["id"], "document_id": row["document_id"], "record_type": row["record_type"], "record_id": row["record_id"],
+        return {"id": row["id"], "document_id": row["document_id"], "blob_hash": row["blob_hash"], "record_type": row["record_type"], "record_id": row["record_id"],
                 "document_type": kind, "status": row["status"], "source_kind": row["source_kind"], "currency": currency,
                 "built_from": row["built_from"], "answers_from": "review" if row["built_from"] else "check", "stale": stale,
                 "opened_at": row["opened_at"], "worked_out": worked_out,
