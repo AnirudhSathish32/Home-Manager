@@ -1,0 +1,167 @@
+{
+  "extraction_version": "typed-extraction-v58-tenders-every-receipt",
+  "receipts": [
+    {
+      "amounts": {
+        "currency": "USD",
+        "discount_minor": null,
+        "subtotal_minor": 3915,
+        "tax_minor": 323,
+        "tip_minor": null,
+        "total_minor": 4238
+      },
+      "index": 1,
+      "issues": [],
+      "items": [
+        {
+          "category": "dining",
+          "description": "Orange Juice",
+          "discount_minor": null,
+          "line_total_minor": 450,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": "dining",
+          "description": "Orange Juice",
+          "discount_minor": null,
+          "line_total_minor": 450,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": "dining",
+          "description": "Omelette",
+          "discount_minor": null,
+          "line_total_minor": 1325,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": "dining",
+          "description": "Club Sandwich",
+          "discount_minor": null,
+          "line_total_minor": 1395,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": "dining",
+          "description": "Coffee",
+          "discount_minor": null,
+          "line_total_minor": 295,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        }
+      ],
+      "lines": [
+        "FRESH PRESS JUICE BAR",
+        "Date 2026-01-09",
+        "Currency USD",
+        "ORANGE JUICE 4.50",
+        "ORANGE JUICE 4.50",
+        "OMELETTE 13.25",
+        "CLUB SANDWICH 13.95",
+        "COFFEE 2.95",
+        "Subtotal 39.15",
+        "Sales tax 3.23",
+        "Total USD 42.38",
+        "Thank you"
+      ],
+      "notes": [],
+      "review_status": "verified",
+      "right_edges": [
+        293.74,
+        293.74,
+        262.56,
+        322.54,
+        224.76
+      ]
+    },
+    {
+      "amounts": {
+        "currency": "USD",
+        "discount_minor": null,
+        "subtotal_minor": 5439,
+        "tax_minor": 449,
+        "tip_minor": null,
+        "total_minor": 5888
+      },
+      "index": 2,
+      "issues": [],
+      "items": [
+        {
+          "category": null,
+          "description": "Paint Roller",
+          "discount_minor": null,
+          "line_total_minor": 1195,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": null,
+          "description": "Paint Roller",
+          "discount_minor": null,
+          "line_total_minor": 1195,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": null,
+          "description": "Duct Tape",
+          "discount_minor": null,
+          "line_total_minor": 649,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        },
+        {
+          "category": null,
+          "description": "Drill Bit Set",
+          "discount_minor": null,
+          "line_total_minor": 2400,
+          "product_code": null,
+          "quantity": null,
+          "tax_code": null,
+          "unit_price_minor": null
+        }
+      ],
+      "lines": [
+        "HILLSIDE HARDWARE",
+        "Date 2026-08-07",
+        "Currency USD",
+        "PAINT ROLLER 11.95",
+        "PAINT ROLLER 11.95",
+        "DUCT TAPE 6.49",
+        "DRILL BIT SET 24.00",
+        "Subtotal 54.39",
+        "Sales tax 4.49",
+        "Total USD 58.88",
+        "Thank you"
+      ],
+      "notes": [],
+      "review_status": "verified",
+      "right_edges": [
+        299.24,
+        299.24,
+        256.98,
+        292.66
+      ]
+    }
+  ]
+}
