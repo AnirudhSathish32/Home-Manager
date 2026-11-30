@@ -7,7 +7,21 @@ checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-pac
 start_head: 2b1e32f
 baseline_failures: pending  # full suite + browser files on 2b1e32f, run in a detached worktree /tmp/hm-baseline-receipts
 slices:
-  SL-01: {status: todo}
+  SL-01:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: bff0e61
+    end_head: e6f348a  # code 5e8123d, handoff e6f348a
+    verification: >-
+      Orchestrator rerun 2026-11-30: tests/test_receipt_engine.py 158 passed; test_bill_engine, test_paystub_engine,
+      test_table_engine 751 passed; ruff on the four changed files clean; plan hash matches; no protected files touched.
+    notes: >-
+      Retry after the first worker hit a rate limit (its untracked files were finished, not discarded). flat_baseline.json
+      kept (written before any src/ change). The worker rewrote 11 accidentally deleted tests (SC-147 - SC-155, SC-169); an
+      independent read-only check (general-purpose subagent) found them FAITHFUL to the contract, with minor gaps: anchor
+      labels unchecked in sc149/sc150 step 1, heading-word citations checked for RC-ONLINE only, sc154_b checks two anchors
+      not the full list, sc148 does not assert Was/Total column positions. Passed to SL-02 to tighten.
   SL-02: {status: todo}
   SL-03: {status: todo}
   SL-04: {status: todo}
