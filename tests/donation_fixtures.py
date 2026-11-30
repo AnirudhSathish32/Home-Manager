@@ -17,9 +17,10 @@ from test_receipts import make_receipt
 ITEMS = (("LATTE", "3.50"), ("LATTE", "3.50"), ("SANDWICH", "4.50"))
 
 
-# How each file type is drawn and read: (file name extension, who reads it). A phone photo is a JPEG with an EXIF orientation (receipt_worker reads
-# tag 274), a scan a PNG without one, a PDF with text is read from its text layer, a scanned PDF by the fake vision model.
-FORMS = {"scan": ".png", "phone_photo": ".jpg", "native_pdf": ".pdf", "image_pdf": ".pdf"}
+# How each file type is drawn and read: (file name extension, who reads it). A phone photo is a JPEG whose EXIF names its camera (Make and Model,
+# with an orientation), a scan a JPEG without EXIF, an app scan a JPEG with only an orientation (as Genius Scan writes: still a scan), a screenshot
+# a PNG, a PDF with text is read from its text layer, a scanned PDF by the fake vision model (donations.image_source).
+FORMS = {"scan": ".jpg", "phone_photo": ".jpg", "app_scan": ".jpg", "screenshot": ".png", "native_pdf": ".pdf", "image_pdf": ".pdf"}
 
 
 def draw(path, lines, form):
@@ -31,9 +32,11 @@ def draw(path, lines, form):
         make_pdf(path, [None])
         return True
     make_receipt(path, lines)
-    if form == "phone_photo":
+    if form in ("phone_photo", "app_scan"):
         exif = Image.Exif()
-        exif[274] = 1  # Upright: the file is still a phone photo by its tag.
+        exif[274] = 1  # Upright.
+        if form == "phone_photo":
+            exif[271], exif[272] = "Synthetic", "Phone 1"  # Make and Model: a camera took it.
         with Image.open(path) as image:
             image.convert("RGB").save(path, format="JPEG", exif=exif)
     return True
@@ -83,7 +86,7 @@ def _record_file(manager, model, name, lines, outputs, form):
 def _record_rewritten(manager, model, name, lines, outputs, form):
     """_record_file without Inbox's automatic reading and filing: capture, read, rewrite the Inbox file and scan it again (a second version of the
     same document, which stays in the Inbox), then record the version that was read."""
-    assert form in ("scan", "phone_photo"), "the fake vision model reads an image; a text PDF would be read without it"
+    assert form in ("scan", "phone_photo", "app_scan", "screenshot"), "the fake vision model reads an image; a text PDF would be read without it"
     original = model["config"]
     model["config"] = original.model_copy(update={"organize_after_scan": False})
     manager.configure_vision(model["config"])

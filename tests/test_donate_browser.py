@@ -361,7 +361,7 @@ def test_sc15_the_bulk_panel_counts_by_type_adds_in_batches_and_leaves_added_che
         expect(status).to_have_text(f"Added {photos} documents.", timeout=120000)
         expect(page.locator("#donate-bulk-phone_photo")).to_contain_text("0 waiting")
         page.locator("#donate-bulk-all").click()
-        expect(status).to_have_text(f"Added {pdfs + before['kinds']['scan'] + before['kinds']['image_pdf']} documents.", timeout=120000)
+        expect(status).to_have_text(f"Added {pdfs + before['kinds']['scan'] + before['kinds']['screenshot'] + before['kinds']['image_pdf']} documents.", timeout=120000)
         added = len(rows_of(manager))
         page.locator("#donate-bulk-all").click()
         expect(status).to_have_text("Added 0 documents.", timeout=60000)

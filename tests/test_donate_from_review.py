@@ -431,7 +431,7 @@ def test_buildable_refuses_a_pdf_of_more_than_the_workers_page_limit(library, mo
     receipt = record_receipt(manager, model)
     assert manager.donations().buildable("receipt", receipt["record_id"])  # An image, whatever the limit.
     with manager.store.connection() as db:
-        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.png','.pdf') WHERE id=?", (receipt["doc_id"],))
+        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.jpg','.pdf') WHERE id=?", (receipt["doc_id"],))
         db.execute("UPDATE parse_runs SET result_json=json_set(result_json,'$.pages',json('[{\"method\":\"embedded_text\"},{\"method\":\"embedded_text\"}]'))")
     monkeypatch.setattr(module, "MAX_PAGES", 1)
     with pytest.raises(ValueError, match="Only documents of 1 to 1 pages can be donated"):
@@ -750,7 +750,7 @@ def test_sc13_a_file_with_several_receipts_a_confirmed_image_group_and_a_long_pd
                    (first["record_id"],))
         db.execute("INSERT INTO document_groups(id,status,reason,created_at,updated_at) VALUES(1,'confirmed','test','2026-09-22','2026-09-22')")
         db.execute("INSERT INTO document_group_pages(group_id,occurrence_id,page_no) VALUES(1,?,1)", (second["doc_id"],))
-        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.png','.pdf') WHERE id=?", (third["doc_id"],))
+        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.jpg','.pdf') WHERE id=?", (third["doc_id"],))
         db.execute("UPDATE parse_runs SET result_json=json_set(result_json,'$.pages',json('[{\"method\":\"embedded_text\"},{\"method\":\"embedded_text\"}]')) "
                    "WHERE id=(SELECT parse_run_id FROM extraction_runs WHERE id=(SELECT extraction_run_id FROM receipts WHERE id=?))", (third["record_id"],))
     monkeypatch.setattr(module, "MAX_PAGES", 1)
@@ -908,7 +908,7 @@ def test_the_refusal_for_a_rejected_record_reads_cleanly_with_no_double_full_sto
     with pytest.raises(ValueError) as refused:
         exported(manager, [check["id"]])
     # A rejected record drops out of the library title, so the check is named by its organized file name, as the Documents list names it.
-    assert re.fullmatch(r"These can't be donated now: 2026-09-22__Corner_Deli__Receipts__\w+\.png: A rejected record can't be donated\. "
+    assert re.fullmatch(r"These can't be donated now: 2026-09-22__Corner_Deli__Receipts__\w+\.jpg: A rejected record can't be donated\. "
                         r"Remove them from your donation, or check them on the Donate page\.", str(refused.value))
 
 
@@ -939,7 +939,7 @@ def test_two_stale_checks_in_one_export_are_both_named_in_one_refusal(library):
         manager.ledger.review("receipt", receipt["record_id"], "rejected")
     with pytest.raises(ValueError) as refused:
         exported(manager, [check_a["id"], check_b["id"]])
-    assert re.search(r"Corner_Deli\w+\.png: A rejected record", str(refused.value)) and re.search(r"Second_Deli\w+\.png: A rejected record", str(refused.value))
+    assert re.search(r"Corner_Deli\w+\.jpg: A rejected record", str(refused.value)) and re.search(r"Second_Deli\w+\.jpg: A rejected record", str(refused.value))
     assert str(refused.value).count("These can't be donated now") == 1 and export_files(manager) == []
     assert ".." not in str(refused.value) and re.search(r"donated; \S+Second_Deli", str(refused.value))
 

@@ -38,7 +38,7 @@ class CaseInfo(BaseModel):
     donor: str
     bundle_id: str
     document_type: Literal["receipt", "bank_statement", "credit_card_statement", "paystub", "bill"]
-    source_kind: Literal["phone_photo", "scan", "native_pdf", "image_pdf"]
+    source_kind: Literal["phone_photo", "scan", "screenshot", "native_pdf", "image_pdf"]
     answers_from: Literal["review", "check"] = "check"
     pages: int
     redacted: bool

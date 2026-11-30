@@ -142,7 +142,7 @@ in `tests/test_layout_consumers.py`. No configured-model or private-corpus accur
   at least once), and the score spread.
 - **Accuracy always shows its denominator,** e.g. "2 wrong totals out of 18 checked totals". Whole-document success
   counts only fully checked documents.
-- **Strata** by document kind, source kind (phone photo, scan, native PDF), page count and tags, so a weak spot isn't
+- **Strata** by document kind, source kind (phone photo, scan, screenshot, native PDF, scanned PDF), page count and tags, so a weak spot isn't
   averaged away.
 - **Separate sections** for processing failures and timing, kept apart from accuracy.
 - **Small samples.** Few errors in a small sample are not shown as proof that errors are rare.
@@ -495,8 +495,13 @@ and the Donate page's bulk panel build the same finished check; `documents/donat
   account numbers or other details. The list shows a **Not opened** mark and counts them under **Save donation file**;
   the file itself is still saved if you leave them.
 - **By file type.** The Donate page's bulk panel (**Add documents in your ledger**) counts accepted receipts and pay stubs by how they were
-  captured: phone photo, scan, PDF with text and scanned PDF (the same rule that sets Source when you donate, so the
-  counts and the stored types agree). **Add** takes one type and **Add all** every type, in batches so the page
+  captured: phone photo, scan, screenshot, PDF with text and scanned PDF (the same rule that sets Source when you
+  donate, so the counts and the stored types agree). An image is decided from the preserved original's header
+  (`donations.image_source`): a **phone photo** when its EXIF names the camera (Make or Model); a **screenshot** when
+  it says it is one (macOS and iOS write "Screenshot" in the EXIF comment or XMP) or it is a PNG with no camera
+  (Windows' Snipping Tool and Print Screen); otherwise a **scan**, including a JPEG from a scanning app such as
+  Genius Scan, which writes only an orientation. A PDF whose every page was read from its text is a PDF with text;
+  any other PDF is a scanned PDF. Source can still be changed on each check. **Add** takes one type and **Add all** every type, in batches so the page
   stays responsive; a record that can't be donated is listed by name with the reason and the rest go on. Records
   waiting for review aren't counted. Adding changes nothing in your ledger.
 - **The `⋯` menu.** The document page's More actions menu holds the region's action: **Donate** (builds the check),

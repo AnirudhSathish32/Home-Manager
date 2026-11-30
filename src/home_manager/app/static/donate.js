@@ -3,7 +3,7 @@
 // save a donation file the person hands over themselves. A check is a label for testing; it never changes records.
 const DONATE_TYPES = {receipt: "Receipt", bill: "Bill", bank_statement: "Bank statement", credit_card_statement: "Card statement", paystub: "Pay stub",
                       statement: "Statement", income_record: "Pay stub"};
-const DONATE_SOURCES = {phone_photo: "Phone photo", scan: "Scan", native_pdf: "PDF with text", image_pdf: "Scanned PDF"};
+const DONATE_SOURCES = {phone_photo: "Phone photo", scan: "Scan", screenshot: "Screenshot", native_pdf: "PDF with text", image_pdf: "Scanned PDF"};
 const DONATE_FILE_LIMIT = 200;  // What one donation file holds (api.py DonationExport, donations.py MAX_BUNDLE_CASES).
 const DONATE_STATES = [["correct", "Correct"], ["fixed", "Fixed"], ["unchecked", "Not checked"]];
 const PAY_LINE_GROUPS = [["earnings", "Earnings"], ["pre_tax", "Before tax"], ["tax", "Tax"], ["post_tax", "After tax"], ["employer_paid", "Paid by employer"]];

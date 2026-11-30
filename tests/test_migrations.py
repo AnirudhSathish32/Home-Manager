@@ -943,7 +943,7 @@ def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
         before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] for table in tables}
         assert db.execute("PRAGMA user_version").fetchone()[0] == 82
         storage.apply_migrations(db, 82)
-        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST == 83
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 83
         for table, rows in before.items():
             after = [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
             assert [{key: row[key] for key in old} for row, old in zip(after, rows)] == rows and len(after) == len(rows), table
@@ -976,6 +976,49 @@ def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
     finally:
         db.close()
 
+
+
+def test_084_donation_screenshot_keeps_every_check_and_its_id_counter_and_allows_a_screenshot():
+    """Every check is kept column by column (built, exported, opened and a draft alike); the ids carry on above an id freed before the upgrade
+    (AUTOINCREMENT's counter is carried over); 'screenshot' is allowed and an unknown source still isn't; the keys, the index and STRICT stay."""
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        for number, script in MIGRATIONS:
+            if number < 84:
+                db.executescript(script.read_text())
+        blob = "d" * 64
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,1,'t')", (blob,))
+        db.execute("INSERT INTO jobs(id,source_root,status,created_at,updated_at) VALUES('job','r','completed','t','t')")
+        db.execute("INSERT INTO occurrences(source_root,path_key,relative_path,current_hash,first_seen,last_seen,last_job) VALUES('r','a.jpg','a.jpg',?,'t','t','job')", (blob,))
+        insert = ("INSERT INTO donation_checks(document_id,blob_hash,record_type,record_id,document_type,extraction_run_id,extraction_version,proposal_json,answers_json,"
+                  "source_kind,redactions_json,status,created_at,updated_at,built_from,exported_in,exported_at,opened_at) VALUES(1,?,'receipt',?,'receipt','r','v','{}',"
+                  "'{\"a\":1}',?,'[]',?,'t1','t2',?,?,?,?)")
+        db.execute(insert, (blob, 1, "phone_photo", "checked", "review", "donation-0123456789ab.zip", "t3", "t4"))
+        db.execute(insert, (blob, 2, "scan", "draft", None, None, None, None))
+        freed = db.execute(insert, (blob, 3, "native_pdf", "checked", "corrections", None, None, "t5")).lastrowid
+        db.execute("DELETE FROM donation_checks WHERE id=?", (freed,))  # Trashed before the upgrade: its id must still never come back.
+        db.commit()
+        before = [dict(row) for row in db.execute("SELECT * FROM donation_checks ORDER BY id")]
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 83 and len(before) == 2
+        storage.apply_migrations(db, 83)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 84
+        assert [dict(row) for row in db.execute("SELECT * FROM donation_checks ORDER BY id")] == before
+        made = db.execute(insert, (blob, 4, "screenshot", "checked", "review", None, None, None)).lastrowid
+        assert made == freed + 1
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute(insert, (blob, 5, "fax", "checked", None, None, None, None))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            db.execute(insert, (blob, 4, "scan", "checked", None, None, None, None))
+        references = {(row["from"], row["table"], row["to"]) for row in db.execute("PRAGMA foreign_key_list(donation_checks)")}
+        assert references == {("document_id", "occurrences", "id"), ("blob_hash", "blobs", "hash")}
+        assert db.execute("SELECT strict FROM pragma_table_list WHERE name='donation_checks'").fetchone()[0] == 1
+        assert "donation_checks_document" in {row["name"] for row in db.execute("PRAGMA index_list(donation_checks)")}
+        assert not [row for row in db.execute("SELECT name FROM sqlite_master WHERE name='donation_checks_new'")]
+        assert [row["name"] for row in db.execute("SELECT name FROM sqlite_sequence")].count("donation_checks") == 1
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        db.close()
 
 def test_083_the_migration_file_holds_only_columns_and_two_indexes():
     """No UPDATE, INSERT, DELETE or DROP: no stored money changes at upgrade."""

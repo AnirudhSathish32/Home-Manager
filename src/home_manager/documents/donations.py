@@ -16,6 +16,8 @@ import time
 import uuid
 import zipfile
 
+from PIL import Image
+
 from ..core.answers import ANSWERS_FORMAT, CRITICAL, LABELS, ROWS, Answers, check_value, empty_answers, kind_of
 from ..core.formats import extension
 from ..core.jobs import Work
@@ -34,7 +36,7 @@ BUNDLE_FORMAT = "home-manager-donation/1"
 # A bill is a receipt record (docs/money.md "Bills and their lines").
 RECORD_DOCUMENT_TYPES = {"receipt": ("receipt", "bill"), "statement": ("bank_statement", "credit_card_statement"), "income_record": ("paystub",)}
 RECORD_TABLES = {"receipt": "receipts", "statement": "statements", "income_record": "income_records"}
-SOURCE_KINDS = ("phone_photo", "scan", "native_pdf", "image_pdf")
+SOURCE_KINDS = ("phone_photo", "scan", "screenshot", "native_pdf", "image_pdf")
 ORIGINAL_EXTENSIONS = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".pdf": "pdf"}
 DONOR = re.compile(r"[a-z0-9-]{1,16}")
 MAX_BOXES, MAX_BUNDLE_CASES = 50, 200
@@ -46,12 +48,36 @@ def utc_stamp():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def source_kind(is_pdf, methods, exif_orientation):
+CAMERA_TAGS = (271, 272)  # EXIF Make and Model.
+EXIF_IFD, USER_COMMENT = 0x8769, 37510
+
+
+def image_source(path):
+    """How an image was captured, from the preserved original's header (docs/evals.md "Donating from the document page"): phone_photo when its EXIF
+    names the camera (Make or Model); screenshot when it says it is one (macOS and iOS write "Screenshot" in its EXIF comment or XMP) or it is a
+    PNG with no camera (Windows' Snipping Tool and Print Screen); otherwise scan, as a scanning app such as Genius Scan writes a JPEG with only an
+    orientation. An unreadable image is a scan."""
+    try:
+        with Image.open(path) as image:
+            exif = image.getexif()
+            if any(str(exif.get(tag) or "").strip(" \x00") for tag in CAMERA_TAGS):
+                return "phone_photo"
+            comment = exif.get_ifd(EXIF_IFD).get(USER_COMMENT) or b""
+            marks = (comment.decode("latin-1") if isinstance(comment, bytes) else str(comment)) + str(image.info.get("XML:com.adobe.xmp", ""))
+            if "screenshot" in marks.lower() or image.format == "PNG":
+                return "screenshot"
+            return "scan"
+    except Exception as exc:
+        log_failure(log, "donation image source", exc)
+        return "scan"
+
+
+def source_kind(is_pdf, methods, image):
     """How a document was captured, the eval report's file-type stratum: a PDF whose pages all came from embedded text is native_pdf, any other PDF
-    image_pdf, an image with an EXIF orientation phone_photo, any other image a scan. One rule for start(), donate() and the bulk counts."""
+    image_pdf, an image as image_source says (`image`: its kind, or None for a scan). One rule for start(), donate() and the bulk counts."""
     if is_pdf:
         return "native_pdf" if methods and all(method == "embedded_text" for method in methods) else "image_pdf"
-    return "phone_photo" if exif_orientation is not None else "scan"
+    return image or "scan"
 
 
 def accepted(db, record_type, record_id):
@@ -168,7 +194,7 @@ class Donations:
         parse = self.receipts.get(run["parse_run_id"])
         is_pdf = extension(document["relative_path"]) == ".pdf"
         pages = (parse["result"] or {}).get("pages") or []
-        kind_of_source = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
+        kind_of_source = source_kind(is_pdf, [page.get("method") for page in pages], None if is_pdf else image_source(self.store.blob_path(row["blob_hash"])))
         options = json.loads(run["config_json"])
         stamp = now()
         with self.store.connection() as db:
@@ -278,7 +304,7 @@ class Donations:
         parse = self.receipts.get(run["parse_run_id"])
         is_pdf = extension(document["relative_path"]) == ".pdf"
         pages = (parse["result"] or {}).get("pages") or []
-        found_kind = source_kind(is_pdf, [page.get("method") for page in pages], (parse["result"] or {}).get("exif_orientation"))
+        found_kind = source_kind(is_pdf, [page.get("method") for page in pages], None if is_pdf else image_source(self.store.blob_path(row["blob_hash"])))
         options = json.loads(run["config_json"])
         stamp = now()
         try:
@@ -397,7 +423,7 @@ class Donations:
                 kinds = RECORD_DOCUMENT_TYPES[record_type]
                 matching = "json_extract(e.result_json,'$.normalized.document_type')=r.document_kind AND " if record_type == "receipt" else ""
                 for row in db.execute(
-                        "SELECT r.id,r.document_id,o.relative_path,json_extract(p.result_json,'$.exif_orientation') AS exif,"
+                        "SELECT r.id,r.document_id,r.blob_hash,o.relative_path,"
                         "CASE WHEN lower(o.relative_path) LIKE '%.pdf' THEN (SELECT json_group_array(json_extract(g.value,'$.method')) "
                         "FROM json_each(p.result_json,'$.pages') g) END AS methods "
                         f"FROM {RECORD_TABLES[record_type]} r JOIN occurrences o ON o.id=r.document_id JOIN extraction_runs e ON e.id=r.extraction_run_id "
@@ -413,12 +439,13 @@ class Donations:
                     if suffix not in ORIGINAL_EXTENSIONS or row["document_id"] in grouped:
                         continue
                     found.append({"record_type": record_type, "id": row["id"], "document_id": row["document_id"],
-                                  "kind": source_kind(suffix == ".pdf", json.loads(row["methods"] or "[]"), row["exif"])})
+                                  "kind": source_kind(suffix == ".pdf", json.loads(row["methods"] or "[]"),
+                                                      None if suffix == ".pdf" else image_source(self.store.blob_path(row["blob_hash"])))})
             names = self.names(db, [record["document_id"] for record in found])
         return [{**record, "name": names[record.pop("document_id")]} for record in found]
 
     def reviewed_counts(self):
-        """{"kinds": {phone_photo, scan, image_pdf, native_pdf: accepted records}}."""
+        """{"kinds": {each of SOURCE_KINDS: accepted records}}."""
         kinds = dict.fromkeys(SOURCE_KINDS, 0)
         for record in self.reviewed_candidates():
             kinds[record["kind"]] += 1
@@ -430,7 +457,7 @@ class Donations:
         safe). A record that fails goes to skipped with its document's name and a plain reason, and the batch goes on. Returns {added, skipped, next
         (the last record tried, or None), remaining (eligible records after it)}."""
         if source_kind is not None and source_kind not in SOURCE_KINDS:
-            raise ValueError("Choose phone photo, scan, PDF with text or scanned PDF.")
+            raise ValueError("Choose phone photo, scan, screenshot, PDF with text or scanned PDF.")
         started = time.monotonic()
         added, skipped, last = 0, [], None
         for record in self.reviewed_candidates(after):
@@ -594,7 +621,7 @@ class Donations:
             if fields or rows is not None or rows_state is not None or rows_complete is not None:
                 raise ValueError("This check follows your review. Choose Edit answers here to check it field by field.")
             if source_kind is not None and source_kind not in SOURCE_KINDS:
-                raise ValueError("Choose phone photo, scan, PDF with text or scanned PDF.")
+                raise ValueError("Choose phone photo, scan, screenshot, PDF with text or scanned PDF.")
             boxes = self.boxes(redactions, check_id) if redactions is not None else json.loads(row["redactions_json"])
             with self.store.connection() as db:
                 db.execute("UPDATE donation_checks SET source_kind=?,redactions_json=?,updated_at=? WHERE id=?",
@@ -632,7 +659,7 @@ class Donations:
         if finish and not checked.checked_fields() and checked.rows_state == "unchecked":
             raise ValueError("Mark at least one field correct or fixed before finishing the check.")
         if source_kind is not None and source_kind not in SOURCE_KINDS:
-            raise ValueError("Choose phone photo, scan, PDF with text or scanned PDF.")
+            raise ValueError("Choose phone photo, scan, screenshot, PDF with text or scanned PDF.")
         boxes = self.boxes(redactions, check_id) if redactions is not None else json.loads(row["redactions_json"])
         status = "checked" if finish else row["status"]
         with self.store.connection() as db:

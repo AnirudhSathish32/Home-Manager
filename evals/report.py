@@ -25,7 +25,7 @@ SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
 STATUSES = ("ok", "split", "no_record", "extract_failed", "not_extracted", "read_failed", "not_read", "not_captured", "timeout",
             "load_fail", "error")
-SOURCE_KINDS = ("phone_photo", "scan", "native_pdf", "image_pdf")
+SOURCE_KINDS = ("phone_photo", "scan", "screenshot", "native_pdf", "image_pdf")
 PAGE_BUCKETS = ("1", "2-3", "4+")
 ROW_COUNTS = ("scored", "expected", "predicted", "matched", "missing", "extra", "duplicate", "description_errors")
 READERS = ("legacy", "engine")  # The old statement reader and the table engine (docs/evals.md "The two table readers").
