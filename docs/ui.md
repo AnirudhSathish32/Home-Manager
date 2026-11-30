@@ -395,7 +395,7 @@ returns to the list with its filters, page and scroll position.
     `doc2Steps` runs). On a receipt or bill it is a row edit like Correct, so it shows only while the record's **Correct…** is open. On a
     pay stub it shows directly, except on one you confirmed, where it waits for **Correct…** (the decision's open and close show and
     hide it and remove its form by id, so a pay line's own open Correct form stays as it is). It opens `#doc2-add-line-form` under the
-    table: a receipt takes Item, Line total, Qty, Unit price; a bill Line, Amount, Line holder; a pay stub Description, Group, This
+    table: a receipt takes Item, Code, Line total, Qty, Unit price; a bill Line, Amount, Line holder; a pay stub Description, Group, This
     period, Year to date; each takes Why (optional). Money is typed text, sent as typed; the server's message for a refusal shows in
     the form, which keeps its values. One key goes with each opened form, so Save pressed twice adds one line. Save adds the line and shows
     "Line added." with **Undo**; Esc and Cancel close the form and focus **Add a line**; closing Correct… closes it too.
@@ -406,7 +406,10 @@ returns to the list with its filters, page and scroll position.
     added: …" (before → after) or "Removed line: …" with the line as the server worded it, and, while it is the latest entry for that
     line, **Undo** (`.history-undo`) on the latest version, not in Trash and not on a rejected record. On a record you confirmed Undo
     asks first ("This record is confirmed. Undo this change to its lines?"), since this tab has no Correct… to open. Other entries
-    have no Undo here.
+    have no Undo here. A receipt or bill with more than one extraction then lists **Earlier extractions** (`doc2Extractions`): each
+    run's time, extraction version and total, "recorded now" on the current one, why one can't be restored, and **Restore**, which
+    asks first. Restore isn't offered on a confirmed or rejected record, an earlier version or in Trash
+    ([money](money.md#restoring-an-earlier-extraction)).
   - **Details:** where the file is, versions and how the text was read.
 - **Donation region.** `#doc2-donate`, under the header and outside the pinned decision, for a receipt, bill or pay
   stub on its latest version and not in Trash (nothing in the family view or a shared session). One secondary action by

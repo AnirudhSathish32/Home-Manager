@@ -423,7 +423,7 @@ reading the document again.
   zero, and prices are entered positive. Each field is kept by printed position across re-readings, the price refreshes
   category shares and the item-sum warning, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
 - **Lines you add (receipts and bills):** `POST /api/receipts/{id}/items` with `key` (32 lower-case hex characters, one per opened
-  form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity` and `unit_price` on a
+  form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity`, `unit_price` and `product_code` (the item code, up to 60 characters) on a
   receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
   answers `{record, correction_ids}`; the same key again adds nothing and answers with no `correction_ids`, so a double click or a
   retry adds one line, while two keys add two identical lines on purpose. Refused with a message, and nothing saved: a missing
@@ -521,6 +521,23 @@ The record view (`GET /api/finance/records/{type}/{id}`) lists `correctable`: ea
 value and choices. A statement's rows list their own. With `?figures=1` it also returns what a receipt counts as (its
 `split.receipt` figure) and counts in (each category's month), and a statement's account balance when it's the
 account's latest.
+
+## Restoring an earlier extraction
+
+Extract again rewrites a receipt or bill in place, but every extraction run keeps the result it recorded (`extraction_runs`), so an
+earlier one can be recorded again (`ledger.earlier_extractions`, `ledger.restore_extraction`).
+- `GET /api/receipts/{id}/extractions` lists the record's document version's succeeded extractions, newest first: `run_id`,
+  `created_at`, `extraction_version`, the `total` it read, `recorded` (the one recorded now) and `restorable`, with `why` when not
+  (read as the other of receipt and bill, a file read as several receipts or bills, or nothing recorded).
+- `POST /api/receipts/{id}/extractions/{run_id}/restore` records that result again through the same publication as Extract again,
+  so your corrections, the lines you added and the items you worked on stay on top, and a gift card is counted as it was read
+  ([Gift cards](#gift-cards)). The record waits for your Confirm with the review note "Restored the extraction of <date>
+  (<version>); check it and Confirm.", and History gets that note as a review entry.
+- All or nothing. Refused with a message, nothing changed: a record you confirmed (send it back to review first) or rejected, a
+  document in Trash or an earlier version, the run recorded now, a run of another document version, one that isn't restorable, and
+  a result saved in a shape this version can't record ("This extraction was saved by an older version of the app and can't be
+  recorded again.").
+- Not built: restoring one segment of a file holding several receipts or bills.
 
 ## New statements wait for you
 

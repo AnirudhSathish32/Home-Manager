@@ -897,7 +897,10 @@ function doc2AddLineForm(state, record, type, kind) {
     if (max) input.maxLength = max;
     box.append(caption, input); form.append(box); inputs[name] = input;
   };
-  if (kind === "receipt") { field("description", "Item", {max: 200}); field("price", "Line total", {money: true}); field("quantity", "Qty"); field("unit_price", "Unit price", {money: true}); }
+  if (kind === "receipt") {
+    field("description", "Item", {max: 200}); field("product_code", "Code", {max: 60}); field("price", "Line total", {money: true});
+    field("quantity", "Qty"); field("unit_price", "Unit price", {money: true});
+  }
   else if (kind === "bill") { field("description", "Line", {max: 200}); field("price", "Amount", {money: true}); field("line_holder", "Line holder", {max: 80}); }
   else {
     field("description", "Description", {max: 200});
@@ -1134,4 +1137,42 @@ async function doc2History(state) {
     await doc2Changed(state);
   };
   host.replaceChildren(element("h3", "Changes"), historyList(entries, {onUndo}));
+  if (state.type === "receipt") {
+    const earlier = await api(`/api/receipts/${record.id}/extractions`);
+    if (doc2 === state && earlier.length > 1) host.append(doc2Extractions(state, earlier, undoable && !confirmed && record.review_status !== "rejected", confirmed));
+  }
+}
+// A receipt's or bill's earlier extractions (docs/money.md "Restoring an earlier extraction"): each with the total it read, and Restore,
+// which records it again with your corrections kept on top. Not on a record you confirmed (send it back to review first) or rejected.
+function doc2Extractions(state, runs, open, confirmed) {
+  const section = element("section", "", "doc2-extractions"), list = element("ul", "", "finance-list");
+  section.append(element("h3", "Earlier extractions"),
+                 element("p", confirmed ? "This record is confirmed, so it keeps what it holds. Send it back to review to restore an earlier extraction."
+                                        : "Restore records an earlier extraction again. Your corrections and added lines stay, and the record waits for your Confirm.",
+                         "muted small"));
+  for (const run of runs) {
+    const item = element("li", "", "doc2-extraction"); item.dataset.run = run.run_id;
+    item.append(element("span", `${new Date(run.created_at).toLocaleString()} · ${run.extraction_version}`),
+                element("span", " · Total ", "muted"), amount(run.total?.display || "—", {signed: false}));
+    if (run.recorded) item.append(element("span", " · recorded now", "muted"));
+    else if (!run.restorable) item.append(element("span", ` · ${run.why}`, "muted small"));
+    else if (open) {
+      const button = element("button", "Restore", "link-button"); button.type = "button";
+      button.setAttribute("aria-label", `Restore the extraction of ${new Date(run.created_at).toLocaleString()}`);
+      button.addEventListener("click", async () => {
+        if (!await confirmAction({title: "Restore this extraction?", confirmLabel: "Restore",
+                                  message: "Its values replace the ones recorded now. Your corrections and added lines stay, and the record waits for your Confirm."})) return;
+        button.disabled = true;
+        try {
+          await api(`/api/receipts/${state.record.id}/extractions/${encodeURIComponent(run.run_id)}/restore`, {method: "POST"});
+          notice("Earlier extraction restored. Check it and Confirm.");
+          await doc2Changed(state);
+        } catch (failure) { button.disabled = false; notice(failure.message, true); }
+      });
+      item.append(document.createTextNode(" "), button);
+    }
+    list.append(item);
+  }
+  section.append(list);
+  return section;
 }
