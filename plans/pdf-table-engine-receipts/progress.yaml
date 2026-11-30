@@ -1,0 +1,20 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: pdf-table-engine-receipts
+plan_sha256: a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffdeb09
+session_plan_hash: a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffdeb09
+spec_sha256: 2d34e34c39cee8b7b39274d34865d482c83f0b3df66abf44533cd39c63936eed
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages, sequential workers in this checkout
+start_head: 2b1e32f
+baseline_failures: pending  # full suite + browser files on 2b1e32f, run in a detached worktree /tmp/hm-baseline-receipts
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
+  SL-08: {status: todo}
+  SL-09: {status: todo}
+  SL-10: {status: todo}
+  SL-11: {status: todo}
