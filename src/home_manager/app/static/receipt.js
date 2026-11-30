@@ -159,6 +159,27 @@ function billLineFacts(row, find) {
   if (details.usage?.text) fact(details.usage.text, details.usage, "usage");
   return facts;
 }
+// A receipt paid partly by gift card, under its printed Total: each gift card, then what was paid, which opens how it's
+// worked out (docs/money.md "Gift cards"). Every amount is the server's.
+function paidRows(foot, record, before, after, find, correctField) {
+  const row = (label, value, className) => {
+    const tr = element("tr", "", className), name = element("th", label); name.scope = "row"; name.colSpan = before;
+    const cell = element("td", "", "numeric"); cell.dataset.col = "line_total"; cell.append(value);
+    const actions = element("td"); actions.colSpan = after;
+    tr.append(name, cell, actions); foot.append(tr);
+    return actions;
+  };
+  record.tenders.forEach((tender, index) => {
+    if (!tender.deduction) return;  // Only a gift card takes money off the total.
+    const actions = row(`Gift card${tender.last_four ? ` ****${tender.last_four}` : ""}`, amount(tender.deduction, {signed: false}), "receipt-gift-card");
+    if (tender.locator?.line_ids?.length) actions.append(sourceButton(tender.locator.line_ids, find));
+    if (correctField) {
+      const button = element("button", "Correct", "link-button doc2-row-edit"); button.type = "button"; button.setAttribute("aria-label", "Correct gift card");
+      button.addEventListener("click", () => correctField(`detail:tenders.${index + 1}.amount`)); actions.append(button);
+    }
+  });
+  row("Paid", figure(record.paid_summary.paid, {size: "inline", signed: false}), "receipt-paid");
+}
 // A kinded bill's rows under its lines (Ledger.bill_summary): carried amounts, the earlier balance or what isn't
 // accounted for, then the amount due last under a rule. Every amount is the server's.
 function billSummaryRows(foot, record, find, correctField) {
@@ -428,6 +449,7 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
         button.addEventListener("click", () => correctField(field)); actions.append(button);
       }
       tr.append(name, value, actions); foot.append(tr);
+      if (field === "total" && record.paid_summary) paidRows(foot, record, before, after, find, correctField);
       // When the tax lines set the shares, each is listed under Tax in the order the receipt prints them (the record's order).
       if (field === "tax" && record.tax_lines_used) {
         for (const line of record.tax_lines.filter(line => line.code)) foot.append(taxLineRow(line, before, after, find));

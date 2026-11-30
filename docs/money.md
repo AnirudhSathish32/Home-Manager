@@ -328,7 +328,9 @@ A gift card is a way of paying, not a discount (`finance/ledger.py` `refresh_pai
 keeps its printed total (`printed_total_minor`) and counts its **amount paid**, the printed total less the gift cards,
 in `total_minor`, so spending, budgets, category splits (each category scaled to keep its proportion) and the card or
 bank line it is matched to all use what was actually charged. The page shows "Total 8.55 · Gift card −5.00 · Paid 3.55",
-and Paid opens its trace (`receipt.paid`).
+and Paid opens its trace (`receipt.paid`). The item table's footer shows the same under its printed Total: a "Gift card"
+row per gift card (its server-formatted deduction, with Find and Correct) and a "Paid" row under a rule
+(`receipt.js` `paidRows`). Tenders are read on every receipt kind ([documents](documents.md)).
 - Deductions larger than the total count the printed total, with a note, until you correct them. A gift card on a
   return isn't handled: the signed total counts, with a note.
 - Correcting the gift card amount, the total or sale or return works the amount paid out again. When it no longer equals

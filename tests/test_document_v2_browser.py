@@ -148,6 +148,10 @@ def test_document_forms_show_printed_details_and_change_the_kind(tmp_path):
         expect(items).to_contain_text("BOTTLE DEPOSIT")
         expect(items).to_contain_text("BAG FEE")
         expect(items).not_to_contain_text("GIFT CARD")
+        # Under the table's printed Total: the gift card taken off, then Paid (receipt.js paidRows).
+        expect(table.locator("tfoot tr.receipt-gift-card")).to_contain_text("Gift card ****5555")
+        expect(table.locator("tfoot tr.receipt-gift-card")).to_contain_text("−5.00")
+        expect(table.locator("tfoot tr.receipt-paid")).to_contain_text("3.55")
         paid = page.locator(".doc2-paid-line")
         expect(paid).to_contain_text("Total")
         expect(paid).to_contain_text("8.55")

@@ -93,7 +93,8 @@ def test_sc01_a_fuel_receipt_is_read_with_the_fuel_form(tmp_path, local_model):
         schema = next(request for request in local_model["requests"] if request["response_format"]["json_schema"]["name"] == "ReceiptFuelSummary")
         properties = schema["response_format"]["json_schema"]["schema"]["properties"]
         assert {"volume", "volume_unit", "price_per_unit", "fuel_grade", "pump_number", "fuel_amount"} <= set(properties)
-        assert not {"gratuity", "tenders", "savings_total", "party_size"} & set(properties)  # FR-03: no other kind's fields.
+        assert not {"gratuity", "savings_total", "party_size"} & set(properties)  # FR-03: no other kind's fields.
+        assert "tenders" in properties  # How it was paid is read on every kind (docs/money.md "Gift cards").
         assert row["receipt_kind"] == "fuel" and record["review_status"] == "verified" and record["review_source"] == "automatic", record["issues"]
         details = details_of(row)
         assert (details["volume"]["text"], details["volume"]["unit"], details["price_per_unit"]["text"]) == ("10.312", "gallon", "3.459")
@@ -430,6 +431,34 @@ def test_sc04_f_no_gift_card_counts_the_total_as_today(tmp_path, local_model):
     lines[-1] = "EBT SNAP 8.55"
     with read_receipt(tmp_path, local_model, lines, grocery_replies(lines)) as (_, _run, record, row):
         assert (row["total_minor"], row["printed_total_minor"], record["review_status"]) == (855, None, "verified")
+
+
+# A warehouse receipt with no grocery clues, paid partly by a shop card: read with the general form.
+SHOP_CARD_RECEIPT = ["SYNTH WAREHOUSE", "2026-10-03", "KS ORG BROCCOLI 9.89", "SILK ORG ALMOND 42.75", "SUBTOTAL 52.64", "TAX 1.97",
+                     "TOTAL 54.61", "SHOP CARD XXXXXXXX7572 AMOUNT: $40.00", "VISA ****4242 14.61"]
+
+
+def test_a_gift_card_on_a_general_receipt_is_read(tmp_path, local_model):
+    """A gift card is read on any receipt kind, not only grocery: the printed total is kept and what was paid counts."""
+    lines = SHOP_CARD_RECEIPT
+    shop, visa = lines[7], lines[8]
+    summary = {"subtotal": amount_on(lines, "SUBTOTAL"), "tax": amount_on(lines, "TAX "), "total": amount_on(lines, "TOTAL "),
+               "card_last_four": value(lines, "4242", visa, "4242"),
+               "tenders": [{"tender_type": "gift_card", "amount": "40.00", "last_four": "7572", "evidence": cite(lines, shop)},
+                           {"tender_type": "card", "amount": "14.61", "last_four": "4242", "evidence": cite(lines, visa)}]}
+    replies = receipt_replies(lines, "general", "Synth Warehouse", "SYNTH WAREHOUSE", "2026-10-03", summary,
+                              [item(lines, "KS ORG BROCCOLI", lines[2], "9.89"), item(lines, "SILK ORG ALMOND", lines[3], "42.75")],
+                              category="groceries")
+    with read_receipt(tmp_path, local_model, lines, replies) as (manager, _run, record, row):
+        assert row["receipt_kind"] == "general" and asked(local_model).count("ReceiptSummary") == 1
+        assert [(tender["tender_type"], tender["minor"], tender["last_four"]) for tender in details_of(row)["tenders"]] == [
+            ("gift_card", 4000, "7572"), ("card", 1461, "4242")]
+        assert (row["subtotal_minor"], row["printed_total_minor"], row["total_minor"]) == (5264, 5461, 1461)
+        # The totals table's Gift card row: the server's signed deduction (receipt.js paidRows).
+        assert [tender["deduction"]["display"] for tender in record["tenders"] if tender["deduction"]] == ["-40.00 USD"]
+        assert record["paid_summary"]["paid"]["minor"] == 1461 and record["paid_summary"]["counted"]
+        with manager.store.connection() as db:
+            assert check_ledger(db) == []
 
 
 def test_sc04_a_gift_card_on_a_return_is_not_handled(tmp_path, local_model):

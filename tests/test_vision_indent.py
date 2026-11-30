@@ -26,7 +26,7 @@ from dining_receipt_fixtures import (
     vision_lines,
 )
 from home_manager.app.manager import Manager
-from home_manager.documents.extraction import EXTRACTION_VERSION, KIND_ROWS, SIDE_LINES_RULE
+from home_manager.documents.extraction import EXTRACTION_VERSION, KIND_ROWS, LABELS, SIDE_LINES_RULE
 from home_manager.documents.pdf_reader import GROUP_VERSION, GROUP_VERSIONS, LAYOUT_PDF_VERSIONS, PDF_VERSION, PDF_VERSIONS
 from home_manager.library.scanner import ScanLimits
 from home_manager.models.vision import VISION_VERSION
@@ -401,21 +401,47 @@ def masked(requests, old_text, new_text):
     return json.loads(text)
 
 
+# v58 reads tenders on every receipt kind (docs/money.md "Gift cards"): its row sentence, and the summary form's field and sentence.
+PAYMENT_ROW_RULE = " Never list a gift card, EBT or any other payment as an item."
+TENDERS_TAIL = LABELS["receipt"].split("without the # sign", 1)[1]
+
+
+def with_tenders(capture, requests):
+    """The capture as v58 sends it: each prompt naming the receipt's fields gains the tenders sentence, and each receipt summary
+    request the tenders field in its schema, and nothing else (checked against today's request)."""
+    today = []
+    for old, new in zip(capture, requests):
+        old = json.loads(json.dumps(old))
+        prompt = old["messages"][0]["content"]
+        assert prompt.count("without the # sign)") <= 1
+        old["messages"][0]["content"] = prompt.replace("without the # sign)", "without the # sign" + TENDERS_TAIL)
+        if "tenders" in json.dumps(new["response_format"]):
+            schema = json.loads(json.dumps(new["response_format"]["json_schema"]["schema"]))
+            schema["properties"].pop("tenders")
+            schema.get("$defs", {}).pop("Tender")
+            schema["required"] = [name for name in schema.get("required", []) if name != "tenders"] or schema.pop("required")
+            assert schema == old["response_format"]["json_schema"]["schema"]  # tenders is the only new field.
+            old["response_format"] = new["response_format"]
+        today.append(old)
+    return today
+
+
 def test_sc12_step3_and_e_an_old_reading_sends_today_s_requests_but_for_the_row_instruction(tmp_path, local_model):
     """D28, D33: Extract again from the R6, P3 and G2 runs with B0 sends the same requests as the SL-01 capture (made by v56): the
     `lines` payloads byte for byte, the rest byte for byte once the row instruction (today's text; the new text) is masked."""
     ids = {"R6": image_id, "P3": pdf_id, "G2": group_id}
     old_text = CAPTURES["row_instruction"].read_text(encoding="utf-8")
     assert old_text.startswith(" Missing fields are null; never assume a quantity of one.") and old_text.endswith(KIND_ROWS["dining"])
-    new_text = old_text[:-len(KIND_ROWS["dining"])] + SIDE_LINES_RULE + KIND_ROWS["dining"]  # FR-22's sentence closes the common part.
+    # FR-22's sentence closes the common part, after v58's payment sentence.
+    new_text = old_text[:-len(KIND_ROWS["dining"])] + PAYMENT_ROW_RULE + SIDE_LINES_RULE + KIND_ROWS["dining"]
     for kind in ("R6", "P3", "G2"):
         manager, doc_id, old_id = old_library(tmp_path / kind, local_model, kind)
         try:
             start_reasoning(manager, local_model)
             _, replies = breakfast_stub("B0", ids[kind])[1:]
             run, requests = record(manager, local_model, doc_id, old_id, replies)
-            capture = json.loads(CAPTURES["requests"][kind].read_text(encoding="utf-8"))
-            assert run["prompt_version"] == EXTRACTION_VERSION and EXTRACTION_VERSION == "typed-extraction-v57-dining-indent"
+            capture = with_tenders(json.loads(CAPTURES["requests"][kind].read_text(encoding="utf-8")), requests)
+            assert run["prompt_version"] == EXTRACTION_VERSION and EXTRACTION_VERSION == "typed-extraction-v58-tenders-every-receipt"
             # Same number of requests, in the same order.
             names = [request["response_format"]["json_schema"]["name"] for request in requests]
             assert names == [request["response_format"]["json_schema"]["name"] for request in capture] and len(names) == 7
