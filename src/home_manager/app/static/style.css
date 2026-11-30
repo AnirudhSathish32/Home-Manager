@@ -1256,6 +1256,8 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 .doc2-add-form input, .doc2-add-form select { width: 100%; min-width: 0; }
 .doc2-readings { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .doc2-readings .field, .doc2-readings select { width: 100%; max-width: 420px; }
+/* A receipt's earlier extractions under its Changes (document_v2.js doc2Extractions). */
+.doc2-extractions { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 #doc2-telemetry { overflow-wrap: anywhere; font-size: var(--text-xs); margin: 0; }
 @media (max-width: 1179px) { .doc2-body { grid-template-columns: minmax(0, 40fr) minmax(0, 60fr); } }
 @media (max-width: 899px) {

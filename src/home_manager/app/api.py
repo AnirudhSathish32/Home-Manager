@@ -246,6 +246,7 @@ class AddItemInput(BaseModel):
     price: str | None = Field(default=None, max_length=200)
     quantity: str | None = Field(default=None, max_length=200)
     unit_price: str | None = Field(default=None, max_length=200)
+    product_code: str | None = Field(default=None, max_length=200)
     line_holder: str | None = Field(default=None, max_length=2000)
     reason: str | None = Field(default=None, max_length=2000)
 
@@ -1086,11 +1087,24 @@ def create_app(control: Path | None = None, token: str | None = None,
         store()
         return manager().ledger.set_item_category(receipt_id, position, value.category)
 
+    @app.get("/api/receipts/{receipt_id}/extractions")
+    def earlier_extractions(receipt_id: int):
+        """This receipt's or bill's document version's extractions, newest first, and which can be recorded again (docs/money.md
+        "Restoring an earlier extraction")."""
+        store()
+        return manager().ledger.earlier_extractions(receipt_id)
+
+    @app.post("/api/receipts/{receipt_id}/extractions/{run_id}/restore")
+    def restore_extraction(receipt_id: int, run_id: str):
+        """Record an earlier extraction again; corrections stay on top and the record waits for Confirm."""
+        store()
+        return manager().ledger.restore_extraction(receipt_id, run_id)
+
     @app.post("/api/receipts/{receipt_id}/items")
     def add_receipt_item(receipt_id: int, value: AddItemInput):
         """Add a line the model missed to a receipt or bill; it goes after the read lines (docs/money.md "Corrections")."""
         store()
-        fields = {name: getattr(value, name) for name in ("description", "price", "quantity", "unit_price", "line_holder")}
+        fields = {name: getattr(value, name) for name in ("description", "price", "quantity", "unit_price", "product_code", "line_holder")}
         return manager().ledger.add_item(receipt_id, value.key, fields, value.reason)
 
     @app.patch("/api/receipts/{receipt_id}/items/{position}")

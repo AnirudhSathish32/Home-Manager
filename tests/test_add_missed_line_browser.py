@@ -78,12 +78,16 @@ def open_form(page, expect):
     return form
 
 
-def add_receipt_line(page, expect, description="Bag fee", price="0.50"):
+def add_receipt_line(page, expect, description="Bag fee", price="0.50", code=None):
     form = open_form(page, expect)
     form.get_by_label("Item").fill(description)
+    if code:
+        form.get_by_label("Code").fill(code)
     form.get_by_label("Line total").fill(price)
     form.get_by_role("button", name="Save").click()
     expect(page.locator("tr[data-added]", has_text=description)).to_be_visible()
+    if code:
+        expect(page.locator("tr[data-added]", has_text=description).locator("td[data-col=code]")).to_have_text(code)
 
 
 def confirm_dialog(page, expect, accept):
@@ -110,7 +114,7 @@ def test_sc02_sc01_sc05_sc06_a_receipt_takes_a_line_keeps_it_when_read_again_and
         expect(add).to_be_hidden()
         correct.click()
         expect(add).to_be_visible()
-        add_receipt_line(page, expect)
+        add_receipt_line(page, expect, code="0071057")
         row = page.locator("tr[data-added]")
         expect(row).to_have_count(1)
         expect(row).to_contain_text("Added by you")

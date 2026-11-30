@@ -151,6 +151,20 @@ def test_the_added_line_is_a_row_like_any_other_in_the_split_the_item_table_and_
         reopened.close()
 
 
+def test_an_added_receipt_line_keeps_its_item_code_and_undo_removes_it(client):
+    api, manager, docs = client
+    rid = receipt(manager.ledger, docs["r1.png"])
+    answer = add(api, rid, 1, description="KS ORG BROCI", price="9.89", product_code=" 1217608 ")
+    assert answer.status_code == 200
+    added = answer.json()["record"]["items"][-1]
+    assert (added["description"], added["product_code"], added["added"]) == ("KS ORG BROCI", "1217608", True)
+    [(_, _, stored, _, _)] = chain(manager.store, rid)
+    assert json.loads(stored)["product_code"] == "1217608"
+    undone = api.post(f"/api/finance/records/receipt/{rid}/corrections/undo", json={"ids": answer.json()["correction_ids"]})
+    assert undone.status_code == 200 and [row[1] for row in items_of(manager.store, rid)] == ["EGGS", "SOAP"]
+    assert_ledger_healthy(manager.store)
+
+
 def reopened_record(store, receipt_id):
     from home_manager.finance.ledger import Ledger
     return Ledger(store).record("receipt", receipt_id)
@@ -261,6 +275,7 @@ def test_od4_a_return_receipts_warning_follows_its_negative_lines(client):
     ({"line_holder": "Sam"}, "A receipt's line has no line holder."),
     ({"quantity": "lots"}, "Enter the quantity as a number"),
     ({"unit_price": "-1.00"}, "positive amount"),
+    ({"product_code": "1" * 61}, "Keep the code to 60 characters or fewer."),
 ])
 def test_fr01_a_receipt_line_that_is_invalid_is_refused_and_nothing_is_saved(client, fields, message):
     api, manager, docs = client
@@ -278,6 +293,7 @@ def test_fr01_a_bill_line_takes_no_quantity_or_unit_price_and_a_short_line_holde
     before = state_of(manager.store, rid)
     for fields, message in (({"quantity": "2"}, "A bill's line takes a description, an amount and a line holder."),
                             ({"unit_price": "1.00"}, "A bill's line takes a description, an amount and a line holder."),
+                            ({"product_code": "1217608"}, "A bill's line takes a description, an amount and a line holder."),
                             ({"line_holder": "x" * 81}, "Keep the line holder to 80 characters or fewer.")):
         answer = add(api, rid, 1, "Parking", "25.00", **fields)
         assert answer.status_code == 400 and message in answer.json()["detail"]

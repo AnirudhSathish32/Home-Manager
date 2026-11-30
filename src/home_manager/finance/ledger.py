@@ -3557,6 +3557,73 @@ class Ledger:
     # A line the model missed is a row after the read lines, with a chain of corrections of its own on the record (field
     # "added_line:<key>"), so a later reading never mistakes it for a read line, whose corrections are kept by printed position.
 
+    # Earlier extractions (docs/money.md "Restoring an earlier extraction") -------------------------------------------------------------
+
+    @staticmethod
+    def extraction_choice(run, receipt):
+        """One succeeded extraction of a receipt's or bill's own document version, as the History tab lists it: when, which extraction version,
+        the total it read, whether it is the one recorded now, and whether it can be recorded again (why not, when not)."""
+        bill = receipt["document_kind"] == "bill"
+        result = json.loads(run["result_json"] or "null") or {}
+        normalized = result.get("normalized")
+        why = ("It was read as a " + ("receipt" if bill else "bill") + ", not as this " + ("bill" if bill else "receipt") + "."
+               if run["document_type"] != ("bill" if bill else "receipt") else
+               "It read this file as several receipts or bills." if result.get("segments") or receipt["segment"] else
+               "It recorded nothing." if not isinstance(normalized, dict) or not normalized.get("currency") else None)
+        total = None if why else normalized.get("total_minor", normalized.get("amount_due_minor"))
+        return {"run_id": run["id"], "created_at": run["created_at"], "extraction_version": run["prompt_version"],
+                "total": money(total, normalized["currency"]) if total is not None else None,
+                "recorded": run["id"] == receipt["extraction_run_id"], "restorable": why is None, "why": why}
+
+    @staticmethod
+    def extraction_runs(db, receipt):
+        """A receipt's or bill's document version's succeeded extractions, newest first (Extract again keeps each run and its result)."""
+        return db.execute("SELECT x.id,x.parse_run_id,x.created_at,x.prompt_version,x.document_type,x.result_json FROM extraction_runs x "
+                          "JOIN parse_runs p ON p.id=x.parse_run_id WHERE p.blob_hash=? AND x.status='succeeded' ORDER BY x.created_at DESC,x.id DESC",
+                          (receipt["blob_hash"],)).fetchall()
+
+    def earlier_extractions(self, receipt_id):
+        """Every extraction of the record's document version the History tab offers to restore (extraction_choice), newest first."""
+        with self.store.connection() as db:
+            receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+            if receipt is None:
+                raise ValueError("Financial record not found.")
+            return [self.extraction_choice(run, receipt) for run in self.extraction_runs(db, receipt)]
+
+    def restore_extraction(self, receipt_id, run_id):
+        """Record an earlier extraction of this receipt or bill again, as Extract again records a new one: the same publication, so your
+        corrections and the lines you added or worked on are kept on top. It waits for your Confirm, with a review note and a History entry.
+        All or nothing; refused with a message on a record you confirmed or rejected, for the run recorded now, and for one it can't record."""
+        with self.store.transaction():
+            with self.store.connection() as db:
+                found = db.execute("SELECT review_status FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+                if found is not None and found["review_status"] == "rejected":
+                    raise ValueError("This record is rejected, so an earlier extraction can't be restored.")
+                receipt = self.lines_open(db, "receipt", receipt_id)  # Also: not in Trash, and the document's latest version.
+                if receipt["review_status"] == "verified" and receipt["review_source"] == "user":
+                    raise ValueError("This record is confirmed. Send it back to review before restoring an earlier extraction.")
+                run = next((row for row in self.extraction_runs(db, receipt) if row["id"] == run_id), None)
+                if run is None:
+                    raise ValueError("That extraction isn't one of this document version's.")
+                choice = self.extraction_choice(run, receipt)
+                if choice["recorded"]:
+                    raise ValueError("That extraction is the one recorded now.")
+                if not choice["restorable"]:
+                    raise ValueError(choice["why"])
+                normalized = json.loads(run["result_json"])["normalized"]
+            note = f"Restored the extraction of {run['created_at'][:10]} ({run['prompt_version']}); check it and Confirm."
+            record = {**normalized, "issues": [*(normalized.get("issues") or []), note]}
+            source = {"document_id": receipt["document_id"], "blob_hash": receipt["blob_hash"], "parse_run_id": run["parse_run_id"],
+                      "source_key": "extraction:" + run["id"], "run_id": run["id"], "segment": 0, "kind_change": False}
+            try:
+                (self.publish_bill if receipt["document_kind"] == "bill" else self.publish_receipt)(record, source, "needs_review")
+            except (KeyError, TypeError, AttributeError) as exc:  # A result saved in a shape this version no longer records.
+                raise ValueError("This extraction was saved by an older version of the app and can't be recorded again.") from exc
+            with self.store.connection() as db:
+                db.execute("INSERT INTO review_events(record_type,record_id,previous_status,new_status,note,created_at,actor) VALUES('receipt',?,?,'needs_review',?,?,?)",
+                           (receipt_id, receipt["review_status"], note, now(), actor.current()))
+        return self.record("receipt", receipt_id)
+
     @staticmethod
     def lines_open(db, record_type, record_id):
         """The record a line may be added to (FR-01), or a ValueError saying why not: it exists, isn't rejected, its document isn't in Trash
@@ -3640,7 +3707,7 @@ class Ledger:
     def add_item(self, receipt_id, key, values, reason=None):
         """Add a line the model missed to a receipt or bill: a row after the read lines and the first row of its chain, in one transaction. The
         page sends one key per opened form, so the same key again (a double click, a retry) adds nothing and answers with no correction ids.
-        values: description, price, and for a receipt quantity and unit_price, for a bill line_holder."""
+        values: description, price, and for a receipt quantity, unit_price and product_code, for a bill line_holder."""
         self.check_added_key(key)
         with self.store.transaction():
             with self.store.connection() as db:
@@ -3660,9 +3727,9 @@ class Ledger:
         if minor <= 0:
             raise ValueError("Enter a positive amount; sale or return sets its direction.")
         holder = " ".join(str(values.get("line_holder") or "").split())
-        quantity = unit = None
+        quantity = unit = code = None
         if bill:
-            if str(values.get("quantity") or "").strip() or str(values.get("unit_price") or "").strip():
+            if any(str(values.get(name) or "").strip() for name in ("quantity", "unit_price", "product_code")):
                 raise ValueError("A bill's line takes a description, an amount and a line holder.")
             if len(holder) > 80:
                 raise ValueError("Keep the line holder to 80 characters or fewer.")
@@ -3671,10 +3738,11 @@ class Ledger:
                 raise ValueError("A receipt's line has no line holder.")
             _, quantity = self.item_value("quantity", values.get("quantity"), currency)
             unit, _ = self.item_value("unit_price", values.get("unit_price"), currency)
+            code, _ = self.item_value("product_code", values.get("product_code"), currency)
         # A bill's line is a charge, as a reading stores a line that isn't a credit; a receipt's takes the receipt's direction (as a price correction's does).
         line_total = -minor if not bill and self.effective_receipt_direction(db, receipt) == "return" else minor
         counted = self.counts_lines_sum(db, receipt)
-        item = {"description": description, "product_code": None, "quantity": quantity, "unit_price_minor": unit, "line_total_minor": line_total,
+        item = {"description": description, "product_code": code, "quantity": quantity, "unit_price_minor": unit, "line_total_minor": line_total,
                 "line_holder": holder or None, "line_kind": None, "line_type": None, "member_id": None}
         self._insert_added_item(db, receipt, key, item)
         correction_id = self._write_added_chain(db, "receipt", receipt_id, key, None, self.added_line_json(item, currency), reason)
