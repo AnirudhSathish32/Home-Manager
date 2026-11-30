@@ -77,9 +77,12 @@ STANDALONE_RECEIPT = ("r.review_status='verified' AND r.total_minor<>0 AND r.pur
                       "WHERE l.receipt_id=r.id AND l.review_status<>'rejected' AND lt.review_status<>'rejected')")
 # A verified pay stub counts as net pay on its pay date until the bank deposit that paid it is linked, the same way a
 # receipt counts until its charge does (docs/money.md "Money in and paystubs").
-STANDALONE_INCOME = ("i.review_status='verified' AND i.net_pay_minor>0 AND i.pay_date IS NOT NULL AND NOT EXISTS("
-                     "SELECT 1 FROM transaction_income_links l JOIN transactions lt ON lt.id=l.transaction_id "
-                     "WHERE l.income_record_id=i.id AND l.review_status<>'rejected' AND lt.review_status<>'rejected')")
+# What of a pay stub's net pay no deposit covers (docs/money.md "Money in and paystubs"): its net pay less the deposits linked to it. A
+# stub paid into two accounts has one link per deposit, so a part paid into an account that isn't here still counts, and a stub
+# whose deposits are all linked counts nothing.
+STANDALONE_INCOME_MINOR = ("(i.net_pay_minor-(SELECT coalesce(sum(lt.amount_minor),0) FROM transaction_income_links l JOIN transactions lt "
+                           "ON lt.id=l.transaction_id WHERE l.income_record_id=i.id AND l.review_status<>'rejected' AND lt.review_status<>'rejected'))")
+STANDALONE_INCOME = f"i.review_status='verified' AND i.net_pay_minor>0 AND i.pay_date IS NOT NULL AND {STANDALONE_INCOME_MINOR}>0"
 # A transaction's category: its own (set by the user or a rule), else its matched receipt's; a refund with neither takes
 # the category of the purchase it refunds (docs/money.md "Returns").
 TRANSACTION_CATEGORY = ("coalesce(t.category,(SELECT r.category FROM transaction_receipt_links l JOIN receipts r ON r.id=l.receipt_id "

@@ -2209,6 +2209,15 @@ class Manager:
         record = self.ledger.add_manual_transaction(value.account_id, value.date, value.description, value.amount, value.direction, value.category)
         return {"record": record, "reconciliation": self.reconciler.run("manual")}
 
+    def restore_extraction(self, receipt_id, run_id):
+        """Record an earlier extraction again (docs/money.md "Restoring an earlier extraction"), then a reconciliation pass, as after
+        Extract again: a charge whose match a later reading removed is matched again when the restored total fits it."""
+        with self.mutex:
+            self.require(False)
+        self.ledger.restore_extraction(receipt_id, run_id)
+        self.reconciler.run("extraction")
+        return self.ledger.record("receipt", receipt_id)
+
     def correct_record(self, record_type, record_id, changes, reason=None):
         """A user correction, then a reconciliation pass: dates and merchants decide matches and spending months."""
         with self.mutex:

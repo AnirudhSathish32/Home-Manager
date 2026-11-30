@@ -39,6 +39,7 @@ from .ledger import (
     SPLIT_CATEGORY,
     SPLIT_SPENT,
     STANDALONE_INCOME,
+    STANDALONE_INCOME_MINOR,
     STANDALONE_RECEIPT,
     TRANSACTION_SPENT,
     TRANSACTION_SPLITS,
@@ -453,7 +454,7 @@ class FinanceTools(ItemAnalysisTools):
                          "EXISTS(SELECT 1 FROM category_splits s WHERE s.receipt_id=r.id AND s.transaction_id IS NULL AND s.receipt_item_id IS NOT NULL) AS split_by_items "
                          f"FROM receipts r LEFT JOIN merchants m ON m.id=r.merchant_id WHERE {STANDALONE_RECEIPT}{in_category}")
         if stubs:
-            parts.append("SELECT 'paystub',i.id,i.pay_date,coalesce(m.canonical_name,'Pay stub'),'Net pay',i.net_pay_minor,i.net_pay_minor,i.currency,"
+            parts.append(f"SELECT 'paystub',i.id,i.pay_date,coalesce(m.canonical_name,'Pay stub'),'Net pay',{STANDALONE_INCOME_MINOR},{STANDALONE_INCOME_MINOR},i.currency,"
                          f"i.review_status,i.document_id,NULL,NULL,NULL,0 FROM income_records i LEFT JOIN merchants m ON m.id=i.payer_merchant_id WHERE {STANDALONE_INCOME}")
         if not parts:
             return [], 0, []
@@ -754,7 +755,7 @@ class FinanceTools(ItemAnalysisTools):
                      f"WHERE {STANDALONE_RECEIPT}{receipt_scope}"
                      # Net pay from pay stubs no deposit has replaced yet.
                      " UNION ALL SELECT 'paystub',NULL,NULL,i.pay_date,coalesce(m.canonical_name,'Pay stub'),'Net pay','income',NULL,NULL,NULL,NULL,NULL,NULL,"
-                     "i.net_pay_minor,i.currency,NULL,NULL,'paystub',i.document_id,i.net_pay_minor,i.id FROM income_records i "
+                     f"{STANDALONE_INCOME_MINOR},i.currency,NULL,NULL,'paystub',i.document_id,{STANDALONE_INCOME_MINOR},i.id FROM income_records i "
                      f"LEFT JOIN merchants m ON m.id=i.payer_merchant_id WHERE {STANDALONE_INCOME}{receipt_scope.replace('r.purchase_date', 'i.pay_date')}")
             params += params[:len(dated)] * 2
         clauses, filters = [], []
@@ -938,7 +939,7 @@ class FinanceTools(ItemAnalysisTools):
         # Pay stubs no deposit has replaced yet count their net pay (docs/money.md "Money in and paystubs"); like receipts,
         # they have no account, so only household-wide figures include them.
         stubs = [] if value.account_id is not None else self.query(
-            f"SELECT i.currency,sum(i.net_pay_minor) AS total,count(*) AS count FROM income_records i WHERE {STANDALONE_INCOME} "
+            f"SELECT i.currency,sum({STANDALONE_INCOME_MINOR}) AS total,count(*) AS count FROM income_records i WHERE {STANDALONE_INCOME} "
             "AND i.pay_date BETWEEN ? AND ? GROUP BY i.currency", (value.start, value.end))
         for row in stubs:
             inflow[row["currency"]] = inflow.get(row["currency"], 0) + row["total"]
@@ -966,7 +967,7 @@ class FinanceTools(ItemAnalysisTools):
                 recorder.input(f"transaction:{line['id']}", f"{line['name']} · {line['posted_date']}", line["amount_minor"], line["currency"],
                                light("transaction", line["id"], line["origin"]), verification_of(line))
             if value.account_id is None:
-                for stub in self.query(f"SELECT i.id,i.pay_date,coalesce(m.canonical_name,'Pay stub') AS name,i.currency,i.net_pay_minor,i.review_status,"
+                for stub in self.query(f"SELECT i.id,i.pay_date,coalesce(m.canonical_name,'Pay stub') AS name,i.currency,{STANDALONE_INCOME_MINOR} AS net_pay_minor,i.review_status,"
                                        f"i.review_source FROM income_records i LEFT JOIN merchants m ON m.id=i.payer_merchant_id WHERE {STANDALONE_INCOME} "
                                        "AND i.pay_date BETWEEN ? AND ? ORDER BY i.pay_date,i.id", (value.start, value.end)):
                     recorder.input(f"income_record:{stub['id']}", f"Pay stub · {stub['name']} · {stub['pay_date']}", stub["net_pay_minor"], stub["currency"],
@@ -975,7 +976,7 @@ class FinanceTools(ItemAnalysisTools):
         if not (set(inflow) | set(outflow)) <= {REPORTING}:
             spent = self._usd_total(value.start, value.end, value.account_id, outflow, always=True)
             foreign_pay = [] if value.account_id is not None else self.query(
-                f"SELECT i.pay_date AS day,i.currency,i.net_pay_minor AS amount_minor FROM income_records i WHERE {STANDALONE_INCOME} "
+                f"SELECT i.pay_date AS day,i.currency,{STANDALONE_INCOME_MINOR} AS amount_minor FROM income_records i WHERE {STANDALONE_INCOME} "
                 "AND i.pay_date BETWEEN ? AND ? AND i.currency<>?", (value.start, value.end, REPORTING))
             received = self.rates.consolidate([("", REPORTING, inflow.get(REPORTING, 0)), *(
                 (row["day"], row["currency"], row["amount_minor"]) for row in self.query(

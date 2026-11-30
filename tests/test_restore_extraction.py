@@ -9,7 +9,7 @@ from conftest import assert_ledger_healthy
 from seed_documents import document_server
 from test_document_v2_browser import TOKEN, open_document, watch_errors
 from test_ui_parity import browser_test
-from document_forms_fixtures import amount_on, cite, item, library, receipt_replies, record_document, value
+from document_forms_fixtures import amount_on, card_replies, cite, item, library, receipt_replies, record_document
 from test_dining_receipts import read_again_of
 
 # A warehouse receipt whose text prints a second, made-up block of totals, as a bad transcription can.
@@ -81,6 +81,36 @@ def test_restore_is_refused_for_the_recorded_run_a_confirmed_record_and_a_run_of
     with pytest.raises(ValueError, match="This record is confirmed"):
         manager.ledger.restore_extraction(receipt_id, good["id"])
     assert row_of(manager, receipt_id) == {**before, **{key: row_of(manager, receipt_id)[key] for key in ("review_status", "review_source", "updated_at")}}
+
+
+# The card charged what was left after the shop card: 14.61.
+STATEMENT = ["SYNTH CARD", "ACCOUNT ENDING 4242", "STATEMENT PERIOD 2026-10-01 TO 2026-10-31", "STATEMENT CURRENCY USD",
+             "PREVIOUS BALANCE 0.00", "NEW BALANCE 14.61", "10/03 SYNTH WAREHOUSE -14.61"]
+
+
+def links(manager, receipt_id):
+    with manager.store.connection() as db:
+        return [row[0] for row in db.execute("SELECT t.amount_minor FROM transaction_receipt_links l JOIN transactions t ON t.id=l.transaction_id "
+                                             "WHERE l.receipt_id=? AND l.review_status<>'rejected'", (receipt_id,))]
+
+
+def test_restore_matches_the_charge_again_that_a_later_reading_unmatched(tmp_path, local_model):
+    """The match to the card charge goes when a bad reading changes the total, and comes back when the good extraction is restored."""
+    manager = library(tmp_path, local_model)
+    try:
+        _, _, good = record_document(manager, local_model, "warehouse.png", LINES, replies("SUBTOTAL 52.64", "TOTAL 54.61"))
+        receipt_id = good["publication"]["id"]
+        _, _, statement = record_document(manager, local_model, "card.png", STATEMENT, card_replies(STATEMENT))
+        manager.ledger.review("statement", statement["publication"]["id"], "verified")
+        manager.reconciler.reconcile_statement(statement["publication"]["id"])
+        assert links(manager, receipt_id) == [-1461]
+        read_again_of(manager, local_model, receipt_id, replies("BALANCE SUBTOTAL", "TOTAL 54.61", gift=False))
+        assert links(manager, receipt_id) == []  # 54.61 counted with no gift card no longer fits the 14.61 charge.
+        manager.restore_extraction(receipt_id, good["id"])
+        assert links(manager, receipt_id) == [-1461]
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
 
 
 def test_a_result_in_a_shape_this_version_cant_record_is_refused_and_nothing_changes(twice):
