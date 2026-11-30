@@ -22,7 +22,19 @@ slices:
       independent read-only check (general-purpose subagent) found them FAITHFUL to the contract, with minor gaps: anchor
       labels unchecked in sc149/sc150 step 1, heading-word citations checked for RC-ONLINE only, sc154_b checks two anchors
       not the full list, sc148 does not assert Was/Total column positions. Passed to SL-02 to tighten.
-  SL-02: {status: todo}
+  SL-02:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: bbf2c3d
+    end_head: 2e0187f  # code 70deade, handoff 2e0187f
+    verification: >-
+      Orchestrator rerun 2026-11-30: tests/test_receipt_engine.py 228 passed; ruff on receipt_tables.py and the test file
+      clean; plan hash matches; no protected files touched; no test deleted (one test parametrized for the SL-01 gap).
+    notes: >-
+      SL-01's five minor test gaps tightened with contract values. ItemTables gains raw, base and currency for for_lines.
+      Worker notes for SL-03/SL-05: cut parts by evidence lines as Record's segments do (a row's label and amount are
+      separate saved lines); whole-file read is exact only for one receipt, so Record uses for_lines per part.
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}
