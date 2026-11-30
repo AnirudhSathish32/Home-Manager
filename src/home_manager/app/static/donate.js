@@ -103,15 +103,12 @@ function showDonateSelection() {
 }
 $("donate-checks").addEventListener("change", showDonateSelection);
 
-// Bulk: documents confirmed by the person, added by file type. The server answers in batches (a time budget), so the page asks again from the cursor.
+// Bulk: documents accepted into the ledger, added by file type. The server answers in batches (a time budget), so the page asks again from the cursor.
 function showDonateBulk(bulk) {
   for (const kind of Object.keys(DONATE_SOURCES)) {
     const count = bulk.kinds[kind] || 0;
     $(`donate-bulk-${kind}`).querySelector(".donate-bulk-count").textContent = `${count} waiting`;
   }
-  const rest = $("donate-bulk-unreviewed");
-  rest.hidden = !bulk.not_reviewed;
-  rest.textContent = bulk.not_reviewed ? `${bulk.not_reviewed} not reviewed by you. Open each on its document page and choose Check and donate; only a review you confirmed is added here.` : "";
 }
 
 async function donateBulkAdd(sourceKind) {

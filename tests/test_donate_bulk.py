@@ -8,7 +8,7 @@ import subprocess
 from fastapi.testclient import TestClient
 import pytest
 
-from donation_fixtures import confirm, record_paystub, record_receipt, reject_and_undo, snapshot, trash
+from donation_fixtures import confirm, record_paystub, record_receipt, reject_and_undo, snapshot, trash, wait_for_review
 from home_manager.app.api import create_app
 from home_manager.app.manager import Manager
 from home_manager.core.paths import safe_path
@@ -40,10 +40,13 @@ def app(tmp_path, local_model):
         yield client, manager, local_model
 
 
-def shop(manager, model, number, form="scan", confirmed=True):
-    """A receipt from its own merchant (so its file differs from the others'), in one file type; confirmed by the person unless asked not to."""
+def shop(manager, model, number, form="scan", confirmed=True, waiting=False):
+    """A receipt from its own merchant (so its file differs from the others'), in one file type; confirmed by the person unless asked not to (then the
+    app's own verification stands), or waiting for review when asked."""
     receipt = record_receipt(manager, model, name=f"shop-{number}.png", merchant=f"SHOP {number}", form=form)
-    if confirmed:
+    if waiting:
+        wait_for_review(manager, "receipt", receipt["record_id"])
+    elif confirmed:
         confirm(manager, "receipt", receipt["record_id"])
     return {**receipt, "form": form}
 
@@ -60,38 +63,39 @@ def kinds(**counts):
 def test_each_file_type_donates_its_own_kind_and_the_counts_put_it_under_the_same_kind(library):
     manager, model = library
     records = [shop(manager, model, number, form) for number, form in enumerate(("scan", "phone_photo", "native_pdf", "image_pdf"), 1)]
-    assert manager.donations().reviewed_counts() == {"kinds": kinds(scan=1, phone_photo=1, native_pdf=1, image_pdf=1), "not_reviewed": 0}
+    assert manager.donations().reviewed_counts() == {"kinds": kinds(scan=1, phone_photo=1, native_pdf=1, image_pdf=1)}
     for record in records:  # One type at a time: Add for a type donates only its records.
         result = manager.donations().add_reviewed(record["form"])
         assert (result["added"], result["skipped"], result["remaining"]) == (1, [], 0)
     stored = {row["record_id"]: row["source_kind"] for row in checks(manager)}
     assert stored == {record["record_id"]: record["form"] for record in records}  # What donate() stored is what the counts said (FR-13).
-    assert manager.donations().reviewed_counts() == {"kinds": kinds(), "not_reviewed": 0}
+    assert manager.donations().reviewed_counts() == {"kinds": kinds()}
 
 
-def test_sc15_counts_by_type_not_reviewed_add_one_type_add_all_and_again(library):
+def test_sc15_counts_every_accepted_record_by_type_add_one_type_add_all_and_again(library):
     manager, model = library
     photos = [shop(manager, model, number, "phone_photo") for number in (1, 2, 3)]
     pdfs = [shop(manager, model, number, "native_pdf") for number in (4, 5)]
-    automatic = shop(manager, model, 6, "phone_photo", confirmed=False)
-    assert manager.donations().reviewed_counts() == {"kinds": kinds(phone_photo=3, native_pdf=2), "not_reviewed": 1}
-    undone = shop(manager, model, 7, "phone_photo", confirmed=False)  # Rejected and the rejection undone: verified by you, never confirmed.
+    photos.append(shop(manager, model, 6, "phone_photo", confirmed=False))  # Verified by the app: accepted into the ledger all the same.
+    undone = shop(manager, model, 7, "phone_photo", confirmed=False)  # Rejected and the rejection undone: accepted again.
     reject_and_undo(manager, "receipt", undone["record_id"])
-    assert manager.donations().reviewed_counts() == {"kinds": kinds(phone_photo=3, native_pdf=2), "not_reviewed": 2}
+    photos.append(undone)
+    waiting = shop(manager, model, 8, "phone_photo", waiting=True)  # Waiting for review: never counted or added.
+    assert manager.donations().reviewed_counts() == {"kinds": kinds(phone_photo=5, native_pdf=2)}
     before = snapshot(manager.store)
     donations = manager.donations()
     photos_added = donations.add_reviewed("phone_photo")
-    assert (photos_added["added"], photos_added["skipped"], photos_added["remaining"]) == (3, [], 0)
+    assert (photos_added["added"], photos_added["skipped"], photos_added["remaining"]) == (5, [], 0)
     assert {row["record_id"] for row in checks(manager)} == {record["record_id"] for record in photos}
-    assert donations.reviewed_counts() == {"kinds": kinds(native_pdf=2), "not_reviewed": 2}
+    assert donations.reviewed_counts() == {"kinds": kinds(native_pdf=2)}
     everything = donations.add_reviewed()
     assert (everything["added"], everything["skipped"], everything["remaining"]) == (2, [], 0)
     assert {row["record_id"] for row in checks(manager)} == {record["record_id"] for record in photos + pdfs}
     assert all(row["status"] == "checked" and row["built_from"] == "review" and row["opened_at"] is None for row in checks(manager))
     again = donations.add_reviewed()
     assert again == {"added": 0, "skipped": [], "next": None, "remaining": 0}
-    assert donations.reviewed_counts() == {"kinds": kinds(), "not_reviewed": 2}  # The two that weren't confirmed are never added.
-    assert not {automatic["record_id"], undone["record_id"]} & {row["record_id"] for row in checks(manager)}
+    assert donations.reviewed_counts() == {"kinds": kinds()}
+    assert waiting["record_id"] not in {row["record_id"] for row in checks(manager)}
     assert snapshot(manager.store) == before  # Add all writes only donation checks (FR-06).
 
 
@@ -100,7 +104,7 @@ def test_records_donate_would_refuse_are_not_counted_and_donate_refuses_them_too
     plain = shop(manager, model, 1)
     trashed, grouped, by_hand, earlier, long_pdf, several = (shop(manager, model, number) for number in range(2, 8))
     donations = manager.donations()
-    assert donations.reviewed_counts() == {"kinds": kinds(scan=7), "not_reviewed": 0}
+    assert donations.reviewed_counts() == {"kinds": kinds(scan=7)}
     trash(manager, trashed["doc_id"])
     check = donations.start("receipt", by_hand["record_id"])
     with manager.store.connection() as db:
@@ -115,7 +119,7 @@ def test_records_donate_would_refuse_are_not_counted_and_donate_refuses_them_too
         db.execute("UPDATE extraction_runs SET result_json=json_set(result_json,'$.segments',json('[{\"first_line\":\"line-1\"}]')) "
                    "WHERE id=(SELECT extraction_run_id FROM receipts WHERE id=?)", (several["record_id"],))
     monkeypatch.setattr(module, "MAX_PAGES", 1)
-    assert donations.reviewed_counts() == {"kinds": kinds(scan=1), "not_reviewed": 0}
+    assert donations.reviewed_counts() == {"kinds": kinds(scan=1)}
     for refused in (trashed, grouped, earlier, long_pdf, several):  # The counts agree with what Donate itself refuses.
         with pytest.raises(ValueError):
             donations.donate("receipt", refused["record_id"])
@@ -174,8 +178,9 @@ def test_records_whose_pages_fail_are_skipped_and_following_next_adds_the_good_o
     donations = manager.donations()
     first = donations.add_reviewed(limit=2)
     assert first["added"] == 0 and first["next"] == f"receipt:{records[1]['record_id']}" and first["remaining"] == 2
-    assert first["skipped"] == [{"name": "shop-1.png", "reason": "Its pages couldn't be prepared for donation. Try again."},
-                                {"name": "shop-2.png", "reason": "The page worker refused it."}]
+    named = [manager.store.document(record["doc_id"])["title"] for record in records]  # Named as the Documents list names them.
+    assert first["skipped"] == [{"name": named[0], "reason": "Its pages couldn't be prepared for donation. Try again."},
+                                {"name": named[1], "reason": "The page worker refused it."}]
     assert checks(manager) == [] and not list((donations.root / "checks").glob("*"))  # No row and no folder left by the two that failed.
     second = donations.add_reviewed(after=first["next"], limit=2)  # The cursor moved past the failures, so the loop reaches the good ones.
     assert (second["added"], second["skipped"], second["remaining"]) == (2, [], 0)
@@ -200,7 +205,7 @@ def test_an_unexpected_error_on_one_record_is_skipped_with_a_plain_reason(librar
 
     monkeypatch.setattr(Donations, "donate", broken)
     result = manager.donations().add_reviewed()
-    assert result["added"] == 1 and result["skipped"] == [{"name": "shop-1.png", "reason": "It couldn't be donated. Try again."}]
+    assert result["added"] == 1 and result["skipped"] == [{"name": "Shop 1 - Lunch", "reason": "It couldn't be donated. Try again."}]
     assert "secret detail" not in str(result)
 
 
@@ -209,11 +214,11 @@ def test_the_api_counts_adds_by_type_and_continues_from_next(app):
     for number in (1, 2):
         shop(manager, model, number, "phone_photo")
     shop(manager, model, 3, "native_pdf")
-    shop(manager, model, 4, "scan", confirmed=False)
-    assert client.get("/api/donations/from-review").json() == {"kinds": kinds(phone_photo=2, native_pdf=1), "not_reviewed": 1}
+    shop(manager, model, 4, "scan", waiting=True)
+    assert client.get("/api/donations/from-review").json() == {"kinds": kinds(phone_photo=2, native_pdf=1)}
     added = client.post("/api/donations/from-review", json={"source_kind": "phone_photo", "after": None})
     assert added.status_code == 200 and added.json()["added"] == 2 and added.json()["skipped"] == [] and added.json()["remaining"] == 0
-    assert client.get("/api/donations/from-review").json() == {"kinds": kinds(native_pdf=1), "not_reviewed": 1}
+    assert client.get("/api/donations/from-review").json() == {"kinds": kinds(native_pdf=1)}
     rest = client.post("/api/donations/from-review", json={}).json()
     assert (rest["added"], rest["remaining"]) == (1, 0) and len(checks(manager)) == 3
     assert client.post("/api/donations/from-review", json={}).json() == {"added": 0, "skipped": [], "next": None, "remaining": 0}

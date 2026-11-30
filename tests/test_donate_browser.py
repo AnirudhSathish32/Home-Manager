@@ -13,7 +13,7 @@ from PIL import Image
 import pytest
 import uvicorn
 
-from donation_fixtures import confirm, correct, record_receipt
+from donation_fixtures import confirm, correct, record_receipt, wait_for_review
 from home_manager.app.api import create_app
 from home_manager.library.scanner import ScanLimits
 from model_server import vision_answer
@@ -198,24 +198,24 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         page.on("pageerror", lambda error: failures.append(str(error)))
         page.goto(f"{base}/#token={TOKEN}")
         page.goto(f"{base}/#/donate")
-        expect(page.locator("#donate-checks")).to_contain_text("built-deli.png")
+        expect(page.locator("#donate-checks")).to_contain_text("Built Deli - Lunch")
 
         # FR-10: both kinds, each with its file type and where its answers came from. OD-7: built checks nobody opened carry the mark and are
         # counted; a check by hand never does.
-        built, manual = row_with(page, "built-deli.png"), row_with(page, "plain-cafe.png")
+        built, manual = row_with(page, "Built Deli - Lunch"), row_with(page, "Plain Cafe - Lunch")
         expect(built).to_contain_text("From your review")
         expect(built).to_contain_text("Scan")
         expect(manual).to_contain_text("Checked here")
         expect(built).to_have_attribute("data-not-opened", "")
-        expect(row_with(page, "tip-diner.png")).to_have_attribute("data-not-opened", "")
+        expect(row_with(page, "Tip Diner - Lunch")).to_have_attribute("data-not-opened", "")
         assert manual.get_attribute("data-not-opened") is None
         expect(page.locator("[data-not-opened]")).to_have_count(2)
         expect(page.locator("#donate-review-reminder")).to_have_text("2 checks not opened yet. Open each to black out account numbers and other details before you save the donation file.")
-        assert row_with(page, "advice-diner.png").locator("input").is_disabled()  # A draft can't be ticked.
+        assert row_with(page, "Advice Diner - Lunch").locator("input").is_disabled()  # A draft can't be ticked.
         expect(page.locator("#donate-selection")).to_have_text("3 ticked · a file holds at most 200")
 
         # The built view keeps its answers locked; the area and the file type are still the person's (SC-11, SC-16).
-        built.get_by_role("link", name="built-deli.png").click()
+        built.get_by_role("link", name="Built Deli - Lunch").click()
         expect(page.locator("#donate-check-title")).to_contain_text("Check this receipt")
         expect(page.locator("#donate-built-note")).to_contain_text("follows your review")
         expect(page.locator("#donate-edit-answers")).to_be_visible()
@@ -249,7 +249,7 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         expect(built).to_contain_text("From your review")
 
         # OD-8 a: a worked-out value is marked in a built check and stays Not checked (the app can't say it is correct).
-        row_with(page, "tip-diner.png").get_by_role("link", name="tip-diner.png").click()
+        row_with(page, "Tip Diner - Lunch").get_by_role("link", name="Tip Diner - Lunch").click()
         expect(page.locator("#donate-built-note")).to_be_visible()
         for name in ("tip_minor", "subtotal_minor"):
             line = page.locator(f'#donate-fields tr[data-name="{name}"]')
@@ -281,7 +281,7 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
 
         # SC-12: Save donation file carries both kinds, the box (SC-11) and the chosen file type (SC-16).
         page.goto(f"{base}/#/donate")
-        expect(page.locator("#donate-checks")).to_contain_text("built-deli.png")
+        expect(page.locator("#donate-checks")).to_contain_text("Built Deli - Lunch")
         expect(page.locator("#donate-selection")).to_have_text("2 ticked · a file holds at most 200")  # The reopened draft left the file.
         saved_zip = tmp_path / "bundle.zip"
         (download(page, page.locator("#donate-export"))).save_as(saved_zip)
@@ -297,7 +297,7 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         assert picture.getpixel((x, y)) == (0, 0, 0)  # The page centre of the box is black in the donated copy.
         assert all(row["exported_in"].startswith("donation-") and row["exported_at"] for row in rows_of(manager, f"id IN ({ids['built']},{ids['manual']})"))
         # The list remembers the file: those checks now say so and start unticked.
-        expect(row_with(page, "built-deli.png")).to_contain_text("In donation-")
+        expect(row_with(page, "Built Deli - Lunch")).to_contain_text("In donation-")
         expect(page.locator("#donate-checks input:checked")).to_have_count(0)
         expect(page.locator("#donate-selection")).to_have_text("0 ticked · a file holds at most 200")
 
@@ -306,10 +306,10 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
         with manager.store.connection() as db:
             db.execute("UPDATE occurrences SET deleted_at='2026-11-01T00:00:00Z' WHERE id=(SELECT document_id FROM donation_checks WHERE id=?)", (later,))
         page.reload()
-        expect(row_with(page, "trash-bistro.png").locator("input")).to_be_checked()
+        expect(row_with(page, "Trash Bistro - Lunch").locator("input")).to_be_checked()
         files = len(list((manager.store.root / "Donations" / "exports").glob("donation-*.zip")))
         page.locator("#donate-export").click()
-        expect(page.locator("#toasts")).to_contain_text("trash-bistro.png: Its document is in Trash.")
+        expect(page.locator("#toasts")).to_contain_text("Trash Bistro - Lunch: Its document is in Trash.")
         assert len(list((manager.store.root / "Donations" / "exports").glob("donation-*.zip"))) == files
         assert rows_of(manager, f"id={later}")[0]["exported_in"] is None
 
@@ -320,20 +320,22 @@ def test_the_donate_page_lists_built_and_manual_checks_locks_a_built_view_and_do
             expect(page.locator("#donate-built-note")).to_be_visible()
             assert page.evaluate(NO_OVERFLOW), width
             page.goto(f"{base}/#/donate")
-            expect(page.locator("#donate-checks")).to_contain_text("built-deli.png")
+            expect(page.locator("#donate-checks")).to_contain_text("Built Deli - Lunch")
         assert failures == []
         browser.close()
 
 
 def seed_bulk(manager, model):
-    """Three confirmed phone photos, two confirmed text PDFs and one phone photo the app verified itself; the page's counts are these over whatever
-    the base seed already holds."""
+    """Three confirmed phone photos, two confirmed text PDFs, one phone photo the app verified itself (accepted, so it counts too) and one phone photo
+    waiting for review (never counted); the page's counts are these over whatever the base seed already holds."""
     before = manager.donations().reviewed_counts()
     for number in (1, 2, 3):
         confirm(manager, "receipt", record_receipt(manager, model, name=f"photo-{number}.png", merchant=f"PHOTO SHOP {number}", form="phone_photo")["record_id"])
     for number in (4, 5):
         confirm(manager, "receipt", record_receipt(manager, model, name=f"pdf-{number}.png", merchant=f"PDF SHOP {number}", form="native_pdf")["record_id"])
     record_receipt(manager, model, name="auto-6.png", merchant="AUTO SHOP 6", form="phone_photo")
+    waiting = record_receipt(manager, model, name="wait-7.png", merchant="WAIT SHOP 7", form="phone_photo")
+    wait_for_review(manager, "receipt", waiting["record_id"])
     return {"before": before}
 
 
@@ -349,11 +351,9 @@ def test_sc15_the_bulk_panel_counts_by_type_adds_in_batches_and_leaves_added_che
         page.on("pageerror", lambda error: failures.append(str(error)))
         page.goto(f"{base}/#token={TOKEN}")
         page.goto(f"{base}/#/donate")
-        photos, pdfs = before["kinds"]["phone_photo"] + 3, before["kinds"]["native_pdf"] + 2
-        assert (photos, pdfs) == (3, 2)  # SC-15's counts: the base seed confirmed nothing (its automatic receipts count only as not reviewed).
+        photos, pdfs = before["kinds"]["phone_photo"] + 4, before["kinds"]["native_pdf"] + 2  # The app-verified photo counts; the waiting one doesn't.
         expect(page.locator("#donate-bulk-phone_photo")).to_contain_text(f"{photos} waiting")
         expect(page.locator("#donate-bulk-native_pdf")).to_contain_text(f"{pdfs} waiting")
-        expect(page.locator("#donate-bulk-unreviewed")).to_contain_text(f"{before['not_reviewed'] + 1} not reviewed by you")
         assert rows_of(manager) == []  # Looking adds nothing.
 
         status = page.locator("#donate-bulk-status")
@@ -367,7 +367,6 @@ def test_sc15_the_bulk_panel_counts_by_type_adds_in_batches_and_leaves_added_che
         expect(status).to_have_text("Added 0 documents.", timeout=60000)
         assert len(rows_of(manager)) == added
         assert all(row["built_from"] == "review" and row["status"] == "checked" and row["opened_at"] is None for row in rows_of(manager))
-        expect(page.locator("#donate-bulk-unreviewed")).to_contain_text(f"{before['not_reviewed'] + 1} not reviewed by you")
 
         # OD-7: every added check is Not opened, and the reminder counts them; opening each takes the mark and the reminder away.
         marks = page.locator("[data-not-opened]")
