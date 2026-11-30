@@ -5,7 +5,11 @@ session_plan_hash: a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffde
 spec_sha256: 2d34e34c39cee8b7b39274d34865d482c83f0b3df66abf44533cd39c63936eed
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages, sequential workers in this checkout
 start_head: 2b1e32f
-baseline_failures: pending  # full suite + browser files on 2b1e32f, run in a detached worktree /tmp/hm-baseline-receipts
+baseline_failures: plans/pdf-table-engine-receipts/baseline-failures.txt  # 67 ids, all already in plans/receipt-layout-eval/baseline-failures.txt
+baseline_run:
+  head: 2b1e32f  # detached worktree /tmp/hm-baseline-receipts, main checkout's .venv
+  full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 5325 passed, 139 skipped, 1 deselected, 20 errors in 56m14s"
+  browser: "RUN_BROWSER_TESTS=1 ... test_bill_engine_browser.py test_document_v2_browser.py test_receipt_items_browser.py -> exit 0, 27 passed (test_receipt_engine_browser.py does not exist yet)"
 slices:
   SL-01:
     status: done
@@ -35,7 +39,22 @@ slices:
       SL-01's five minor test gaps tightened with contract values. ItemTables gains raw, base and currency for for_lines.
       Worker notes for SL-03/SL-05: cut parts by evidence lines as Record's segments do (a row's label and amount are
       separate saved lines); whole-file read is exact only for one receipt, so Record uses for_lines per part.
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 6897578
+    end_head: e6f77ca  # code e2f584e, handoff e6f77ca
+    verification: >-
+      Orchestrator rerun 2026-11-30: tests/test_receipt_engine_record.py 31 passed; the SL-03 regression list (17 files)
+      1124 passed, 1 skipped (opt-in browser) in 17m14s; ruff clean; the five version pins change only the version string
+      (diff read); plan hash matches; no protected files touched.
+    notes: >-
+      Accepted deviations (contract over plan wording): unresolved_columns waived on every text page whose only layout issue
+      it is (SC-156 (b), as bills); an unsupported amount in an engine-read receipt is left out with a note instead of failing
+      the run (SC-152 (c)); stub summary amounts are wrong-but-printed values so the citation check accepts them (no expected
+      value changed). anchor_items returns 7 values; summary_items, rates, money-off notes, worked-out marks and tax-line
+      cell evidence are SL-04's. Open: ITEMS_FAILED_NOTE lands on every part, including a scanned part (SL-05 to settle).
   SL-04: {status: todo}
   SL-05: {status: todo}
   SL-06: {status: todo}
