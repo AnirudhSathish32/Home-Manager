@@ -164,6 +164,8 @@ async function openDonationCheck(id) {
   donateBoxes = donateCheck.redactions.map(box => ({...box})); donatePage = 1; donateRowsTouched = false;
   $("donate-check-title").textContent = `Check this ${DONATE_TYPES[donateCheck.document_type].toLowerCase()}`;
   $("donate-check-state").replaceChildren(donationBadge(donateCheck.status));
+  // The document's own page, at the version this check is of: its record, history and every other action (docs/evals.md "Donating documents").
+  $("donate-open-document").href = `#/documents/${donateCheck.document_id}?version=${donateCheck.blob_hash}`;
   $("donate-source-kind").value = donateCheck.source_kind;
   $("donate-error").textContent = "";
   const pages = $("donate-page"); pages.replaceChildren();

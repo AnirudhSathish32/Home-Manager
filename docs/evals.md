@@ -423,7 +423,8 @@ can still vouch for their own ledger: see [Donating from the document page](#don
 
 **The check** (the **Donate documents** page, `#/donate`; `app/static/donate.js`, `documents/donations.py`, migration
 057; answers format in `core/answers.py`, shared with the suite)
-- **Source beside the record.** The original sits beside the fields.
+- **Source beside the record.** The original sits beside the fields. **Open document** in the header opens the document's
+  own page at the version being checked, for its record, history and every other action; Back returns to the check.
 - **Per field.** The donor marks each critical field **Correct**, **Fixed** or **Not checked**. For statements and pay
   stubs, they also edit the row list and tick "complete" (no missing, extra or duplicated rows).
 - **Starting point.** A check starts from the model's normalized proposal, plus corrections the person already made,
