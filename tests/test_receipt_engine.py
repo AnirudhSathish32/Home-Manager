@@ -1,7 +1,7 @@
 """The item table engine, engine level (specs/pdf-table-engine-receipts/test-contract.md), slice SL-01: P-checks, then item rows with their codes, marks and
 joined lines (SC-146 step 2 and its variants (b) - (f)), the columns (SC-147 step 1, SC-148's and SC-154's column sets, SC-169 step 1), the summary anchors
 (SC-149 step 1, SC-150 step 1, SC-151's coupon rows), pages with no item table (SC-156), receipts and invoices in one file, the word lists (P3), and FR-155's
-accounting recounted from the saved words. Which column is the line total (FR-156), money off (FR-157) and the worked-out lines (FR-163) are SL-02's.
+accounting recounted from the saved words. Which column is the line total (FR-156), money off (FR-157) and the worked-out lines (FR-163) are SL-02's, tested in the second half of this file.
 
 `pcheck_*` say each synthetic fixture has the shape the contract intends when the real reader reads it; the others compare the engine's tables with the facts
 written out by hand in tests/receipt_engine_fixtures.py. A failed P-check is a fixture or reader problem, never a reason to change an expected value. No store
@@ -19,6 +19,8 @@ import pytest
 
 from home_manager.documents import item_tables
 from home_manager.documents.table_engine import ALIGN, PageView, edge_of
+from home_manager.finance import receipt_tables
+from home_manager.finance.paystub_tables import PageMap
 import pdf_import_fixtures as fx
 import receipt_engine_fixtures as rf
 from test_pdf import make_pdf  # noqa: F401
@@ -220,24 +222,42 @@ def test_sc147_step1_the_same_three_columns_with_or_without_a_heading(reader, na
     assert anchors_of(reading) == rf.ONLINE_ANCHORS and reading.unplaced == []
 
 
-def test_sc147_step1_the_heading_words_are_the_columns_labels_and_cite_their_words(reader):
-    result = reader("RC-ONLINE")
+@pytest.mark.parametrize("name,heading,words", [("RC-ONLINE", "Item Qty Price Total", ["Qty", "Price", "Total"]), ("ONLINE-ODD", "Product Count Each Sum", ["Count", "Each", "Sum"])])
+def test_sc147_step1_the_heading_words_are_the_columns_labels_and_cite_their_words(reader, name, heading, words):
+    result = reader(name)
     reading = item_tables.read(result)
     [table] = reading.tables
-    words = {word.id: word.text for word in result.pages[0].layout.words}
-    assert table.headings == ["Item Qty Price Total"]
-    assert [[[words[word_id] for word_id in ids] for ids in column.label_words] for column in table.columns] == [[["Qty"]], [["Price"]], [["Total"]]]
+    printed = {word.id: word.text for word in result.pages[0].layout.words}
+    assert table.headings == [heading]
+    assert [[[printed[word_id] for word_id in ids] for ids in column.label_words] for column in table.columns] == [[[word]] for word in words]
+
+
+def column_positions(result, table):
+    """Each column's right edge in points (the saved boxes are in preview units), to match against the contract's `r` positions. A column of `1`s ends up to 3.3 pt
+    short of its `r` (the glyph's right side bearing), and the columns are 70 pt or more apart, so 5 pt says which place each one is at."""
+    scale = fx.scale(result.pages[table.pages[0] - 1].layout)
+    return [column.edge / scale for column in table.columns]
+
+
+def assert_at(positions, expected):
+    assert len(positions) == len(expected)
+    for found, wanted in zip(positions, expected):
+        assert abs(found - wanted) <= 5, (positions, expected)
 
 
 def test_sc148_a_a_was_column_is_a_fourth_column_of_the_table(reader):
-    [table] = engine_of(reader, "ONLINE-WAS").tables
+    result = reader("ONLINE-WAS")
+    [table] = item_tables.read(result).tables
     assert len(table.columns) == 4 and [label for column in table.columns for label in column.labels] == ["Qty", "Was", "Price", "Total"]
+    assert_at(column_positions(result, table), [290, 360, 430, 520])  # The Was column (r 360) sits apart from Total (r 520).
     assert [fact["cells"] for fact in facts(table)] == [["2", "9.99", "7.99", "15.98"], ["1", "29.99", "24.99", "24.99"], ["1", "49.99", "39.99", "39.99"]]
 
 
 def test_sc148_b_a_was_column_equal_to_the_total_has_no_heading_and_no_guess_here(reader):
-    [table] = engine_of(reader, "ONLINE-WAS-EQ").tables
+    result = reader("ONLINE-WAS-EQ")
+    [table] = item_tables.read(result).tables
     assert len(table.columns) == 4 and [label for column in table.columns for label in column.labels] == []
+    assert_at(column_positions(result, table), [290, 360, 430, 520])  # Was (r 360) equals Total (r 520) in value, never in place.
     assert [fact["cells"] for fact in facts(table)] == [["2", "15.98", "7.99", "15.98"], ["1", "24.99", "24.99", "24.99"], ["1", "39.99", "39.99", "39.99"]]
 
 
@@ -253,7 +273,7 @@ def test_sc154_b_the_same_columns_when_the_subtotal_is_misprinted(reader):
     reading = engine_of(reader, "ONLINE-QTY-BAD")
     [table] = reading.tables
     assert [fact["cells"] for fact in facts(table)] == [["2", "7.99"], ["1", "24.99"], ["1", "39.99"]]
-    assert ("subtotal", "81.96") in anchors_of(reading) and ("total", "85.05") in anchors_of(reading)
+    assert anchors_of(reading) == [("subtotal", "81.96"), ("summary_charge", "5.99"), ("order_discount", "-8.00"), ("tax", "5.10"), ("total", "85.05"), ("tender", "85.05")]
 
 
 # === SC-149, SC-150, SC-151, SC-169: anchors, side lines, signs, whole numbers ==================================================
@@ -261,6 +281,7 @@ def test_sc154_b_the_same_columns_when_the_subtotal_is_misprinted(reader):
 def test_sc149_step1_summary_charge_discount_tax_total_and_tender_are_anchors_not_rows(reader):
     reading = engine_of(reader, "RC-ONLINE")
     assert anchors_of(reading) == rf.ONLINE_ANCHORS
+    assert [anchor.label for anchor in reading.anchors if anchor.kind in ("summary_charge", "order_discount")] == ["shipping", "discounts"]  # The printed `Shipping`, `Discounts`.
     assert [row.label for table in reading.tables for row in table.rows] == ["USB-C Cable 2m", "Wireless Mouse", "Desk Lamp"] and reading.after_total == []
 
 
@@ -271,6 +292,7 @@ def test_sc150_step1_a_side_line_joins_its_row_and_a_priced_line_further_right_i
     assert [(item.kind, item.text) for item in table.rows[0].joined] == [("side", "No onions")]
     assert table.rows[2].joined == [] and table.rows[2].indent > 1  # `+ Cheese 1.00` is printed two font sizes in from the label column, and is its own row (FR-153).
     assert anchors_of(reading) == rf.DINE_ANCHORS and reading.unplaced == []
+    assert [anchor.label for anchor in reading.anchors if anchor.kind == "summary_charge"] == ["delivery fee"]  # The printed `Delivery Fee`.
 
 
 @pytest.mark.parametrize("name", list(rf.COUPON_PRINTED))
@@ -511,3 +533,525 @@ def test_fr173_the_same_reading_gives_byte_identical_tables_and_anchors(reader):
     assert serialized(item_tables.read(result)) == serialized(item_tables.read(result))
     again = fx.read_pdf(Path(__import__("tempfile").mkdtemp()), rf.FIXTURES["RC-GROC"]())
     assert serialized(item_tables.read(again)) == serialized(item_tables.read(result))
+
+
+# === SL-02: roles, money off, worked-out totals, the adapter (finance/receipt_tables.py) ======================================
+
+def items_of(reader, source, currency=None):
+    return receipt_tables.read(reader(source), currency)
+
+
+def role_list(items, table=0):
+    """The roles of one item table in column order."""
+    return list(items.roles[table].roles.values())
+
+
+def column_texts(items, role, table=0):
+    """The printed text of the column with this role, row by row."""
+    found = items.roles[table]
+    [column] = [column for column, name in found.roles.items() if name == role]
+    return [row.amounts[column].text for row in items.reading.tables[table].rows if column in row.amounts]
+
+
+def cell_texts(row):
+    return [cell.quote for cell in row.cells]
+
+
+def evidence_texts(result, number=1):
+    return PageMap(result.pages[number - 1]).text
+
+
+def part_ids(result, number, first=None, last=None):
+    """The evidence line ids of one page, optionally from the line that starts with `first` to the one that starts with `last`."""
+    texts = evidence_texts(result, number)
+    ids = list(texts)
+    start = next((position for position, line in enumerate(ids) if first and texts[line].startswith(first)), 0)
+    stop = next((position for position, line in enumerate(ids) if last and texts[line].startswith(last)), len(ids) - 1)
+    return ids[start:stop + 1]
+
+
+def decided(reader, pages, currency=None):
+    return receipt_tables.read(reader(pages), currency)
+
+
+def money_page(*lines, columns=(420, 520), heads=None, footer=rf.FOOTER):
+    """A page of (label, *cells) lines at y 744, 728 ... 16 pt apart under an optional heading; a `(label, amount)` line with one cell prints it at the last column,
+    a line whose label starts with `!` is a summary line (its amount at r 520, 8 pt further down)."""
+    found = rf.left(780, "SYNTH SHOP")
+    top = 744
+    if heads:
+        found += rf.heading(760, *zip(columns, heads))
+    for number, (label, *cells) in enumerate(lines):
+        y = top - 16 * number
+        edges = columns[-len(cells):] if len(cells) < len(columns) else columns
+        found += rf.amounts_at(y, label, *zip(edges, cells))
+    return [rf.page_of(found, footer)]
+
+
+# --- SC-146 step 2, roles: the one column of a slip is the line total, decided by the subtotal ---------------------------------
+
+@pytest.mark.parametrize("name", ["RC-GROC", "GROC-JOINED", "GROC-WEIGHT", "GROC-COUNT-BAD", "GROC-STRAY"])
+def test_sc146_step2_a_slips_one_amount_column_is_the_line_total_because_it_adds_up_to_the_subtotal(reader, name):
+    items = items_of(reader, name)
+    assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "sum"  # 4.29 + 41.90 + 12.99 = 59.18 = the printed subtotal.
+    assert items.guesses == [] and items.notes == [] and items.worked == {} and items.reading.other_tables == []
+    assert [len(table.rows) for table in items.reading.tables] == [3] and items.engine_pages == {1}
+
+
+def test_sc146_step2_a_misprinted_subtotal_does_not_make_the_only_amount_column_something_else(reader):
+    items = items_of(reader, "GROC-SUB")  # SUBTOTAL 59.28: nothing adds up to it, and the column is still the line total (FR-156 d).
+    assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "single" and items.guesses == []
+
+
+def test_sc146_step2_the_unplaced_line_of_a_stray_amount_stays_listed_after_roles_are_decided(reader):
+    items = items_of(reader, "GROC-STRAY")
+    assert [(line.page, line.text) for line in items.reading.unplaced] == [(1, "Bottle return slip 0.10")]
+
+
+# --- SC-147 step 1, roles: headings never decide what the numbers decide -----------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["RC-ONLINE", "ONLINE-ODD", "ONLINE-SWAP"])
+def test_sc147_step1_quantity_unit_price_and_line_total_are_found_by_the_product_with_or_without_a_heading(reader, name):
+    items = items_of(reader, name)
+    assert items.roles[0].decided_by == "product" and items.guesses == [] and items.worked == {}
+    assert column_texts(items, "quantity") == ["2", "1", "1"]  # FR-156 (a); the left/right place of Qty and Price is not what decides it (G1).
+    assert column_texts(items, "unit_price") == ["7.99", "24.99", "39.99"]
+    assert column_texts(items, "line_total") == ["15.98", "24.99", "39.99"]
+    assert role_list(items) == (["unit_price", "quantity", "line_total"] if name == "ONLINE-SWAP" else ["quantity", "unit_price", "line_total"])
+    assert items.adapted[0].roles == {number: role for number, role in enumerate(role_list(items), 1)}
+
+
+@pytest.mark.parametrize("name,expected", [("INV-TEXT", ["quantity", "unit_price", "line_total"]), ("INV-RATE", ["quantity", "unit_price", "line_total"])])
+def test_g1_the_column_printing_fewer_decimal_places_is_the_quantity_when_neither_is_all_whole_numbers(reader, name, expected):
+    items = items_of(reader, name)  # Qty 4, 2.5 (one decimal on a row) against Unit Price 12.50, 40.00: 4 × 12.50 = 50.00, 2.5 × 40.00 = 100.00.
+    assert role_list(items) == expected and items.roles[0].decided_by == "product"
+    assert column_texts(items, "quantity")[:2] == ["4", "2.5"]
+
+
+def yen_pages(heads=None):
+    """Two rows whose quantity and price are whole numbers in yen (so G1's first two rules tie): 2 × 150 = 300, 3 × 100 = 300."""
+    found = rf.left(780, "SYNTH KONBINI")
+    if heads:
+        found += rf.heading(760, (330, heads[0]), (420, heads[1]))
+    found += rf.amounts_at(744, "ONIGIRI", (330, "2"), (420, "150"), (rf.R, "300")) + rf.amounts_at(728, "TEA", (330, "3"), (420, "100"), (rf.R, "300"))
+    found += rf.amounts_at(704, "SUBTOTAL", (rf.R, "600")) + rf.amounts_at(688, "TOTAL", (rf.R, "600"))
+    return [rf.page_of(found, rf.YEN_FOOTER)]
+
+
+@pytest.mark.parametrize("heads,expected", [(None, ["quantity", "unit_price", "line_total"]), (("Each", "Qty"), ["unit_price", "quantity", "line_total"]),
+                                              (("Qty", "Each"), ["quantity", "unit_price", "line_total"])])
+def test_g1_a_tie_is_broken_by_the_heading_that_reads_quantity_else_the_left_column(reader, heads, expected):
+    items = decided(reader, yen_pages(heads), "JPY")
+    assert role_list(items) == expected and items.roles[0].decided_by == "product"
+
+
+# --- SC-148, engine steps: a "was" column is other ------------------------------------------------------------------------------
+
+def test_sc148_a_engine_a_was_column_that_makes_no_product_is_other_and_no_amount_equals_a_was_value(reader):
+    items = items_of(reader, "ONLINE-WAS")
+    assert role_list(items) == ["quantity", "other", "unit_price", "line_total"] and items.roles[0].decided_by == "product"
+    assert items.guesses == [] and items.notes == []  # C-guesses none.
+    was = column_texts(items, "other")
+    assert was == ["9.99", "29.99", "49.99"]
+    taken = {*column_texts(items, "quantity"), *column_texts(items, "unit_price"), *column_texts(items, "line_total")}
+    assert not taken & set(was)
+
+
+def test_sc148_b_engine_a_was_column_equal_to_the_total_is_other_with_one_item_column_guess_naming_the_right_most_choice(reader):
+    items = items_of(reader, "ONLINE-WAS-EQ")
+    assert role_list(items) == ["quantity", "other", "unit_price", "line_total"]  # r 520 is the line total, r 360 other.
+    assert [(guess.kind, guess.page, guess.table_id) for guess in items.guesses] == [("item_column", 1, items.reading.tables[0].id)]
+    assert "Page 1" in items.notes[0] and "right-most" in items.notes[0] and items.notes == [guess.text for guess in items.guesses]
+    assert items.notes == ["Page 1: two printed columns add up to the subtotal; the right-most was taken as the line total."]
+    assert items.roles[0].decided_by == "guess"
+
+
+def test_sc148_b_engine_the_same_columns_with_their_headings_need_no_guess(reader):
+    items = decided(reader, [rf.page_of(rf.online_items(heads="std", was=("15.98", "24.99", "39.99")))])
+    assert role_list(items) == ["quantity", "other", "unit_price", "line_total"] and items.guesses == [] and items.roles[0].decided_by == "heading"  # The `Was` heading separates two columns the product fits.
+
+
+def test_two_columns_that_both_add_up_with_no_product_and_no_heading_are_guessed_right_most(reader):
+    pages = money_page(("Service", "12.00", "12.00"), ("Fee item", "6.00", "6.00"), ("SUBTOTAL", "18.00"), ("TOTAL", "18.00"))
+    items = decided(reader, pages)
+    assert role_list(items) == ["other", "line_total"] and items.roles[0].decided_by == "guess"
+    assert [guess.kind for guess in items.guesses] == ["item_column"] and "right-most" in items.notes[0]
+
+
+def test_two_columns_that_both_add_up_are_told_apart_by_a_heading_that_says_total_or_other(reader):
+    for heads, expected in ((("Was", "Total"), ["other", "line_total"]), (("Amount", "Savings"), ["line_total", "other"])):
+        items = decided(reader, money_page(("Service", "12.00", "12.00"), ("Fee item", "6.00", "6.00"), ("SUBTOTAL", "18.00"), heads=heads))
+        assert role_list(items) == expected and items.roles[0].decided_by == "heading" and items.guesses == []
+
+
+def test_with_no_sum_one_money_heading_that_reads_price_is_the_line_total_and_two_unknown_columns_are_guessed(reader):
+    items = decided(reader, money_page(("Pasta", "9.00", "5.00"), ("Salad", "6.00", "4.00"), ("SUBTOTAL", "20.00"), heads=("Was", "Total")))
+    assert role_list(items) == ["other", "line_total"] and items.roles[0].decided_by == "heading" and items.guesses == []
+    plain = decided(reader, money_page(("Pasta", "9.00", "5.00"), ("Salad", "6.00", "4.00"), ("SUBTOTAL", "20.00")))
+    assert role_list(plain) == ["other", "line_total"] and plain.roles[0].decided_by == "guess" and "right-most" in plain.notes[0]
+
+
+def test_a_table_whose_every_column_a_heading_says_is_something_else_is_another_table(reader):
+    items = decided(reader, money_page(("Pasta", "9.00", "5.00"), ("Salad", "6.00", "4.00"), ("SUBTOTAL", "20.00"), heads=("Was", "Savings")))
+    assert items.reading.tables == [] and items.roles == [] and items.adapted == [] and len(items.reading.other_tables) == 1
+    assert items.reading.pages_without_tables == [1] and items.reading.unplaced == [] and items.engine_pages == set()
+
+
+# --- SC-151: money off by its sign --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", list(rf.COUPON_PRINTED))
+def test_sc151_each_printed_sign_or_the_coupon_word_makes_the_row_money_off_and_the_column_adds_up(reader, name):
+    items = items_of(reader, name)
+    assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "sum"  # 3.49 − 0.50 + 2.50 = 5.49 = the printed subtotal.
+    assert [row.money_off for row in items.adapted[0].rows] == [False, True, False]
+    rows = items.reading.tables[0].rows
+    column = items.reading.tables[0].columns[0].id
+    assert [receipt_tables.signed(row.amounts[column], receipt_tables.money_off_label(row)) for row in rows] == [Decimal("3.49"), Decimal("-0.50"), Decimal("2.50")]
+
+
+def test_sc151_an_explicit_plus_is_never_money_off_even_under_a_coupon_label(reader):
+    pages = [rf.page_of(rf.left(780, "SYNTH GROCER") + rf.amounts_at(744, "MILK", (rf.R, "3.49")) + rf.amounts_at(728, "COUPON", (rf.R, "+0.50"))
+                        + rf.amounts_at(712, "BREAD", (rf.R, "2.50")) + rf.amounts_at(688, "SUBTOTAL", (rf.R, "6.49")) + rf.amounts_at(672, "TOTAL", (rf.R, "6.49")))]
+    items = decided(reader, pages)
+    assert [row.money_off for row in items.adapted[0].rows] == [False, False, False] and items.roles[0].decided_by == "sum"
+
+
+@pytest.mark.parametrize("label", ["COUPON", "DISCOUNT", "PROMO", "MARKDOWN", "INSTANT SAVINGS", "Coupon 2 for 1"])
+def test_sc151_each_money_off_word_at_the_start_of_the_label_makes_an_unsigned_amount_money_off(reader, label):
+    pages = [rf.page_of(rf.left(780, "SYNTH GROCER") + rf.amounts_at(744, "MILK", (rf.R, "3.49")) + rf.amounts_at(728, label, (rf.R, "0.50"))
+                        + rf.amounts_at(712, "BREAD", (rf.R, "2.50")) + rf.amounts_at(688, "SUBTOTAL", (rf.R, "5.49")) + rf.amounts_at(672, "TOTAL", (rf.R, "5.49")))]
+    items = decided(reader, pages)
+    assert [row.label for row in items.reading.tables[0].rows][1] == label
+    assert [row.money_off for row in items.adapted[0].rows] == [False, True, False] and items.roles[0].decided_by == "sum"
+
+
+def test_sc151_a_money_off_word_inside_a_label_and_a_returned_item_are_not_money_off_here(reader):
+    pages = [rf.page_of(rf.left(780, "SYNTH GROCER") + rf.amounts_at(744, "MILK COUPON HOLDER", (rf.R, "3.49")) + rf.amounts_at(728, "RETURN MUFFIN", (rf.R, "3.25"))
+                        + rf.amounts_at(704, "SUBTOTAL", (rf.R, "0.24")) + rf.amounts_at(688, "TOTAL", (rf.R, "0.24")))]
+    items = decided(reader, pages)  # The returned item keeps today's rule in Record (`row.returned`); the engine never signs it.
+    assert [row.money_off for row in items.adapted[0].rows] == [False, False] and items.roles[0].decided_by == "single"
+    step4 = decided(reader, [rf.page_of(rf.small_items(("4.50", "3.25", "1.25", "0.00", "1.25"), rows=("COFFEE", "RETURN MUFFIN")))])
+    assert [row.money_off for row in step4.adapted[0].rows] == [False, False]
+
+
+# --- SC-154 step 1, engine: line totals worked out when no column adds up -----------------------------------------------------------
+
+def test_sc154_a_engine_the_pair_whose_products_make_the_subtotal_gives_quantity_unit_price_and_worked_line_totals(reader):
+    items = items_of(reader, "ONLINE-QTY")
+    assert role_list(items) == ["quantity", "unit_price"] and items.roles[0].decided_by == "worked_out"  # r 420 quantity, r 520 unit price.
+    assert column_texts(items, "quantity") == ["2", "1", "1"] and column_texts(items, "unit_price") == ["7.99", "24.99", "39.99"]
+    table = items.reading.tables[0]
+    assert items.reading.other_tables == [] and [row.label for row in table.rows] == ["USB-C Cable 2m", "Wireless Mouse", "Desk Lamp"]
+    assert {identity: (worked.quantity_text, worked.unit_price_text, worked.product) for identity, worked in items.worked.items()} == {
+        f"{table.id}-row-1": ("2", "7.99", Decimal("15.98")), f"{table.id}-row-2": ("1", "24.99", Decimal("24.99")), f"{table.id}-row-3": ("1", "39.99", Decimal("39.99"))}
+    assert [row.worked for row in items.adapted[0].rows] == [items.worked[f"{table.id}-row-{number}"] for number in (1, 2, 3)]  # G2: every row, the 1 × 24.99 ones too.
+
+
+def test_sc154_a_engine_each_worked_row_has_its_note_and_one_line_total_worked_out_guess(reader):
+    items = items_of(reader, "ONLINE-QTY")
+    assert [guess.kind for guess in items.guesses] == ["line_total_worked_out"] * 3 and [guess.page for guess in items.guesses] == [1, 1, 1]
+    assert items.notes == ["Line 1: no line total is printed; worked out as 2 × 7.99 = 15.98, which with the other lines makes the subtotal 80.96.",
+                           "Line 2: no line total is printed; worked out as 1 × 24.99 = 24.99, which with the other lines makes the subtotal 80.96.",
+                           "Line 3: no line total is printed; worked out as 1 × 39.99 = 39.99, which with the other lines makes the subtotal 80.96."]
+
+
+def test_sc154_b_engine_when_the_products_do_not_make_the_printed_subtotal_nothing_is_worked_out(reader):
+    items = items_of(reader, "ONLINE-QTY-BAD")  # Subtotal 81.96: products 80.96 and prices 72.97 both differ.
+    assert role_list(items) == ["quantity", "line_total"] and items.roles[0].decided_by == "single"  # The Price column (r 520) is the line total by (d).
+    assert column_texts(items, "line_total") == ["7.99", "24.99", "39.99"] and column_texts(items, "quantity") == ["2", "1", "1"]  # `Qty` is copied text, never money.
+    assert items.worked == {} and items.guesses == [] and items.notes == [] and [row.worked for row in items.adapted[0].rows] == [None] * 3
+
+
+def test_sc154_step3_a_printed_line_total_column_means_nothing_is_worked_out(reader):
+    assert items_of(reader, "RC-ONLINE").worked == {} and items_of(reader, "ONLINE-BADTOTAL").worked == {}
+
+
+def qty_pages(rows, tail):
+    """A headed Qty / Price table with no Total column, then the summary lines `tail` as (label, amount)."""
+    found = rf.left(780, "SYNTH SHOP") + rf.heading(760, (420, "Qty"), (rf.R, "Price"))
+    for number, (label, qty, price) in enumerate(rows):
+        found += rf.amounts_at(744 - 16 * number, label, (420, qty), (rf.R, price))
+    y = 744 - 16 * len(rows) - 16
+    for number, (label, amount) in enumerate(tail):
+        found += rf.amounts_at(y - 16 * number, label, (rf.R, amount))
+    return [rf.page_of(found)]
+
+
+def test_fr163_the_target_is_the_subtotal_worked_out_from_the_total_when_none_is_printed(reader):
+    tail = [("Shipping", "5.99"), ("Discounts", "-8.00"), ("Tax", "5.10"), ("Order Total", "84.05")]  # 84.05 − 5.10 − 5.99 + 8.00 = 80.96.
+    items = decided(reader, qty_pages([("USB-C Cable 2m", "2", "7.99"), ("Wireless Mouse", "1", "24.99"), ("Desk Lamp", "1", "39.99")], tail))
+    assert items.roles[0].decided_by == "worked_out" and len(items.worked) == 3 and "the subtotal 80.96" in items.notes[0]
+
+
+def test_fr163_each_product_is_rounded_half_up_before_it_is_added(reader):
+    items = decided(reader, qty_pages([("Nails", "3", "0.335"), ("Glue", "1", "2.00")], [("Subtotal", "3.01"), ("Total", "3.01")]))  # 3 × 0.335 = 1.005 → 1.01.
+    assert items.roles[0].decided_by == "worked_out" and [worked.product for worked in items.worked.values()] == [Decimal("1.01"), Decimal("2.00")]
+    assert "worked out as 3 × 0.335 = 1.01" in items.notes[0]
+
+
+def test_fr163_nothing_is_worked_out_when_a_row_does_not_print_both_numbers_or_the_products_miss(reader):
+    missing = decided(reader, qty_pages([("Nails", "3", "0.335"), ("Glue", "1", "2.00")], [("Subtotal", "3.02"), ("Total", "3.02")]))
+    assert missing.worked == {} and missing.roles[0].decided_by == "single"
+    blank = decided(reader, qty_pages([("Nails", "3", "1.00"), ("Glue", "", "2.00")], [("Subtotal", "5.00"), ("Total", "5.00")]))
+    assert blank.worked == {} and role_list(blank) == ["quantity", "line_total"]  # 3.00 + 2.00 = 5.00: the Price column adds up, and Qty is its heading's quantity.
+
+
+# --- SC-169, OD-9: whole numbers ------------------------------------------------------------------------------------------------
+
+def test_sc169_step1_engine_one_whole_number_column_is_the_line_total_because_it_adds_up(reader):
+    for currency in ("JPY", None, "USD"):
+        items = items_of(reader, "RC-JPY", currency)
+        assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "sum" and column_texts(items, "line_total") == ["150", "120"]  # 150 + 120 = 270.
+    assert [row.code for row in items.reading.tables[0].rows] == ["4901234567890", "4901234567891"]
+
+
+def test_sc169_step3_engine_a_usd_receipt_printed_in_whole_numbers_has_its_column_because_4_plus_3_makes_the_subtotal(reader):
+    items = items_of(reader, "SMALL-WHOLE", "USD")
+    assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "sum" and column_texts(items, "line_total") == ["4", "3"]
+
+
+def whole_pages(subtotal):
+    return [rf.page_of(rf.left(780, "SYNTH KONBINI") + rf.amounts_at(744, "ONIGIRI", (rf.R, "150")) + rf.amounts_at(728, "GREEN TEA", (rf.R, "120"))
+                       + rf.amounts_at(704, "SUBTOTAL", (rf.R, subtotal)) + rf.amounts_at(688, "TOTAL", (rf.R, subtotal)), rf.YEN_FOOTER)]
+
+
+def test_od9_a_whole_number_column_that_makes_no_target_is_money_only_where_the_currency_has_no_minor_unit(reader):
+    yen = decided(reader, whole_pages("999"), "JPY")
+    assert role_list(yen) == ["line_total"] and yen.roles[0].decided_by == "single"
+    for currency in (None, "USD"):
+        dollars = decided(reader, whole_pages("999"), currency)
+        assert dollars.reading.tables == [] and len(dollars.reading.other_tables) == 1 and dollars.adapted == [] and dollars.reading.pages_without_tables == [1]
+
+
+def test_od9_for_lines_decides_the_whole_number_columns_again_with_the_parts_currency(reader):
+    result = reader(whole_pages("999"))
+    items = receipt_tables.read(result)
+    assert items.reading.tables == []
+    part = receipt_tables.for_lines(items, part_ids(result, 1), "JPY")
+    assert role_list(part) == ["line_total"] and part.currency == "JPY" and part.engine_pages == {1}
+    assert receipt_tables.for_lines(part, part_ids(result, 1)).currency == "JPY"  # None keeps the currency the parts' reading was given.
+
+
+# --- Targets: what the line totals are judged against ---------------------------------------------------------------------------
+
+def targets_of(reader, source):
+    return receipt_tables.targets_of(item_tables.read(reader(source)).anchors)
+
+
+def test_targets_are_the_printed_subtotal_and_an_order_discount_never_counts_off_it_when_the_total_says_so(reader):
+    assert targets_of(reader, "RC-ONLINE") == [Decimal("80.96")]  # 80.96 + 5.10 ≠ 84.05, so the 8.00 comes off after the subtotal: no discount is inside it.
+    assert targets_of(reader, "RC-GROC") == [Decimal("59.18")] and targets_of(reader, "INV-TEXT") == [Decimal("150.00")]  # A balance due and the tenders never count.
+
+
+def test_targets_add_back_an_order_discount_the_printed_subtotal_has_already_taken_off(reader):
+    tail = [("SUBTOTAL", "7.00"), ("Shipping", "5.00"), ("Discounts", "-3.00"), ("TOTAL", "12.00")]  # 7.00 + 5.00 = 12.00: the 3.00 is inside the 7.00.
+    pages = money_page(("Lamp", "6.00"), ("Vase", "4.00"), *tail, columns=(520,))
+    found = receipt_tables.targets_of(item_tables.read(reader(pages)).anchors)
+    assert found == [Decimal("7.00"), Decimal("10.00")]
+    items = decided(reader, pages)
+    assert role_list(items) == ["line_total"] and items.roles[0].decided_by == "sum"  # The lines add up to 10.00, the second target.
+
+
+def test_targets_come_from_the_total_less_tax_tip_gratuity_and_charges_when_no_subtotal_is_printed(reader):
+    pages = money_page(("Pasta", "5.00"), ("Salad", "4.00"), ("Shipping", "3.00"), ("Discounts", "-1.00"), ("Tax", "0.70"), ("Tip", "2.00"), ("Total", "13.70"), columns=(520,))
+    assert receipt_tables.targets_of(item_tables.read(reader(pages)).anchors) == [Decimal("9.00")]  # 13.70 − 0.70 − 2.00 − 3.00 + 1.00.
+    assert receipt_tables.targets_of([]) == []
+
+
+def test_targets_use_one_plain_tax_anchor_else_the_sum_of_the_coded_ones(reader):
+    assert receipt_tables.targets_of(item_tables.read(reader("RC-GROC")).anchors) == [Decimal("59.18")]
+    pages = money_page(("Pasta", "9.00"), ("Tax", "1.00"), ("Total", "10.00"), columns=(520,))
+    assert receipt_tables.targets_of(item_tables.read(reader(pages)).anchors) == [Decimal("9.00")]
+
+
+# --- The adapter (plan P4): ids, line ids, joined lines, roles by cell index ----------------------------------------------------
+
+def test_p4_the_adapter_makes_one_table_in_the_shape_record_reads_with_a_header_row_and_a_cell_per_column(reader):
+    items = items_of(reader, "RC-ONLINE")
+    [table] = items.adapted
+    assert (table.id, table.page, table.pages, table.source) == (items.reading.tables[0].id, 1, [1], "item_engine")
+    assert table.roles == {1: "quantity", 2: "unit_price", 3: "line_total"}
+    [header] = table.header_rows
+    assert header.id == f"{table.id}-row-0" and [cell.quote for cell in header.cells] == ["", "Qty", "Price", "Total"]
+    assert [row.id for row in table.rows] == [f"{table.id}-row-{number}" for number in (1, 2, 3)]
+    assert [cell_texts(row) for row in table.rows] == [["USB-C Cable 2m", "2", "7.99", "15.98"], ["Wireless Mouse", "1", "24.99", "24.99"], ["Desk Lamp", "1", "39.99", "39.99"]]
+    for row in table.rows:
+        assert len(row.cells) == 4 and row.page == 1 and row.money_off is False and row.worked is None and row.joined == []
+    assert (items.engine_pages, items.line_pages) == ({1}, {1})
+
+
+def test_p4_a_cell_has_its_own_id_unless_the_words_are_one_cell_of_a_projected_table_row(reader):
+    [table] = items_of(reader, "RC-GROC").adapted  # No projected table on the slip: every cell is `<row id>-cell-<n>`.
+    for row in table.rows:
+        assert [cell.id for cell in row.cells] == [f"{row.id}-cell-{number}" for number in range(2)]
+    online = items_of(reader, "RC-ONLINE").adapted[0]  # The headed table is a native (projected) table too (FR-66): its cells keep the projected ids.
+    ids = [cell.id for row in online.rows for cell in row.cells]
+    assert len(ids) == len(set(ids)) and all(cell.id for row in online.rows for cell in row.cells)
+
+
+def test_p4_the_label_cell_leaves_out_the_code_and_the_mark_and_the_row_carries_them_apart(reader):
+    items = items_of(reader, "RC-GROC")
+    [table] = items.adapted
+    assert table.roles == {1: "line_total"}
+    assert [(row.label, row.code, row.mark, cell_texts(row)) for row in table.rows] == [
+        ("RUFFLES", "071057174", "BF", ["RUFFLES", "4.29"]), ("LITLE VEGET", "211180042", "BF", ["LITLE VEGET", "41.90"]), ("WATER FILTER", "07200120", "T", ["WATER FILTER", "12.99"])]
+
+
+def test_p4_every_cell_quotes_the_words_it_cites_and_a_blank_cell_cites_nothing(reader):
+    result = reader("ONLINE-QTY")
+    words = PageMap(result.pages[0]).words
+    for row in receipt_tables.read(result).adapted[0].rows:
+        for cell in row.cells:
+            assert " ".join(words[word_id] for word_id in cell.word_ids) == cell.quote
+            assert (cell.word_ids == []) == (cell.quote == "")
+    blank = receipt_tables.read(reader(qty_pages([("Nails", "3", "1.00"), ("Glue", "", "2.00")], [("Subtotal", "5.00")])))
+    assert [cell_texts(row) for row in blank.adapted[0].rows] == [["Nails", "3", "1.00"], ["Glue", "", "2.00"]]
+
+
+def test_p4_a_rows_line_ids_are_evidence_lines_holding_its_words_with_the_label_line_first_then_the_joined_lines(reader):
+    result = reader("RC-GROC")
+    texts = evidence_texts(result)
+    rows = receipt_tables.read(result).adapted[0].rows
+    for row in rows:
+        assert row.line_id == row.line_ids[0] and set(row.line_ids) <= set(texts)
+        assert texts[row.line_ids[0]].startswith(row.code) or row.label in texts[row.line_ids[0]]
+    assert [len(row.line_ids) for row in rows] == [2, 3, 4]  # The code-and-label line and the amount line; plus the count line; plus the reference line and its amount.
+    count = rows[1].joined[0]
+    assert (count.kind, count.count, str(count.price.value[0]), texts[count.line_id]) == ("count", 10, "4.19", "10 @ 4.19 ea")
+    assert count.line_id in rows[1].line_ids and [item.kind for item in rows[2].joined] == ["reference"] and rows[2].joined[0].line_id in rows[2].line_ids
+    for row in rows:
+        for cell in row.cells:
+            assert cell.line_id in row.line_ids and set(cell.source_line_ids) <= {line.id for line in result.pages[0].layout.lines}
+
+
+def test_p4_a_wrapped_label_and_a_side_line_are_joined_lines_of_their_row(reader):
+    items = items_of(reader, "RC-DINE")
+    rows = items.adapted[0].rows
+    assert [(item.kind, item.text) for item in rows[0].joined] == [("side", "No onions")] and len(rows[0].line_ids) == 2
+    assert [cell_texts(row) for row in rows] == [["Burger", "14.50"], ["Fries", "4.25"], ["+ Cheese", "1.00"]]
+
+
+def test_p4_the_roles_of_a_worked_out_table_and_the_money_off_of_a_coupon_table_are_on_the_adapted_rows(reader):
+    worked = items_of(reader, "ONLINE-QTY").adapted[0]
+    assert worked.roles == {1: "quantity", 2: "unit_price"} and [row.worked.product for row in worked.rows] == [Decimal("15.98"), Decimal("24.99"), Decimal("39.99")]
+    coupon = items_of(reader, "RC-COUPON").adapted[0]
+    assert [(row.label, row.money_off) for row in coupon.rows] == [("MILK", False), ("COUPON", True), ("BREAD", False)]
+
+
+def test_p4_a_page_with_no_layout_gives_no_adapted_table(reader):
+    result = reader("RC-GROC")
+    saved = result.model_copy(update={"pages": [page.model_copy(update={"layout": None}) for page in result.pages]})
+    items = receipt_tables.read(saved)
+    assert (items.reading.tables, items.roles, items.adapted, items.guesses, items.notes, items.engine_pages, items.worked) == ([], [], [], [], [], set(), {})
+
+
+def test_p4_engine_pages_lines_of_and_line_pages_describe_the_evidence(reader):
+    result = reader("RC-SMALL-2P")
+    items = receipt_tables.read(result)
+    assert items.engine_pages == {1} and items.line_pages == {1, 2} and items.reading.pages_without_tables == [2]
+    assert set(items.lines_of) == {line.id for page in result.pages for line in page.layout.lines}
+    assert set(items.lines_of.values()) == set(evidence_texts(result, 1)) | set(evidence_texts(result, 2))
+
+
+# --- for_lines: what lies in one part ------------------------------------------------------------------------------------------
+
+def test_sc159_engine_a_file_of_two_receipts_gives_each_part_its_own_rows_anchors_roles_and_pages(reader):
+    result = reader("RC-PAIR")
+    items = receipt_tables.read(result)
+    for number, (rows, anchors) in enumerate(((rf.GROC_ROWS, rf.GROC_ANCHORS), (rf.SMALL_ROWS, rf.SMALL_ANCHORS)), 1):
+        part = receipt_tables.for_lines(items, part_ids(result, number))
+        [table] = part.adapted
+        assert [row.label for row in table.rows] == [fact["label"] for fact in rows] and {row.page for row in table.rows} == {number}
+        assert [row.id for row in table.rows] == [f"{items.adapted[number - 1].id}-row-{n}" for n in range(1, len(rows) + 1)]
+        assert anchors_of(part.reading) == anchors and part.engine_pages == {number} and [role.decided_by for role in part.roles] == ["sum"]
+        assert part.reading.pages_without_tables == [] and part.reading.unplaced == []
+
+
+def test_for_lines_judges_each_part_on_its_own_anchors_so_two_worked_out_receipts_number_their_lines_from_one(reader):
+    pages = [*rf.FIXTURES["ONLINE-QTY"](), *rf.FIXTURES["ONLINE-QTY"]()]
+    result = reader(pages)
+    items = receipt_tables.read(result)
+    assert [guess.text[:7] for guess in items.guesses] == ["Line 1:", "Line 2:", "Line 3:", "Line 4:", "Line 5:", "Line 6:"]
+    for number in (1, 2):
+        part = receipt_tables.for_lines(items, part_ids(result, number))
+        assert [role.decided_by for role in part.roles] == ["worked_out"] and len(part.worked) == 3
+        assert [guess.text[:7] for guess in part.guesses] == ["Line 1:", "Line 2:", "Line 3:"] and part.notes == [guess.text for guess in part.guesses]
+        assert {row.page for row in part.adapted[0].rows} == {number}
+
+
+def test_for_lines_cuts_inside_a_page_at_the_row_the_part_ends_with_and_decides_the_cut_tables_again(reader):
+    result = reader("RC-GROC")
+    items = receipt_tables.read(result)
+    assert items.roles[0].decided_by == "sum"
+    rows = items.adapted[0].rows
+    head = receipt_tables.for_lines(items, [*rows[0].line_ids, *rows[1].line_ids])  # A row's words are two saved lines here (label, amount), so the cut is by the rows' lines.
+    assert [row.label for row in head.adapted[0].rows] == ["RUFFLES", "LITLE VEGET"] and [row.label for row in head.reading.tables[0].rows] == ["RUFFLES", "LITLE VEGET"]
+    assert head.reading.anchors == [] and [role.decided_by for role in head.roles] == ["single"]  # No printed total in this part: nothing to add up to.
+    anchor_lines = [items.lines_of[anchor.line_id] for anchor in items.reading.anchors]
+    rest = receipt_tables.for_lines(items, [*rows[2].line_ids, *anchor_lines])
+    assert [row.label for row in rest.adapted[0].rows] == ["WATER FILTER"] and [anchor.kind for anchor in rest.reading.anchors][:2] == ["subtotal", "tax"]
+    assert [role.decided_by for role in rest.roles] == ["single"] and [row.id for row in rest.adapted[0].rows] == [f"{items.adapted[0].id}-row-3"]
+    assert rest.adapted[0].roles == {1: "line_total"} and [row.line_ids for row in rest.adapted[0].rows] == [rows[2].line_ids]
+
+
+def test_for_lines_keeps_the_joined_lines_the_after_total_lines_and_the_unplaced_lines_of_the_part(reader):
+    result = reader("GROC-STRAY")
+    items = receipt_tables.read(result)
+    whole = receipt_tables.for_lines(items, part_ids(result, 1))
+    assert [(line.page, line.text) for line in whole.reading.unplaced] == [(1, "Bottle return slip 0.10")] and [len(row.joined) for row in whole.adapted[0].rows] == [0, 1, 1]
+    nothing = receipt_tables.for_lines(items, [])
+    assert (nothing.adapted, nothing.reading.tables, nothing.roles, nothing.reading.anchors, nothing.engine_pages, nothing.notes, nothing.reading.unplaced) == ([], [], [], [], set(), [], [])
+
+
+def test_for_lines_keeps_the_pages_without_tables_among_the_parts_pages(reader):
+    result = reader("RC-SMALL-2P")
+    items = receipt_tables.read(result)
+    assert receipt_tables.for_lines(items, [*part_ids(result, 1), *part_ids(result, 2)]).reading.pages_without_tables == [2]
+    assert receipt_tables.for_lines(items, part_ids(result, 1)).reading.pages_without_tables == []
+
+
+def test_for_lines_does_not_change_what_it_was_given(reader):
+    result = reader("RC-PAIR")
+    items = receipt_tables.read(result)
+    before = serialized(items.reading), [serialized(role) for role in items.roles], len(items.adapted), len(items.adapted[0].rows)
+    receipt_tables.for_lines(items, part_ids(result, 2))
+    assert (serialized(items.reading), [serialized(role) for role in items.roles], len(items.adapted), len(items.adapted[0].rows)) == before
+
+
+# --- split_anchors: a total or balance due is an amount due for the invoice split rule ----------------------------------------------
+
+def test_split_anchors_lists_each_total_and_balance_due_by_the_evidence_line_holding_its_label(reader):
+    result = reader("INV-TEXT")
+    items = receipt_tables.read(result)
+    texts = evidence_texts(result)
+    found = receipt_tables.split_anchors(items)
+    assert sorted(value for entries in found.values() for kind, value in entries if kind == "amount_due") == [Decimal("0.00"), Decimal("172.38")]
+    assert {kind for entries in found.values() for kind, _ in entries} == {"amount_due"}
+    assert sorted(texts[line].split()[0] for line in found) == ["Balance", "Total"] and set(found) <= set(texts)
+
+
+def test_split_anchors_gives_a_page_with_no_total_or_balance_due_nothing(reader):
+    result = reader("INV-JOIN")
+    found = receipt_tables.split_anchors(receipt_tables.read(result))
+    pages = {number for number in (1, 2, 3) if any(line in found for line in evidence_texts(result, number))}
+    assert pages == {1, 3}  # Page 2 prints neither a total nor a balance due, so it joins the page before it.
+    [(line, entries)] = receipt_tables.split_anchors(receipt_tables.read(reader("RC-GROC"))).items()  # RC-GROC: the one `TOTAL`; its tenders and `CHANGE DUE` are none.
+    assert entries == [("amount_due", Decimal("61.92"))] and evidence_texts(reader("RC-GROC"))[line] == "TOTAL"
+
+
+# --- Determinism and purity ----------------------------------------------------------------------------------------------------
+
+def test_fr173_the_same_reading_gives_the_same_roles_guesses_notes_and_adapted_tables(reader):
+    result = reader("ONLINE-QTY")
+    first, second = receipt_tables.read(result), receipt_tables.read(result)
+    assert serialized(first.reading) == serialized(second.reading) and [serialized(role) for role in first.roles] == [serialized(role) for role in second.roles]
+    assert first.notes == second.notes and [serialized(guess) for guess in first.guesses] == [serialized(guess) for guess in second.guesses]
+    assert [[cell_texts(row) for row in table.rows] for table in first.adapted] == [[cell_texts(row) for row in table.rows] for table in second.adapted]
+    again = fx.read_pdf(Path(__import__("tempfile").mkdtemp()), rf.FIXTURES["ONLINE-QTY"]())
+    assert serialized(receipt_tables.read(again).reading) == serialized(first.reading) and receipt_tables.read(again).notes == first.notes
+
+
+def test_the_module_imports_no_record_code_and_makes_no_model_or_network_call():
+    source = Path(receipt_tables.__file__).read_text(encoding="utf-8")
+    imports = [line for line in source.splitlines() if line.startswith(("from ", "import "))]
+    assert not any(word in line for line in imports for word in ("extraction", "ledger", "requests", "httpx", "socket", "random", "datetime", "time"))
