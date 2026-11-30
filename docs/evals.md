@@ -401,11 +401,33 @@ python -m evals.run --corpus P:\EvalCorpus --config my-models.toml --formats v7-
 - **Tables.** `spans` asks for none. Its table cases are graded on their text alone, and the table measures show "not
   produced".
 
-**What decides.** First the corpus run's money accuracy and review counts for receipts, second the synthetic layout
-measures, as the explanation. The choice is recorded in the reading spec, not by the report. Drawn receipts are cleaner
+**What decides.** First the corpus run's money accuracy and review counts for receipts, with its count of items read on their
+row ([below](#receipt-items-on-their-printed-row)), second the synthetic layout measures, as the explanation. The choice is recorded in the reading spec, not by the report. Drawn receipts are cleaner
 than photos, which may favour `spans`. So iterate on the prompts with synthetic cases and the dev split only, and make
 one test-split run per format at the end. Iterating while looking at test failures is tuning. On the corpus you run it
 in your own terminal and share only `summary.json`.
+
+## Receipt items on their printed row
+
+The synthetic receipts show where a format splits rows; the donated receipts are where it matters, and their answers hold no
+printed rows. So a corpus run also counts, for every receipt whose items the donor checked, whether the reading kept each item's
+name and price on one line (`evals/run.py` `receipt_readers`, graded by `evals/graders.py` `receipt_reader`). It reads the saved
+reading's lines with no model, so under `--formats` each format gets its own counts. An item is:
+
+- **on its row** when its price is read on a line that also holds its name (at least half the words of the checked description);
+- **split** when its price is read only on a line of its own within two lines of its name: the next line, or after a side line;
+- **price only** (`amount_only`) when its price is read but its name is on no line near it, as when the donor reworded the name;
+- **price missing** when its price is read on no line.
+
+Items worth $0.00 are not counted, since such a price could sit on any line. A refund is compared by its magnitude. A price is
+read with or without a tax-code letter after it ("3.95A") and with thousands separators. Each line holds one item's price, so
+two identical items need two lines, and items on their row are placed first. A receipt is **whole** when every counted item is
+on its row. Indents are not counted: donors don't check them, so indents are measured only on the synthetic receipts.
+
+`results.jsonl` holds `details.receipt_rows` per case (`items`, `on_row`, `split_rows`, `amount_only`, `amount_missing`,
+`whole`, `failed`). `summary.json` has `receipt_rows` per candidate: those counts summed, `documents`, `receipts_whole` and
+`on_row_share`. Counts and a share only; fewer than 3 receipts are suppressed. `report.md` gives one line per candidate. This
+is measured only: it counts in no ranking, gate or case pass.
 
 ## Donating documents
 

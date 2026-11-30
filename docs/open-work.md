@@ -44,7 +44,8 @@ and link here for what isn't. When an item is built, remove it from this list an
 - **Dining receipts and indentation, still open** (`specs/dining-receipt-indent` D2, D16; built:
   [documents](documents.md#receipt-kinds), [money](money.md#a-dining-receipt)):
   - Image readings take indent from the vision model alone: no OCR engine or word positions, so how often it gets
-    indentation right on phone photos is unmeasured.
+    indentation right on phone photos is unmeasured (donors don't check indents; a corpus run counts only whether items
+    stay on their printed row, [evals](evals.md#receipt-items-on-their-printed-row)).
   - A repeated line (Bottled Water printed twice) read as one item of quantity 1 isn't handled.
   - No arithmetic cross-check catches a misread digit (a suggested-tip percentage × the subtotal; a subtotal read as
     $49.85 for $48.85). The check only compares what was read.

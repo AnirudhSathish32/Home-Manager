@@ -98,6 +98,10 @@ For every native-PDF bank or card statement with a confirmed-complete row list, 
 
 For every native-PDF pay stub file or bill file with a text page and a confirmed-complete row list, a run likewise reads the saved reading with the pay engine or the bill engine, with no model. `summary.json` then has `pay_readers: {engine}` (`documents`, `stubs`, `values`, `exact`, `left_out`, `checkable`, `checks_held`, `to_review`, `split_right`, `unplaced`, `failed`, `exact_share`, `checks_share`) or `bill_readers: {engine}` (`documents`, `lines`, `exact`, `left_out`, `checkable`, `checks_held`, `to_review`, `unplaced`, `failed`, `files_split`, `split_right`, `split_review`, `exact_share`, `checks_share`), and `guesses: {kind: {made, right}}` for the guesses the engines' records carry. Counts and shares only; fewer than 3 files are suppressed. Photographed bills are not counted.
 
+### Receipt items on their printed row
+
+For every receipt whose items were checked, a run counts from the saved reading, with no model, whether each item's name and price were read on one line ([design](../docs/evals.md#receipt-items-on-their-printed-row)). `results.jsonl` holds `details.receipt_rows` (`items`, `on_row`, `split_rows`, `amount_only`, `amount_missing`, `whole`, `failed`); `summary.json` has `receipt_rows` per candidate (`documents`, `items`, `on_row`, `split_rows`, `amount_only`, `amount_missing`, `receipts_whole`, `failed`, `on_row_share`). Counts and a share only; fewer than 3 receipts are suppressed. Run it with `--formats` to compare the formats on your own receipts.
+
 The design and the limits are in [docs/evals.md](../docs/evals.md#the-two-table-readers).
 
 ## Grading

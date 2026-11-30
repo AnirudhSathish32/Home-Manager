@@ -26,6 +26,7 @@ from evals.graders import (
     guess_counts,
     match_rows,
     pay_reader,
+    receipt_reader,
     same_name,
     score,
     split_is_right,
@@ -33,7 +34,7 @@ from evals.graders import (
 )
 from evals.guard import GuardError, _hook, check_server
 from evals.report import SUMMARY_FORMAT, case_pass, check_summary, rebuild
-from evals.run import load_config, run
+from evals.run import load_config, receipt_readers, run
 from evals.synthetic import BILL_FILES, BILL_SEED, PAYSTUB_FILES, PAYSTUB_SEED, TOTAL_BILL_FILES, aligned_bill, aligned_paystub, documents, money, write_case
 from evals.synthetic import create as create_synthetic
 from home_manager.core.answers import CRITICAL as CRITICAL_FIELDS
@@ -377,6 +378,10 @@ def test_a_run_reads_each_case_through_the_real_pipeline_grades_it_and_reports_r
     assert line["details"]["attempts"] == {"transcription": {"calls": 1, "follow_ups": 0, "failed": 0, "truncated": 0},
                                            "extraction": {"calls": 6, "follow_ups": 0, "failed": 0, "truncated": 0}}
     assert line["details"]["first_try_valid"] is True and line["grades"]["arithmetic"] is True
+    # The reading kept each checked item on its own printed line (docs/evals.md "Receipt items on their printed row").
+    assert line["details"]["receipt_rows"] == {"items": 3, "on_row": 3, "split_rows": 0, "amount_only": 0, "amount_missing": 0, "whole": 1, "failed": False}
+    assert json.loads((first / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]["receipt_rows"] == {"suppressed": True}  # Too few.
+    assert "3 of 3 items (100.0%) read with their price on the same line" in (first / "report.md").read_text(encoding="utf-8")
     # --keep-outputs: each answer's text, in a private file of its own.
     [kept] = [json.loads(text) for text in (first / "outputs.jsonl").read_text(encoding="utf-8").splitlines()]
     assert kept["case_id"] == case_id and [attempt["task"] for attempt in kept["attempts"]] == ["transcription"] + ["extraction"] * 6
@@ -973,6 +978,83 @@ def test_bill_reader_counts_lines_checks_and_the_split_and_never_text():
     assert bill_reader([one], [2000, 500], [{1500}, {7}])["files_split"] == 1 and bill_reader([one], [2000, 500], [{1500}, {7}])["split_right"] == 0
     failed = bill_reader([one, two], [900], [], failed=True)
     assert (failed["exact"], failed["left_out"], failed["checks_held"], failed["split_right"], failed["failed"]) == (0, 3, 0, 0, True)
+
+
+def test_receipt_reader_counts_items_on_their_row_split_from_it_or_unread_and_never_text():
+    """graders.receipt_reader: an item's price on its name's line is on its row; a price on a line of its own within two lines of the name is split; a
+    reworded name can't be placed; each line holds one item's amount, so identical items need two lines."""
+    rows = [{"description": "LATTE", "line_total_minor": 500}, {"description": "LATTE", "line_total_minor": 500},
+            {"description": "Bottled Water", "line_total_minor": 395}, {"description": "Side salad", "line_total_minor": 0}]
+    whole = [("LATTE 5.00", {500}), ("LATTE 5.00", {500}), ("BOTTLED WATER 3.95", {395}), ("Side salad", set())]
+    assert receipt_reader(rows, whole) == {"items": 3, "on_row": 3, "split_rows": 0, "amount_only": 0, "amount_missing": 0, "whole": 1, "failed": False}
+    # v7's split: the price on the next line, or after a side line below the item.
+    split = [("LATTE", set()), ("5.00", {500}), ("LATTE 5.00", {500}), ("Bottled Water", set()), ("no ice", set()), ("3.95", {395})]
+    assert receipt_reader(rows, split) == {"items": 3, "on_row": 1, "split_rows": 2, "amount_only": 0, "amount_missing": 0, "whole": 0, "failed": False}
+    # One LATTE line for two lattes: the second price is read nowhere else. A name not on the receipt can't be placed.
+    reworded = [{"description": "Mineral drink", "line_total_minor": 395}]
+    assert receipt_reader(rows[:2], whole[:1])["amount_missing"] == 1 and receipt_reader(reworded, whole)["amount_only"] == 1
+    # A price far from its name is not a split.
+    far = [("Bottled Water", set()), ("a", set()), ("b", set()), ("c", set()), ("3.95", {395})]
+    assert receipt_reader(rows[2:3], far)["amount_only"] == 1
+    # A refund's amount is compared by magnitude; a receipt with only $0.00 lines has no items and is never whole.
+    assert receipt_reader([{"description": "LATTE", "line_total_minor": -500}], whole)["on_row"] == 1
+    assert receipt_reader(rows[3:], whole) == {"items": 0, "on_row": 0, "split_rows": 0, "amount_only": 0, "amount_missing": 0, "whole": 0, "failed": False}
+    assert receipt_reader(rows, [], failed=True) == {"items": 3, "on_row": 0, "split_rows": 0, "amount_only": 0, "amount_missing": 0, "whole": 0,
+                                                     "failed": True}
+
+
+def test_receipt_readers_read_prices_with_a_tax_code_or_thousands_and_only_for_checked_receipt_items(tmp_path):
+    from types import SimpleNamespace
+    corpus = Corpus(tmp_path / "synthetic")
+    create_synthetic(corpus.root)
+    case = next(case for case in corpus.cases() if case.info.document_type == "receipt" and case.answers().rows)
+    answers = case.answers()
+    answers.rows = [{"description": "Espresso machine", "line_total_minor": 123456}, {"description": "Bread", "line_total_minor": 395}]
+    answers.rows_state = "correct"
+    reading = SimpleNamespace(lines=[SimpleNamespace(text="ESPRESSO MACHINE 1,234.56"), SimpleNamespace(text="BREAD 3.95A")])
+    assert receipt_readers(case, answers, reading)["on_row"] == 2
+    assert receipt_readers(case, answers, None) is None
+    answers.rows_state = "unchecked"
+    assert receipt_readers(case, answers, reading) is None
+    statement = next(case for case in corpus.cases() if case.info.document_type == "bank_statement")
+    assert receipt_readers(statement, statement.answers(), reading) is None
+    answers.rows_state = "correct"
+    assert receipt_readers(case, answers, SimpleNamespace(lines=[SimpleNamespace(text=7)]))["failed"] is True  # Lines that can't be read are counted as failed.
+
+
+def test_receipt_rows_reach_the_summary_as_counts_only_and_few_receipts_are_suppressed(tmp_path):
+    corpus = Corpus(tmp_path / "corpus")
+    create_synthetic(corpus.root)
+    folder = corpus.root / "results" / "20261003T000000Z-abcdef"
+    folder.mkdir(parents=True)
+    manifest = {"format": "home-manager-eval-run/1", "run_id": folder.name, "started_at": "2026-10-03T00:00:00Z", "finished_at": "2026-10-03T00:01:00Z",
+                "split": "test", "repeat": 1, "cases": 4, "git": "abc1234", "extraction_version": "typed-extraction-v16",
+                "vision_version": "receipt-vision-v7-indent", "base_url": "http://127.0.0.1:1234/v1", "formats": ["v7-lines"],
+                "candidates": [{"name": "m@v7-lines", "vision": "v", "reasoning": "r", "reading_format": "v7-lines", "identity": {}}]}
+    (folder / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    receipts = [case for case in corpus.cases() if case.info.document_type == "receipt"][:3]
+    counted = [{"items": 4, "on_row": 4, "split_rows": 0, "amount_only": 0, "amount_missing": 0, "whole": 1, "failed": False},
+               {"items": 3, "on_row": 1, "split_rows": 1, "amount_only": 1, "amount_missing": 0, "whole": 0, "failed": False},
+               {"items": 2, "on_row": 0, "split_rows": 0, "amount_only": 0, "amount_missing": 2, "whole": 0, "failed": False}]
+
+    def write(chosen):
+        lines = [{"run_id": folder.name, "candidate": "m@v7-lines", "run_index": 0, "case_id": case.id, "donor": case.info.donor, "split": "test",
+                  "document_type": "receipt", "source_kind": "phone_photo", "pages": 1, "tags": case.info.tags, "status": "ok", "type_correct": True,
+                  "grades": grade(case.answers(), {"merchant": "SECRETMERCHANT"}), "details": {"wall_seconds": 3.0, "receipt_rows": rows}}
+                 for case, rows in chosen]
+        (folder / "results.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+        rebuild(corpus, folder)
+        return json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+
+    summary = write(list(zip(receipts, counted)))
+    assert check_summary(summary) is summary and "SECRETMERCHANT" not in json.dumps(summary)
+    assert summary["candidates"]["m@v7-lines"]["receipt_rows"] == {"documents": 3, "items": 9, "on_row": 5, "split_rows": 1, "amount_only": 1,
+                                                                   "amount_missing": 2, "receipts_whole": 1, "failed": 0, "on_row_share": 0.5556}
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "5 of 9 items (55.6%) read with their price on the same line; 1 split from their price" in report and "1 of 3 receipts kept every item whole." in report
+    assert write(list(zip(receipts, counted))[:2])["candidates"]["m@v7-lines"]["receipt_rows"] == {"suppressed": True}
+    with pytest.raises(ValueError):
+        check_summary({**summary, "candidates": {"m@v7-lines": {**summary["candidates"]["m@v7-lines"], "receipt_rows": {"items": "LATTE"}}}})
 
 
 # The shareable summary -----------------------------------------------------------------------------------------------
