@@ -342,6 +342,8 @@ dialog code { display: block; overflow-wrap: anywhere; margin: var(--space-1) 0;
 .bill-lines select { min-height: var(--control-sm); max-width: 180px; }
 /* A kinded bill's Amount due: the last row, under a rule, so the rows above visibly add up to it (specs/bill-kinds FR-50). */
 .bill-lines tr.bill-total th, .bill-lines tr.bill-total td { font-weight: 600; border-top: 1px solid var(--border-strong); }
+/* A receipt paid partly by gift card: Paid, what was charged, sits under a rule below Total and its gift cards (receipt.js paidRows). */
+tr.receipt-paid th, tr.receipt-paid td { font-weight: 600; border-top: 1px solid var(--border-strong); }
 .doc2-notes { margin: var(--space-2) 0; padding-left: var(--space-5); }
 @media (max-width: 800px) { .routing-row { grid-template-columns: 1fr; } }
 #family-section > .button-row { margin-top: var(--space-3); }

@@ -246,7 +246,7 @@ def test_sc110_every_amount_quantity_and_rate_is_its_printed_cell_although_the_m
     run.stub_bill(bf.STUB_UTIL_WRONG, {**UTIL_FIELDS, **UTIL_WRONG_AMOUNTS})
     run.extract()
     expect_util(run)
-    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v57-dining-indent" != V39
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v58-tenders-every-receipt" != V39
     no_grid(run)
     planned_questions(run)
     finished(run, before)
@@ -870,9 +870,9 @@ def test_sc121_no_migration_is_added_by_this_feature():
     """The `library/migrations/` listing is this feature's START_HEAD's, 001 to 080, then 081_dining_receipts (specs/dining-receipt-indent),
     082_donation_from_review (specs/donate-from-viewer) and 083_added_lines (specs/add-missed-line): the bill engine itself added none."""
     names = sorted(path.name for path in (Path(home_manager.library.__file__).parent / "migrations").iterdir() if path.suffix == ".sql")
-    assert len(names) == 83 and names[0].startswith("001_") and names[79] == "080_split_merged_documents.sql" and names[80] == "081_dining_receipts.sql" \
-        and names[81] == "082_donation_from_review.sql" and names[-1] == "083_added_lines.sql"
-    assert [int(name[:3]) for name in names] == list(range(1, 84))
+    assert len(names) == 84 and names[0].startswith("001_") and names[79] == "080_split_merged_documents.sql" and names[80] == "081_dining_receipts.sql" \
+        and names[81] == "082_donation_from_review.sql" and names[82] == "083_added_lines.sql" and names[-1] == "084_donation_screenshot.sql"
+    assert [int(name[:3]) for name in names] == list(range(1, 85))
 
 
 # === SC-112: matching model lines to engine rows ============================================================================

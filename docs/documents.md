@@ -628,9 +628,12 @@ Code: `documents/extraction.py` (`receipt_kind`, `RECEIPT_FORMS`, `receipt_detai
       version `typed-extraction-v57-dining-indent`) applies the rules; no migration rewrites a receipt.
   - grocery: per item, weight, unit and price per weight; a line sold as several units checks count × unit price
     against its line total. Deposits, bag fees and member savings are rows of their own; the savings total is kept.
-    Tenders (gift card, EBT, card, cash) are kept with their amounts and last four digits only, never as items. A gift
-    card lowers what the receipt counts ([money](money.md#gift-cards)).
   - general: today's form.
+  - Every kind: tenders (gift card, including a shop or cash card, EBT, card, cash) are kept with their amounts and last
+    four digits only, never as items (`extraction.receipt_tenders`), and the total is the printed sale total before any
+    of them is taken off. A gift card lowers what the receipt counts ([money](money.md#gift-cards)). Until extraction
+    version `typed-extraction-v58-tenders-every-receipt` only a grocery receipt read them; a receipt read before keeps
+    its reading until **Extract again**.
 - **Lines printed under an item.** Each line the extraction model gets carries its `indent` beside `line_id` and `text`
   when it is known; a reading without indent sends today's payload. Every receipt form's row instruction says a line
   indented under an item with no price of its own belongs to that item (cited with it) and is never an item; a priced

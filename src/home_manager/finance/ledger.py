@@ -2368,7 +2368,10 @@ class Ledger:
                 value["printed_total"] = money(sign * printed, row["currency"]) if printed is not None else None
                 value["amount_paid"] = money(row["total_minor"], row["currency"]) if row["total_minor"] is not None else None
                 value["tenders"] = [{**tender, "label": TENDER_LABELS.get(tender.get("tender_type"), "Payment"),
-                                     "amount": money(tender["minor"], row["currency"]) if tender.get("minor") is not None else None}
+                                     "amount": money(tender["minor"], row["currency"]) if tender.get("minor") is not None else None,
+                                     # What a gift card takes off the total, for its row under Total (receipt.js paidRows).
+                                     "deduction": money(-abs(tender["minor"]), row["currency"])
+                                     if tender.get("tender_type") == "gift_card" and tender.get("minor") is not None else None}
                                     for tender in self.current_details(row).get("tenders", [])]
                 value["reconciled"] = db.execute("SELECT 1 FROM transaction_receipt_links l JOIN transactions t ON t.id=l.transaction_id WHERE l.receipt_id=? "
                                                  "AND l.review_status<>'rejected' AND t.review_status<>'rejected'", (record_id,)).fetchone() is not None

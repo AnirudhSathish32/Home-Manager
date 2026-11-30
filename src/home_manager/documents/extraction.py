@@ -62,7 +62,7 @@ from .table_engine import value_of
 
 log = logging.getLogger(__name__)
 
-EXTRACTION_VERSION = "typed-extraction-v57-dining-indent"
+EXTRACTION_VERSION = "typed-extraction-v58-tenders-every-receipt"
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "bill", "paystub", "employment_document", "investment_statement",
                   "investment_confirmation", "investment_tax_form", "loan_document", "insurance_document", "housing_document", "tax_document", "unknown")
 LINES_PER_CALL, BYTES_PER_CALL = 80, 24 * 1024
@@ -140,7 +140,11 @@ LABELS = {"receipt": "receipt (card_last_four: the payment card's printed digits
                       "tax_legend: only printed tax meanings such as T = TAXABLE or N = NON-TAXABLE, never a food-stamp, EBT or SNAP meaning "
                       "such as F = FOOD STAMP; order_discount: the order-wide discount total printed with the summary, such as Discounts $8.99, "
                       "Promo or Coupon savings, as printed; never an item's own discount or a member savings total; "
-                      "order_number: the order or transaction number an online order prints, such as Order #4401304, without the # sign)",
+                      "order_number: the order or transaction number an online order prints, such as Order #4401304, without the # sign; "
+                      "tenders: each way it was paid (gift_card for a gift, shop or cash card, ebt for EBT or SNAP, card, cash, other) with its "
+                      "printed amount and the card's last four digits only; "
+                      "total: the printed sale total (TOTAL), before any gift card or other payment is taken off, never the amount left "
+                      "to pay or charged to a card)",
 "bank_statement": "bank statement (account_type: checking, savings, money_market or other, only from printed words such as "
                             "Everyday Checking, citing them; missing when no type is printed. deposits_total, withdrawals_total, "
                             "interest_earned and fees_total: the summary's printed totals; apy: the printed interest rate with its % sign)",
@@ -346,7 +350,7 @@ TENDER_TYPES = ("gift_card", "ebt", "card", "cash", "other")
 
 
 class Tender(StrictModel):
-    """One way a grocery receipt was paid (FR-04): a gift card deduction is a tender, never an item or a discount."""
+    """One way a receipt was paid (FR-04): a gift card deduction is a tender, never an item or a discount."""
     tender_type: Literal[*TENDER_TYPES] = Field(description="gift_card, ebt (EBT or SNAP), card, cash or other, from the printed words.")
     amount: str | None = Field(max_length=50, description="The amount paid this way, exactly as printed, or null.")
     last_four: str | None = Field(max_length=30, description="The card's last four digits as printed, or null; never more.")
@@ -524,7 +528,9 @@ DETAIL_FIELDS = {"receipt": {"tax_lines": (list[TaxLine], Field(default_factory=
                              # The order-wide discount and the order number (docs/money.md "Order discounts and order numbers").
                              # Not "discount": plain() drops these names everywhere, and an item's discount is a field of its own.
                              "order_discount": (Value, Value(value=None, status="missing", evidence=[])),
-                             "order_number": (Value, Value(value=None, status="missing", evidence=[]))},
+                             "order_number": (Value, Value(value=None, status="missing", evidence=[])),
+                             # How it was paid, on any receipt kind (docs/money.md "Gift cards").
+                             "tenders": (list[Tender], Field(default_factory=list, max_length=10))},
                  "paystub": {"pto_balance": (PayValue, PayValue(value=None, status="missing", evidence=[])),
                              "sick_balance": (PayValue, PayValue(value=None, status="missing", evidence=[])),
                              "deposit_splits": (list[Split], Field(default_factory=list, max_length=10))},
@@ -542,7 +548,7 @@ HEADER_MODELS = {kind: create_model(kind.title().replace("_", "") + "Summary", _
 MISSING_VALUE = Value(value=None, status="missing", evidence=[])
 KIND_FIELDS = {"fuel": {name: (Value, MISSING_VALUE) for name in ("volume", "volume_unit", "price_per_unit", "fuel_grade", "pump_number", "fuel_amount")},
                "dining": {name: (Value, MISSING_VALUE) for name in ("gratuity_included", "gratuity", "party_size", "server", "table")},
-               "grocery": {"savings_total": (Value, MISSING_VALUE), "tenders": (list[Tender], Field(default_factory=list, max_length=10))}}
+               "grocery": {"savings_total": (Value, MISSING_VALUE)}}
 RECEIPT_FORMS = {kind: create_model(f"Receipt{kind.title()}Summary", __base__=HEADER_MODELS["receipt"], **fields) for kind, fields in KIND_FIELDS.items()}
 GroceryItems = create_model("GroceryItems", __base__=StrictModel, items=(list[GroceryItem], Field(max_length=MAX_ITEMS)))
 KIND_LABELS = {
@@ -552,8 +558,7 @@ KIND_LABELS = {
     "dining": " This is a dining receipt. gratuity_included: the printed words of a gratuity or service charge added to the bill "
               "(GRATUITY 18% INCLUDED); gratuity: its printed amount; tip: only a tip amount written or printed on the tip line, missing "
               "when that line is blank; party_size: the printed number of guests; server and table: as printed.",
-    "grocery": " This is a grocery receipt. savings_total: the printed member or loyalty savings total; tenders: each way it was paid "
-               "(gift_card, ebt for EBT or SNAP, card, cash, other) with its printed amount and the card's last four digits only."}
+    "grocery": " This is a grocery receipt. savings_total: the printed member or loyalty savings total."}
 # Every receipt form's row instruction (FR-22): a line printed further right under an item, with no price, is part of that item.
 SIDE_LINES_RULE = (" A line indented under an item (its indent is greater than 0) with no price of its own belongs to that item: cite it "
                    "with the item, and never make it an item. An indented line that prints its own price keeps the rules above: a count "
@@ -564,7 +569,7 @@ KIND_ROWS = {
     "dining": " A tip, gratuity or service charge is never an item.",
     "grocery": " An item sold by weight gives weight, weight_unit and price_per_weight as printed (BANANAS 2.31 lb @ 0.59/lb 1.36). A line "
                "sold as several units gives quantity, the printed count, and unit_price (2x CHIPS @ 2.00 4.00). Bottle deposits, bag fees "
-               "and member or loyalty savings are rows of their own, savings negative. Never list a gift card, EBT or any other payment as an item."}
+               "and member or loyalty savings are rows of their own, savings negative."}
 # Each bill kind's form (specs/bill-kinds FR-43): the bill summary plus the kind's own printed fields, every one optional.
 # payments_received is already a bill field. A general bill keeps today's form.
 BILL_KIND_FIELDS = {"rent": ("previous_balance", "monthly_rent")}
@@ -2962,6 +2967,7 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
         order_details(record, header, line_text, money, issues, details)
         sign_return(record, fields["return_marker"], issues)
         receipt_details(receipt_kind, record, kind_fields, money, issues, currency, line_text)
+        receipt_tenders(record, (getattr(header, "tenders", None) or []) if details else [], money, issues)
         gratuity = (record["details"].get("gratuity") or {}).get("minor")
         checked = document_checks.dining(record["subtotal_minor"], record["tax_minor"], record["tip_minor"], gratuity, record["total_minor"], currency)             if receipt_kind == "dining" and currency else None
         charged = checked[0] if checked else total([record["subtotal_minor"], record["tax_minor"], record["tip_minor"] or 0])
@@ -3355,21 +3361,26 @@ def receipt_details(receipt_kind, record, fields, money, issues, currency, line_
     elif receipt_kind == "grocery":
         if amount("savings_total", "Savings total") is not None:
             details["savings_total"]["minor"] = -abs(details["savings_total"]["minor"])  # Savings are money off, however printed.
-        tenders = []
-        for index, tender in enumerate(fields.get("tenders") or [], 1):
-            what = f"Payment {index}"
-            minor = money(tender.amount, f"{what} amount") if tender.amount else None
-            if minor is not None and not amount_supported(tender.amount, tender.evidence):
-                issues.append(f"{what} amount was not printed where it was cited and was left out.")
-                minor = None
-            four = last_four(tender.last_four)
-            if four and four not in re.sub(r"\D", "", " ".join(cite.quote for cite in tender.evidence)):
-                issues.append(f"{what} card was not printed where it was cited and was left out.")
-                four = None
-            tenders.append({"tender_type": tender.tender_type, "minor": abs(minor) if minor is not None else None, "last_four": four,
-                            "locator": locator(masked(tender.evidence))})
-        if tenders:
-            details["tenders"] = tenders
+
+
+def receipt_tenders(record, read, money, issues):
+    """How a receipt of any kind was paid (FR-04; docs/money.md "Gift cards"): each tender's amount and card digits kept only when
+    printed in its citation, amounts as magnitudes. Ledger.refresh_paid counts what was paid after its gift cards."""
+    tenders = []
+    for index, tender in enumerate(read, 1):
+        what = f"Payment {index}"
+        minor = money(tender.amount, f"{what} amount") if tender.amount else None
+        if minor is not None and not amount_supported(tender.amount, tender.evidence):
+            issues.append(f"{what} amount was not printed where it was cited and was left out.")
+            minor = None
+        four = last_four(tender.last_four)
+        if four and four not in re.sub(r"\D", "", " ".join(cite.quote for cite in tender.evidence)):
+            issues.append(f"{what} card was not printed where it was cited and was left out.")
+            four = None
+        tenders.append({"tender_type": tender.tender_type, "minor": abs(minor) if minor is not None else None, "last_four": four,
+                        "locator": locator(masked(tender.evidence))})
+    if tenders:
+        record["details"]["tenders"] = tenders
 
 
 def rent_line(item, row, due, notes):
@@ -4496,7 +4507,8 @@ class ExtractionService:
                          "many receipts print a tax code beside each price (such as BF, T, A, N); copy it exactly as printed, or null when none "
                          f"is printed. taxed: {TAXED_RULE} "
                          "returned: true for an item brought back for a refund on a return or exchange receipt (marked RETURN, REFUND or "
-                         "printed negative), false for an item bought. Copy its line_total as printed."
+                         "printed negative), false for an item bought. Copy its line_total as printed. Never list a gift card, EBT or any "
+                         "other payment as an item."
                          + (SIDE_LINES_RULE if kind == "receipt" else "") + KIND_ROWS.get(chosen, ""))
             if kind == "bill":
                 direction += (" For invoices, include goods and service lines, shipping, tax and discounts once each. "
