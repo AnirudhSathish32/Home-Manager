@@ -101,7 +101,8 @@ function doc2Head(state) {
 function doc2Menu(state) {
   const doc = state.doc, ready = Boolean(state.result && !state.pending && !busy.inference && !doc.deleted_at && state.resultRunId === state.runId);
   const canRead = Boolean(state.runId && !busy.inference && !doc.deleted_at && !state.pending);
-  const key = [doc.version_count, doc.deleted_at, ready, canRead, Boolean(state.extraction), Boolean(state.result)].join(":");
+  const donation = state.donateShown;
+  const key = [doc.version_count, doc.deleted_at, ready, canRead, Boolean(state.extraction), Boolean(state.result), donation?.action, donation?.reason].join(":");
   if (state.menuKey === key) return;  // Rebuilt only when it changes, so polling never closes an open menu.
   state.menuKey = key;
   const items = [asyncButton("Edit description…", () => openDescription(state.doc), ""), asyncButton(`Versions (${doc.version_count})`, () => showVersions(doc), "")];
@@ -115,6 +116,7 @@ function doc2Menu(state) {
   }, "");
   copy.disabled = !state.result;
   items.push(read, extract, copy);
+  if (donation) items.push(doc2DonateMenuItem(state, donation));
   $("doc2-menu").replaceChildren(menu("More actions", items));
 }
 function doc2Details(state) {
@@ -341,7 +343,7 @@ function doc2Steps(state) {
 function doc2ClearRecord() {
   for (const id of ["doc2-panel-record", "doc2-why", "doc2-decision", "doc2-donate", "doc2-record-badge"]) $(id).replaceChildren();
   $("doc2-record-title").textContent = "Recorded information"; $("doc2-panel-record").classList.remove("doc2-hide-edits");
-  if (doc2) { doc2.record = null; doc2.type = null; doc2.recordId = null; doc2.donateKey = ""; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
+  if (doc2) { doc2.record = null; doc2.type = null; doc2.recordId = null; doc2.donateKey = ""; doc2.donateShown = null; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
 }
 // The pay engine's tables of the extraction shown (its run result's pay_tables) replace the printed ones in the source viewer's Tables tab
 // (docs/ui.md "Source viewer"); the tab is drawn again only when they change.
@@ -407,15 +409,31 @@ function doc2DonationKey(state) {
     && state.digest === state.doc.current_hash && !state.doc.deleted_at;
   return ok ? `${state.type}:${state.recordId}` : "";
 }
+// The More actions entry for the same donation state the region shows: Donate builds the check, the others open where the check is made or kept.
+function doc2DonateMenuItem(state, shown) {
+  const check = shown.check;
+  if (shown.action === "donate") return asyncButton("Donate", async () => {
+    await api(`/api/donations/records/${shown.record_type}/${shown.record_id}`, {method: "POST", body: "{}"});
+    notice("Added to your donation. Open it on the Donate page to black out details before you save a donation file.");
+    if (doc2 === state) doc2Donation(state, true);
+  }, "");
+  const go = (label, hash) => asyncButton(label, () => { location.hash = hash; }, "");
+  if (shown.action === "check_and_donate") return go("Check and donate", `#/donate?record=${shown.record_type}:${shown.record_id}`);
+  if (shown.action === "in_donation") return go("Open donation", `#/donate/${check.id}`);
+  if (shown.action === "open_check") return go("Open donation check", `#/donate/${check.id}`);
+  const blocked = asyncButton("Donate", () => {}, ""); blocked.disabled = true; blocked.title = shown.reason || "This document can't be donated.";
+  return blocked;
+}
+function doc2DonationMenu(state, shown) { state.donateShown = shown; if (state.doc) doc2Menu(state); }
 function doc2Donation(state, force = false) {
   const key = doc2DonationKey(state);
   if (!force && key === state.donateKey) return;
   state.donateKey = key;
   const turn = state.donateTurn = (state.donateTurn || 0) + 1, host = $("doc2-donate");
-  if (!key) { host.replaceChildren(); return; }
+  if (!key) { host.replaceChildren(); doc2DonationMenu(state, null); return; }
   const [type, id] = key.split(":");
   api(`/api/donations/records/${type}/${id}`).then(shown => { if (doc2 === state && state.donateTurn === turn) doc2DonateDraw(state, shown); })
-    .catch(() => { if (doc2 === state && state.donateTurn === turn) host.replaceChildren(); });
+    .catch(() => { if (doc2 === state && state.donateTurn === turn) { host.replaceChildren(); doc2DonationMenu(state, null); } });
 }
 function doc2DonateDraw(state, shown, failure = "") {
   const host = $("doc2-donate"), check = shown.check, row = element("div", "", "doc2-donate-row"), actions = element("div", "", "doc2-donate-actions");
@@ -427,8 +445,9 @@ function doc2DonateDraw(state, shown, failure = "") {
   const key = `${shown.record_type}:${shown.record_id}`, turn = state.donateTurn, same = () => doc2 === state && state.donateKey === key, live = () => same() && state.donateTurn === turn;
   const settle = (made, failure) => { if (live()) doc2DonateDraw(state, made || shown, failure); else if (same()) doc2Donation(state, true); };
   const open = label => { const link = element("a", label, "button"); link.id = "doc2-donate-open"; link.href = `#/donate/${check.id}`; return link; };
+  if (live()) doc2DonationMenu(state, shown);
   if (shown.action === "donate") {
-    text.textContent = shown.reviewed ? "You confirmed this record, so it can be donated without checking each field again."
+    text.textContent = shown.reviewed ? "This record is in your ledger, so it can be donated without checking each field again."
       : "Only the values you corrected are donated as checked; everything else stays unchecked.";
     const button = element("button", failure ? "Try again" : "Donate", "secondary"); button.type = "button"; button.id = "doc2-donate-button";
     button.addEventListener("click", async () => {
@@ -438,7 +457,7 @@ function doc2DonateDraw(state, shown, failure = "") {
     });
     actions.append(button);
   } else if (shown.action === "check_and_donate") {
-    text.textContent = "Nothing here was confirmed or corrected by you, so no value can be called correct. Check it against the original to donate it.";
+    text.textContent = "This record is waiting for review and has nothing you corrected, so no value can be called correct. Check it against the original to donate it.";
     const link = element("a", "Check and donate", "button"); link.id = "doc2-donate-check"; link.href = `#/donate?record=${shown.record_type}:${shown.record_id}`;
     actions.append(link);
   } else if (shown.action === "in_donation") {

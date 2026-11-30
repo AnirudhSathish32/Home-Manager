@@ -363,7 +363,7 @@ returns to the list with its filters, page and scroll position.
   The Correct form opens in the header. On a receipt or bill (not an invoice) its first field is the **Receipt kind**
   (or **Bill kind**) select with **Change kind…** (a preview, then one reading of the saved text); the kind isn't shown
   anywhere else, and Save doesn't send it. The header stops being sticky while the form is open, so Save stays
-  reachable. Re-run actions (Read again, Extract again, Copy text) live in the `⋯` menu.
+  reachable. Re-run actions (Read again, Extract again, Copy text) and Donate ([evals](evals.md#donating-from-the-document-page)) live in the `⋯` menu.
 - **Tabs.** Under the header are three tabs:
   - **Record:** field rows, each with a "Changed by" mark when corrected, plus **Find** (the field's cited line) and
     **Correct** (opens the form at that field). Every category shows as a tag. "Counts as" and "Counts in" are traced
@@ -410,8 +410,8 @@ returns to the list with its filters, page and scroll position.
   - **Details:** where the file is, versions and how the text was read.
 - **Donation region.** `#doc2-donate`, under the header and outside the pinned decision, for a receipt, bill or pay
   stub on its latest version and not in Trash (nothing in the family view or a shared session). One secondary action by
-  state: **Donate** (a confirmed record: builds a finished check from your review), **Check and donate** (a record you
-  haven't confirmed: a link to the Donate page), **In your donation** with **Open**, **Remove** (asks first), the
+  state: **Donate** (a record accepted into your ledger, or one waiting for review with a correction of yours: builds a finished
+  check), **Check and donate** (a record waiting for review with nothing corrected: a link to the Donate page), **In your donation** with **Open**, **Remove** (asks first), the
   stale reason and "Not opened yet: open it to black out details before you save a donation file", **Open check**
   for a check made by hand, or an error with the button kept as Try again. Under 900px it's its own row under the
   header. See [evals](evals.md#donating-from-the-document-page).

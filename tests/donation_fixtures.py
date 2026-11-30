@@ -137,6 +137,13 @@ def confirm(manager, record_type, record_id):
     manager.ledger.review(record_type, record_id, "verified")
 
 
+def wait_for_review(manager, record_type, record_id):
+    """Put a record back to waiting for review, as Undo of a Confirm does: not accepted into the ledger, so donating it grades only your corrections.
+    (Its source is then the person's, so a later correction that leaves no issue doesn't verify it again.)"""
+    manager.ledger.review(record_type, record_id, "needs_review")
+    return record_id
+
+
 def reject_and_undo(manager, record_type, record_id):
     """Reject an automatically verified record, then Undo the rejection as the page does (it posts verified): verified by 'user', never confirmed."""
     manager.ledger.review(record_type, record_id, "rejected")

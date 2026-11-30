@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from donation_fixtures import confirm, correct, record_receipt
+from donation_fixtures import confirm, correct, record_receipt, wait_for_review
 from seed_documents import document_server
 from test_ui_parity import browser_test
 
@@ -29,7 +29,8 @@ def seed(manager, model):
     correct(manager, "receipt", corrected["record_id"], total="12.99")
     confirm(manager, "receipt", corrected["record_id"])
     ids.update(corrected_doc=corrected["doc_id"], corrected_record=corrected["record_id"])
-    plain = record_receipt(manager, model, name="plain-cafe.png", merchant="PLAIN CAFE")  # Verified by the app, never by the person: SC-04.
+    plain = record_receipt(manager, model, name="plain-cafe.png", merchant="PLAIN CAFE")  # Waiting for review, nothing corrected: SC-04.
+    wait_for_review(manager, "receipt", plain["record_id"])
     ids.update(plain_doc=plain["doc_id"], plain_record=plain["record_id"])
     draft = record_receipt(manager, model, name="draft-diner.png", merchant="DRAFT DINER")  # A check started by hand on the Donate page: SC-07.
     manager.donations().start("receipt", draft["record_id"])
@@ -100,18 +101,26 @@ def test_donate_from_the_document_page_states_remove_and_trash(tmp_path):
         page.locator("#confirm-accept").click()
         expect(page.locator("#doc2-donate-button")).to_be_visible()
         assert checks(manager, ids["corrected_doc"]) == []
-        page.locator("#doc2-donate-button").click()
+        # More actions offers the same Donate as the region, and then opens the check it made.
+        page.get_by_role("button", name="More actions").click()
+        page.get_by_role("menuitem", name="Donate").click()
         expect(page.locator("#doc2-donate-state")).to_have_text("In your donation")
         assert len(checks(manager, ids["corrected_doc"])) == 1
+        page.get_by_role("button", name="More actions").click()
+        expect(page.get_by_role("menuitem", name="Open donation")).to_be_visible()
+        page.keyboard.press("Escape")
 
-        # SC-04: verified by the app and never by the person, so no Donate: Check and donate lands on the Donate page, where nothing exists
+        # SC-04: waiting for review with nothing corrected, so no Donate: Check and donate lands on the Donate page, where nothing exists
         # until Start checking, and then a draft opens.
         open_document(page, base, ids["plain_doc"])
         expect(page.locator("#doc2-donate-check")).to_have_text("Check and donate")
         assert page.locator("#doc2-donate-button").count() == 0
+        page.get_by_role("button", name="More actions").click()
+        expect(page.get_by_role("menuitem", name="Check and donate")).to_be_visible()
+        page.keyboard.press("Escape")
         page.locator("#doc2-donate-check").click()
         expect(page).to_have_url(f"{base}/#/donate?record=receipt:{ids['plain_record']}")
-        expect(page.locator("#donate-start")).to_contain_text("plain-cafe.png")
+        expect(page.locator("#donate-start")).to_contain_text("Plain Cafe - Lunch")
         assert checks(manager, ids["plain_doc"]) == []
         page.locator("#donate-start-button").click()
         expect(page).to_have_url(re.compile(r"#/donate/\d+$"))
@@ -190,7 +199,7 @@ def test_a_late_answer_for_one_document_never_draws_into_the_page_of_another(tmp
         def release():
             held.pop().continue_()
 
-        # Donate: held while the person opens another document (a receipt the app verified, so it offers Check and donate).
+        # Donate: held while the person opens another document (a receipt waiting for review, so it offers Check and donate).
         open_document(page, base, ids["corrected_doc"])
         page.locator("#doc2-donate-button").click()
         page.wait_for_timeout(300)

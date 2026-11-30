@@ -54,21 +54,27 @@ def source_kind(is_pdf, methods, exif_orientation):
     return "phone_photo" if exif_orientation is not None else "scan"
 
 
-def confirmed_by_you(db, record_type, record_id):
-    """Whether the person confirmed this record: verified by them, and their latest review action was Confirm (a move from needs review or proposed to
-    verified). Undoing a "Not right? Reject" on an automatically verified record also stores verified by them, with no Confirm, so it doesn't count."""
-    row = db.execute(f"SELECT review_status,review_source FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
-    if row is None or row["review_status"] != "verified" or row["review_source"] != "user":
-        return False
-    event = db.execute("SELECT previous_status,new_status FROM review_events WHERE record_type=? AND record_id=? ORDER BY id DESC LIMIT 1",
-                       (record_type, record_id)).fetchone()
-    return event is not None and event["new_status"] == "verified" and event["previous_status"] in ("needs_review", "proposed")
+def accepted(db, record_type, record_id):
+    """Whether the record is accepted into the ledger (verified), by your Confirm or by the app's own checks: the person vouches for every accepted
+    record, so its values are donated as reviewed (docs/evals.md "Donating documents"). A record waiting for review or rejected isn't."""
+    row = db.execute(f"SELECT review_status FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
+    return row is not None and row["review_status"] == "verified"
 
 
 class Donations:
     def __init__(self, store, receipts: ReceiptService, ledger):
         self.store, self.receipts, self.ledger = store, receipts, ledger
         self.root = safe_path(store.root / "Donations")
+
+    def names(self, db, document_ids):
+        """{document id: the name the Documents list shows}: the library title, else the file name as the library names it now (the organized
+        copy's once filed in a folder, else the name it was added with), as library.js documentName()."""
+        ids = sorted(set(document_ids))
+        if not ids:
+            return {}
+        rows = db.execute(self.store.library_query() + f"SELECT id,title,managed_path,folder,relative_path FROM library WHERE id IN ({','.join('?' * len(ids))})", ids)
+        return {row["id"]: row["title"] or (row["managed_path"] if row["managed_path"] and row["folder"] not in ("Inbox", "Unfiled") else row["relative_path"])
+                .replace("\\", "/").rsplit("/", 1)[-1] for row in rows}
 
     # Which records can be checked ------------------------------------------------
 
@@ -85,9 +91,11 @@ class Donations:
                                       + (" AND r.segment=0" if record_type in ("receipt", "income_record") else "") + " ORDER BY r.id DESC LIMIT ?",
                                       (record_type, limit)):
                     if extension(row["relative_path"]) in ORIGINAL_EXTENSIONS:
-                        rows.append({**dict(row), "record_type": record_type, "name": row["relative_path"].rsplit("/", 1)[-1]})
-        rows.sort(key=lambda row: row["document_date"] or "", reverse=True)
-        return rows[:limit]
+                        rows.append({**dict(row), "record_type": record_type})
+            rows.sort(key=lambda row: row["document_date"] or "", reverse=True)
+            rows = rows[:limit]
+            names = self.names(db, [row["document_id"] for row in rows])
+        return [{**row, "name": names[row["document_id"]]} for row in rows]
 
     def proposal(self, record_type, record_id):
         """(record row, extraction run, normalized proposal) for a record that can be donated, else ValueError."""
@@ -202,7 +210,7 @@ class Donations:
 
     def current_record(self, record_type, record_id, kind, run):
         """What the record holds now, in the plain terms donation_answers.build takes: its current critical values (None where the app worked a value out
-        or can't name the document's own text), its rows, whether you confirmed it, which fields your hand corrections stand on, and the fields the app
+        or can't name the document's own text), its rows, whether it is accepted into the ledger, which fields your hand corrections stand on, and the fields the app
         worked out. Read only."""
         table = RECORD_TABLES[record_type]
         name_field = {"receipt": "merchant", "bill": "provider", "paystub": "payer_or_employer"}[kind]
@@ -222,7 +230,7 @@ class Donations:
             for change in db.execute("SELECT field,value,previous,reason FROM record_corrections WHERE record_type=? AND record_id=? ORDER BY id",
                                      (record_type, record_id)):
                 corrections.setdefault(change["field"], []).append(dict(change))
-            reviewed = confirmed_by_you(db, record_type, record_id)
+            reviewed = accepted(db, record_type, record_id)
             tip = record_type == "receipt" and self.ledger.worked_out_tip(db, row) is not None
             details = self.ledger.current_details(row) if record_type == "receipt" else {}
         header = (json.loads(run["result_json"]) or {}).get("header") or {}
@@ -248,7 +256,7 @@ class Donations:
                 "corrected": corrected, "worked_out": worked_out}
 
     def answers_for(self, record_type, record_id, kind, run, normalized):
-        """(answers, confirmed by you, worked-out fields) for the record as it is now; ValueError when nothing on it is graded."""
+        """(answers, accepted into the ledger, worked-out fields) for the record as it is now; ValueError when nothing on it is graded."""
         proposal = self.project(kind, normalized)
         now_ = self.current_record(record_type, record_id, kind, run)
         fields = donation_answers.current_fields(kind, proposal["fields"], now_["columns"], now_["names"], now_["texts"], now_["worked_out"])
@@ -256,7 +264,7 @@ class Donations:
         return answers, now_["reviewed"], now_["worked_out"]
 
     def donate(self, record_type, record_id):
-        """The finished check built from the record's review: your confirmed record's values (FR-03, FR-04) or only your hand corrections (FR-05). A
+        """The finished check built from the record's review: an accepted record's values (FR-03, FR-04) or only your hand corrections (FR-05). A
         check already there, made by hand or built, is returned untouched. Writes only its donation check and the check's page images."""
         if record_type in ("receipt", "income_record"):
             with self.store.connection() as db:
@@ -327,7 +335,7 @@ class Donations:
         return found
 
     def record_state(self, record_type, record_id):
-        """What the document page offers for this record (docs/evals.md "Donating documents"): its name, whether you confirmed it, the check it has (if
+        """What the document page offers for this record (docs/evals.md "Donating documents"): its name, whether it is accepted into the ledger, the check it has (if
         any) and one action: donate, check_and_donate, open_check, in_donation, or None with the reason. Read only: it never makes a check, saves a rebuild
         or marks a check opened. A built check's `stale` is the reason its rebuild refuses (docs/evals.md "Donating documents"), else None."""
         if record_type not in RECORD_TABLES:
@@ -339,9 +347,10 @@ class Donations:
             document = db.execute("SELECT relative_path FROM occurrences WHERE id=?", (row["document_id"],)).fetchone()
             found = db.execute("SELECT id,status,built_from,source_kind,exported_in,opened_at FROM donation_checks WHERE record_type=? AND record_id=? "
                                "AND blob_hash=?", (record_type, record_id, row["blob_hash"])).fetchone()
-            reviewed = confirmed_by_you(db, record_type, record_id)
+            reviewed = accepted(db, record_type, record_id)
+            name = self.names(db, [row["document_id"]]).get(row["document_id"]) if document else None
         state = {"record_type": record_type, "record_id": record_id, "document_id": row["document_id"], "reviewed": reviewed, "reason": None,
-                 "name": document["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] if document else None,
+                 "name": name,
                  "check": {**dict(found), "stale": self.rebuild(self.row(found["id"]))[1] if found["built_from"] else None} if found else None}
         try:
             if record_type == "statement":
@@ -373,10 +382,10 @@ class Donations:
         return record_type, int(number)
 
     def reviewed_candidates(self, after=None):
-        """The records Donate could build a check for right now, after the cursor, in (record type, id) order: each {record_type, id, name, kind,
-        confirmed}. One SQL per table that restates proposal() and buildable() (segment 0, not in Trash, the latest version, a succeeded reading
+        """The accepted records Donate could build a check for right now, after the cursor, in (record type, id) order: each {record_type, id,
+        name, kind}. One SQL per table that restates proposal() and buildable() (segment 0, not in Trash, the latest version, a succeeded reading
         with one receipt, its type unchanged, no confirmed image group, no check yet, verified, PDF within the page limit) so counting stays cheap;
-        a mismatch only shows a record here that donate() then refuses, which add_reviewed reports in skipped. `confirmed` is confirmed_by_you in SQL."""
+        a mismatch only shows a record here that donate() then refuses, which add_reviewed reports in skipped."""
         cursor = self.cursor(after)
         found = []
         with self.store.connection() as db:
@@ -388,10 +397,7 @@ class Donations:
                 kinds = RECORD_DOCUMENT_TYPES[record_type]
                 matching = "json_extract(e.result_json,'$.normalized.document_type')=r.document_kind AND " if record_type == "receipt" else ""
                 for row in db.execute(
-                        f"SELECT r.id,r.document_id,o.relative_path,r.review_source='user' AND EXISTS(SELECT 1 FROM review_events v WHERE v.id="
-                        "(SELECT MAX(id) FROM review_events WHERE record_type=? AND record_id=r.id) AND v.new_status='verified' "
-                        "AND v.previous_status IN ('needs_review','proposed')) AS confirmed,"
-                        "json_extract(p.result_json,'$.exif_orientation') AS exif,"
+                        "SELECT r.id,r.document_id,o.relative_path,json_extract(p.result_json,'$.exif_orientation') AS exif,"
                         "CASE WHEN lower(o.relative_path) LIKE '%.pdf' THEN (SELECT json_group_array(json_extract(g.value,'$.method')) "
                         "FROM json_each(p.result_json,'$.pages') g) END AS methods "
                         f"FROM {RECORD_TABLES[record_type]} r JOIN occurrences o ON o.id=r.document_id JOIN extraction_runs e ON e.id=r.extraction_run_id "
@@ -402,28 +408,24 @@ class Donations:
                         "AND (lower(o.relative_path) NOT LIKE '%.pdf' OR COALESCE(json_array_length(p.result_json,'$.pages'),0)<=?) "
                         "AND NOT EXISTS(SELECT 1 FROM donation_checks c WHERE c.record_type=? AND c.record_id=r.id AND c.blob_hash=r.blob_hash)"
                         + (" AND r.id>?" if cursor and cursor[0] == record_type else "") + " ORDER BY r.id",
-                        (record_type, *kinds, MAX_PAGES, record_type, *([cursor[1]] if cursor and cursor[0] == record_type else []))):
+                        (*kinds, MAX_PAGES, record_type, *([cursor[1]] if cursor and cursor[0] == record_type else []))):
                     suffix = extension(row["relative_path"])
                     if suffix not in ORIGINAL_EXTENSIONS or row["document_id"] in grouped:
                         continue
-                    found.append({"record_type": record_type, "id": row["id"], "name": row["relative_path"].replace("\\", "/").rsplit("/", 1)[-1],
-                                  "confirmed": bool(row["confirmed"]),
+                    found.append({"record_type": record_type, "id": row["id"], "document_id": row["document_id"],
                                   "kind": source_kind(suffix == ".pdf", json.loads(row["methods"] or "[]"), row["exif"])})
-        return found
+            names = self.names(db, [record["document_id"] for record in found])
+        return [{**record, "name": names[record.pop("document_id")]} for record in found]
 
     def reviewed_counts(self):
-        """{"kinds": {phone_photo, scan, image_pdf, native_pdf: records you confirmed}, "not_reviewed": the donatable verified records you didn't
-        (verified automatically, or a Reject undone)}."""
-        kinds, not_reviewed = dict.fromkeys(SOURCE_KINDS, 0), 0
+        """{"kinds": {phone_photo, scan, image_pdf, native_pdf: accepted records}}."""
+        kinds = dict.fromkeys(SOURCE_KINDS, 0)
         for record in self.reviewed_candidates():
-            if record["confirmed"]:
-                kinds[record["kind"]] += 1
-            else:
-                not_reviewed += 1
-        return {"kinds": kinds, "not_reviewed": not_reviewed}
+            kinds[record["kind"]] += 1
+        return {"kinds": kinds}
 
     def add_reviewed(self, source_kind=None, after=None, limit=BULK_LIMIT):
-        """Donate the records you confirmed of one file type (all types when None), in (record type, id) order after the cursor `after`, until `limit`
+        """Donate the accepted records of one file type (all types when None), in (record type, id) order after the cursor `after`, until `limit`
         were tried or about BULK_SECONDS passed (each record's page worker may run 120 s, so the page hears back often; the cursor makes stopping early
         safe). A record that fails goes to skipped with its document's name and a plain reason, and the batch goes on. Returns {added, skipped, next
         (the last record tried, or None), remaining (eligible records after it)}."""
@@ -432,7 +434,7 @@ class Donations:
         started = time.monotonic()
         added, skipped, last = 0, [], None
         for record in self.reviewed_candidates(after):
-            if not record["confirmed"] or source_kind not in (None, record["kind"]):
+            if source_kind not in (None, record["kind"]):
                 continue
             last = f"{record['record_type']}:{record['id']}"
             try:
@@ -445,7 +447,7 @@ class Donations:
                 skipped.append({"name": record["name"], "reason": "It couldn't be donated. Try again."})
             if added + len(skipped) >= limit or time.monotonic() - started >= BULK_SECONDS:
                 break
-        remaining = sum(1 for record in self.reviewed_candidates(last or after) if record["confirmed"] and source_kind in (None, record["kind"])) if last else 0
+        remaining = sum(1 for record in self.reviewed_candidates(last or after) if source_kind in (None, record["kind"])) if last else 0
         return {"added": added, "skipped": skipped, "next": last, "remaining": remaining}
 
     def donated(self, record_type, record_id):
@@ -495,8 +497,8 @@ class Donations:
             return "Its page images are missing. Remove it and donate it again."
         if row["built_from"] == "review":
             with self.store.connection() as db:
-                if not confirmed_by_you(db, row["record_type"], row["record_id"]):
-                    return "It is no longer confirmed by you."
+                if not accepted(db, row["record_type"], row["record_id"]):
+                    return "It is no longer accepted into your ledger."
         return None
 
     def advised(self, row):
@@ -708,10 +710,11 @@ class Donations:
     def checks(self):
         """Every check, built or by hand, newest first, with its document's file name and the marks the list shows (opened, the file it last went into)."""
         with self.store.connection() as db:
-            return [{**{key: row[key] for key in row.keys() if key != "relative_path"}, "name": row["relative_path"].replace("\\", "/").rsplit("/", 1)[-1]}
-                    for row in db.execute("SELECT c.id,c.document_id,c.record_type,c.record_id,c.document_type,c.status,c.source_kind,c.updated_at,c.built_from,"
-                                          "c.exported_in,c.exported_at,c.opened_at,o.relative_path FROM donation_checks c "
-                                          "JOIN occurrences o ON o.id=c.document_id ORDER BY c.updated_at DESC, c.id DESC")]
+            rows = [dict(row) for row in db.execute("SELECT c.id,c.document_id,c.record_type,c.record_id,c.document_type,c.status,c.source_kind,c.updated_at,"
+                                                    "c.built_from,c.exported_in,c.exported_at,c.opened_at FROM donation_checks c "
+                                                    "JOIN occurrences o ON o.id=c.document_id ORDER BY c.updated_at DESC, c.id DESC")]
+            names = self.names(db, [row["document_id"] for row in rows])
+        return [{**row, "name": names[row["document_id"]]} for row in rows]
 
     # Bundles ---------------------------------------------------------------------
 
@@ -727,8 +730,8 @@ class Donations:
         answers_now, refused = {}, []
         for row in rows:  # Every check is validated, and each built one rebuilt, before anything is written.
             with self.store.connection() as db:
-                document = db.execute("SELECT relative_path,deleted_at FROM occurrences WHERE id=?", (row["document_id"],)).fetchone()
-            name = document["relative_path"].replace("\\", "/").rsplit("/", 1)[-1] if document else f"check {row['id']}"
+                document = db.execute("SELECT deleted_at FROM occurrences WHERE id=?", (row["document_id"],)).fetchone()
+                name = self.names(db, [row["document_id"]]).get(row["document_id"], f"check {row['id']}")
             if document is None or document["deleted_at"]:
                 refused.append(f"{name}: Its document is in Trash.")
                 continue

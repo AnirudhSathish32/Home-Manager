@@ -5,7 +5,7 @@ Records are drawn and recorded by tests/donation_fixtures.py on the app's own ma
 from fastapi.testclient import TestClient
 import pytest
 
-from donation_fixtures import confirm, record_receipt
+from donation_fixtures import confirm, record_receipt, wait_for_review
 from home_manager.app.api import create_app
 from home_manager.core.paths import safe_path
 from home_manager.library.scanner import ScanLimits
@@ -59,9 +59,10 @@ def test_sc08_removing_a_donated_document_offers_donate_again_and_donating_again
     assert client.post(path, json={}).json()["created"] is True and len(rows(manager)) == 1
 
 
-def test_sc04_an_automatically_verified_receipt_is_offered_check_and_donate_and_post_refuses_to_build_it(app):
+def test_sc04_a_receipt_waiting_for_review_is_offered_check_and_donate_and_post_refuses_to_build_it(app):
     client, manager, model = app
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     path = f"/api/donations/records/receipt/{receipt['record_id']}"
     state = client.get(path).json()
     assert (state["action"], state["check"], state["reviewed"]) == ("check_and_donate", None, False) and rows(manager) == []
@@ -139,8 +140,21 @@ def test_od7_the_check_views_own_request_marks_a_check_opened_once_and_nothing_e
     assert first["opened_at"] and first["built_from"] == "review" and first["answers_from"] == "review" and first["stale"] is None
     assert rows(manager)[0]["opened_at"] == first["opened_at"]
     assert client.get(f"/api/donations/checks/{check['id']}").json()["opened_at"] == first["opened_at"]  # Kept, not set again.
-    assert [(row["name"], row["built_from"], row["opened_at"]) for row in client.get("/api/donations").json()["checks"]] == [("corner-deli.png", "review", first["opened_at"])]
+    assert [(row["name"], row["built_from"], row["opened_at"]) for row in client.get("/api/donations").json()["checks"]] == [("Corner Deli - Lunch", "review", first["opened_at"])]
 
+
+
+def test_the_donate_page_names_each_document_as_the_documents_list_does_not_by_the_file_it_was_added_as(app):
+    client, manager, model = app
+    receipt = record_receipt(manager, model, name="IMG_0042.png")
+    listed = manager.store.document(receipt["doc_id"])
+    assert listed["title"] == "Corner Deli - Lunch" and listed["relative_path"].endswith("IMG_0042.png")
+    donate = client.get("/api/donations").json()
+    assert [(row["id"], row["name"]) for row in donate["candidates"]] == [(receipt["record_id"], "Corner Deli - Lunch")]
+    assert client.get(f"/api/donations/records/receipt/{receipt['record_id']}").json()["name"] == "Corner Deli - Lunch"
+    confirm(manager, "receipt", receipt["record_id"])
+    client.post(f"/api/donations/records/receipt/{receipt['record_id']}", json={})
+    assert [row["name"] for row in client.get("/api/donations").json()["checks"]] == ["Corner Deli - Lunch"]
 
 def test_saving_answers_on_a_built_check_through_the_api_is_a_400_and_a_box_is_saved(app):
     client, manager, model = app

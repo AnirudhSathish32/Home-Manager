@@ -415,10 +415,11 @@ results.
 
 **Why review data isn't ground truth**
 - `record_corrections` covers only some record types, and statement lines have no field-level correction trail.
-- Records with no issues are verified automatically, so no person ever looked at them.
+- Records with no issues are verified automatically, so no person necessarily looked at them field by field.
 - **Confirm** accepts a whole record; it doesn't show that each field was checked.
 
-Corrections alone would mostly label fields that were already wrong, so donation needs an explicit check.
+Corrections alone would mostly label fields that were already wrong, so donation needs an explicit check. The donor
+can still vouch for their own ledger: see [Donating from the document page](#donating-from-the-document-page).
 
 **The check** (the **Donate documents** page, `#/donate`; `app/static/donate.js`, `documents/donations.py`, migration
 057; answers format in `core/answers.py`, shared with the suite)
@@ -461,18 +462,20 @@ ideally inside an encrypted 7-Zip whose password is shared separately.
 
 ### Donating from the document page
 
-A receipt, a bill or a pay stub you have already confirmed can be donated without checking it field by field again.
-Your confirmation was that check. The document page's donation region (`#doc2-donate`, [ui](ui.md#the-document-page))
+A receipt, a bill or a pay stub accepted into your ledger can be donated without checking it field by field again.
+The document page's donation region (`#doc2-donate`, [ui](ui.md#the-document-page)), its **Donate** item in the `⋯` menu
 and the Donate page's bulk panel build the same finished check; `documents/donation_answers.py` decides each field.
 
-- **What counts as a review.** Only your own **Confirm** (the latest review event of the record goes from needs review or
-  proposed to verified, made by you). A record the app verified itself, or one whose Reject you undid, is not one: no
-  value of it is called correct. **Check and donate** on its page opens the Donate page for that document, where
-  **Start checking** makes a draft you check by hand; nothing is created before that click.
+- **What counts as a review.** Any record accepted into the ledger (`review_status` verified): one you confirmed, one
+  the app verified itself because nothing looked wrong, and one whose Reject you undid. The donor vouches for every record
+  their ledger accepts, so its values are donated as checked (`donations.accepted`). Making the app's own verification
+  count was a deliberate choice: the donor checks each document as it is added. A record waiting for review, or
+  rejected, isn't accepted. With nothing you corrected on it, **Check and donate** opens the Donate page for that
+  document, where **Start checking** makes a draft you check by hand; nothing is created before that click.
 - **How the answers are built.** From the record as it stands, field by field. A value you corrected is `fixed`
   with your value; a value you left as read is `correct`. For a receipt the rows are the record's current rows
-  (a row you deleted is gone, a price you changed is `fixed`), and the check lists them complete. A record that isn't confirmed by
-  you but has a correction of yours gives only that correction as `fixed`; every other field is `unchecked`, never
+  (a row you deleted is gone, a price you changed is `fixed`), and the check lists them complete. A record waiting for
+  review that has a correction of yours gives only that correction as `fixed`; every other field is `unchecked`, never
   `correct`.
 - **Worked out by the app.** Some values are never read from the document: a receipt's tip worked out from two printed
   lines, a subtotal the app filled in when none is printed, a bill's new charges or amount due worked out or
@@ -481,7 +484,7 @@ and the Donate page's bulk panel build the same finished check; `documents/donat
   it isn't checked." A value of that kind you corrected yourself is yours, so it is `fixed`. On a check you make by
   hand the same marker is advice ("Worked out by the app: check whether the document prints it"); you still decide the state.
 - **Rebuilt, and refused.** A built check follows the record: it is built again whenever you open it and when you save a
-  donation file, so a later correction shows up in the donated answers. If the record is no longer confirmed by you
+  donation file, so a later correction shows up in the donated answers. If the record is no longer accepted into your ledger
   (for a check built from a review), was rejected, was read again, or lost its page images, the check says so and the
   donation file refuses it, naming each such check and writing nothing. Remove it from the document page and donate
   it again.
@@ -491,11 +494,17 @@ and the Donate page's bulk panel build the same finished check; `documents/donat
 - **Opened.** A check added from a document page or in bulk starts Not opened. Open it to see the page and black out
   account numbers or other details. The list shows a **Not opened** mark and counts them under **Save donation file**;
   the file itself is still saved if you leave them.
-- **By file type.** The Donate page's bulk panel counts your confirmed receipts and pay stubs by how they were
+- **By file type.** The Donate page's bulk panel (**Add documents in your ledger**) counts accepted receipts and pay stubs by how they were
   captured: phone photo, scan, PDF with text and scanned PDF (the same rule that sets Source when you donate, so the
   counts and the stored types agree). **Add** takes one type and **Add all** every type, in batches so the page
   stays responsive; a record that can't be donated is listed by name with the reason and the rest go on. Records
-  that are donatable but not confirmed by you are counted separately ("not reviewed by you"). Adding changes nothing in your ledger.
+  waiting for review aren't counted. Adding changes nothing in your ledger.
+- **The `⋯` menu.** The document page's More actions menu holds the region's action: **Donate** (builds the check),
+  **Check and donate**, **Open donation** or **Open donation check**. When the rules refuse the record, Donate is shown
+  disabled with the reason as its tooltip. A statement, an earlier version and a document in Trash have no item.
+- **Names.** Every list on the Donate page, the document page's donation region and each refusal name a document as the
+  Documents list does: its title, else the organized file name (`Donations.names`). A rejected record has no title, so
+  it goes by its file name. The name the file was added with is shown only while the file is still in the Inbox or Unfiled.
 - **What the list shows.** Every finished or draft check, whichever way it was made: its file type, **From your review** or
   **Checked here**, and its status. The list remembers the donation file each check last went into ("In
   donation-….zip"). Only finished checks not yet in a file are ticked, at most 200 (a file holds 200 documents); with

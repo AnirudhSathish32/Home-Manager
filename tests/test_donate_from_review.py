@@ -5,13 +5,14 @@ parsed by Answers, never through the code under test."""
 
 import io
 import json
+import re
 import subprocess
 import zipfile
 
 from PIL import Image
 import pytest
 
-from donation_fixtures import answers_of, confirm, correct, record_paystub, record_receipt, reject_and_undo, row_of, snapshot, states, trash
+from donation_fixtures import answers_of, confirm, correct, record_paystub, record_receipt, reject_and_undo, row_of, snapshot, states, trash, wait_for_review
 from home_manager.app.manager import Manager
 from home_manager.core.answers import Answers
 from home_manager.documents.donations import Donations
@@ -132,11 +133,12 @@ def test_a_confirmed_bill_donates_its_provider_and_line_holders_and_a_corrected_
     assert [row["line_holder"] for row in answers.rows] == ["Alex 555-201-1111", None, None] and (answers.rows_state, answers.rows_complete) == ("correct", True)
 
 
-# Records you didn't confirm ----------------------------------------------------------------------------------------------------------
+# Records waiting for review (not accepted into the ledger) ----------------------------------------------------------------------------------------------------------
 
-def test_sc05_an_automatically_verified_receipt_with_a_corrected_merchant_donates_only_the_merchant_fixed(library):
+def test_sc05_a_receipt_waiting_for_review_with_a_corrected_merchant_donates_only_the_merchant_fixed(library):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")
     check = manager.donations().donate("receipt", receipt["record_id"])
     answers = answers_of(manager, check["id"])
@@ -149,6 +151,7 @@ def test_sc05_an_automatically_verified_receipt_with_a_corrected_merchant_donate
 def test_a_corrected_amount_on_an_unconfirmed_receipt_is_fixed_even_when_typed_equal_to_the_reading(library):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     correct(manager, "receipt", receipt["record_id"], tax="0.99")
     answers = answers_of(manager, manager.donations().donate("receipt", receipt["record_id"])["id"])
     assert states(answers)["tax_minor"] == (99, "fixed") and states(answers)["total_minor"] == (1249, "unchecked")
@@ -157,6 +160,7 @@ def test_a_corrected_amount_on_an_unconfirmed_receipt_is_fixed_even_when_typed_e
 def test_an_unconfirmed_receipt_with_no_correction_cant_be_donated_from_its_review(library):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     with pytest.raises(ValueError, match=NOTHING):
         manager.donations().donate("receipt", receipt["record_id"])
     assert checks(manager) == [] and not (manager.donations().root / "checks").exists()
@@ -165,25 +169,39 @@ def test_an_unconfirmed_receipt_with_no_correction_cant_be_donated_from_its_revi
 def test_a_correction_undone_to_the_first_value_leaves_nothing_graded(library):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     ids = correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")["correction_ids"]
     manager.ledger.undo_corrections("receipt", receipt["record_id"], ids)
     with pytest.raises(ValueError, match=NOTHING):
         manager.donations().donate("receipt", receipt["record_id"])
 
 
-def test_a_rejection_undone_is_not_a_confirm_so_only_a_correction_grades_and_a_real_confirm_after_it_counts(library):
+def test_an_automatically_verified_receipt_is_accepted_so_it_donates_as_reviewed_with_every_field_correct(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    with manager.store.connection() as db:
+        assert tuple(db.execute("SELECT review_status,review_source FROM receipts WHERE id=?", (receipt["record_id"],)).fetchone()) == ("verified", "automatic")
+    answers = answers_of(manager, manager.donations().donate("receipt", receipt["record_id"])["id"])
+    assert row_of(manager, 1)["built_from"] == "review" and {state for _, state in states(answers).values()} == {"correct"}
+    assert (answers.rows_state, answers.rows_complete) == ("correct", True)
+
+
+def test_an_automatically_verified_receipt_with_a_corrected_merchant_donates_it_fixed_and_the_rest_correct(library):
+    manager, model = library
+    receipt = record_receipt(manager, model)
+    correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")
+    answers = answers_of(manager, manager.donations().donate("receipt", receipt["record_id"])["id"])
+    assert row_of(manager, 1)["built_from"] == "review" and states(answers)["merchant"] == ("Corner Deli West", "fixed")
+    assert states(answers)["total_minor"] == (1249, "correct")
+
+
+def test_a_rejection_undone_leaves_the_record_accepted_so_it_donates_as_reviewed(library):
     manager, model = library
     receipt = record_receipt(manager, model)
     rid = receipt["record_id"]
     reject_and_undo(manager, "receipt", rid)
-    with manager.store.connection() as db:
-        assert tuple(db.execute("SELECT review_status,review_source FROM receipts WHERE id=?", (rid,)).fetchone()) == ("verified", "user")  # Looks reviewed.
-    with pytest.raises(ValueError, match=NOTHING):  # Verified by you, but your last action wasn't a Confirm: nothing to grade.
-        manager.donations().donate("receipt", rid)
-    correct(manager, "receipt", rid, merchant="Corner Deli West")
     answers = answers_of(manager, manager.donations().donate("receipt", rid)["id"])
-    assert row_of(manager, 1)["built_from"] == "corrections" and states(answers)["total_minor"] == (1249, "unchecked")
-    assert states(answers)["merchant"] == ("Corner Deli West", "fixed")
+    assert row_of(manager, 1)["built_from"] == "review" and {state for _, state in states(answers).values()} == {"correct"}
 
 
 def test_after_undoing_a_rejection_to_needs_review_and_confirming_it_is_confirmed_by_you(library):
@@ -497,7 +515,8 @@ def test_a_receipt_printing_no_subtotal_leaves_it_unchecked_while_one_that_print
 def test_an_unconfirmed_record_with_a_worked_out_field_never_gets_it_correct(tmp_path, local_model):
     from test_receipt_tax_codes import S_LINES, reading, s_replies
     with reading(tmp_path, local_model, S_LINES, s_replies()) as (manager, _, rid):
-        with pytest.raises(ValueError, match=NOTHING):  # Verified by the app, no correction: nothing graded.
+        wait_for_review(manager, "receipt", rid)
+        with pytest.raises(ValueError, match=NOTHING):  # Waiting for review, no correction: nothing graded.
             manager.donations().donate("receipt", rid)
         correct(manager, "receipt", rid, tax="0.52")
         answers = donate_again(manager, "receipt", rid)
@@ -625,24 +644,29 @@ def test_a_confirmed_receipt_and_an_unconfirmed_one_with_a_correction_are_offere
     confirmed = record_receipt(manager, model)
     confirm(manager, "receipt", confirmed["record_id"])
     corrected = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    wait_for_review(manager, "receipt", corrected["record_id"])
     correct(manager, "receipt", corrected["record_id"], merchant="Second Deli West")
     before = snapshot(manager.store)
     state = manager.donations().record_state("receipt", confirmed["record_id"])
     assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("donate", None, None, True)
-    assert (state["document_id"], state["name"], state["record_type"], state["record_id"]) == (confirmed["doc_id"], "corner-deli.png", "receipt", confirmed["record_id"])
+    assert (state["document_id"], state["name"], state["record_type"], state["record_id"]) == (confirmed["doc_id"], "Corner Deli - Lunch", "receipt", confirmed["record_id"])
     state = manager.donations().record_state("receipt", corrected["record_id"])
     assert (state["action"], state["check"], state["reviewed"]) == ("donate", None, False)
     assert checks(manager) == [] and snapshot(manager.store) == before and not (manager.donations().root / "checks").exists()
 
 
-def test_an_automatically_verified_receipt_with_no_correction_is_offered_check_and_donate_and_no_check_row_is_made_by_asking(library):
+def test_a_receipt_waiting_for_review_with_no_correction_is_offered_check_and_donate_and_accepted_ones_donate(library):
     manager, model = library
     receipt = record_receipt(manager, model)
-    rejected = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
-    reject_and_undo(manager, "receipt", rejected["record_id"])  # Verified by you, but never confirmed by you.
-    for record in (receipt, rejected):
+    wait_for_review(manager, "receipt", receipt["record_id"])
+    automatic = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    undone = record_receipt(manager, model, name="third-deli.png", merchant="THIRD DELI")
+    reject_and_undo(manager, "receipt", undone["record_id"])
+    state = manager.donations().record_state("receipt", receipt["record_id"])
+    assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("check_and_donate", None, None, False)
+    for record in (automatic, undone):  # Accepted into the ledger, whoever verified it.
         state = manager.donations().record_state("receipt", record["record_id"])
-        assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("check_and_donate", None, None, False)
+        assert (state["action"], state["reason"], state["check"], state["reviewed"]) == ("donate", None, None, True)
     assert checks(manager) == []
     correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")  # A correction grades the merchant: Donate now builds it.
     assert offered(manager, "receipt", receipt["record_id"]) == ("donate", None)
@@ -772,9 +796,10 @@ def test_od5_a_donated_receipt_moved_to_trash_and_restored_is_offered_donate_aga
     assert len(checks(manager)) == 2
 
 
-def test_od5_an_automatically_verified_receipt_with_a_manual_check_is_offered_check_and_donate_after_trash_and_restore(library):
+def test_od5_a_receipt_waiting_for_review_with_a_manual_check_is_offered_check_and_donate_after_trash_and_restore(library):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     manager.donations().start("receipt", receipt["record_id"])
     assert offered(manager, "receipt", receipt["record_id"])[0] == "open_check"
     trash(manager, receipt["doc_id"])
@@ -847,7 +872,7 @@ def stale_cases():
 
     def no_longer_confirmed(manager, receipt):
         manager.ledger.review("receipt", receipt["record_id"], "needs_review")  # Undo.
-        return "It is no longer confirmed by you."
+        return "It is no longer accepted into your ledger."
 
     def pages_gone(manager, receipt):
         check_id = checks(manager)[0]["id"]
@@ -869,7 +894,7 @@ def test_sc10_a_check_whose_record_changed_is_stale_shown_without_changing_its_a
     assert reason in shown["stale"] and (shown["built_from"], shown["status"]) == ("review", "checked")
     assert manager.donations().record_state("receipt", receipt["record_id"])["check"]["stale"] == shown["stale"]
     assert manager.donations().get(good["id"])["stale"] is None
-    with pytest.raises(ValueError, match=r"These can't be donated now: corner-deli\.png: " + reason[:20]) as refused:
+    with pytest.raises(ValueError, match=r"These can't be donated now: [^:]*Corner.Deli[^:]*: " + reason[:20]) as refused:
         exported(manager, [stale["id"], good["id"]])
     assert "second-deli" not in str(refused.value) and "Remove them from your donation" in str(refused.value)
     assert export_files(manager) == [] and [row_of(manager, stale["id"]), row_of(manager, good["id"])] == before  # Nothing written: no zip, no row change.
@@ -882,8 +907,9 @@ def test_the_refusal_for_a_rejected_record_reads_cleanly_with_no_double_full_sto
     manager.ledger.review("receipt", receipt["record_id"], "rejected")
     with pytest.raises(ValueError) as refused:
         exported(manager, [check["id"]])
-    assert str(refused.value) == ("These can't be donated now: corner-deli.png: A rejected record can't be donated. "
-                                  "Remove them from your donation, or check them on the Donate page.")
+    # A rejected record drops out of the library title, so the check is named by its organized file name, as the Documents list names it.
+    assert re.fullmatch(r"These can't be donated now: 2026-09-22__Corner_Deli__Receipts__\w+\.png: A rejected record can't be donated\. "
+                        r"Remove them from your donation, or check them on the Donate page\.", str(refused.value))
 
 
 def test_a_record_read_again_after_donating_makes_its_check_stale_and_export_refuses_it(tmp_path, local_model):
@@ -891,7 +917,8 @@ def test_a_record_read_again_after_donating_makes_its_check_stale_and_export_ref
     manager, run, _ = breakfast(tmp_path, local_model)
     try:
         rid = run["publication"]["id"]
-        correct(manager, "receipt", rid, tip="9.00")  # Unconfirmed, but a hand correction: Donate builds it from the correction.
+        wait_for_review(manager, "receipt", rid)
+        correct(manager, "receipt", rid, tip="9.00")  # Waiting for review, but a hand correction: Donate builds it from the correction.
         check = manager.donations().donate("receipt", rid)
         assert row_of(manager, check["id"])["built_from"] == "corrections" and manager.donations().get(check["id"])["stale"] is None
         read_again(manager, local_model, breakfast_stub("B0")[2])
@@ -912,15 +939,16 @@ def test_two_stale_checks_in_one_export_are_both_named_in_one_refusal(library):
         manager.ledger.review("receipt", receipt["record_id"], "rejected")
     with pytest.raises(ValueError) as refused:
         exported(manager, [check_a["id"], check_b["id"]])
-    assert "corner-deli.png: A rejected record" in str(refused.value) and "second-deli.png: A rejected record" in str(refused.value)
+    assert re.search(r"Corner_Deli\w+\.png: A rejected record", str(refused.value)) and re.search(r"Second_Deli\w+\.png: A rejected record", str(refused.value))
     assert str(refused.value).count("These can't be donated now") == 1 and export_files(manager) == []
-    assert ".." not in str(refused.value) and "donated; second-deli.png" in str(refused.value)
+    assert ".." not in str(refused.value) and re.search(r"donated; \S+Second_Deli", str(refused.value))
 
 
 @pytest.mark.parametrize("opened_between", [False, True])
 def test_a_check_built_from_corrections_follows_a_later_confirm_and_after_undo_exports_only_its_corrections(library, opened_between):
     manager, model = library
     receipt = record_receipt(manager, model)
+    wait_for_review(manager, "receipt", receipt["record_id"])
     correct(manager, "receipt", receipt["record_id"], merchant="Corner Deli West")
     check = manager.donations().donate("receipt", receipt["record_id"])
     assert row_of(manager, check["id"])["built_from"] == "corrections"
@@ -1032,8 +1060,8 @@ def test_the_list_holds_both_kinds_with_their_file_names_and_the_marks(library):
     draft = manager.donations().start("receipt", by_hand["record_id"])
     _, built = donated_receipt(manager, model)
     first, second = sorted(manager.donations().checks(), key=lambda row: row["id"])
-    assert (first["id"], first["name"], first["built_from"], first["status"], first["opened_at"]) == (draft["id"], "by-hand.png", None, "draft", None)
-    assert (second["id"], second["name"], second["built_from"], second["status"], second["opened_at"]) == (built["id"], "corner-deli.png", "review", "checked", None)
+    assert (first["id"], first["name"], first["built_from"], first["status"], first["opened_at"]) == (draft["id"], "Hand Cafe - Lunch", None, "draft", None)
+    assert (second["id"], second["name"], second["built_from"], second["status"], second["opened_at"]) == (built["id"], "Corner Deli - Lunch", "review", "checked", None)
     assert (second["exported_in"], second["exported_at"], second["record_type"], second["document_type"]) == (None, None, "receipt", "receipt")
 
 
@@ -1080,7 +1108,7 @@ def test_od12_a_check_by_hand_whose_document_is_in_trash_is_refused_at_export_na
     with manager.store.connection() as db:  # As an upgraded library holds it: moving to Trash used to delete nothing.
         db.execute("UPDATE occurrences SET deleted_at='2026-11-01T00:00:00+00:00' WHERE id=?", (receipt["doc_id"],))
     before = row_of(manager, check["id"])
-    with pytest.raises(ValueError, match=r"corner-deli\.png: Its document is in Trash\."):
+    with pytest.raises(ValueError, match=r"Corner Deli - Lunch: Its document is in Trash\."):
         exported(manager, [check["id"]])
     assert export_files(manager) == [] and row_of(manager, check["id"]) == before
 
@@ -1091,5 +1119,5 @@ def test_record_state_reports_a_stale_built_check_without_saving_anything_or_mar
     manager.ledger.review("receipt", receipt["record_id"], "needs_review")
     before = row_of(manager, check["id"])
     state = manager.donations().record_state("receipt", receipt["record_id"])
-    assert (state["action"], state["check"]["stale"]) == ("in_donation", "It is no longer confirmed by you.")
+    assert (state["action"], state["check"]["stale"]) == ("in_donation", "It is no longer accepted into your ledger.")
     assert row_of(manager, check["id"]) == before
