@@ -205,6 +205,12 @@ function pressState(group, state) {
 }
 
 function fieldInput(field, value) {
+  if (field.kind === "choice") {  // A receipt's kind: one of the server's options, or nothing while none was read.
+    const select = document.createElement("select");
+    if (!value) select.add(new Option("—", ""));
+    for (const option of field.options) select.add(new Option(option[0].toUpperCase() + option.slice(1), option));
+    select.value = value || ""; return select;
+  }
   const input = document.createElement("input");
   input.type = field.kind === "date" ? "date" : "text"; input.value = value;
   if (field.kind === "money") { input.inputMode = "decimal"; input.autocomplete = "off"; }
@@ -282,7 +288,7 @@ $("donate-add-row").addEventListener("click", () => {
 
 function donationAnswers(finish) {
   const fields = {};
-  for (const row of $("donate-fields").querySelectorAll("tr")) fields[row.dataset.name] = {text: row.querySelector("input").value.trim() || null, state: row.dataset.state};
+  for (const row of $("donate-fields").querySelectorAll("tr")) fields[row.dataset.name] = {text: row.querySelector("input, select").value.trim() || null, state: row.dataset.state};
   const rows = [...$("donate-rows").querySelectorAll("tr")].map(row =>
     Object.fromEntries([...row.querySelectorAll("[data-column]")].map(control => [control.dataset.column, control.value.trim() || null])));
   const complete = $("donate-rows-complete").checked;

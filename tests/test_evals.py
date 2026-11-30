@@ -89,13 +89,32 @@ def test_only_checked_fields_and_complete_rows_are_scored():
     everything = Answers.model_validate({**receipt_answers().model_dump(), "rows_state": "correct", "rows_complete": True,
                                          "fields": {name: {"value": answer.value, "state": "correct"} for name, answer in receipt_answers().fields.items()}})
     record = {**{name: answer.value for name, answer in everything.fields.items()}, "items": everything.rows}
-    assert grade(everything, record)["document"] == {"checked_fields": 7, "fully_checked": True, "perfect": True}
+    assert grade(everything, record)["document"] == {"checked_fields": 8, "fully_checked": True, "perfect": True}
     assert grade(everything, record)["arithmetic"] is True and score(grade(everything, record)) == 1.0
     assert grade(everything, None)["fields"]["total_minor"]["error"] == "missing" and grade(everything, None)["arithmetic"] is None
-    # One wrong field of 7 and one of 3 rows missing: 8 of 10 right.
-    assert score(grade(everything, {**record, "tip_minor": 30, "items": record["items"][:2]})) == 0.8
+    # One wrong field of 8 and one of 3 rows missing: 9 of 11 right.
+    assert score(grade(everything, {**record, "tip_minor": 30, "items": record["items"][:2]})) == 9 / 11
     assert score(None) == 0.0 and score(grade(receipt_answers(), record)) is None  # Nothing was checked.
 
+
+
+def test_answers_format_1_reads_as_2_with_the_receipt_kind_unchecked_and_a_kind_must_be_one_of_the_four():
+    """A donation file or saved check from before the kind was checked still loads; its receipts' kinds are never scored."""
+    old = receipt_answers(total_minor="correct").model_dump()
+    old["format"], old["fields"] = "home-manager-answers/1", {name: value for name, value in old["fields"].items() if name != "receipt_kind"}
+    upgraded = Answers.model_validate_json(json.dumps(old))
+    assert upgraded.format == "home-manager-answers/2" and upgraded.fields["receipt_kind"].model_dump() == {"value": None, "state": "unchecked"}
+    assert list(upgraded.fields)[0] == "receipt_kind" and upgraded.fields["total_minor"].state == "correct"
+    assert grade(upgraded, {"receipt_kind": "dining"})["fields"]["receipt_kind"]["checked"] is False
+    with pytest.raises(ValueError, match="exactly the critical fields"):  # /2 has no upgrade: the kind must be there.
+        Answers.model_validate({**old, "format": "home-manager-answers/2"})
+    with pytest.raises(ValueError, match="Receipt kind must be one of: fuel, dining, grocery, general"):
+        Answers.model_validate({**receipt_answers().model_dump(), "fields": {**receipt_answers().model_dump()["fields"],
+                                                                              "receipt_kind": {"value": "cafe", "state": "fixed"}}})
+    kinded = receipt_answers(receipt_kind="fixed")
+    kinded.fields["receipt_kind"].value = "dining"
+    assert grade(kinded, {"receipt_kind": "general"})["fields"]["receipt_kind"]["error"] == "wrong_value"
+    assert grade(kinded, {"receipt_kind": "dining"})["fields"]["receipt_kind"]["correct"] is True
 
 def test_arithmetic_checks_the_models_own_numbers():
     receipt = {"subtotal_minor": 2000, "tax_minor": 200, "tip_minor": None, "total_minor": 2200, "items": [{"line_total_minor": 1200}, {"line_total_minor": 800}]}
@@ -352,7 +371,7 @@ def test_a_run_reads_each_case_through_the_real_pipeline_grades_it_and_reports_r
     first = run(corpus, config_for(local_model), network_guard=False, echo=lambda _: None, keep_outputs=True)
     [line] = [json.loads(text) for text in (first / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     assert line["status"] == "ok" and line["type_correct"] is True, line
-    assert line["grades"]["document"] == {"checked_fields": 7, "fully_checked": True, "perfect": True}
+    assert line["grades"]["document"] == {"checked_fields": 8, "fully_checked": True, "perfect": True}  # The receipt's kind is checked too.
     assert line["details"]["reading"]["model_calls"] >= 1 and line["details"]["extraction"]["model_calls"] == 6
     # Every model attempt is counted per stage; nothing needed a correction turn.
     assert line["details"]["attempts"] == {"transcription": {"calls": 1, "follow_ups": 0, "failed": 0, "truncated": 0},
@@ -363,7 +382,7 @@ def test_a_run_reads_each_case_through_the_real_pipeline_grades_it_and_reports_r
     assert kept["case_id"] == case_id and [attempt["task"] for attempt in kept["attempts"]] == ["transcription"] + ["extraction"] * 6
     assert json.loads(kept["attempts"][0]["text"]) == vision_answer("\n".join(RECEIPT))
     report = (first / "report.md").read_text(encoding="utf-8")
-    assert "## Leaderboard" in report and "| synthetic | 1 of 1 | 100.0% | 0 of 7 | 3 of 3 | 1 of 1 |" in report
+    assert "## Leaderboard" in report and "| synthetic | 1 of 1 | 100.0% | 0 of 8 | 3 of 3 | 1 of 1 |" in report
     assert "**synthetic is the only candidate that passes the gate.**" in report
     summary = json.loads((first / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]
     assert summary["documents"] == {"fully_checked": 1, "perfect": 1} and summary["status"] == {"ok": 1}
@@ -466,9 +485,10 @@ def test_the_synthetic_corpus_and_the_example_config_are_valid(tmp_path):
         load_config(custom)
 
 
-EXISTING_DOCUMENTS = "fbabda291e8cc424a7658a29b1a010aa3af93050fd9b75ef53e8af1d84a94609"  # sha256 of the 44 documents of the corpus before the aligned statements.
-BEFORE_PAY_STUBS = "4435fba7588668761baac7447daef1614598343b62f24bb158b905e8f69bf8aa"  # sha256 of the 48 documents before the aligned pay stubs.
-BEFORE_BILLS = "872b0550c4ab2e1426a3f879f19c37622f876e9b0399b6f1f3bd6621aebd91af"  # sha256 of the 53 documents before the aligned bills.
+# Taken again when answers format /2 gave every receipt its kind (evals/synthetic.py SHOP_KINDS): only the receipts' answers changed.
+EXISTING_DOCUMENTS = "cc95a4f955103f2e0e9ce6e4016a099a8c5056b20dcc2a2ae46aa63b81c2d81e"  # sha256 of the 44 documents of the corpus before the aligned statements.
+BEFORE_PAY_STUBS = "b7b7cfe67c724e2aded1987c5ace3c7158bdde0e3534b34156c2d8cee67cbfde"  # sha256 of the 48 documents before the aligned pay stubs.
+BEFORE_BILLS = "7116b272cdb8bb3e7837d0e7a8ef332d348d96f85d919282af736aeaa383bbf5"  # sha256 of the 53 documents before the aligned bills.
 
 
 def test_table_engine_aligned_statements_are_added_after_the_existing_documents_and_change_none_of_them(tmp_path):

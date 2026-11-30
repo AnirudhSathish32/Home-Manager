@@ -16,7 +16,7 @@ from home_manager.documents.donation_answers import (
 from home_manager.documents.donations import Donations
 from home_manager.finance.ledger import UNDO_REASON
 
-RECEIPT = {"merchant": "Corner Deli", "purchase_date": "2026-09-22", "currency": "USD", "subtotal_minor": 1150, "tax_minor": 99, "tip_minor": None,
+RECEIPT = {"receipt_kind": "dining", "merchant": "Corner Deli", "purchase_date": "2026-09-22", "currency": "USD", "subtotal_minor": 1150, "tax_minor": 99, "tip_minor": None,
            "total_minor": 1249, "items": [{"description": "LATTE", "line_total_minor": 350}, {"description": "LATTE", "line_total_minor": 350},
                                           {"description": "SANDWICH", "line_total_minor": 450}]}
 NAMES = {"merchant": "Corner Deli"}
@@ -137,8 +137,9 @@ def test_a_worked_out_field_and_an_unreadable_column_have_no_current_value_or_no
 
 def test_a_confirmed_untouched_record_is_correct_everywhere_with_complete_rows_and_a_none_is_graded():
     answers = built()
-    assert states(answers) == {"merchant": ("Corner Deli", "correct"), "purchase_date": ("2026-09-22", "correct"), "currency": ("USD", "correct"),
-                               "subtotal_minor": (1150, "correct"), "tax_minor": (99, "correct"), "tip_minor": (None, "correct"),  # Not printed is an answer.
+    assert states(answers) == {"receipt_kind": ("dining", "correct"), "merchant": ("Corner Deli", "correct"), "purchase_date": ("2026-09-22", "correct"),
+                               "currency": ("USD", "correct"), "subtotal_minor": (1150, "correct"), "tax_minor": (99, "correct"),
+                               "tip_minor": (None, "correct"),  # Not printed is an answer.
                                "total_minor": (1249, "correct")}
     assert (answers.rows_state, answers.rows_complete, answers.rows) == ("correct", True, [
         {"description": "LATTE", "line_total_minor": 350}, {"description": "LATTE", "line_total_minor": 350}, {"description": "SANDWICH", "line_total_minor": 450}])

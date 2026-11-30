@@ -90,6 +90,8 @@ ITEMS = {
     "electronics": [("USB-C CABLE", 1499), ("WIRELESS MOUSE", 2999), ("HDMI ADAPTER", 1999), ("AA BATTERIES 8PK", 899)],
 }
 TIPPED = {"cafe", "diner"}
+# The receipt kind (core/answers.py RECEIPT_KINDS) a person would check for each kind of shop: what the receipt is for, as a donor answers it.
+SHOP_KINDS = {"fuel": "fuel", "grocery": "grocery", "cafe": "dining", "diner": "dining"}
 PAYEES = [("GROCERY MART", -1), ("ELECTRIC CO", -1), ("CITY WATER", -1), ("STREAMFLIX", -1), ("GAS STATION", -1), ("PHARMACY", -1),
           ("RESTAURANT", -1), ("ONLINE STORE", -1), ("ATM WITHDRAWAL", -1), ("TRANSFER FROM SAVINGS", 1), ("REFUND", 1)]
 CARD_SHOPS = ["BOOKSHOP", "AIRLINE TICKETS", "HOTEL", "SUPERMARKET", "COFFEE SHOP", "HARDWARE STORE", "MUSIC SUBSCRIPTION", "PARKING"]
@@ -140,7 +142,7 @@ def receipt(rng, shop, *, count=None, items=None, charge=None, currency="USD", e
     lines += [f"Sales tax {symbol}{money(abs(tax), exponent)}"] if tax is not None else []
     lines += [f"Tip {symbol}{money(tip, exponent)}"] if tip else []
     lines += [f"{'Refund total' if total < 0 else 'Total'} {currency} {symbol}{money(abs(total), exponent)}", *footer]
-    fields = {"merchant": name, "purchase_date": day.isoformat(), "currency": currency, "subtotal_minor": subtotal if chosen else None,
+    fields = {"receipt_kind": SHOP_KINDS.get(kind, "general"), "merchant": name, "purchase_date": day.isoformat(), "currency": currency, "subtotal_minor": subtotal if chosen else None,
               "tax_minor": tax, "tip_minor": tip or None, "total_minor": total}
     rows = [{"description": description, "line_total_minor": price} for description, price in chosen]
     return case("receipt", lines, fields, rows, tags, source, faded)

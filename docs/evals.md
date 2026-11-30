@@ -427,6 +427,11 @@ can still vouch for their own ledger: see [Donating from the document page](#don
   own page at the version being checked, for its record, history and every other action; Back returns to the check.
 - **Per field.** The donor marks each critical field **Correct**, **Fixed** or **Not checked**. For statements and pay
   stubs, they also edit the row list and tick "complete" (no missing, extra or duplicated rows).
+- **Receipt kind.** A receipt's first value is its kind (fuel, dining, grocery or general), chosen from a list, so the
+  suite grades whether the reading picked the right form. It is the kind the app settled on (the model's proposal with
+  the printed-word rules), not the model's raw proposal. A kind you chose with **Change kind…** was read as yours, so
+  the proposal holds no kind and the answer is `fixed`, never `correct`. The synthetic corpus answers each receipt's
+  kind by its shop (`evals/synthetic.py` `SHOP_KINDS`); `receipt_kinds` still grades kinds on receipts made for it.
 - **Starting point.** A check starts from the model's normalized proposal, plus corrections the person already made,
   and the proposal is saved so the export shows what the model got wrong.
 - **Money** is typed as text and converted exactly.
@@ -443,7 +448,8 @@ can still vouch for their own ledger: see [Donating from the document page](#don
 holds `manifest.json` and, for each document, a folder `cases/<case id>/` with:
 - `original.<png|jpg|pdf>`: the preserved original, or the copy with the blacked-out areas burned in;
 - `answers.json`: a versioned schema with each field's value and state (`correct`, `fixed` or `unchecked`), plus the rows
-  and `rows_complete`;
+  and `rows_complete`. Format `home-manager-answers/2` added the receipt's kind; a `/1` file (a saved check or an older
+  donation file) is read as `/2` with the kind `unchecked`, so it is never scored;
 - `proposal.json`: what the model read before the check.
 
 The manifest has the bundle's `format`, `bundle_id`, `donor` (the pseudonym) and `created_at`, and per case: `case_id`,

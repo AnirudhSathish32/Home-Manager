@@ -63,7 +63,7 @@ def test_sc02_a_confirmed_receipt_with_a_corrected_total_donates_that_total_fixe
     assert row["id"] == check["id"] and (row["status"], row["built_from"], row["document_type"]) == ("checked", "review", "receipt")
     assert (row["exported_in"], row["exported_at"], row["opened_at"]) == (None, None, None)
     assert states(answers_of(manager, check["id"])) == {
-        "merchant": ("Corner Deli", "correct"), "purchase_date": ("2026-09-22", "correct"), "currency": ("USD", "correct"),
+        "receipt_kind": ("general", "correct"), "merchant": ("Corner Deli", "correct"), "purchase_date": ("2026-09-22", "correct"), "currency": ("USD", "correct"),
         "subtotal_minor": (1150, "correct"), "tax_minor": (99, "correct"), "tip_minor": (None, "correct"), "total_minor": (1299, "fixed")}
     assert check["pages"] == 1 and manager.donations().folder(check["id"]).is_dir()
     assert ledger_state(manager, "receipt", receipt["record_id"]) == before  # The record, its corrections and its review events are untouched (FR-06).
@@ -194,6 +194,25 @@ def test_an_automatically_verified_receipt_with_a_corrected_merchant_donates_it_
     assert row_of(manager, 1)["built_from"] == "review" and states(answers)["merchant"] == ("Corner Deli West", "fixed")
     assert states(answers)["total_minor"] == (1249, "correct")
 
+
+
+def test_a_receipts_kind_is_graded_correct_when_the_reading_chose_it_and_fixed_with_no_proposal_when_you_changed_it(library):
+    """docs/evals.md "Donating from the document page": the kind is a checked value. Change kind… reads the receipt as your kind, so the model
+    proposed nothing: the proposal holds no kind and the answer is fixed, never correct."""
+    manager, model = library
+    kept = record_receipt(manager, model)
+    assert states(answers_of(manager, manager.donations().donate("receipt", kept["record_id"])["id"]))["receipt_kind"] == ("general", "correct")
+    changed = record_receipt(manager, model, name="second-deli.png", merchant="SECOND DELI")
+    model["outputs"] = changed["outputs"]
+    manager.change_kind(changed["record_id"], "grocery")
+    manager.future.result(timeout=60)
+    with manager.store.connection() as db:
+        assert db.execute("SELECT receipt_kind FROM receipts WHERE id=?", (changed["record_id"],)).fetchone()[0] == "grocery"
+    check = manager.donations().donate("receipt", changed["record_id"])
+    assert states(answers_of(manager, check["id"]))["receipt_kind"] == ("grocery", "fixed")
+    assert json.loads(row_of(manager, check["id"])["proposal_json"])["normalized"]["fields"]["receipt_kind"] is None
+    shown = {field["name"]: field for field in manager.donations().get(check["id"])["fields"]}["receipt_kind"]
+    assert (shown["kind"], shown["options"], shown["proposed"], shown["label"]) == ("choice", ["fuel", "dining", "grocery", "general"], "", "Receipt kind")
 
 def test_a_rejection_undone_leaves_the_record_accepted_so_it_donates_as_reviewed(library):
     manager, model = library

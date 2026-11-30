@@ -18,7 +18,7 @@ NAME_FIELDS = ("merchant", "provider", "payer_or_employer")
 # Each critical field and the `record_corrections.field` a hand edit of it is kept under (finance/ledger.py CORRECTABLE).
 # currency is not correctable, so it never has a standing correction and is never fixed from one.
 CORRECTED_BY = {
-    "receipt": {"merchant": "merchant", "purchase_date": "purchase_date", "subtotal_minor": "subtotal", "tax_minor": "tax", "tip_minor": "tip",
+    "receipt": {"receipt_kind": "receipt_kind", "merchant": "merchant", "purchase_date": "purchase_date", "subtotal_minor": "subtotal", "tax_minor": "tax", "tip_minor": "tip",
                 "total_minor": "total"},
     "bill": {"provider": "merchant", "issue_date": "issue_date", "due_date": "due_date", "amount_due_minor": "amount_due", "total_minor": "total"},
     "paystub": {"payer_or_employer": "payer", "pay_date": "pay_date", "period_start": "period_start", "period_end": "period_end",
