@@ -146,9 +146,9 @@ def test_od7_the_check_views_own_request_marks_a_check_opened_once_and_nothing_e
 
 def test_the_donate_page_names_each_document_as_the_documents_list_does_not_by_the_file_it_was_added_as(app):
     client, manager, model = app
-    receipt = record_receipt(manager, model, name="IMG_0042.png")
+    receipt = record_receipt(manager, model, name="IMG_0042.jpg")
     listed = manager.store.document(receipt["doc_id"])
-    assert listed["title"] == "Corner Deli - Lunch" and listed["relative_path"].endswith("IMG_0042.png")
+    assert listed["title"] == "Corner Deli - Lunch" and listed["relative_path"].endswith("IMG_0042.jpg")
     donate = client.get("/api/donations").json()
     assert [(row["id"], row["name"]) for row in donate["candidates"]] == [(receipt["record_id"], "Corner Deli - Lunch")]
     assert client.get(f"/api/donations/records/receipt/{receipt['record_id']}").json()["name"] == "Corner Deli - Lunch"

@@ -289,7 +289,7 @@ class DonationDonate(BaseModel):
 
 class DonationFromReview(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    source_kind: Literal["phone_photo", "scan", "native_pdf", "image_pdf"] | None = None
+    source_kind: Literal["phone_photo", "scan", "screenshot", "native_pdf", "image_pdf"] | None = None
     after: str | None = Field(default=None, pattern=r"^(receipt|income_record):[0-9]{1,18}$")
 
 
@@ -314,7 +314,7 @@ class DonationAnswers(BaseModel):
     rows: list[dict[str, str | None]] | None = Field(default=None, max_length=500)
     rows_state: Literal["correct", "fixed", "unchecked"] | None = None
     rows_complete: bool | None = None
-    source_kind: Literal["phone_photo", "scan", "native_pdf", "image_pdf"] | None = None
+    source_kind: Literal["phone_photo", "scan", "screenshot", "native_pdf", "image_pdf"] | None = None
     redactions: list[DonationBox] | None = Field(default=None, max_length=50)
     finish: bool = False
 

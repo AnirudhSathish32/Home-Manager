@@ -6,6 +6,7 @@ back with SQL and through the service."""
 import subprocess
 
 from fastapi.testclient import TestClient
+from PIL import Image
 import pytest
 
 from donation_fixtures import confirm, record_paystub, record_receipt, reject_and_undo, snapshot, trash, wait_for_review
@@ -57,7 +58,7 @@ def checks(manager):
 
 
 def kinds(**counts):
-    return {"phone_photo": 0, "scan": 0, "image_pdf": 0, "native_pdf": 0, **counts}
+    return {"phone_photo": 0, "scan": 0, "screenshot": 0, "image_pdf": 0, "native_pdf": 0, **counts}
 
 
 def test_each_file_type_donates_its_own_kind_and_the_counts_put_it_under_the_same_kind(library):
@@ -71,6 +72,35 @@ def test_each_file_type_donates_its_own_kind_and_the_counts_put_it_under_the_sam
     assert stored == {record["record_id"]: record["form"] for record in records}  # What donate() stored is what the counts said (FR-13).
     assert manager.donations().reviewed_counts() == {"kinds": kinds()}
 
+
+
+def test_a_jpeg_from_a_scanning_app_with_only_an_orientation_is_a_scan_and_a_camera_photo_is_a_phone_photo(library):
+    """Genius Scan saves a JPEG whose EXIF holds only an orientation; a phone camera also names itself (Make, Model). Only a named camera makes a
+    phone photo, for the counts and for the check donate() stores."""
+    manager, model = library
+    app = shop(manager, model, 1, "app_scan")
+    camera = shop(manager, model, 2, "phone_photo")
+    assert manager.donations().reviewed_counts() == {"kinds": kinds(scan=1, phone_photo=1)}
+    assert manager.donations().add_reviewed()["added"] == 2
+    assert {row["record_id"]: row["source_kind"] for row in checks(manager)} == {app["record_id"]: "scan", camera["record_id"]: "phone_photo"}
+
+
+def test_a_png_screenshot_is_a_screenshot_and_so_is_an_image_that_says_it_is_one(library, tmp_path):
+    manager, model = library
+    shot = shop(manager, model, 1, "screenshot")
+    assert manager.donations().reviewed_counts() == {"kinds": kinds(screenshot=1)}
+    manager.donations().add_reviewed("screenshot")
+    assert [(row["record_id"], row["source_kind"]) for row in checks(manager)] == [(shot["record_id"], "screenshot")]
+    marked = tmp_path / "mac.jpg"  # macOS and iOS mark their screenshots in the EXIF comment, whatever the format.
+    exif = Image.Exif()
+    exif.get_ifd(module.EXIF_IFD)[module.USER_COMMENT] = b"ASCII\x00\x00\x00Screenshot"
+    Image.new("RGB", (8, 8), "white").save(marked, format="JPEG", exif=exif)
+    assert module.image_source(marked) == "screenshot"
+
+
+def test_an_image_that_cant_be_read_for_its_tags_is_a_scan(tmp_path):
+    (tmp_path / "broken.jpg").write_bytes(b"not an image")
+    assert module.image_source(tmp_path / "broken.jpg") == "scan" and module.source_kind(False, [], None) == "scan"
 
 def test_sc15_counts_every_accepted_record_by_type_add_one_type_add_all_and_again(library):
     manager, model = library
@@ -113,7 +143,7 @@ def test_records_donate_would_refuse_are_not_counted_and_donate_refuses_them_too
         db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,?,?)", ("b" * 64, 1, "2026-09-23T00:00:00Z"))  # A newer version of the document.
         db.execute("INSERT INTO versions(occurrence_id,hash,captured_at,source_mtime_ns) VALUES(?,?,?,?)", (earlier["doc_id"], "b" * 64, "2026-09-23T00:00:00Z", 1))
         db.execute("UPDATE occurrences SET current_hash=? WHERE id=?", ("b" * 64, earlier["doc_id"]))
-        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.png','.pdf') WHERE id=?", (long_pdf["doc_id"],))
+        db.execute("UPDATE occurrences SET relative_path=replace(relative_path,'.jpg','.pdf') WHERE id=?", (long_pdf["doc_id"],))
         db.execute("UPDATE parse_runs SET result_json=json_set(result_json,'$.pages',json('[{\"method\":\"embedded_text\"},{\"method\":\"embedded_text\"}]')) "
                    "WHERE id=(SELECT parse_run_id FROM extraction_runs WHERE id=(SELECT extraction_run_id FROM receipts WHERE id=?))", (long_pdf["record_id"],))
         db.execute("UPDATE extraction_runs SET result_json=json_set(result_json,'$.segments',json('[{\"first_line\":\"line-1\"}]')) "

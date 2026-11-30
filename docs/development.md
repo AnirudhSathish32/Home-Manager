@@ -488,6 +488,12 @@ migration that first created it.
 |---|---|---|---|
 | 083 | `added_lines` | | `receipt_items.added_key` and `income_lines.added_key` (NULL for a line a reading wrote; for a line you added, the 32-hex key the page sent, unique per record by two partial indexes), and `receipts.total_from_lines` (1 when a bill's latest reading counted its lines' sum because it read no new charges; 0 for every record already recorded). No row is touched ([money](money.md#corrections)) |
 
+**Screenshots as a donation source (084)**
+
+| # | File | Tables added | Columns added / notes |
+|---|---|---|---|
+| 084 | `donation_screenshot` | | Rebuilds `donation_checks` (082) with `screenshot` added to the `source_kind` CHECK. Every row and column is kept and no check's source changes; AUTOINCREMENT's counter is carried over, so an id freed before the upgrade is never given again. Both foreign keys, the UNIQUE key and the index stay ([evals](evals.md#donating-from-the-document-page)) |
+
 **Runs and startup recovery.** Tables named `*_runs` record model or lookup work with a status. When a library opens,
 each service's `recover()` marks a run still `queued` or `running` as `interrupted`, and you can retry it. Capture
 intents, managed-organization intents and trash cleanup are replayed instead.

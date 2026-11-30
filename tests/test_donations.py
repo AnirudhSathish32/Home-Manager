@@ -40,7 +40,7 @@ def test_a_check_starts_from_the_proposal_saves_typed_answers_and_exports_a_bund
     fields = {field["name"]: field for field in check["fields"]}
     assert fields["total_minor"]["value"] == 2500 and fields["total_minor"]["display"] == "25.00 USD" and fields["total_minor"]["input"] == "25.00"
     assert fields["merchant"]["proposed"] == "Local Test Cafe" and all(field["state"] == "unchecked" for field in check["fields"])
-    assert check["pages"] == 1 and check["status"] == "draft" and check["source_kind"] in ("phone_photo", "scan")
+    assert check["pages"] == 1 and check["status"] == "draft" and check["source_kind"] in ("phone_photo", "scan", "screenshot")
     assert [row["line_total_minor"]["value"] for row in check["rows"]] == [500, 500, 1000] and check["rows_state"] == "unchecked"
     with pytest.raises(ValueError, match="Finish checking"):
         donations.export([check["id"]])
@@ -155,7 +155,7 @@ def test_the_source_kind_rule_is_one_function_for_start_donate_and_the_bulk_coun
     from home_manager.documents.donations import source_kind
     assert source_kind(True, ["embedded_text", "embedded_text"], None) == "native_pdf"
     assert source_kind(True, ["embedded_text", "vision_model"], None) == "image_pdf" and source_kind(True, [], None) == "image_pdf"
-    assert source_kind(False, [], 1) == "phone_photo" and source_kind(False, [], None) == "scan"
+    assert [source_kind(False, [], kind) for kind in ("phone_photo", "screenshot", "scan", None)] == ["phone_photo", "screenshot", "scan", "scan"]
 
 
 def test_start_stores_the_source_kind_the_shared_rule_decides(extracted):
