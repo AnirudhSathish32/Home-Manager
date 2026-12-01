@@ -1,4 +1,4 @@
-"""A synthetic corpus: 59 invented receipts, bank and card statements, pay stubs and bills with known answers.
+"""A synthetic corpus: 64 invented receipts, bank and card statements, pay stubs and bills with known answers.
 
   python -m evals.synthetic OUT_FOLDER
 
@@ -18,6 +18,9 @@ three-stub file's case also carries stubs.json, one answer file per stub in file
 a previous balance and payments; a two-page bill with no headings and a remittance stub on its own page; a file of three monthly bills), drawn by
 evals/bill_layouts.py. The three-bill file's case also carries stubs.json, one answer file per bill in file order. A sixth bill file closes the corpus: an
 account-name line and a due-now line where the amount due would be, so the amount due is the printed total (specs/bill-total-and-account-holder).
+Five more text-PDF files in aligned columns follow (tag aligned), drawn by evals/receipt_pdf_layouts.py: a grocery slip with tax codes, a count line, a weight line
+and a reference line; an online order with quantity, unit price and line total columns; a dining order with a tip and a priced side line; an
+invoice with a discount, a handling charge and tax; and a file of three invoices (specs/pdf-table-engine-receipts).
 Every answer is consistent with the printed text: items add up to the subtotal, subtotal, tax and tip to the total,
 transactions to the closing balance, pay lines to gross and net pay, and bill lines to the new charges.
 """
@@ -33,13 +36,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 from home_manager.core.answers import CRITICAL, ROWS, Answers, FieldAnswer
 
-from . import bill_layouts, paystub_layouts, statement_layouts
+from . import bill_layouts, paystub_layouts, receipt_pdf_layouts, statement_layouts
 from .corpus import CaseInfo, Corpus, write_json
 
 SEED = 20261003
 LAYOUT_SEED = SEED + 1  # The aligned-column statements' own seed: drawing them never touches the other documents' random draws.
 PAYSTUB_SEED = SEED + 2  # The aligned-column pay stubs' own seed (evals/paystub_layouts.py), for the same reason.
 BILL_SEED = SEED + 3  # The aligned-column bills' own seed (evals/bill_layouts.py), for the same reason.
+RECEIPT_SEED = SEED + 4  # The aligned-column receipts' and invoices' own seed (evals/receipt_pdf_layouts.py), for the same reason.
 PDF_LINES_PER_PAGE = 50
 # The five aligned-column pay stub files, as (index, the generator's fixed choices): one table with Hours, Rate, Current and YTD; stacked sections with
 # no headings; side-by-side blocks with a summary box; two-line headings with a year-to-date-only row; a file of three stubs. Each prints only a pay
@@ -71,6 +75,21 @@ BILL_FILES = (
 # specs/bill-total-and-account-holder FR-149: a sixth bill file, after the five (and after every other document, so no id or answer changes): an account-name line and a
 # due-now line printed where the amount due would be, with a previous balance and payments, so the amount due is the worked-out total (FR-142 b).
 TOTAL_BILL_FILES = ((5, {**BILL_BASE, "account_line": "name", "due_now": "alone"}),)
+# The five aligned-column receipt and invoice files (specs/pdf-table-engine-receipts FR-175), as (index, the generator's fixed choices): RC-GROC, a grocery slip with
+# a tax mark apart, a count line, a weight line, a reference line, two coded tax lines, a card tender and a savings line; RC-ONLINE, an online order with quantity,
+# unit price and line total columns and a card tender; RC-DINE, a dining order with a plain side line, a priced side line and a tip; INV-TEXT, an
+# invoice paid in full with a discount, a handling charge and tax; INV-MULTI, a file of three invoices. Every dimension the generator draws is fixed here (its own
+# `settle` rules still apply); the index only picks which drawn words, names and amounts print.
+RECEIPT_BASE = dict(kind="pos", heading="known1", columns="total", codes=False, mark="none", counts="none", reference=False, sides="none", off="none", tax="one",
+                    tip="none", charge=False, discount=False, tenders="none", subtotal=True, pages=1, receipts=1, invoices=1, payment="paid", was=False,
+                    savings=False, currency="USD", rate=False)
+RECEIPT_FILES = (
+    (0, {**RECEIPT_BASE, "mark": "apart", "counts": "both", "reference": True, "tax": "coded", "tenders": "card", "savings": True}),
+    (1, {**RECEIPT_BASE, "kind": "online", "columns": "qty_price_total", "tenders": "card"}),
+    (2, {**RECEIPT_BASE, "kind": "dining", "sides": "both", "tip": "tip", "tenders": "card"}),
+    (3, {**RECEIPT_BASE, "kind": "invoice", "discount": True, "charge": True}),
+    (4, {**RECEIPT_BASE, "kind": "invoice", "invoices": 3}),
+)
 SHOPS = [  # Printed name, the name a person would type, the kind of things it sells.
     ("CORNER COFFEE", "Corner Coffee", "cafe"), ("HILLSIDE HARDWARE", "Hillside Hardware", "hardware"),
     ("GREEN LEAF GROCERY", "Green Leaf Grocery", "grocery"), ("NORTHSIDE PHARMACY", "Northside Pharmacy", "pharmacy"),
@@ -308,6 +327,33 @@ def aligned_bill(index, **choices):
     return case("bill", lines, first["fields"], first["rows"], ("aligned",), "pdf", layout=pages, stubs=bills if len(bills) > 1 else None)
 
 
+def aligned_receipt(index, **choices):
+    """A text-PDF receipt or invoice file printed in aligned columns, drawn by the layout generator (evals/receipt_pdf_layouts.py): its items, amounts and dates are
+    the generator's own inputs, never a reader's output. `choices` fix what the generator would draw (see its `draw`); every one of its rules still applies. A
+    receipt prints no date, so its purchase date is checked as not printed (None). An invoice is a bill whose lines are its goods and its summary lines in printed order; a file of
+    several invoices keeps one set of answers per invoice (`stubs`), the first invoice's being the case's own."""
+    layout = receipt_pdf_layouts.make(RECEIPT_SEED, index, **choices)
+    # Every page's footer names the currency by its code too, so the answers' currency is printed as the other documents' is.
+    pages = [{"items": [(x, y, text.replace("US dollars.", "US dollars (USD).").replace("Japanese yen.", "Japanese yen (JPY).")) for x, y, text in page["items"]]}
+             for page in layout.pages]
+    lines = [text for page in pages for _, _, text in page["items"]]
+    answers = []
+    for doc in layout.documents:
+        rows = [{"description": item["description"], "line_total_minor": item["minor"]} for item in doc["items"]]
+        if doc["kind"] == "invoice":
+            fields = {"provider": doc["merchant"].title(), "issue_date": doc["issued"], "due_date": doc["due"], "currency": "USD", "amount_due_minor": doc["balance"],
+                      "total_minor": doc["total"]}
+            rows = [{**row, "line_holder": None} for row in rows]
+        else:
+            fields = {"receipt_kind": doc["receipt_kind"], "merchant": doc["merchant"].title(), "purchase_date": None, "currency": "JPY" if doc["jpy"] else "USD",
+                      "subtotal_minor": doc["subtotal"], "tax_minor": doc["tax"], "tip_minor": doc["tip"], "total_minor": doc["total"]}
+        answers.append({"fields": fields, "rows": rows})
+    first = answers[0]
+    invoices = layout.choices["kind"] == "invoice"
+    return case("bill" if invoices else "receipt", lines, first["fields"], first["rows"], ("aligned",), "pdf", layout=pages,
+                stubs=answers if len(answers) > 1 else None)
+
+
 def documents():
     """Every synthetic document, in a fixed order, from the fixed seed."""
     rng = random.Random(SEED)
@@ -373,6 +419,8 @@ def documents():
     # Text-PDF bills in aligned columns (BILL_FILES), after everything above so that no other document changes: a test pins the first 53.
     out += [aligned_bill(index, **choices) for index, choices in BILL_FILES]
     out += [aligned_bill(index, **choices) for index, choices in TOTAL_BILL_FILES]
+    # Text-PDF receipts and invoices in aligned columns (RECEIPT_FILES), after everything above so that no other document changes: a test pins the first 59.
+    out += [aligned_receipt(index, **choices) for index, choices in RECEIPT_FILES]
     for document in out:
         assert all(set(row) == set(ROWS[document["document_type"]][1]) for row in document["rows"])
     return out

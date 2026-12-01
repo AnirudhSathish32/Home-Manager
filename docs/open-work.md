@@ -219,6 +219,11 @@ built: [documents](documents.md#pay-stub-rows-from-the-printed-columns), [docume
 and text-PDF bills, with several bills in one file split into their own records and a bill line's correction held when a new
 reading moves it (phase 4, FR-41, `specs/pdf-table-engine-bills`; built: [documents](documents.md#bill-lines-from-the-printed-columns),
 [documents](documents.md#several-bills-in-one-file), [money](money.md#bills-and-their-lines),
+[money](money.md#reading-a-statement-or-receipt-again), [evals](evals.md#the-two-table-readers)),
+and text-PDF receipts and invoices, with a file of several invoices split into their own records and a receipt item's correction held when a
+new reading moves it (phase 5, FR-42, `specs/pdf-table-engine-receipts`; built:
+[documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns), [documents](documents.md#several-bills-in-one-file),
+[money](money.md#item-categories-and-splits), [money](money.md#bills-and-their-lines),
 [money](money.md#reading-a-statement-or-receipt-again), [evals](evals.md#the-two-table-readers)).
 What is not built:
 - **Remove the old statement path** (spec D4). The old reader (`pdf_import.analyze_legacy`, `finance/statement_rows.py`
@@ -232,9 +237,7 @@ What is not built:
 - **Accuracy on real statements is unmeasured.** The engine is proved on synthetic statements (the layout generator's
   200 seeded cases, the four `aligned` eval cases). `scripts/statement_diagnose.py` prints a statement's shapes and counts, never
   its text, for you to run on your own PDFs.
-- **The next document kinds** (phase 1 spec FR-41 – FR-44; FR-40, pay stubs, is built as phase 2 and FR-41, bills, as phase 4; each needs its own approved spec and test contract first, OD-5):
-  - **FR-42 text-PDF receipts:** item lines from the engine; quantity × unit price = line total, lines sum to the
-    subtotal, subtotal + tax (+ tip) = total.
+- **The next document kinds** (phase 1 spec FR-41 – FR-44; FR-40, pay stubs, is built as phase 2, FR-41, bills, as phase 4 and FR-42, text-PDF receipts, as phase 5; each needs its own approved spec and test contract first, OD-5):
   - **FR-43 investment statements:** holdings from the engine; shares × price = value, and holdings sum to the account
     total.
   - **FR-44 the reader's own table finder:** `pdf_layout.table_grid`, which needs a heading, is replaced by the engine for
@@ -254,6 +257,24 @@ What is not built:
     two stubs' lines (a merge of two stubs by the user) reads them as one record; its values are not asserted.
   - **`tests/test_tax_engines.py` has 8 failures** that also fail at the commit before this feature (44f40b0); they are not this
     feature's.
+- **Receipts and invoices (phase 5, `specs/pdf-table-engine-receipts`): what is left.** A text-PDF receipt's and invoice's amounts come from
+  the engine alone ([documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns), [money](money.md#item-categories-and-splits)).
+  - **How many of your receipts are text PDFs is unknown (U1).** The spec says you have not said this phase is worth building for your own
+    receipts: it is built because the phase plan calls for it and invoices depend on it. `scripts/statement_diagnose.py <pdf> receipt` prints a
+    receipt's or invoice's shapes and counts, never text, amounts, dates or digits; run it on a few of your PDFs to see.
+  - **Accuracy on real receipts is unmeasured.** It is proved on the generator's 120 seeded files (`tests/test_receipt_engine_generator.py`),
+    the hand-built pages of the unit tests and the five `aligned` eval files. Run `python -m evals.run` on your donated corpus in your own
+    terminal and read the `receipt_tables` and `guesses` counts ([evals](evals.md#the-two-table-readers)).
+  - **A product code needs at least four digits (D-P1).** A shorter leading run of digits (`1234` is a code, `12` is not) stays label text, so a
+    short store code before a label is part of the label, and a dining order's `2 Burger` is not a quantity. A rule that read short codes
+    would need a spec amendment that still keeps dining quantities.
+  - **Lines after the first total (D-P2).** An amount line printed after the document's first total that is no anchor, joined line or row of
+    another table is listed apart as an "after the total" line: no row and no note. A real item printed below the total is therefore not read.
+  - **Receipts' member corrections have no API.** A receipt item's `member:<n>` correction is guarded like every other, but nothing in the
+    app sets it: it comes only from the database or a family copy (D-P4), so the guard treats it like any, and a receipt has no endpoint
+    to assign an item to a person.
+  - **A receipt that can't be cross-checked waits in To check.** One with neither a subtotal nor a tax line, or with money off and no subtotal,
+    has nothing to check its lines against, which is today's rule and not the engine's.
 - **Bills (phase 4, `specs/pdf-table-engine-bills`): what is left.** A text-PDF bill's amounts come from the engine alone; the lines add
   up to the new charges (printed, or worked out), not the amount due as the phase 1 spec said
   ([documents](documents.md#bill-lines-from-the-printed-columns), [money](money.md#bills-and-their-lines)).
@@ -262,8 +283,7 @@ What is not built:
     own terminal and read the `bill_readers` and `guesses` counts ([evals](evals.md#the-two-table-readers)), and run
     `scripts/statement_diagnose.py <pdf> bill` on a bill that reads badly: it prints shapes and counts, never text or amounts. It
     also answers how your multi-bill files lay out (one bill a page? keys printed?).
-  - **Invoices** (D5) keep the older path (`anchor_rows`, `anchor_summary`) and move with text-PDF receipts (FR-42), whose
-    arithmetic they share. **A file of several invoices** (D16) is not split: it is one document with a note.
+  - **Invoices** (D5) and **a file of several invoices** (D16) are built with text-PDF receipts (below), no longer on the older path.
   - **Budget or levelized billing** (D12): nothing new in code. A budget billing schedule is an other table that gives no lines, and
     a bill whose lines don't add up to its new charges goes to review as before.
   - **Two bills printed on one page** (D18) are not split by the rule: the page's bill gets a review reason (more than one due date,

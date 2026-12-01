@@ -34,7 +34,7 @@ from home_manager.documents.layout_context import evidence_lines
 from home_manager.documents.paystub_split import stub_parts
 from home_manager.documents.pdf_reader import PDFResult, read_result
 from home_manager.documents.reasoning import ReasoningConfig
-from home_manager.finance import bill_tables, paystub_tables, statement_rows, statement_tables
+from home_manager.finance import bill_tables, paystub_tables, receipt_tables, statement_rows, statement_tables
 from home_manager.finance.ledger import HouseholdConfig
 from home_manager.library.scanner import ScanLimits
 from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, model_identity, recording
@@ -43,7 +43,7 @@ from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_V
 
 from .corpus import Corpus, write_json
 from .decision import rules as decision_rules
-from .graders import bill_reader, failure_kind, grade, grade_stubs, guess_counts, pay_reader, receipt_reader, split_is_right, table_reader
+from .graders import bill_reader, failure_kind, grade, grade_stubs, guess_counts, pay_reader, receipt_reader, receipt_table_reader, split_is_right, table_reader
 from .guard import GuardError, check_server, install_network_guard
 
 RUN_FORMAT = "home-manager-eval-run/1"
@@ -347,6 +347,8 @@ def bill_readers(case, bills, evidence):
     first = bills[0].fields["currency"]
     currency = (first.value if first.state != "unchecked" else None) or case.info.home_currency or "USD"
     lines = [line for line in evidence_lines(evidence) if line.text.strip()]
+    if invoice_file(lines):  # An invoice is read by the item engine (`receipt_table_readers`), not the bill engine.
+        return None
     def printed(first, last):
         return {minor(amount, currency) for line in lines[first:last] for amount in line_amounts(line.text)}
     try:
@@ -367,6 +369,64 @@ def bill_readers(case, bills, evidence):
         return {"engine": bill_reader(bills, rows, parts, reasons, unplaced, totals=totals)}
     except Exception:  # An engine that raises placed nothing; that is a result, not a stop.
         return {"engine": bill_reader(bills, [], [], 0, failed=True)}
+
+
+def invoice_file(lines):
+    """Whether a bill file prints an invoice-number key line, which makes it an invoice file (the app's own test, documents/extraction.py `bill_parts`, D-P3)."""
+    return any((key := bill_split.key_of(line, True)) is not None and key.kind == "invoice_number" for line in lines)
+
+
+def item_amounts(items, currency, invoice):
+    """What the item engine placed of a text-PDF receipt or invoice, in minor units as printed: (the line total of each item row, in the order printed; the amount of
+    each summary line Record also records as a line of its own: a summary charge and, for an invoice, an order discount and tax). A row of a table with no
+    line-total column places nothing; a worked-out line total is its product."""
+    rows, charges = [], []
+    for table, found in zip(items.reading.tables, items.roles):
+        column = receipt_tables.line_total_column(found)
+        for row in table.rows:
+            token, worked = row.amounts.get(column), items.worked.get(f"{table.id}-row-{row.row}")
+            value = worked.product if worked is not None else receipt_tables.signed(token, receipt_tables.money_off_label(row)) if receipt_tables.numeric(token) else None
+            if value is not None and (amount := minor(format(value, "f"), currency)) is not None:
+                rows.append(amount)
+    kinds = ("summary_charge", "order_discount", "tax") if invoice else ("summary_charge",)
+    for anchor in items.reading.anchors:
+        if anchor.kind in kinds and receipt_tables.numeric(anchor.token) and (amount := minor(format(receipt_tables.magnitude(anchor.token), "f"), currency)) is not None:
+            charges.append(amount)
+    return rows, charges
+
+
+def receipt_table_readers(case, documents, evidence):
+    """docs/evals.md "The two table readers": for a native-PDF receipt or invoice with a text page whose lines the donor confirmed complete, the item engine
+    (`receipt_tables.read`, whose columns are decided from the printed numbers) reads the saved reading, with no model. An invoice file's split (`bill_split.bill_parts`
+    with the item and bill engines' anchors) is the rule Record uses. None when the case is not such a file; photographed receipts and invoices are not counted."""
+    if (case.info.document_type not in ("receipt", "bill") or case.info.source_kind != "native_pdf" or not isinstance(evidence, PDFResult)
+            or not any(page.method == "embedded_text" and page.layout is not None for page in evidence.pages)
+            or any(not answers.rows_complete or answers.rows is None for answers in documents)):
+        return None
+    lines = [line for line in evidence_lines(evidence) if line.text.strip()]
+    invoice = invoice_file(lines)
+    if (case.info.document_type == "bill") != invoice:
+        return None
+    first = documents[0].fields["currency"]
+    currency = (first.value if first.state != "unchecked" else None) or case.info.home_currency or "USD"
+    def printed(first, last):
+        return {minor(amount, currency) for line in lines[first:last] for amount in line_amounts(line.text)}
+    try:
+        items = receipt_tables.read(evidence, currency)
+        rows, charges = item_amounts(items, currency, invoice)
+        unplaced, parts = len(items.reading.unplaced), None
+        if invoice:
+            try:
+                anchors = {line_id: list(found) for line_id, found in bill_tables.split_anchors(bill_tables.read(evidence)).items()}
+                for line_id, extra in receipt_tables.split_anchors(items).items():
+                    anchors.setdefault(line_id, []).extend(extra)
+                found = bill_split.bill_parts(lines, anchors, invoice=True)
+                parts = [printed(first, last) for first, last in found.parts]
+            except Exception:  # A split that raises is a split missed (the app reads the file as one invoice with a review reason), not a stop.
+                parts = []
+        return {"engine": receipt_table_reader(documents, rows, charges, parts, unplaced, invoice=invoice)}
+    except Exception:  # An engine that raises placed nothing; that is a result, not a stop.
+        return {"engine": receipt_table_reader(documents, [], [], failed=True, invoice=invoice)}
 
 
 def receipt_readers(case, answers, evidence):
@@ -400,7 +460,11 @@ def grade_case(case, answers, record, details):
     """The case's grades. A pay stub or bill file's records (a list, one per stub or bill) are graded one at a time against `Case.stubs` and merged; a
     different count than the file has is a split miss. Its guesses are counted by kind in `details`."""
     if not isinstance(record, list):
-        return grade(answers, record)
+        grades = grade(answers, record)
+        guesses = guess_counts([record], [grades])  # A receipt read by the item engine: its guesses, right when the values it chose equal the answers.
+        if guesses:
+            details["guesses"] = guesses
+        return grades
     grades, each = grade_stubs(case.stubs(), record)
     details["split_miss"] = each is None
     guesses = guess_counts(record, each)
@@ -456,6 +520,9 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
             billed = bill_readers(case, case.stubs(), evidence) if case.info.document_type == "bill" else None
             if billed:
                 details["bill_readers"] = billed
+            tabled = receipt_table_readers(case, case.stubs(), evidence)
+            if tabled:
+                details["receipt_tables"] = tabled
             items = receipt_readers(case, case.answers(), evidence)
             if items:
                 details["receipt_rows"] = items
@@ -470,7 +537,7 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
             result = extraction["result"] or {}
             details["predicted_type"] = (result.get("classification") or {}).get("document_type")
             listed = case.info.document_type in ("paystub", "bill")
-            for readers in (pay, billed):
+            for readers in (pay, billed, tabled):
                 if readers:
                     readers["engine"]["to_review"] = review_count(extraction.get("publication"))
             if result.get("segments"):  # A pay stub or bill file is graded one at a time (grade_case); any other split document by its first part.

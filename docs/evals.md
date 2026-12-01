@@ -110,7 +110,7 @@ in `tests/test_layout_consumers.py`. No configured-model or private-corpus accur
   retries, so first-try validity is measured.
 - **Two suites** (`evals/`, flat layout):
   - **Documents suite** (`python -m evals.run`): whole documents end to end through the real pipeline. It runs on the
-    58-case synthetic corpus (`evals/synthetic.py`) or on the private corpus. Its `return` cases (a return and an
+    64-case synthetic corpus (`evals/synthetic.py`) or on the private corpus. Its `return` cases (a return and an
     exchange printed without minus signs) have negative answers, so they measure `return_marker`, `returned` and the
     sign rules ([money](money.md#returns)). Task-suite cases built from printed amounts leave them out. Its two bills (a
     family phone plan read per line with a past-due balance, and rent with water and trash) measure the provider, dates,
@@ -172,7 +172,7 @@ The report names a winner, or says that no model passes the gate.
 
 ## The two table readers
 
-Text-PDF bank and card statements, pay stubs and bills are read from their printed columns. For statements the app has two readers: the **old
+Text-PDF bank and card statements, pay stubs, bills, receipts and invoices are read from their printed columns. For statements the app has two readers: the **old
 reader** (the heading-first `finance/statement_rows.py rebuild`, built on `pdf_import.analyze_legacy`) and the **table
 engine** (`documents/table_engine.py` with `finance/statement_tables.py`, [documents](documents.md#statement-rows-from-the-printed-columns)).
 The documents suite compares them (`evals/run.py table_readers`, `evals/graders.py table_reader`), so the old one can be
@@ -290,6 +290,48 @@ no model, no network) measure it alone, and its file split is the rule Record us
   `scripts/statement_diagnose.py <pdf> bill` on a bill that reads badly (it prints counts, never text or amounts; documents.md says what it
   shows). Read `exact_share`, `checks_share`, `files_split`, `split_right`, `split_review`, `to_review` and the `guesses` counts to see which
   bills read badly ([open work](open-work.md#pdf-table-engine)). Real-bill accuracy is not measured yet.
+
+**Receipts and invoices.** Text-PDF receipts and invoices have one reader too, the item **engine** (`finance/receipt_tables.read`,
+[documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns)), so the receipt table counts (`evals/run.py receipt_table_readers`,
+`evals/graders.py receipt_table_reader`; no model, no network) measure it alone. An invoice is a bill whose text prints an invoice-number key line (the app's own
+test): the item engine counts it and the bill engine does not, so an invoice file is in `receipt_tables` and never in `bill_readers`. The invoice split is the rule
+Record uses ([documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns)), run on the item and bill engines' anchors.
+
+- **What is counted.** Every native-PDF receipt or invoice file that has a text page and whose lines the donor confirmed complete. Photographed and scanned
+  receipts and invoices are not counted; neither is a file with no text page. Each answer line is matched to the first line the engine placed with the same amount,
+  because the answers' description is the model's, not the printed label: a receipt's by value with its sign, an invoice's by magnitude (Record signs an invoice's
+  discount by its line kind). What the engine placed is each item row's line total (a worked-out line total is its product), and, as Record also records them as lines,
+  each summary charge and, on an invoice, each order discount and tax line.
+- **Counts**, in `results.jsonl` and `summary.json` as `receipt_tables: {engine}` (the only key): `documents` (receipt and invoice files), `lines` (the answers'
+  lines), `exact` (placed with the right amount), `left_out` (answer lines the engine placed nowhere), `checkable` (receipts whose answers give a subtotal, invoices
+  whose answers give a total) and `checks_held` (of those, every line placed and the item rows add up to the subtotal; an invoice's lines to its total), `to_review`
+  (receipts and invoices the records put in To check; the pipeline's own review status), `unplaced` (printed lines the engine found no column for), `failed` (the engine
+  raised), and the split: `files_split` (invoice files that hold several invoices, by the answers, or that the rule cut into several) and `split_right` (of those,
+  files cut into exactly the answer's invoices, each part holding its invoice's total), with `exact_share` and `checks_share`. A receipt file counts in no split
+  count: the model splits a file of several receipts. Fewer than 3 files are suppressed like any other cell. **report.md** shows the engine's row in a table of its own.
+- **Split files.** An invoice file holding several invoices is graded per invoice, in order, against the case's `stubs`; a count that differs from the answer's is a split miss.
+- **Guess counts.** The item engine's guesses (`item_column`, `unclassified_row` and `line_total_worked_out`, [documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns))
+  are counted by kind in the same `guesses: {kind: {made, right}}` as the others, from the records' `details.guesses`, for a receipt and for an invoice. The kinds appear in
+  `summary.json` only when the run read text-PDF receipts or invoices. A guess is right when the record's money values equal the answers'. On the synthetic corpus every
+  guess is right.
+- **The existing receipt count is unchanged.** `receipt_rows` (above, [receipt items on their printed row](#receipt-items-on-their-printed-row)) still counts every
+  receipt whose items the donor checked, the five new receipts included, from the reading's lines.
+- **The aligned receipts and invoices.** The synthetic corpus has five text-PDF files, tag `aligned`, drawn by the receipt generator (`evals/receipt_pdf_layouts.py`) from fixed
+  choices (`random.Random(SEED + 4)`, `evals/synthetic.py RECEIPT_FILES`), so their answers come from the generator's inputs: a grocery slip (RC-GROC: a tax mark apart,
+  a count line, a weight line, a reference line, two coded tax lines, a card tender and a savings line); an online order (RC-ONLINE: quantity, unit price and line total
+  columns and a card tender); a dining order (RC-DINE: a plain side line, a priced side line and a tip); an invoice (INV-TEXT: a discount, a handling charge and tax, paid in
+  full); and a file of three invoices (INV-MULTI; its case carries `stubs.json`). The three receipts are answered as receipts and the invoices as bills. A receipt prints no date,
+  so its purchase date is answered as not printed. They come after the other 59 documents, whose ids and answers are unchanged (a test pins them). Each page's footer prints
+  the currency code as well, as the other aligned files' footers do. On this corpus the engine places every line exactly, splits INV-MULTI into its three invoices, and every
+  guess is right.
+- **The generator.** `evals/receipt_pdf_layouts.py make(seed, index)` draws one receipt or invoice file's pages and its expected items, summary amounts, notes, guesses and
+  split from its inputs alone (the variations are in [documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns)). `tests/test_receipt_engine_generator.py`
+  records 120 files of the fixed seed through the real services (`local_model` stubs) and reads each with the engine alone; it takes about five minutes.
+- **Reading the counts on your corpus.** Run `python -m evals.run` on the donated corpus in your own terminal, and run `scripts/statement_diagnose.py <pdf> receipt` on a
+  receipt or invoice that reads badly: it prints the item tables' columns and roles, counts of rows, joined lines, anchors, other tables, after-the-total lines and unplaced lines,
+  the guesses by kind, and `N invoices: pages …` for an invoice file, never text, amounts, dates or digits. The `bill` mode does the same for a bill, the `paystub` mode for
+  a pay stub and the default for a statement. Read `exact_share`, `checks_share`, `files_split`, `split_right`, `to_review` and the `guesses` counts to see which receipts
+  read badly ([open work](open-work.md#pdf-table-engine)). Real-receipt accuracy is not measured yet, and the diagnose output also says how many of your receipts are text PDFs.
 
 ## Reading formats
 

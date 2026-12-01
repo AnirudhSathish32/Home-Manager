@@ -57,7 +57,7 @@ from .table_engine import (
     zones_between,
 )
 
-# --- The fixed word lists (plan P1, P3; documented in docs/documents.md, SL-11) ----------------------------------------------------------------
+# --- The fixed word lists (plan P1, P3; documented in docs/documents.md "Receipt and invoice lines from the printed columns") ----------------------------------------------------------------
 
 # FR-154. Whole-label phrases unless the kind is a prefix kind (`PREFIX_KINDS`): lower case, percent tokens, amounts, masked numbers, `$`, `:`, dot leaders and a
 # `#` with its number removed (`clean_anchor`).
