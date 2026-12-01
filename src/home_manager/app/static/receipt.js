@@ -90,6 +90,10 @@ function ledgerTitle(type, record) {
   const parts = [record.merchant || record.institution, record.location, record.description].filter(Boolean);
   return parts.length ? parts.join(" - ") : RECORD_LABELS[type].replace(/^./, character => character.toUpperCase());
 }
+// What Find lights for a cited printed cell: the cell itself when the source viewer's layout has it (a layout table's cell), else `fallback`.
+// The item engine's cells (`page-1-items-1-row-1-cell-1`) and a summary amount's (`page-1-layout-line-10-total`) are the engine's own ids, which the viewer
+// can't place (specs/pdf-table-engine-receipts FR-166).
+function citedTargets(cell, fallback) { return /-layout-table-/.test(cell.cell_id) ? [cell.cell_id] : fallback; }
 // find: how the row's source lines are shown; the document page passes its source viewer's (document_v2.js).
 function sourceButton(lineIds, find) {
   const button = element("button", "Find", "source-link"); button.type = "button";
@@ -423,7 +427,7 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
       });
     }
     const cell = row.cell_evidence?.line_total || row.cell_evidence?.amount;
-    const sourceIds = cell?.source === "pdf_text" ? [cell.cell_id] : row.line_ids;
+    const sourceIds = cell?.source === "pdf_text" ? citedTargets(cell, row.line_ids) : row.line_ids;
     const source = document.createElement("td"); if (sourceIds?.length) source.appendChild(sourceButton(sourceIds, find)); tr.appendChild(source);
     if (record.items) source.dataset.col = "source";
     body.appendChild(tr);

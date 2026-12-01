@@ -645,7 +645,7 @@ function doc2Fields(state, type, record, find) {
         try {
           const found = await api(`/api/provenance/${type}/${record.id}?field=${encodeURIComponent(correction?.field || field.replace(/_minor$/, ""))}`);
           const cells = found.provenance.document?.cells?.filter(cell => cell.source === "pdf_text") || [];
-          const lines = cells.length ? cells.map(cell => cell.cell_id) : found.provenance.document?.lines || [];
+          const lines = cells.length ? cells.flatMap(cell => citedTargets(cell, cell.word_ids?.length ? cell.word_ids : [cell.cell_id])) : found.provenance.document?.lines || [];
           if (lines.length) state.viewer.highlight(lines);
           else { find.disabled = true; $("doc2-status").textContent = `No source line is cited for ${label.toLowerCase()}.`; }
         } catch (error) { notice(error, true); }
@@ -700,8 +700,9 @@ function doc2Forms(state, type, record, find) {
   const parts = [];
   // A bill's notes, under its fields: what its reading left out or worked out, with no review needed (plan P9).
   // A statement's are the same kind of note (rows the columns didn't have, a reading's rows that were replaced; FR-20),
-  // and a pay stub's are what the engine guessed or couldn't read (specs/pdf-table-engine-paystubs FR-56 to FR-65).
-  const notes = record.document_kind === "bill" || type === "statement" || type === "income_record" ? record.details?.notes : null;
+  // and a pay stub's are what the engine guessed or couldn't read (specs/pdf-table-engine-paystubs FR-56 to FR-65). A receipt's are the item
+  // engine's: a line it couldn't place, a row the model missed, a line total worked out, a guessed column (specs/pdf-table-engine-receipts FR-155, FR-160, FR-163).
+  const notes = record.document_kind === "bill" || record.document_kind === "receipt" || type === "statement" || type === "income_record" ? record.details?.notes : null;
   if (Array.isArray(notes) && notes.length) {
     const list = element("ul", "", "doc2-notes muted small");
     list.setAttribute("aria-label", "Notes from the reading");
