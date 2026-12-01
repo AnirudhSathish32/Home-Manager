@@ -135,12 +135,24 @@ slices:
       test_planned_bugfixes::test_item_only_correction_reapplies_and_undo_missing. Contract category `home` does not exist;
       tests use `furniture & decor`. Receipt reason tail: "Check the receipt's items".
   SL-09:
-    status: blocked
-    blocked_by: >-
-      Claude API rate limit, twice (SL-09-1 and the one allowed retry SL-09-2, 2026-12-01); no fallback route for
-      implement-slice in models.conf. Both tasks cancelled so T3's limit-resume cannot restart them unsupervised.
-    partial_work: >-
-      Uncommitted in the checkout at cfe0c58: src/home_manager/app/static/document_v2.js (+3 -2) and untracked
-      tests/test_receipt_engine_browser.py (127 lines). Unverified; the next SL-09 worker reviews and finishes them.
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 9c4454b
+    end_head: ee78f01  # code 690d166, handoff ee78f01
+    verification: >-
+      Orchestrator rerun 2026-12-01: RUN_BROWSER_TESTS=1 test_receipt_engine_browser + test_document_v2_browser +
+      test_receipt_items_browser + test_bill_engine_browser -> 29 passed, 1 failed
+      (test_document_v2_browser::test_document_page_states_find_correct_and_decide). That test also fails at start_head 2b1e32f
+      with its own source (checked in a detached worktree), so it is not this feature: it is date-dependent. The fixture's purchase
+      date is today-2 and the correction is the 1st of this month minus 20 days, so on the 1st and 2nd of a month both fall in the
+      same month, nothing moves and no preview row appears (it passed in the 2026-11-30 baseline run). ruff clean; plan hash
+      matches; no protected files touched.
+    notes: >-
+      Third worker (SL-09-1 and SL-09-2 hit rate limits); it kept the leftover document_v2.js notes edit and fixed the leftover
+      browser test. Deviation from P10 "no other JS change", for code review: Find on a PDF receipt row lit nothing because the
+      item engine's cell ids (page-1-items-1-row-1-cell-1) and summary ids (page-1-layout-line-10-total) are not in the viewer's
+      layout; a citedTargets helper in receipt.js passes line or word ids instead unless the cell is a layout-table cell. docs/ui.md
+      sourceViewer row updated. Date-dependent test above is pre-existing; add it to the final-run accepted list only on those days.
   SL-10: {status: todo}
   SL-11: {status: todo}
