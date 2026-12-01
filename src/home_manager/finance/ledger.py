@@ -816,10 +816,9 @@ class Ledger:
                         self.refresh_splits(db, receipt_id)
             if written:
                 self.add_evidence(db, "receipt", receipt_id, source, record["locator"])
-                # A bill's lines as stored before this reading, for the line corrections made before FR-119 remembered amounts.
+                # The lines as stored before this reading, for the line corrections made before FR-119 / FR-170 remembered amounts.
                 # (Read lines only: a line you added has no printed amount to guard a correction with.)
-                stored = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))} \
-                    if record.get("document_kind") == "bill" else None
+                stored = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
                 kept, found_again = self._replace_items(db, receipt_id, record, source, status, dining)
                 if kept or found_again:
                     issues = [*record["issues"], *([f"This reading no longer finds {kept} item{'s' if kept > 1 else ''} you worked on; "
@@ -3174,11 +3173,11 @@ class Ledger:
         return True, minor(start["previous"])
 
     def remember_line_amount(self, db, receipt_id, position, field, correction_id):
-        """A bill line's correction was just written: remember the amount the line has as read, before any price correction of yours, so a
-        reading again applies it only to a line that prints that amount (FR-119). Making the same change again replaces a held one: its
-        held mark and reason go. Called before the correction changes the line. Receipts keep nothing."""
+        """A line's correction was just written (a bill's or a receipt's, FR-119, FR-170): remember the amount the line has as read, before
+        any price correction of yours, so a reading again applies it only to a line that prints that amount. Making the same change again
+        replaces a held one: its held mark and reason go. Called before the correction changes the line."""
         row = db.execute("SELECT i.line_total_minor,r.currency FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
-                         "WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL AND r.document_kind='bill'", (receipt_id, position)).fetchone()
+                         "WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL", (receipt_id, position)).fetchone()
         if row is None:
             return
         state = self.line_state(db, receipt_id)
@@ -3205,13 +3204,16 @@ class Ledger:
         self.forget_held_reasons(db, receipt_id, replaced)
 
     def guard_line_corrections(self, db, receipt_id, found, rent, stored):
-        """A bill read again (FR-119): the ids of the latest line corrections not to apply. A correction goes to the line now at its position
+        """A bill or receipt read again (FR-119, FR-170): the ids of the latest line corrections not to apply. A correction goes to the line now at its position
         only when that line prints the amount the correction was made on, or, for a price, exactly the corrected price. Any other is held:
         kept, with the bill back in To check and a reason saying what the line prints now. A held one that fits again is applied and its
         reason goes. One undone while it was held stays off. stored: the lines (position to amount) before this reading, for corrections
         made before amounts were remembered."""
         state = self.line_state(db, receipt_id)
-        currency = db.execute("SELECT currency FROM receipts WHERE id=?", (receipt_id,)).fetchone()[0]
+        receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+        currency, noun = receipt["currency"], "bill" if receipt["document_kind"] == "bill" else "receipt"
+        # A return's lines are signed after this reading is stored (set_receipt_direction), so its amounts are compared as printed, without the sign.
+        flat = (lambda minor: abs(minor) if minor is not None else None) if self.effective_receipt_direction(db, receipt) == "return" else (lambda minor: minor)  # noqa: E731
         printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
         if found:
             state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None}  # This reading's own amounts (FR-119).
@@ -3230,16 +3232,16 @@ class Ledger:
                 state["amounts"][str(item["id"])] = before if found_chain else stored.get(position)
             remembered = state["amounts"][str(item["id"])]
             now_prints = printed.get(position)
-            fits = position in printed and (now_prints == remembered or (
-                name == "price" and now_prints == (to_minor(item["value"], currency) if item["value"] is not None else None)))
+            fits = position in printed and (flat(now_prints) == flat(remembered) or (
+                name == "price" and flat(now_prints) == flat(to_minor(item["value"], currency) if item["value"] is not None else None)))
             if fits:
                 continue
             skipped.add(item["id"])
             held.append(str(item["id"]))
             what = self.held_prefix(position, name, item["value"])
             prints = f"that line now prints {plain(now_prints)}, not {plain(remembered)}." if position in printed \
-                else f"the bill no longer has a line {position}; it printed {plain(remembered)}."
-            reasons.append(f"{what} {prints} Check the bill's lines and make the change again on the right line.")
+                else f"the {noun} no longer has a line {position}; it printed {plain(remembered)}."
+            reasons.append(f"{what} {prints} Check the {noun}'s {'lines' if noun == 'bill' else 'items'} and make the change again on the right line.")
         state["held"] = held
         self.save_line_state(db, receipt_id, state)
         if reasons:
@@ -3267,8 +3269,8 @@ class Ledger:
 
     def apply_corrections(self, db, record_type, record_id, stored=None):
         """Re-apply the latest correction of each field after an extraction rewrote the model's values. stored: a bill's lines
-        (position to amount) as they were before this reading; with it, a bill's line correction goes only to a line that prints the
-        amount it was made on and is held otherwise (FR-119). A receipt passes none and every correction is re-applied by position."""
+        (position to amount) as they were before this reading; with it, a bill's or receipt's line correction goes only to a line that prints the
+        amount it was made on and is held otherwise (FR-119, FR-170). A caller that passes none gets every correction re-applied by position."""
         if record_type == "receipt":
             rent = db.execute("SELECT bill_kind FROM receipts WHERE id=?", (record_id,)).fetchone()[0] == "rent"
             found = db.execute("SELECT id,field,value FROM record_corrections c WHERE record_type='receipt_item' AND record_id=? "
