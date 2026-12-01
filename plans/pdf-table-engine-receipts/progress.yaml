@@ -172,6 +172,20 @@ slices:
       undecidable combinations (no subtotal and no tax; money off and no subtotal) named in the handoff. The probe's receipt
       mode uses neither masked nor shape (nothing to mask).
   SL-10-FIX:
-    status: in_progress
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: ef3277b
+    end_head: ad9ee5a  # code a710e6b, handoff ad9ee5a
     scope: SL10-E1, read a whole-number amount followed by a tax-code mark (apart or joined) as the amount and its mark.
+    verification: >-
+      Orchestrator rerun 2026-12-01: test_receipt_engine + test_receipt_engine_record + test_invoice_engine +
+      test_receipt_engine_generator + test_bill_engine + test_bill_engine_generator + test_paystub_engine + test_table_engine
+      1607 passed, 120 skipped, 0 xfailed in 11m28s; ruff clean; plan hash matches; no protected files touched; charge_tables.py
+      untouched.
+    notes: >-
+      Fix only in item_tables.py: JOINED_WHOLE splits `601T` in the line's last run; whole_with_mark/ItemLine/shaped hand the shared
+      row shape a lone whole number for `601 T`, leaving the tokens for mark_of. Marks exclude NEVER_MARKS and AM/PM. Negative
+      tests: `12AB`, `12 AB`, `10 AM`, a code before the label. The generator's xfail mechanism is deleted; SC-166 has zero misses.
+      SL-11 docs must say the item engine reads a whole number followed by a mark.
   SL-11: {status: todo}
