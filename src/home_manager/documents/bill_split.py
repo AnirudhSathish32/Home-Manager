@@ -18,10 +18,15 @@ from .table_engine import read_tokens
 
 PAGE = re.compile(r"page-(\d+)-")
 KEYS = ("due_date", "statement_date", "account")  # The order in which a differing key is named (G5).
-NAMES = {"due_date": "due date", "statement_date": "statement date", "account": "account"}
+INVOICE_KEYS = ("invoice_number", "invoice_date")  # The two keys a file that prints an invoice number adds after `account` (plan P8.1).
+NAMES = {"due_date": "due date", "statement_date": "statement date", "account": "account", "invoice_number": "invoice number", "invoice_date": "invoice date"}
+INVOICE_KEY_LABELS = {"invoice_number": ("invoice number", "invoice no.", "invoice no", "invoice #"), "invoice_date": ("invoice date",)}  # Not in charge_tables.KEY_LABELS: a bill's split never sees them (FR-171).
 LABEL = re.compile(r"^(?:" + "|".join(re.escape(label) for label in sorted((label for labels in KEY_LABELS.values() for label in labels), key=len, reverse=True))
                    + r")(?![A-Za-z])", re.IGNORECASE)
 LABEL_KIND = {label: kind for kind, labels in KEY_LABELS.items() for label in labels}
+INVOICE_LABEL = re.compile(r"^(?:" + "|".join(re.escape(label) for label in sorted((label for labels in (*KEY_LABELS.values(), *INVOICE_KEY_LABELS.values()) for label in labels),
+                                                                                      key=len, reverse=True)) + r")(?![A-Za-z])", re.IGNORECASE)
+INVOICE_LABEL_KIND = {**LABEL_KIND, **{label: kind for kind, labels in INVOICE_KEY_LABELS.items() for label in labels}}
 GAP = re.compile(r"^[\s.:#…]+")  # Dot leaders, a colon or a number sign between a label and its value.
 ACCOUNT_GROUP = re.compile(r"^(?:[\dxX*•-]+|(?=[A-Za-z0-9*•-]*\d)[A-Za-z0-9*•-]+)$")  # A group of an account: digits, hyphens and masking characters, or letters with digits.
 
@@ -41,8 +46,8 @@ class BillSplit:
 
 @dataclass
 class Key:
-    kind: str  # due_date, statement_date or account
-    value: object  # What is compared: a date as (month, day, year), an account as its last four digits.
+    kind: str  # due_date, statement_date, account, or for an invoice file invoice_number or invoice_date
+    value: object  # What is compared: a date as (month, day, year), an account as its last four digits, an invoice number as its lowercased first word.
     printed: str  # The value as printed (an account: its last four digits).
 
 
@@ -77,16 +82,17 @@ def date_of(token):
     return (second, first, year)  # iso and month_name hold (day, month, year).
 
 
-def key_of(line):
-    """The key a line prints (FR-128), else None: its text starts with a key label directly followed by its value (cell separators may sit between them). A due
+def key_of(line, invoice=False):
+    """The key a line prints (FR-128), else None (invoice: the invoice number and invoice date labels count too, FR-169): its text starts with a key label directly followed by its value (cell separators may sit between them). A due
     or statement date is the first date (the value must start with it); an account is the last four digits of its whole printed value: its words made of digits,
     hyphens and masking characters, or letters mixed with digits (`1234 5678 9012`, `AB1234 5678 CD9012`, `****9012`), up to the first word that is none of those
-    (a following field) or that sits in the next cell (`Account Number AB1234-5678-9012 | 12 Main St`). The value must hold at least four digits."""
+    (a following field) or that sits in the next cell (`Account Number AB1234-5678-9012 | 12 Main St`). The value must hold at least four digits. An invoice number
+    is its first word, compared without case; an invoice date is read like a statement date."""
     text = text_of(line)
-    found = LABEL.match(text)
+    found = (INVOICE_LABEL if invoice else LABEL).match(text)
     if not found:
         return None
-    kind = LABEL_KIND[found.group(0).lower()]
+    kind = (INVOICE_LABEL_KIND if invoice else LABEL_KIND)[found.group(0).lower()]
     rest = GAP.sub("", text[found.end():])
     if not rest:
         return None
@@ -100,6 +106,8 @@ def key_of(line):
             value.append(word)
         digits = re.sub(r"\D", "", "".join(value))
         return Key(kind, digits[-4:], digits[-4:]) if len(digits) >= 4 else None
+    if kind == "invoice_number":
+        return Key(kind, words[0].lower(), words[0])
     first = read_tokens(words)[0]
     return Key(kind, date_of(first), first.text) if first.kind == "date" else None
 
@@ -158,11 +166,13 @@ def own(kind, printed):
     return f"its own {NAMES[kind]} ({'ending ' + printed if kind == 'account' else printed})"
 
 
-def bill_parts(lines, anchors=None):
+def bill_parts(lines, anchors=None, invoice=False):
     """The bills of a file as a BillSplit (FR-128, FR-129 a - c); one part for a file with one bill. `anchors` is {line id: [(kind, value), ...]}, the bill
     engine's summary anchors by the evidence line holding their label (bill_tables.split_anchors); a line is an anchor when its own text is one, or the
-    engine found one there."""
+    engine found one there. invoice: the file prints an invoice number (FR-169), so the invoice number and invoice date join the keys after `account`; the caller
+    then also passes the item engine's total and balance due as `amount_due` anchors (receipt_tables.split_anchors)."""
     anchors = anchors or {}
+    key_kinds = (*KEYS, *INVOICE_KEYS) if invoice else KEYS
 
     def anchors_of(line):
         own = anchor_of(line)
@@ -174,19 +184,19 @@ def bill_parts(lines, anchors=None):
     for _, first, last in pages:
         found = {}
         for line in lines[first:last]:
-            key = key_of(line)
+            key = key_of(line, invoice)
             if key:
                 found.setdefault(key.kind, []).append(key)
         keys.append(found)
     # Walk the pages: a page whose first value of a key differs from the open bill's starts a new bill at its first line (the first such key in KEYS' order).
     starts, open_values, trigger, twice = [0], {}, {}, {}
     for number, ((page, first, _), found) in enumerate(zip(pages, keys)):
-        for kind in KEYS:  # Two values for one key on one page: never split there, and one reason for the page (a, G5).
+        for kind in key_kinds:  # Two values for one key on one page: never split there, and one reason for the page (a, G5).
             printed = list(dict.fromkeys(key.printed for key in found.get(kind, [])))
             if len({key.value for key in found.get(kind, [])}) > 1:
                 twice[page] = f"Page {page} prints {many(kind, printed)}, so it may hold more than one bill; check it and split it on the document's page."
                 break
-        differing = next((kind for kind in KEYS if kind in found and kind in open_values and found[kind][0].value != open_values[kind].value), None)
+        differing = next((kind for kind in key_kinds if kind in found and kind in open_values and found[kind][0].value != open_values[kind].value), None)
         if number and differing:
             starts.append(first)
             trigger[first] = (differing, found[differing][0].printed)
@@ -220,7 +230,7 @@ def bill_parts(lines, anchors=None):
             if start in trigger:
                 kind, printed = trigger[start]
             else:  # The part has no differing key (the first part, or an unkeyed page): name the first key it prints, if any.
-                kind = next((kind for kind in KEYS if kind in keyed_at[start]), None)
+                kind = next((kind for kind in key_kinds if kind in keyed_at[start]), None)
                 printed = keyed_at[start][kind][0].printed if kind else None
             who = f"prints {own(kind, printed)} but no amount due" if kind else "prints no amount due"
             found.append(f"Page {page_of(lines[start])} {who}, so it was read with the bill {direction} it; check how the file was split.")
@@ -236,7 +246,7 @@ def bill_parts(lines, anchors=None):
         ordered = sorted(charges)
         for index, early in enumerate(ordered):
             for late in ordered[index + 1:]:
-                alike = all(keys[early][kind][0].value == keys[late][kind][0].value for kind in KEYS if kind in keys[early] and kind in keys[late])
+                alike = all(keys[early][kind][0].value == keys[late][kind][0].value for kind in key_kinds if kind in keys[early] and kind in keys[late])
                 other = next((value for value in charges[late] if value != charges[early][0]), None)
                 if alike and other is not None and different is None:
                     different = (charges[early][0], other)
