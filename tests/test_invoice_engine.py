@@ -1,5 +1,6 @@
 """One text-PDF invoice read by the receipt/invoice item engine (specs/pdf-table-engine-receipts/test-contract.md), slice SL-06: SC-160 (a) - (d) and step 6, SC-155
-steps 1 - 2 (INV-RATE, through the API's record) and SC-164 step 2 (3) (INV-TEXT recorded by the previous version). Files of several invoices (SC-161) are SL-07's.
+steps 1 - 2 (INV-RATE, through the API's record) and SC-164 step 2 (3) (INV-TEXT recorded by the previous version). Slice SL-07: files of several invoices (SC-161,
+SC-164 step 2 (4), SC-165 for INV-MULTI, the retry, duplicate-capture and restart variants, and the D-P9 regression).
 
 Every file goes through the real services as tests/test_paystub_engine_record.py does: `make_pdf` into the Inbox, `capture`, `ReceiptService` (no vision call for text
 pages), then `ExtractionService` with the contract's doubles (`local_model` by schema). Expected values are the contract's literals in tests/receipt_engine_fixtures.py,
@@ -7,18 +8,25 @@ never what the code produced. The model stubs classify the lines right and answe
 printed: a summary amount must be printed where it is cited, or the question fails its citation check before Record sees it.
 """
 
+from collections import Counter
 import json
 import re
+from types import SimpleNamespace
 
-from conftest import assert_ledger_healthy
-from home_manager.documents import extraction
+import pytest
+
+from conftest import assert_ledger_healthy, inbox_scan
+from home_manager.core.jobs import Work
+from home_manager.documents import bill_split, extraction
 from home_manager.finance import receipt_tables
 from home_manager.finance.ledger import Ledger
 from home_manager.finance.tools import FinanceTools, PeriodInput
 import receipt_engine_fixtures as rf
+from test_bill_split import app  # noqa: F401  (the real app on a managed library)
 from test_extraction import MISSING
 from test_paystub_engine_record import Run, no_network, started  # noqa: F401  (no_network is autouse: C-net)
-from test_pdf import pdf_store  # noqa: F401
+from test_pdf import make_pdf, pdf_store  # noqa: F401
+from test_receipt_engine_record import snapshot
 
 ENGINE = receipt_tables.read  # Kept here so a test that makes the engine fail still shapes the model double with the real one.
 V58 = "typed-extraction-v58-tenders-every-receipt"
@@ -30,11 +38,22 @@ PRINTED_NO_TABLE = "Page {page}: no item table was found in the printed columns,
 class InvoiceRun(Run):
     """One invoice fixture, read and then extracted through the real services, with the invoice doubles."""
 
-    def runs(self):
-        """The runs of evidence lines the engine covers with item rows, and the runs it doesn't, in file order: each is one model question."""
+    page = None  # A file of several invoices: the page `line` looks on, so a stub cites each invoice's own printed lines.
+
+    def line(self, text):
+        if self.page is None:
+            return super().line(text)
+        lines = [line for line in self.lines if bill_split.page_of(line) == self.page]
+        return next((line for line in lines if line.text.startswith(text)), None) or next(line for line in lines if text in line.text)
+
+    def runs(self, pages=None):
+        """The runs of evidence lines the engine covers with item rows, and the runs it doesn't, in file order: each is one model question. pages: only the runs of
+        the lines of these pages (one part of a file of several invoices; a run never crosses into another part)."""
         covered = {line_id for table in ENGINE(self.evidence).adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]}
         runs = []
         for line in self.lines:
+            if pages is not None and bill_split.page_of(line) not in pages:
+                continue
             if not runs or (line.id in covered) != runs[-1][0]:
                 runs.append([line.id in covered, []])
             runs[-1][1].append(line.id)
@@ -401,4 +420,398 @@ def test_fr171_a_bill_that_is_not_an_invoice_never_sees_the_item_engine_even_whe
     assert asked == [1]  # The engine reads every text bill once; only an invoice uses what it read.
     assert run.record["invoice"] is None
     assert FAILED_NOTE not in run.notes and not [note for note in (*run.notes, *run.record["issues"]) if "item table" in note or "item lines" in note]
+    assert_ledger_healthy(run.store)
+
+
+# === SL-07: files of several invoices (INV-MULTI, INV-MIXED, INV-JOIN) ==================================================================
+
+# Each page's keys as the model reads them (number, issue date as printed and as read, due date as printed and as read).
+KEYS = {1: ("INV-2041", "10/01/2026", "2026-10-01", "10/31/2026", "2026-10-31"), 2: ("INV-2042", "10/08/2026", "2026-10-08", "11/07/2026", "2026-11-07"),
+        3: ("INV-2043", "10/15/2026", "2026-10-15", "11/14/2026", "2026-11-14")}
+# EXP-INV(2) and EXP-INV(3): (description, line total, line_kind, quantity, unit price) per line, then total, subtotal, tax, paid, balance.
+EXP_INV = {2: {"items": [("Widget A", 2500, "other", "2", 1250), ("Shipping", 500, "other", None, None), ("Sales Tax", 206, "tax_fee", None, None)],
+               "total": 3206, "subtotal": 2500, "tax": 206, "paid": 0, "balance": 3206},
+           3: {"items": [("Install labor", 4000, "other", "1", 4000), ("Sales Tax", 330, "tax_fee", None, None)],
+               "total": 4330, "subtotal": 4000, "tax": 330, "paid": 4330, "balance": 0}}
+SPLIT_NOTE = "Split from a file holding several bills"
+MERGED_NOTE = "A part of this file is an invoice, so the file was read as one document."
+
+
+def page_entries(run, page):
+    """One invoice page's model lines, every goods amount 1.00 too high (STUB-INV-WRONG's spirit): the lines of the page, in printed order."""
+    run.page = page
+    goods = {1: [("Widget A", "51.00", "5", "13.50"), ("Install labor", "101.00", "3", "41.00")], 2: [("Widget A", "26.00", "3", "13.50")],
+             3: [("Install labor", "41.00", "2", "41.00")]}[page]
+    charges = {1: [("Shipping", "11.00", "other"), ("Sales Tax", "13.38", "tax_fee")], 2: [("Shipping", "6.00", "other"), ("Sales Tax", "3.06", "tax_fee")],
+               3: [("Sales Tax", "4.30", "tax_fee")]}[page]
+    return [run.entry(name, name, amount, quantity=quantity, unit_price=unit) for name, amount, quantity, unit in goods] + [run.entry(name, name, amount, kind)
+                                                                                                                                for name, amount, kind in charges]
+
+
+def page_summary(run, page):
+    """One invoice page's summary answer: its own keys printed right, the amounts other printed amounts."""
+    run.page = page
+    number, issued_text, issued, due_text, due = KEYS[page]
+    amounts = {name: run.printed(run.amount_of(label), label) for name, label in (("invoice_total", "Subtotal"), ("invoice_subtotal", "Total"), ("invoice_tax", "Subtotal"),
+                                                                                ("payments_received", "Sales Tax"), ("balance_due", "Amount Paid"))}
+    return run.header(number=number, due=due, due_text=due_text, issued=issued, issued_text=issued_text, **amounts)
+
+
+def multi_stub(run, groups=((1,), (2,), (3,)), bills=(), whole=False, failing=None):
+    """The contract's `local_model` by schema for a file of several invoices, one answer per part in file order: the file's classification, then each part's, each
+    part's summary, then the lines of each run of the part. groups: the pages of each part; bills: the pages that are plain bills (INV-MIXED's page 3), whose summary
+    names only the provider and whose lines are none; whole: the file is then read again as one document, so the first part's summary is asked once more and every
+    run of the whole file has an (empty) lines answer; failing: the part whose summary is a model error."""
+    classes, summaries, lines = [], [], []
+    for pages in groups:
+        run.page = pages[0]
+        if pages[0] in bills:
+            provider = {"value": "CITY POWER & WATER", "status": "proposed", "evidence": run.cite("CITY POWER & WATER")}
+            summaries.append({**{name: MISSING for name in extraction.HEADERS["bill"]}, "provider": provider})
+            classes.append({"document_type": "bill", "evidence": run.cite("CITY POWER & WATER"), "issuer": provider, "document_date": MISSING, "bill_kind": "general",
+                            "bill_kind_evidence": []})
+            lines += [{"line_items": []} for _ in run.runs(pages)]
+            continue
+        summary = page_summary(run, pages[0])
+        summaries.append(summary)
+        classes.append({"document_type": "bill", "evidence": run.cite("ACME SUPPLY CO"), "issuer": summary["provider"], "document_date": MISSING, "bill_kind": "general",
+                        "bill_kind_evidence": []})
+        entries = [entry for page in pages for entry in page_entries(run, page)]
+        lines += [{"line_items": [entry for entry in entries if entry["evidence"][0]["line_id"] in ids]} for _, ids in run.runs(pages)]
+    if failing is not None:
+        summaries[failing] = {"unexpected": "not a summary"}
+    run.page = None
+    if whole:
+        summaries.append(summaries[0])
+        lines += [{"line_items": []} for _ in run.runs()]
+    run.local_model["by_schema"] = {"Classification": [classes[0], *classes] if len(classes) > 1 else classes, "BillSummary": summaries, "BillLines": lines}
+    run.questions = sum(len(replied) for replied in run.local_model["by_schema"].values())
+    run.before = len(run.local_model["requests"])
+
+
+def records_of(run):
+    """The file's bills by segment: [(segment, id, Ledger record)]."""
+    blob = run.service.get(run.parse_id)["blob_hash"]
+    with run.store.connection() as db:
+        found = [(row["segment"], row["id"]) for row in db.execute("SELECT segment,id FROM receipts WHERE blob_hash=? ORDER BY segment", (blob,))]
+    return [(segment, receipt_id, Ledger(run.store).record("receipt", receipt_id)) for segment, receipt_id in found]
+
+
+def segments_of(run):
+    with run.store.connection() as db:
+        return [tuple(row) for row in db.execute("SELECT ordinal,first_line_id,last_line_id,status,source FROM document_segments WHERE document_id=? ORDER BY ordinal",
+                                                 (run.doc["id"],))]
+
+
+def expect_page(record, page):
+    """EXP-INV-TEXT (page 1) or EXP-INV(2) / EXP-INV(3): the lines, the invoice amounts, the checks that hold and C-auto."""
+    exp = rf.EXP_INV_TEXT if page == 1 else EXP_INV[page]
+    assert record["invoice"] is not None and record["invoice"]["number"] == KEYS[page][0]
+    assert [(item["description"], item["line_total_minor"]) for item in record["items"]] == [(name, minor) for name, minor, *_ in exp["items"]]
+    if page != 1:
+        assert items_of(record, "quantity", "unit_price_minor") == [(name, minor, kind, quantity, unit) for name, minor, kind, quantity, unit in exp["items"]]
+    invoice_ = record["invoice"]
+    assert (invoice_["total_minor"], invoice_["subtotal_minor"], invoice_["tax_minor"], invoice_["payments_received_minor"], invoice_["balance_due_minor"]) == (
+        exp["total"], exp["subtotal"], exp["tax"], exp["paid"], exp["balance"])
+    assert sum(item["line_total_minor"] for item in record["items"]) == exp["total"]
+    auto(record)
+
+
+def expect_multi(run):
+    """SC-161 step 1's end state: three segments, the three invoices with their notes and totals, none confirmed, spending 247.74."""
+    found = records_of(run)
+    assert [segment for segment, _, _ in found] == [0, 1, 2]
+    for (_, _, record), page in zip(found, (1, 2, 3)):
+        expect_page(record, page)
+        assert SPLIT_NOTE in ((record["details"] or {}).get("notes", [])) and record["bill_kind"] == "general"
+    rows = segments_of(run)
+    assert [row[0] for row in rows] == [0, 1, 2] and all(row[3] != "confirmed" for row in rows)
+    ids = [line.id for line in run.lines if line.text.strip()]
+    spans = [(ids.index(first), ids.index(last)) for _, first, last, _, _ in rows]
+    assert spans[0][0] == 0 and spans[-1][1] == len(ids) - 1 and all(spans[i][1] + 1 == spans[i + 1][0] for i in range(2))
+    assert [(page_of_line(run, first), page_of_line(run, last)) for _, first, last, _, _ in rows] == [(1, 1), (2, 2), (3, 3)]
+    for day, minor in (("2026-10-31", 17238), ("2026-11-07", 3206), ("2026-11-14", 4330)):  # An invoice counts on its due date, as INV-TEXT's does.
+        assert spending(run.store, day, day) == minor
+    assert spending(run.store, "2026-10-01", "2026-11-30") == 24774
+
+
+def spending(store, start, end):
+    rows = FinanceTools(store).get_spending(PeriodInput(start=start, end=end))["by_currency"]
+    return rows[0]["spending"]["minor"] if rows else 0
+
+
+def page_of_line(run, line_id):
+    return bill_split.page_of(next(line for line in run.lines if line.id == line_id))
+
+
+def multi_run(pdf_store, local_model, name="INV-MULTI", groups=((1,), (2,), (3,)), file="invoices.pdf", pages=None, **options):
+    """A file of several invoices captured and read, its stubs set (one answer per part)."""
+    run = invoice_run(pdf_store, local_model, name, pages=pages or rf.FIXTURES[name]()) if file is None else started(pdf_store, local_model, pages or rf.FIXTURES[name](),
+                                                                                                                    name=file)
+    run.__class__ = InvoiceRun
+    multi_stub(run, groups, **options)
+    return run
+
+
+def extract_expecting(run, status):
+    """Extract once without the helper's success assertion: the run's final row."""
+    config = extraction.ReasoningConfig(base_url=run.local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config, force=True)
+    run.extraction.run(run_id, Work.detached())
+    run.run = run.extraction.get(run_id)
+    assert run.run["status"] == status, run.run["error"]
+    return run.run
+
+
+def seed_one_document(run, patch):
+    """INV-MULTI recorded the way START_HEAD's version records it: one undecided invoice (segment 0). The previous version, the engine fault double and a split rule that
+    finds one part give the reading the new code can't reproduce; the stubs are right (the first page's invoice, its lines exact)."""
+    exact = [run.entry("Widget A", "Widget A", "50.00", quantity="4", unit_price="12.50"), run.entry("Install labor", "Install labor", "100.00", quantity="2.5", unit_price="40.00"),
+             run.entry("Shipping", "Shipping", "10.00"), run.entry("Sales Tax", "Sales Tax", "12.38", "tax_fee")]
+    run.stub(exact, wrong=False, single=True)
+    patch.setattr(extraction, "EXTRACTION_VERSION", V58)
+    patch.setattr(extraction.receipt_tables, "read", lambda evidence, currency=None: (_ for _ in ()).throw(RuntimeError("injected engine fault")))
+    patch.setattr(bill_split, "bill_parts", lambda lines, anchors=None, invoice=False: bill_split.BillSplit([(0, len(lines))]))
+    run.extract()
+
+
+# --- SC-161 ------------------------------------------------------------------------------------------------------------------------------
+
+def test_sc161_step1_a_file_of_three_invoices_is_split_into_three_each_read_by_the_engine(pdf_store, local_model):
+    run = multi_run(pdf_store, local_model)
+    run.extract()
+    expect_multi(run)
+    asked = run.asked()
+    assert asked.count("Classification") == 4 and asked.count("BillSummary") == 3  # The file's, then each part's; each part's summary once, no re-read.
+    assert run.run["result"]["split_notes"] == [] and run.run["publication"]["split_confirmed"] is False
+    assert [segment["ordinal"] for segment in run.run["publication"]["segments"]] == [0, 1, 2]
+    assert len(asked) == run.questions
+    for request in run.requests("BillLines"):
+        assert all("-layout-table-" not in table["table_id"] for table in request.get("reported_tables", []))
+    finished_multi(run)
+
+
+def finished_multi(run):
+    with run.store.connection() as db:
+        assert {tuple(row) for row in db.execute("SELECT typeof(total_minor),currency,document_kind FROM receipts WHERE blob_hash=?",
+                                                 (run.service.get(run.parse_id)["blob_hash"],))} == {("integer", "USD", "bill")}
+    assert_ledger_healthy(run.store)
+
+
+def test_sc161_step1_the_segments_api_lists_the_three_invoices_not_confirmed(app, local_model):
+    from test_bill_split import extract_through_app, started_in
+    client, manager = app
+    run = started_in(manager, local_model, rf.FIXTURES["INV-MULTI"]())
+    run.__class__ = InvoiceRun
+    multi_stub(run)
+    extract_through_app(manager, run)
+    shown = client.get(f"/api/documents/{run.doc['id']}/segments").json()
+    assert shown["confirmed"] is False and len(shown["segments"]) == 3
+    assert [row["kind"] for row in shown["segments"]] == ["bill"] * 3 and [row["status"] for row in shown["segments"]] == ["proposed"] * 3
+
+
+def test_sc161_step2_a_file_mixing_invoices_with_a_bill_is_one_document_with_todays_note(pdf_store, local_model):
+    run = started(pdf_store, local_model, rf.FIXTURES["INV-MIXED"](), name="mixed.pdf")
+    run.__class__ = InvoiceRun
+    multi_stub(run, bills=(3,), whole=True)
+    run.extract()
+    [(segment, _, record)] = records_of(run)
+    assert segment == 0 and segments_of(run) == []
+    assert run.run["result"]["split_notes"] == [MERGED_NOTE] and "segments" not in run.run["publication"]
+    assert SPLIT_NOTE not in ((record["details"] or {}).get("notes", []))  # The value of the merged document is not asserted (G8).
+    assert_ledger_healthy(run.store)
+
+
+def test_sc161_c_an_invoice_page_with_no_amount_due_joins_the_page_before_with_the_reason_naming_it(pdf_store, local_model):
+    run = started(pdf_store, local_model, rf.FIXTURES["INV-JOIN"](), name="join.pdf")
+    run.__class__ = InvoiceRun
+    multi_stub(run, ((1, 2), (3,)))
+    run.extract()
+    found = records_of(run)
+    assert [segment for segment, _, _ in found] == [0, 1]
+    reasons(found[0][2], "Page 2", "no amount due", "before it")
+    expect_page(found[1][2], 3)
+    assert [(page_of_line(run, first), page_of_line(run, last)) for _, first, last, _, _ in segments_of(run)] == [(1, 2), (3, 3)]
+    assert_ledger_healthy(run.store)
+
+
+def test_sc161_d_a_split_rule_fault_reads_the_invoice_file_as_one_document_with_reason_d(pdf_store, local_model, monkeypatch, caplog):
+    run = started(pdf_store, local_model, rf.FIXTURES["INV-MULTI"](), name="fault.pdf")
+    run.__class__ = InvoiceRun
+    exact = [run.entry("Widget A", "Widget A", "50.00", quantity="4", unit_price="12.50"), run.entry("Install labor", "Install labor", "100.00", quantity="2.5", unit_price="40.00"),
+             run.entry("Shipping", "Shipping", "10.00"), run.entry("Sales Tax", "Sales Tax", "12.38", "tax_fee")]
+    run.stub(exact, wrong=False)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("injected split fault")
+
+    monkeypatch.setattr(bill_split, "bill_parts", broken)
+    run.extract()
+    [(segment, _, record)] = records_of(run)
+    assert segment == 0 and segments_of(run) == []
+    assert any(issue == extraction.BILL_SPLIT_FAILED for issue in record["issues"]) and record["review_status"] == "needs_review"
+    assert extraction.BILL_SPLIT_FAILED == "Where each bill starts couldn't be read, so the file was read as one; check whether it holds more than one bill."
+    failures = [entry for entry in caplog.records if "bill split" in entry.getMessage()]
+    assert len(failures) == 1 and "RuntimeError" in failures[0].getMessage()
+    assert not [entry for entry in caplog.records if "ACME" in entry.getMessage() or "172.38" in entry.getMessage()]
+    assert_ledger_healthy(run.store)
+
+
+def key_of(text, invoice=True):
+    key = bill_split.key_of(SimpleNamespace(id="page-1-layout-line-1", text=text), invoice)
+    return None if key is None else (key.kind, key.value)
+
+
+def test_sc161_step5_the_three_invoice_number_labels_are_one_key_and_the_invoice_date_reads_like_a_statement_date():
+    assert key_of("Invoice Number INV-2041") == key_of("Invoice No. INV-2041") == key_of("Invoice # INV-2041") == key_of("invoice no: inv-2041") == ("invoice_number", "inv-2041")
+    assert key_of("Invoice Date 10/01/2026") == ("invoice_date", (10, 1, 2026)) and key_of("Invoice Date 10/01/2026")[1] == key_of("Statement Date 10/01/2026")[1]
+    assert key_of("Invoice Notes see below") is None and key_of("Invoice Number") is None
+    for text in ("Invoice Number INV-2041", "Invoice No. INV-2041", "Invoice Date 10/01/2026"):  # A bill's own split never sees them (FR-171).
+        assert key_of(text, invoice=False) is None
+
+
+def test_sc161_step5_a_file_printing_one_invoice_number_on_each_page_splits_there_only_when_the_invoice_keys_apply():
+    page = lambda number, due: [SimpleNamespace(id=f"page-{number}-layout-line-{index}", text=text) for index, text in enumerate(  # noqa: E731
+        [f"Due Date {due}", f"Invoice Number INV-{number}", "Amount Due 10.00"], 1)]
+    lines = [*page(1, "10/31/2026"), *page(2, "10/31/2026")]
+    assert bill_split.bill_parts(lines).parts == [(0, 6)]
+    assert bill_split.bill_parts(lines, invoice=True).parts == [(0, 3), (3, 6)]
+
+
+def test_sc161_step6_invoices_are_never_duplicates_a_file_holding_one_of_the_three_counts_beside_the_file_of_three(pdf_store, local_model):
+    run = multi_run(pdf_store, local_model)
+    run.extract()
+    expect_multi(run)
+    page = rf.invoice_pages(2)  # INV-2042 alone: the second invoice's page, on its own.
+    alone = started(pdf_store, local_model, page, name="alone.pdf")
+    alone.__class__ = InvoiceRun
+    alone.stub([alone.entry("Widget A", "Widget A", "26.00", quantity="3", unit_price="13.50"), alone.entry("Shipping", "Shipping", "6.00"),
+                alone.entry("Sales Tax", "Sales Tax", "3.06", "tax_fee")], number="INV-2042", due="2026-11-07", due_text="11/07/2026",
+               issued="2026-10-08", issued_text="10/08/2026")
+    alone.extract()
+    assert alone.record["review_status"] != "rejected" and alone.record["invoice"] is not None
+    assert not [text for text in (*alone.notes, *alone.record["issues"]) if "repeats" in text or "same due date" in text]
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts WHERE document_kind='bill' AND review_status!='rejected'").fetchone()[0] == 4
+    assert spending(run.store, "2026-11-07", "2026-11-07") == 3206 * 2  # Both count: INV-2042 of the file of three and INV-2042 alone.
+    assert_ledger_healthy(run.store)
+
+
+# === SC-164 step 2 (4): INV-MULTI recorded as one undecided invoice by the previous version ====================================================
+
+def test_sc164_4_inv_multi_recorded_as_one_invoice_by_the_previous_version_is_split_when_read_again(pdf_store, local_model, monkeypatch):
+    run = started(pdf_store, local_model, rf.FIXTURES["INV-MULTI"](), name="previous.pdf")
+    run.__class__ = InvoiceRun
+    with monkeypatch.context() as patch:
+        seed_one_document(run, patch)
+    assert run.run["prompt_version"] == V58 and extraction.EXTRACTION_VERSION != V58
+    [(segment, first_id, _)] = records_of(run)
+    assert segment == 0 and segments_of(run) == []
+    multi_stub(run)
+    run.extract_again(force=False)
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION
+    expect_multi(run)
+    ids = [receipt_id for _, receipt_id, _ in records_of(run)]
+    assert ids[0] == first_id and len(set(ids)) == 3  # Segment 0 keeps its id; segments 1 and 2 are new.
+    finished_multi(run)
+
+
+# === SC-165: INV-MULTI determinism ===========================================================================================================
+
+def engine_json(run):
+    """The item engine's whole reading of the run's evidence, serialized (read twice, it is equal)."""
+    return json.dumps(receipt_tables.read(run.evidence).reading, default=lambda value: getattr(value, "__dict__", str(value)), sort_keys=True)
+
+
+def stable(rows):
+    """A snapshot as the contract lists it (SC-165): a category split is deleted and written again by each publication, as before this change, so its own row id is
+    left out and what it splits is compared."""
+    return {**rows, "category_splits": [row[1:] for row in rows["category_splits"]]}
+
+
+def test_sc165_inv_multi_a_second_run_on_the_same_reading_publishes_the_same_rows_notes_and_segments(pdf_store, local_model):
+    run = multi_run(pdf_store, local_model)
+    run.extract()
+    expect_multi(run)
+    first_asked, first_rows, first_engine = Counter(run.asked()), snapshot(run), engine_json(run)
+    first_records = [(record["details"], record["issues"], [item["details"] for item in record["items"]]) for _, _, record in records_of(run)]
+    assert (len(first_rows["receipts"]), len(first_rows["document_segments"])) == (3, 3) and first_rows["receipt_items"]
+    multi_stub(run)  # The double pops its answers: the same ones again.
+    run.extract_again()
+    assert stable(snapshot(run)) == stable(first_rows)
+    assert [(record["details"], record["issues"], [item["details"] for item in record["items"]]) for _, _, record in records_of(run)] == first_records
+    assert Counter(run.asked()) == first_asked
+    assert engine_json(run) == first_engine
+    finished_multi(run)
+
+
+# === Failure, retry, duplicate and restart variants (INV-MULTI) ================================================================================
+
+def test_multi_retry_after_a_failed_run_publishes_nothing_and_extract_again_gives_the_clean_end_state(pdf_store, local_model):
+    run = multi_run(pdf_store, local_model, failing=1)  # The summary of part 2 is a model error.
+    extract_expecting(run, "failed")
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 0 and db.execute("SELECT count(*) FROM document_segments").fetchone()[0] == 0
+    multi_stub(run)
+    run.extract_again(force=False)
+    expect_multi(run)
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 3 and db.execute("SELECT count(*) FROM document_segments").fetchone()[0] == 3
+    finished_multi(run)
+
+
+def test_multi_duplicate_capture_inv_multi_dropped_twice_is_one_file_and_three_invoices(pdf_store, local_model):
+    inbox, store = pdf_store
+    run = multi_run(pdf_store, local_model)
+    make_pdf(inbox / "copy.pdf", rf.FIXTURES["INV-MULTI"]())
+    assert store.job(inbox_scan(store))["counts"] == {"duplicate": 1, "unchanged": 1}  # The same bytes: a duplicate link, as today.
+    run.extract()
+    with store.connection() as db:
+        assert db.execute("SELECT count(*) FROM blobs").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 3
+    expect_multi(run)
+    finished_multi(run)
+
+
+def test_multi_restart_a_run_stopped_after_reading_and_before_publishing_is_read_again_to_the_clean_end_state(pdf_store, local_model, monkeypatch):
+    run = multi_run(pdf_store, local_model)
+    config = extraction.ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt  # The process stops: nothing catches it, so the run stays "running".
+
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction.ExtractionService, "record", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            run.extraction.run(run_id, Work.detached())
+    assert run.extraction.get(run_id)["status"] == "running" and records_of(run) == []
+    run.extraction.recover()  # On restart.
+    assert run.extraction.get(run_id)["status"] == "interrupted"
+    multi_stub(run)
+    run.extract()
+    expect_multi(run)
+    finished_multi(run)
+
+
+# === D-P9: invoice keys never change a file in which no part reads as an invoice ============================================================
+
+def test_not_invoice_a_two_page_bill_printing_different_invoice_numbers_is_read_with_todays_parts(pdf_store, local_model):
+    import bill_engine_fixtures as bf
+    from test_bill_split import started_bills
+    pages = bf.mini_pages(1, 1)
+    for number, page in enumerate(pages, 1):
+        page["items"] += bf.left(720, f"Invoice Number INV-500{number}")  # The invoice keys split the file; no part reads as an invoice.
+    run = started_bills(pdf_store, local_model, pages, "two-pages.pdf")
+    lines = run.blank_free()
+    assert bill_split.bill_parts(lines).parts == [(0, len(lines))] and len(bill_split.bill_parts(lines, invoice=True).parts) == 2
+    replies = run.answer([1, 1])  # Two parts classified and read; the file is then split again by today's rule and read as one.
+    covered = run.covered()
+    flags = [line.id in covered for line in lines]
+    replies["BillSummary"].append(replies["BillSummary"][0])
+    replies["BillLines"] += [{"line_items": []} for _ in range(1 + sum(first != second for first, second in zip(flags, flags[1:])))]
+    run.extract()
+    [(segment, _, record)] = run.bills()
+    assert segment == 0 and run.segments() == [] and "segments" not in run.run["publication"]
+    assert record["invoice"] is None and SPLIT_NOTE not in ((record["details"] or {}).get("notes", []))
+    assert run.run["result"].get("split_notes", []) == []
     assert_ledger_healthy(run.store)

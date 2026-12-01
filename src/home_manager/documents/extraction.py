@@ -5322,38 +5322,48 @@ class ExtractionService:
                         log_failure(log, "item table read", exc, run=run_id)
                         items = ITEMS_FAILED
                 # A file holding several receipts or pay stubs is read one at a time; anything else stays one document.
-                parts, split_notes, pay_notes, changed, reasons = [(0, len(lines))], [], [], False, {}
+                parts, split_notes, pay_notes, changed, reasons, invoice_keys = [(0, len(lines))], [], [], False, {}, False
                 if classification.document_type == "receipt":
                     parts = self.segments(config, work, run, parse, evidence, lines, split_notes)
                 elif classification.document_type == "paystub":
                     parts, changed = self.pay_parts(run, parse, lines, split_notes, pay_notes)
                 elif classification.document_type == "bill":
-                    parts, changed, reasons = self.bill_parts(run, parse, lines, split_notes, bills)
-                # Every part is classified before any is read, so a file that is not all of one kind costs no further questions.
-                kinds, noun = [], {"paystub": "pay stub", "bill": "bill"}.get(classification.document_type, "receipt")
-                for first, last in parts if len(parts) > 1 else []:
-                    part_notes = []
-                    kind = ask(config, work, Classification, CLASSIFY, whole(lines[first:last], part_notes), 1024, notes=part_notes)
-                    if kind.document_type != classification.document_type:
-                        split_notes.append(f"A part of this file is not a {noun}, so the file was read as one document.")
-                        parts, kinds, changed, reasons = [(0, len(lines))], [], False, {}
-                        break
-                    kinds.append((kind, part_notes))
-                requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
-                                                 [part_notes for _, part_notes in kinds] or [notes])
-                readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
-                                       items=items, home_currency=home_currency)
-                            for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
-                if not readings:
-                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
-                                   items=items, home_currency=home_currency)]
-                elif classification.document_type == "bill" and len(readings) > 1 and any(invoice_header(reading["header"]) for reading in readings):
-                    # D16: a file of several invoices is not split. It is read again as one document on today's path.
-                    split_notes.append("A part of this file is an invoice, so the file was read as one document.")
-                    parts, changed, reasons = [(0, len(lines))], False, {}
-                    requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type, [notes])
-                    readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
-                                   items=items, home_currency=home_currency)]
+                    parts, changed, reasons, invoice_keys = self.bill_parts(run, parse, lines, split_notes, bills, items)
+                while True:  # A second pass only when invoice keys split a file in which no part reads as an invoice (FR-169, D-P9).
+                    # Every part is classified before any is read, so a file that is not all of one kind costs no further questions.
+                    kinds, noun = [], {"paystub": "pay stub", "bill": "bill"}.get(classification.document_type, "receipt")
+                    for first, last in parts if len(parts) > 1 else []:
+                        part_notes = []
+                        kind = ask(config, work, Classification, CLASSIFY, whole(lines[first:last], part_notes), 1024, notes=part_notes)
+                        if kind.document_type != classification.document_type:
+                            split_notes.append(f"A part of this file is not a {noun}, so the file was read as one document.")
+                            parts, kinds, changed, reasons = [(0, len(lines))], [], False, {}
+                            break
+                        kinds.append((kind, part_notes))
+                    requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
+                                                     [part_notes for _, part_notes in kinds] or [notes])
+                    readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
+                                           items=items, home_currency=home_currency)
+                                for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
+                    if not readings:
+                        readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
+                                       items=items, home_currency=home_currency)]
+                    elif classification.document_type == "bill" and len(readings) > 1:
+                        invoices = [invoice_header(reading["header"]) for reading in readings]
+                        if any(invoices) and not all(invoices):
+                            # A part is an invoice and another is not: the file is not split. It is read again as one document, by the engine if it reads as an invoice (FR-169).
+                            split_notes.append("A part of this file is an invoice, so the file was read as one document.")
+                            parts, changed, reasons = [(0, len(lines))], False, {}
+                            requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type, [notes])
+                            readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
+                                           items=items, home_currency=home_currency)]
+                        elif invoice_keys and not any(invoices):
+                            # No part is an invoice, so the invoice keys must not have mattered: split by today's rule, and read again if its parts differ (FR-171, D-P9).
+                            again, _, again_reasons, _ = self.bill_parts(run, parse, lines, split_notes, bills, items, invoice=False)
+                            if again != parts:
+                                parts, changed, reasons, invoice_keys = again, False, again_reasons, False
+                                continue
+                    break
                 for (first, _), reading in zip(parts, readings):
                     if classification.document_type == "paystub":  # Notes about the split are record notes; a split the user changed is one guess (FR-74).
                         reading["record_notes"] += [note for note in pay_notes if note not in reading["record_notes"]]
@@ -5741,24 +5751,35 @@ class ExtractionService:
         ranges = user_ranges(saved, lines) if saved else None
         return ranges, bool(ranges) and any(row["extraction_run_id"] for row in saved), bool(saved) and not ranges
 
-    def bill_parts(self, run, parse, lines, split_notes, bills=None):
-        """([(first, last)], changed, reasons) for a bill file, as `pay_parts` for pay stubs: the user's own split wins (changed: it replaced the rule's, so each
-        bill gets a split_changed guess, and it raises no FR-129 reason); otherwise the rule that reads the lines (bill_split.bill_parts). reasons is
+    def bill_parts(self, run, parse, lines, split_notes, bills=None, items=None, invoice=None):
+        """([(first, last)], changed, reasons, invoice) for a bill file, as `pay_parts` for pay stubs: the user's own split wins (changed: it replaced the rule's, so
+        each bill gets a split_changed guess, and it raises no FR-129 reason); otherwise the rule that reads the lines (bill_split.bill_parts). reasons is
         {part index: [FR-129's review reasons]}. A rule that raises, or finds more than 200 bills, reads the file as one bill with reason (d) (FR-129). `bills` is the
-        bill engine's reading of a text PDF, whose anchors the rule also reads (an amount due printed apart from its label)."""
+        bill engine's reading of a text PDF, whose anchors the rule also reads (an amount due printed apart from its label). invoice: whether the rule also reads
+        invoice keys and the item engine's total and balance due as an amount due (FR-169); None decides it from the text, an invoice-number key line printed
+        anywhere in the file (D-P3); False is today's rule (D-P9). The last value returned is the one used."""
         ranges, changed, stale = self.user_split(run, parse, lines)
         if ranges:
-            return ranges, changed, {}
+            return ranges, changed, {}, False
         if stale:
             split_notes.append("How you split this file no longer matches its text, so it was split again.")
         try:
-            found = bill_split.bill_parts(lines, bill_tables.split_anchors(bills) if isinstance(bills, bill_tables.BillTables) else None)
+            if invoice is None:
+                invoice = any((key := bill_split.key_of(line, True)) is not None and key.kind == "invoice_number" for line in lines)
+            anchors = bill_tables.split_anchors(bills) if isinstance(bills, bill_tables.BillTables) else None
+            if invoice:
+                anchors = {line_id: list(found) for line_id, found in (anchors or {}).items()}
+                for line_id, extra in (receipt_tables.split_anchors(items).items() if isinstance(items, receipt_tables.ItemTables) else []):
+                    anchors.setdefault(line_id, []).extend(extra)
+                found = bill_split.bill_parts(lines, anchors, invoice=True)
+            else:
+                found = bill_split.bill_parts(lines, anchors)
             if len(found.parts) > MAX_BILLS:
                 raise ValueError("too many bills")
-            return found.parts, False, found.reasons
+            return found.parts, False, found.reasons, invoice
         except Exception as exc:
             log_failure(log, "bill split", exc, run=run["id"])
-            return [(0, len(lines))], False, {0: [BILL_SPLIT_FAILED]}
+            return [(0, len(lines))], False, {0: [BILL_SPLIT_FAILED]}, False
 
     def receipt_starts(self, config, work, lines, notes):
         """Indexes of lines where a new receipt begins, asked chunk by chunk; None when an answer is unusable."""

@@ -78,7 +78,7 @@ class Bills(BillRun):
         """The bills' answers. stubs: k (MINI-BILL's number), (k, account last four) or (k, account, j) per part, where j is the MINI-BILL whose statement date, period
         and due date the part prints (BL-ACCT); parts: the lines of each part (default: one per page, one part for one stub). kinds: {part index: classification}
         (bill by default; `rent` reads the part with the rent form); invoice_at: the part whose summary reads an invoice number; whole_invoice: the file is
-        read again as one document, so its summary is asked once more (twice for an invoice: D5). amount_label: the printed line the model's amount due cites
+        read again as one document, so its summary is asked once more. amount_label: the printed line the model's amount due cites
         (MINI-DUE prints `Current Charges due` instead of `Total Amount Due`)."""
         lines = self.blank_free()
         parts = parts or (self.pages() if len(stubs) > 1 else [lines])
@@ -109,7 +109,7 @@ class Bills(BillRun):
             replies["Classification"].append({"document_type": "bill" if rent else kind, "evidence": [{"line_id": find(CITY).id, "quote": CITY}],
                                               "issuer": header["provider"], "document_date": MISSING, "bill_kind": "rent" if rent else "general",
                                               "bill_kind_evidence": [{"line_id": find("Customer Charge").id, "quote": "Customer Charge"}] if rent else []})
-            replies["BillRentSummary" if rent else "BillSummary"] += [header, header] if invoice_at == number else [header]  # An invoice is asked twice (D5).
+            replies["BillRentSummary" if rent else "BillSummary"] += [header]  # An invoice's summary is asked once too: the engine reads its rows (FR-168).
             entries = []
             for line in part:
                 label = next((label for label in ROWS if line.text.startswith(label)), None)
@@ -128,9 +128,10 @@ class Bills(BillRun):
             replies["BillSummary"][fail_summary_at] = {"unexpected": "not a summary"}  # A model error: the run fails as runs fail today.
         if len(stubs) > 1:
             replies["Classification"].insert(0, replies["Classification"][0])  # The file's own classification comes first.
-        if whole_invoice:  # The file read again as one document: its summary is asked twice (D5), and its lines once.
-            replies["BillSummary"] += [replies["BillSummary"][invoice_at]] * 2
-            replies["BillLines"].append({"line_items": []})
+        if whole_invoice:  # The file read again as one document: its summary is asked once more, and its lines once for each run of lines the engine makes.
+            replies["BillSummary"] += [replies["BillSummary"][invoice_at]]
+            runs = [line.id in covered for line in lines]
+            replies["BillLines"] += [{"line_items": []} for _ in range(1 + sum(first != second for first, second in zip(runs, runs[1:])))]
         replies = {name: replies[name] for name in replies if replies[name]}
         self.local_model["by_schema"] = replies
         self.before = len(self.local_model["requests"])
@@ -822,8 +823,9 @@ def test_sc128_a_part_that_reads_as_an_invoice_makes_the_file_one_document_on_to
     [(_, _, record)] = run.bills()
     assert run.run["result"]["split_notes"] == ["A part of this file is an invoice, so the file was read as one document."]
     assert record["invoice"] is not None and BILL_SPLIT_NOTE not in notes_of(record)
-    for question in run.requests("BillLines")[-1:]:  # The whole file is read on the anchor_rows path: no engine table.
-        assert not [table for table in question.get("reported_tables", []) if "charges" in table["table_id"]]
+    asked = [[table["table_id"] for table in question.get("reported_tables", [])] for question in run.requests("BillLines")]
+    whole = asked[asked.index(["page-1-items-1"]):]  # The whole file is read by the item engine (FR-168): its item tables, never the bill engine's charge table or anchor_rows.
+    assert [table for tables in whole for table in tables] == ["page-1-items-1", "page-2-items-2", "page-3-items-3"]
 
 
 def test_sc128_a_split_inside_a_table_gives_each_part_its_own_rows_and_every_line_one_segment(app, local_model):
