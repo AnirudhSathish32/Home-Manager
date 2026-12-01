@@ -134,6 +134,13 @@ slices:
       as SC-163 allows: test_add_missed_line::test_a_stale_position_correction_never_lands_on_an_added_line_or_carries_its_name,
       test_planned_bugfixes::test_item_only_correction_reapplies_and_undo_missing. Contract category `home` does not exist;
       tests use `furniture & decor`. Receipt reason tail: "Check the receipt's items".
-  SL-09: {status: todo}
+  SL-09:
+    status: blocked
+    blocked_by: >-
+      Claude API rate limit, twice (SL-09-1 and the one allowed retry SL-09-2, 2026-12-01); no fallback route for
+      implement-slice in models.conf. Both tasks cancelled so T3's limit-resume cannot restart them unsupervised.
+    partial_work: >-
+      Uncommitted in the checkout at cfe0c58: src/home_manager/app/static/document_v2.js (+3 -2) and untracked
+      tests/test_receipt_engine_browser.py (127 lines). Unverified; the next SL-09 worker reviews and finishes them.
   SL-10: {status: todo}
   SL-11: {status: todo}
