@@ -55,7 +55,23 @@ slices:
       the run (SC-152 (c)); stub summary amounts are wrong-but-printed values so the citation check accepts them (no expected
       value changed). anchor_items returns 7 values; summary_items, rates, money-off notes, worked-out marks and tax-line
       cell evidence are SL-04's. Open: ITEMS_FAILED_NOTE lands on every part, including a scanned part (SL-05 to settle).
-  SL-04: {status: todo}
+  SL-04:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 45823f0
+    end_head: 6da8ec2  # code 189f545, handoff 6da8ec2
+    verification: >-
+      Orchestrator rerun 2026-11-30: test_receipt_engine_record.py + test_receipt_engine.py 282 passed; the SL-04
+      regression list (13 files) 592 passed, 1 skipped (capture-only) in 9m35s; ruff clean on the 7 changed files; plan
+      hash matches; no protected files touched.
+    notes: >-
+      Retry after the first worker hit a rate limit mid-slice (its 7-file diff was kept and finished; backup patch in the
+      session scratchpad). RC-ONLINE Shipping's share is 579, not the 599 in reviews.md: per plan P7.8 the order discount and
+      tax reach a charge item by amount like any item (orchestrator re-worked it: ~-5.44 discount, ~+0.35 tax).
+      Fixture deviations, no expected value changed, for code review: RC-SMALL-RATE prints a heading line (the contract says
+      none; a one-row quantity column needs a heading); shares_charge fixtures print two goods rows (6.00 + 4.00) instead of
+      one 10.00 row (a lone row is no table). SL-03 tests in the same file: online_stub goods taxed=True per STUB-ONLINE.
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
