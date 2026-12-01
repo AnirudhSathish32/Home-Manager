@@ -118,7 +118,22 @@ slices:
       with v58, the engine fault double and a one-part split rule (INV-MULTI already ended as one document at START_HEAD).
       category_splits compared without ids (renumbered on publish, existing behaviour). INV-JOIN's reason names due date (the
       first differing key). D-P9 regression test proven by switching its branch off.
-  SL-08: {status: todo}
+  SL-08:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: b2b1be4
+    end_head: 66a8b58  # code 7f9dfa4, handoff 66a8b58
+    verification: >-
+      Orchestrator rerun 2026-12-01: test_receipt_corrections + test_receipt_engine_record + test_invoice_engine 93 passed;
+      the SL-08 regression list widened with test_bill_engine_record, test_dining_receipts and test_receipts (12 files) 531
+      passed, 1 skipped; ruff clean; plan hash matches; no protected files touched.
+    notes: >-
+      Unplanned fix inside scope: a return's lines are signed after the guard, so the guard compares unsigned amounts on a
+      return (otherwise every return correction would be held). Two receipt tests flipped by FR-170 and named in the handoff
+      as SC-163 allows: test_add_missed_line::test_a_stale_position_correction_never_lands_on_an_added_line_or_carries_its_name,
+      test_planned_bugfixes::test_item_only_correction_reapplies_and_undo_missing. Contract category `home` does not exist;
+      tests use `furniture & decor`. Receipt reason tail: "Check the receipt's items".
   SL-09: {status: todo}
   SL-10: {status: todo}
   SL-11: {status: todo}
