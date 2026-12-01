@@ -12,6 +12,7 @@ Inputs keep their provenance: `extracted`, with the document, cited lines and qu
 reading had and who corrected it, when a person corrected it.
 """
 
+from functools import partial
 import json
 
 from ..core.money import money
@@ -51,6 +52,12 @@ def provenance(db, record_type, row, field, locator=None, result=None):
     # document: what the breakdown's "Open source" link opens (trace.js), the record's page with its cited lines lit.
     return {"kind": "extracted", "record": {"type": record_type, "id": row["id"]}, "document_id": row["document_id"], "line_ids": line_ids,
             "quote": quote, "document": {"id": row["document_id"], "lines": line_ids}}
+
+
+def item_locator(db, item):
+    """The citations of a receipt item (its first evidence link), or {}."""
+    found = db.execute("SELECT locator_json FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=? ORDER BY id LIMIT 1", (item["id"],)).fetchone()
+    return json.loads(found["locator_json"]) if found else {}
 
 
 def added_provenance(db, row, item):
@@ -181,18 +188,36 @@ def receipt_checks(db, row):
                            provenance(db, "receipt", row, "tip", result=result)))
         if gratuity is not None:
             inputs.append(("money", "gratuity", "Gratuity", gratuity, detail("gratuity")))
-        found.append({"name": "dining", "label": "Subtotal, tax, gratuity and tip", "ref": ref("receipt.dining", receipt_id=row["id"]),
-                      "check": document_checks.dining, "args": (row["subtotal_minor"], row["tax_minor"], row["tip_minor"], gratuity, row["total_minor"]),
-                      "inputs": inputs, "formula": "Subtotal plus tax plus an included gratuity plus the tip, against the printed total. A tip that "
-                                                   "isn't printed adds nothing."})
+        charged = [item for item in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (row["id"],))
+                   if "summary_charge" in (json.loads(item["details_json"] or "null") or {})]
+        charges = sum(item["line_total_minor"] or 0 for item in charged)
+        if charges:  # A delivery fee or other summary charge is printed outside the subtotal (FR-162): the check adds it.
+            inputs.insert(1, ("money", "charges", "Summary charges", charges,
+                              provenance(db, "receipt_item", row, f"price:{charged[0]['position']}", item_locator(db, charged[0]))))
+        found.append({"name": "dining", "label": "Subtotal, " + ("charges, " if charges else "") + "tax, gratuity and tip", "ref": ref("receipt.dining", receipt_id=row["id"]),
+                      "check": partial(document_checks.dining, charges=charges) if charges else document_checks.dining,
+                      "args": (row["subtotal_minor"], row["tax_minor"], row["tip_minor"], gratuity, row["total_minor"]),
+                      "inputs": inputs, "formula": "Subtotal plus " + ("summary charges plus " if charges else "") + "tax plus an included gratuity plus the tip, against the printed "
+                                                   "total. A tip that isn't printed adds nothing."})
+    for item in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (row["id"],)):
+        worked = (json.loads(item["details_json"] or "null") or {}).get("line_total_worked_out")
+        if worked and item["line_total_minor"] is not None:  # FR-163: the printed quantity times the printed unit price is the line total (the note says so).
+            locator = item_locator(db, item)
+            found.append({"name": f"worked_line:{item['position']}", "label": f"{item['description']}: line total worked out",
+                          "ref": ref("receipt.worked_line", receipt_id=row["id"], position=item["position"]), "check": document_checks.unit_line,
+                          "args": (worked["quantity"], worked["unit_price"], abs(item["line_total_minor"])),
+                          "inputs": [("text", "quantity", "Quantity", worked["quantity"], None, added_provenance(db, row, item) or provenance(db, "receipt", row, None, worked["locator"])),
+                                     ("text", "unit_price", "Unit price", worked["unit_price"], None,
+                                      added_provenance(db, row, item) or provenance(db, "receipt", row, None, worked["locator"])),
+                                     ("money", "line_total", "Line total", abs(item["line_total_minor"]), line_provenance(db, row, item, locator))],
+                          "formula": "No line total is printed: the printed quantity times the printed unit price, rounded half-up to the cent, is the line total."})
     if row["receipt_kind"] == "grocery":
         for item in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (row["id"],)):
             if not item["quantity"] or item["unit_price_minor"] is None or item["line_total_minor"] is None:
                 continue
-            evidence = db.execute("SELECT locator_json FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=? ORDER BY id LIMIT 1",
-                                  (item["id"],)).fetchone()
-            locator = json.loads(evidence["locator_json"]) if evidence else {}
-            unit_price = decimal(item["unit_price_minor"], currency)
+            locator = item_locator(db, item)
+            unit = (json.loads(item["details_json"] or "null") or {}).get("unit_price")  # A rate with more decimals than cents is the printed text (FR-158).
+            unit_price = unit["text"] if unit and not unit_price_correction_applies(db, row["id"], item["position"]) else decimal(item["unit_price_minor"], currency)
             found.append({"name": f"unit_line:{item['position']}", "label": f"{item['description']}: count × unit price",
                           "ref": ref("receipt.unit_line", receipt_id=row["id"], position=item["position"]), "check": document_checks.unit_line,
                           "args": (item["quantity"], unit_price, item["line_total_minor"]),
@@ -323,6 +348,7 @@ TRACES = {
     "receipt.fuel": lambda store, text, params: check_trace(store, text, params, "receipt", "receipt_id", lambda _: "fuel"),
     "receipt.dining": lambda store, text, params: check_trace(store, text, params, "receipt", "receipt_id", lambda _: "dining"),
     "receipt.unit_line": lambda store, text, params: check_trace(store, text, params, "receipt", "receipt_id", lambda found: f"unit_line:{position(found)}"),
+    "receipt.worked_line": lambda store, text, params: check_trace(store, text, params, "receipt", "receipt_id", lambda found: f"worked_line:{position(found)}"),
     "receipt.paid": lambda store, text, params: check_trace(store, text, params, "receipt", "receipt_id", lambda _: "paid"),
     "paystub.hours": lambda store, text, params: check_trace(store, text, params, "income_record", "income_id", lambda found: f"hours:{position(found)}"),
     "paystub.deposits": lambda store, text, params: check_trace(store, text, params, "income_record", "income_id", lambda _: "deposits"),

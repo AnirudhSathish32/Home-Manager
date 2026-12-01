@@ -171,6 +171,25 @@ def small_items(values=("4.50", "3.25", "7.75", "0.64", "8.39"), top=780, name="
     return found
 
 
+def small_rate_items():
+    """RC-SMALL-RATE (SC-155 step 3): `COFFEE` 4.50 and `MUFFIN` 2 at 3.459 = 6.92 (2 × 3.459 = 6.918); `SUBTOTAL 11.42`, `TAX 0.64`, `TOTAL 12.06`. The contract prints no
+    heading, but FR-04 makes a group of fewer than two rows no column unless a heading is printed over it, and only MUFFIN prints a quantity and a unit price: a
+    heading line (`Item`, `Qty`, `Price`, `Total`) is the one addition, so the cells are columns (a deviation named in the SL-04 handoff)."""
+    found = left(780, "SYNTH CAFE") + row_items(760, [(40, "Item"), (330, "Qty", True), (420, "Price", True), (R, "Total", True)]) + amounts_at(744, "COFFEE", (R, "4.50"))
+    found += row_items(728, [(40, "MUFFIN"), (330, "2", True), (420, "3.459", True), (R, "6.92", True)])
+    return found + amounts_at(704, "SUBTOTAL", (R, "11.42")) + amounts_at(688, "TAX", (R, "0.64")) + amounts_at(672, "TOTAL", (R, "12.06"))
+
+
+def charge_items(subtotal="10.00", discount=None, total="15.00"):
+    """The plan's hand-worked receipts for the shares of a summary charge (P7.8): `WIDGET` 6.00 and `GADGET` 4.00 (a lone row is no table, so the 10.00 of goods is two),
+    `Shipping` 5.00 printed after the subtotal, no tax (0.00), and an order discount of 3.00 printed after Shipping, or not."""
+    found = left(780, "SYNTH SHOP") + amounts_at(744, "WIDGET", (R, "6.00")) + amounts_at(728, "GADGET", (R, "4.00"))
+    found += amounts_at(712, "Subtotal", (R, subtotal)) + amounts_at(696, "Shipping", (R, "5.00"))
+    if discount:
+        found += amounts_at(680, "Discounts", (R, discount))
+    return found + amounts_at(664, "Tax", (R, "0.00")) + amounts_at(648, "Total", (R, total))
+
+
 def jpy_items():
     found = left(780, "SYNTH KONBINI") + left(768, "Currency JPY")
     found += amounts_at(744, "4901234567890 ONIGIRI", (R, "150")) + amounts_at(728, "4901234567891 GREEN TEA", (R, "120"))
@@ -290,6 +309,15 @@ FIXTURES = {
     "INV-MIXED": lambda: [*invoice_pages(1, 2), page_of(mini_items(1), INVOICE_FOOTER)],
 }
 NOT_NATIVE = frozenset()
+
+# The record tests' own fixtures (SL-04), kept apart so the engine-level P-checks over `FIXTURES` stay as they were.
+RECORD_FIXTURES = {
+    "SMALL-RETURN": lambda: [page_of(small_items(("4.50", "3.25", "1.25", "0.00", "1.25"), rows=("COFFEE", "RETURN MUFFIN")))],
+    "RC-SMALL-RATE": lambda: [page_of(small_rate_items())],
+    "CHARGE-PLAIN": lambda: [page_of(charge_items())],
+    "CHARGE-DISCOUNT": lambda: [page_of(charge_items(total="12.00", discount="-3.00"))],
+    "CHARGE-INSIDE": lambda: [page_of(charge_items(subtotal="7.00", total="12.00", discount="-3.00"))],
+}
 
 
 # --- The engine-level facts (SL-01): as printed -----------------------------------------------------------------------------------------------

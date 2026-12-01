@@ -50,20 +50,22 @@ def unit_line(count_text, unit_price_text, line_minor, currency, recorder=NULL):
     return product(count_text, unit_price_text, line_minor, currency, f"{count_text} × {unit_price_text}", recorder)
 
 
-def dining(subtotal, tax, tip, gratuity, total, currency, recorder=NULL):
-    """A dining receipt's subtotal + tax + tip + included gratuity against its total (FR-08): an included gratuity is part
-    of the sum, never on top of it, and an unprinted tip adds nothing (it isn't 0). None unless subtotal, tax and total
-    are printed."""
+def dining(subtotal, tax, tip, gratuity, total, currency, recorder=NULL, charges=0):
+    """A dining receipt's subtotal + summary charges (a delivery fee, printed outside the subtotal) + tax + tip + included gratuity against its total
+    (FR-08, FR-161): an included gratuity is part of the sum, never on top of it, and an unprinted tip adds nothing (it isn't 0). None unless subtotal,
+    tax and total are printed."""
     if None in (subtotal, tax, total):
         return None
     recorder.add("Subtotal", subtotal, currency)
+    if charges:
+        recorder.add("Summary charges", charges, currency)
     recorder.add("Tax", tax, currency)
     for label, amount in (("Gratuity", gratuity), ("Tip", tip)):
         if amount is None:
             recorder.step(f"{label} (not printed)", "+", 0, currency, missing=True)
         else:
             recorder.add(label, amount, currency)
-    computed = subtotal + tax + (tip or 0) + (gratuity or 0)
+    computed = subtotal + charges + tax + (tip or 0) + (gratuity or 0)
     return computed, total, computed == total
 
 
@@ -109,10 +111,23 @@ def bank_summary(opening, deposits, withdrawals, closing, currency, recorder=NUL
 
 
 def discount_parts(amounts):
-    """(the order-wide discount taken off the subtotal, the part already inside it) for a receipt's amounts (splits.discount_off)."""
+    """(the order-wide discount taken off the subtotal, the part already inside it) for a receipt's amounts (splits.discount_off). The amounts may carry
+    `charges`: the summary charges (Shipping) printed outside the subtotal."""
     discount = amounts.get("discount_minor") or 0
-    off = discount_off(amounts["subtotal_minor"], discount, amounts["tax_minor"], amounts["tip_minor"], amounts["total_minor"])
+    off = discount_off(amounts["subtotal_minor"], discount, amounts["tax_minor"], amounts["tip_minor"], amounts["total_minor"], amounts.get("charges"))
     return off, discount - off
+
+
+def summary_charges(items):
+    """What a receipt's items that mark a summary charge (Shipping, a delivery fee) add up to: 0 when it has none, which leaves every other receipt checked as it was.
+    items: dicts with `line_total_minor` and `details` (a dict, or None), a rejected item already left out."""
+    return sum(item["line_total_minor"] or 0 for item in items if "summary_charge" in (item.get("details") or {}))
+
+
+def goods(items):
+    """A receipt's items without its summary charges (Shipping, a delivery fee): the lines its subtotal is made of. Each item is a dict whose `details` (a dict, or
+    None) may mark it `summary_charge`."""
+    return [item for item in items if "summary_charge" not in (item.get("details") or {})]
 
 
 ITEM_SUM = "Item line totals ("
@@ -122,9 +137,10 @@ SUBTOTAL_DERIVED = "worked out from the total"
 def item_sum_check(items, amounts, currency, derived=False):
     """A receipt's item-sum check: its lines add up to its subtotal (less a discount the subtotal already has taken off). (checked, issue):
     checked is False when the lines can't be checked (no subtotal, no lines, a line with no amount or a discount of its own) and issue
-    is the warning text when they don't add up, else None. derived: the subtotal was worked out from the total, so no discount comes
-    off the lines and the warning says so. Run when a document is read (documents/extraction.py normalize) and again when its lines
+    is the warning text when they don't add up, else None. An item whose details mark a summary charge isn't a line of the subtotal and is skipped.
+    derived: the subtotal was worked out from the total, so no discount comes off the lines and the warning says so. Run when a document is read (documents/extraction.py normalize) and again when its lines
     change (finance/ledger.py refresh_item_sum), so a stored warning is always this calculation's."""
+    items = goods(items)  # A summary charge is printed outside the subtotal (FR-162).
     lines = [item["line_total_minor"] for item in items]
     subtotal = amounts["subtotal_minor"]
     if not lines or None in lines or subtotal is None or any(item["discount_minor"] for item in items):
