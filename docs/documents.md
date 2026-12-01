@@ -1409,7 +1409,9 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   printed; for an invoice the invoice subtotal, else the invoice total − tax − summary charges + discount; **(c)** headings break a tie and are the only guide
   when (a) and (b) decide nothing; **(d)** one amount column is the line total. Which of a quantity and unit price pair is which: the column printing whole numbers or fewer decimals is the
   quantity; failing that a heading; failing that the left one. Every other column is **other** and
-  never money (a "was" price, savings, points). When two columns both add up and no heading decides, the right-most is the line total and a note says so (an
+  never money (a "was" price, savings, points). A quantity and a unit price printed with no heading, in no column of their own (a lone number in each, no other row
+  aligned with it), are read as the row's quantity and unit price only when their product, rounded half up to the places the row's line total prints, is that line total
+  and no other pair on the row fits equally well (`2` and `3.459` before `6.92`); otherwise they stay unread. When two columns both add up and no heading decides, the right-most is the line total and a note says so (an
   `item_column` guess). The headings that decide, whole words, case ignored: **line total** (`total`, `amount`, `ext`, `extended`, `line total`, `sum`; `price` only
   when it is the one money heading), **other** (`was`, `reg`, `regular`, `list`, `orig`, `original`, `savings`, `you save`, `points`, `msrp`), **quantity** (`qty`,
   `quantity`, `count`, `units`, or `#`). A table with no item column (a savings summary, a points table, a delivery schedule) is an **other table** and gives
@@ -1420,7 +1422,9 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   every such row). Otherwise nothing is worked out: the printed amount is the line total and the item-sum check judges it. Money is never worked out any other way.
 - **Money off.** A row printed with a minus (leading or trailing, `0.50-`), parentheses or `CR`, or an unsigned row whose label starts with `coupon`,
   `discount`, `savings`, `you saved`, `instant savings`, `promo` or `markdown`, is money off and its amount is negative; an explicit `+` or `DR` is an amount
-  as printed. Where the money off goes is the model's answer as before (a row of its own, or the item's `discount`), with the amount from the print; a row the model
+  as printed. Where the money off goes is the model's answer as before (a row of its own, or the item's `discount`), with the amount from the print: an item's
+  `discount` is the printed money-off row right under it when the model gave one and its amount matches, and otherwise none (a number the model gave is never copied,
+  even one printed in the item's own line); a row the model
   calls an item but the print marks money off is recorded as money off with the note ""X" is printed as money off, so it was recorded as money off." (an
   invoice's, as a `credit` line). A returned item keeps its own rule ([money](money.md#returns)).
 - **Unit prices.** A unit price with more decimals than the currency allows (`0.085`, `3.459`) is kept exactly as printed text in the item's details and
@@ -1442,8 +1446,10 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   columns, so the reading's amounts were used; check them." (logged by class and run id, never with document text); in a file of several, every part is read that
   way and the split is unchanged. A page with no item table adds its own note (above) and no review reason.
 - **Several receipts in one file** are split as before (the model's `ReceiptStarts`, page and region breaks, the split note until confirmed, your own split
-  winning). The engine reads the file once; each part is read on its own lines, with the rows, anchors and tables that lie in it (a table a split cuts gives each
-  part its own rows), its own checks and kind. A page whose first label-and-amount line is an item row starts a new receipt for the engine.
+  winning). The engine reads the file once; each part is then read on its own lines, with the rows, anchors and tables that lie in it (a table a split cuts gives each
+  part its own rows), its own checks and kind. A part's total closes only that part: where two receipts are printed one above the other on one page and the split
+  falls between them, the lower one's rows are its own items, not lines after the upper one's total, and a part left with no row of its own on a page gets that page's
+  no-table note. A page whose first label-and-amount line is an item row starts a new receipt for the engine.
 - **Invoices.** A text-PDF invoice is read by this engine in place of the bill engine: its item table gives the goods and service lines (description, quantity,
   unit price and amount from the cells), and its **tax** (a `tax_fee` line), **summary charges** (`other` lines) and **order discount** (a `credit` line) are lines
   of the invoice too, their amounts from their anchors, in printed order, so its lines still add up to the invoice total. Payments received are the tender anchors

@@ -59,7 +59,10 @@ class ReceiptRun(Run):
 
     def runs(self):
         """The runs of evidence lines the engine covers with item rows, and the runs it doesn't, in file order: each is one model question."""
-        covered = {line_id for table in ENGINE(self.evidence).adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]}
+        found = ENGINE(self.evidence)
+        if self.scope is not None:  # One receipt of a file holding several: the engine rows of the lines it lies in (FR-167).
+            found = receipt_tables.for_lines(found, self.scope)
+        covered = {line_id for table in found.adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]}
         runs = []
         for line in self.pool:
             if not runs or (line.id in covered) != runs[-1][0]:
@@ -990,6 +993,22 @@ def test_sc151_step4_a_returned_item_keeps_todays_rule_and_gets_no_money_off_not
     finished(run)
 
 
+def test_cr1_2_a_model_discount_equal_to_an_items_printed_price_is_cleared_and_the_shares_follow_the_printed_amounts(pdf_store, local_model):
+    """FR-158: on an engine-read row the model's discount decides nothing; `4.50` is Coffee's printed price, never money off, so no discount is stored and the shares
+    are hand-worked from 450 and 325 (450 / 775 x 839 = 487.2, 325 / 775 x 839 = 351.8: 487 + 352 = 839)."""
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-SMALL"]()))
+    items = [run.item("Coffee", "COFFEE", "4.50", discount="4.50"), run.item("Muffin", "MUFFIN", "3.25")]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("7.75", "SUBTOTAL"), "total": run.value("8.39", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2)
+    run.extract()
+    record = run.record
+    assert items_of(record, "discount_minor") == [("Coffee", 450, None), ("Muffin", 325, None)]
+    assert [item["share_minor"] for item in record["items"]] == [487, 352] == shares_of(run.store, run.run["publication"]["id"])[0]
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipt_items WHERE receipt_id=? AND discount_minor IS NOT NULL", (run.run["publication"]["id"],)).fetchone()[0] == 0
+    auto(record)
+    finished(run)
+
+
 # --- SC-153 (a): the total check names the charges ---------------------------------------------------------------------------------
 
 def test_sc153_a_a_misprinted_total_fails_the_check_that_names_the_charges_and_every_item_is_kept(pdf_store, local_model):
@@ -1262,6 +1281,43 @@ def test_sc159_a_file_of_two_receipts_is_read_by_the_engine_part_by_part_and_the
     assert {"Ruffles", "Little Veg"} <= {item["description"] for item in cut_parts[0]["items"]} and "Water Filter" in {item["description"] for item in cut_parts[1]["items"]}
     assert items_of(cut_parts[2]) == rf.EXP_SMALL["items"]  # Page 2 is read as before: a cut inside page 1 doesn't touch it.
     assert run.fingerprint() == before and run.extraction.split(run.doc["id"])["confirmed"] is True  # The user's split counts as confirmed.
+    finished(run)
+
+
+def test_cr1_4_two_receipts_printed_one_above_the_other_on_one_page_each_get_their_own_rows_and_totals(pdf_store, local_model):
+    """FR-167, CR1-4: a split inside a page. The first total closes the first receipt only: the second part is read on its own lines, with its own rows, anchors and checks."""
+    run = started_as(started(pdf_store, local_model, rf.RECORD_FIXTURES["RC-STACK"]()))
+    bakery = next(line for line in run.lines if line.text.startswith("SYNTH BAKERY"))
+    top, bottom = part_of(run, run.lines[0].id, bakery.id), part_of(run, bakery.id)
+
+    def cafe():
+        run.stub("general", "SYNTH CAFE", [run.item("Coffee", "COFFEE"), run.item("Muffin", "MUFFIN")],
+                 {"subtotal": run.value("7.75", "SUBTOTAL"), "total": run.value("8.39", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2)
+
+    def shop():
+        run.stub("general", "SYNTH BAKERY", [run.item("Bagel", "BAGEL"), run.item("Tea", "TEA")],
+                 {"subtotal": run.value("5.00", "SUBTOTAL"), "total": run.value("5.40", "TOTAL"), "tax": run.value("0.40", "TAX")}, final=2)
+    first, second = scoped(run, cafe, top), scoped(run, shop, bottom)
+    replies = {}
+    for answers in (first, second):
+        for name, entries in answers.items():
+            replies.setdefault(name, []).extend(entries)
+    replies["Classification"].insert(0, first["Classification"][0])
+    replies["ReceiptStarts"] = [{"starts": [{"line_id": bakery.id, "quote": bakery.text}]}]
+    run.local_model["by_schema"] = replies
+    run.before = len(run.local_model["requests"])
+    run.extract()
+    assert len(run.run["publication"]["segments"]) == 2
+    cafe_record, bakery_record = parts(run)
+    assert items_of(cafe_record) == [("Coffee", 450), ("Muffin", 325)] and items_of(bakery_record) == [("Bagel", 300), ("Tea", 200)]
+    assert [(record["subtotal_minor"], record["tax_minor"], record["total_minor"]) for record in (cafe_record, bakery_record)] == [(775, 64, 839), (500, 40, 540)]
+    assert [item["share_minor"] for item in bakery_record["items"]] == [324, 216]  # 300 / 500 x 540 and 200 / 500 x 540, hand-worked.
+    for record in (cafe_record, bakery_record):
+        assert [issue for issue in record["issues"] if issue != SPLIT_REASON] == []
+        assert [note for note in notes_in(record) if "no item table" in note or "wasn't placed" in note or "isn't in the printed item columns" in note] == []
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 2
+        assert [row[0] for row in db.execute("SELECT count(*) FROM receipt_items GROUP BY receipt_id ORDER BY receipt_id")] == [2, 2]
     finished(run)
 
 

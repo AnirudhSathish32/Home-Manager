@@ -115,7 +115,8 @@ in `tests/test_layout_consumers.py`. No configured-model or private-corpus accur
     sign rules ([money](money.md#returns)). Task-suite cases built from printed amounts leave them out. Its two bills (a
     family phone plan read per line with a past-due balance, and rent with water and trash) measure the provider, dates,
     amount due, new charges and each line with who it is for; their arithmetic is the lines against the new charges
-    ([money](money.md#bills-and-their-lines)). A bill can be donated like a receipt.
+    ([money](money.md#bills-and-their-lines)). A receipt's arithmetic is the app's own: its goods add up to the subtotal (less a discount the subtotal has taken off), and the
+    subtotal plus its summary charges, tax and tip less the order discount make the total ([money](money.md#item-categories-and-splits)). A bill can be donated like a receipt.
   - **Task suite** (`python -m evals.tasks`): every other model task, with cases generated in code from fixed data and
     seeds. The web agents run against recorded synthetic pages (`evals/tasks/web.py`), with no network.
 - **Results.** Each run writes `run.json` (the config and model metadata, including quantization and context length),
@@ -319,7 +320,7 @@ Record uses ([documents](documents.md#receipt-and-invoice-lines-from-the-printed
 - **The aligned receipts and invoices.** The synthetic corpus has five text-PDF files, tag `aligned`, drawn by the receipt generator (`evals/receipt_pdf_layouts.py`) from fixed
   choices (`random.Random(SEED + 4)`, `evals/synthetic.py RECEIPT_FILES`), so their answers come from the generator's inputs: a grocery slip (RC-GROC: a tax mark apart,
   a count line, a weight line, a reference line, two coded tax lines, a card tender and a savings line); an online order (RC-ONLINE: quantity, unit price and line total
-  columns and a card tender); a dining order (RC-DINE: a plain side line, a priced side line and a tip); an invoice (INV-TEXT: a discount, a handling charge and tax, paid in
+  columns, a summary charge and a card tender); a dining order (RC-DINE: a plain side line, a priced side line and a tip); an invoice (INV-TEXT: a discount, a handling charge and tax, paid in
   full); and a file of three invoices (INV-MULTI; its case carries `stubs.json`). The three receipts are answered as receipts and the invoices as bills. A receipt prints no date,
   so its purchase date is answered as not printed. They come after the other 59 documents, whose ids and answers are unchanged (a test pins them). Each page's footer prints
   the currency code as well, as the other aligned files' footers do. On this corpus the engine places every line exactly, splits INV-MULTI into its three invoices, and every

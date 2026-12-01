@@ -11,7 +11,7 @@ from conftest import assert_ledger_healthy
 from home_manager.documents import extraction
 from home_manager.finance.ledger import Ledger
 import receipt_engine_fixtures as rf
-from test_extraction import MISSING, cite, extract, transcribe
+from test_extraction import MISSING, cite, extract, transcribe, value
 from test_pdf import pdf_store  # noqa: F401
 from test_receipt_engine_record import (  # noqa: F401  (no_network is autouse: C-net)
     ONLINE_LABELS,
@@ -25,6 +25,7 @@ from test_receipt_engine_record import (  # noqa: F401  (no_network is autouse: 
     started,
     started_as,
 )
+from test_returns import item as returns_item
 
 HOME = "furniture & decor"  # The contract says `home`; the category list has no such name, and a lamp is furniture and decor.
 CODE = "Your change to line 2 (code: LAMP-01) wasn't applied:"
@@ -61,6 +62,7 @@ def codes(record):
 
 
 def correction_rows(run, receipt_id):
+    """run: anything with a `store` (a Run, or the Manager)."""
     with run.store.connection() as db:
         return [tuple(row) for row in db.execute("SELECT id,field,value,previous FROM record_corrections WHERE record_type='receipt_item' AND record_id=? ORDER BY id",
                                                  (receipt_id,))]
@@ -270,3 +272,84 @@ def test_sc162_variant_a_member_and_a_description_correction_on_a_line_that_move
     assert [(item["description"], item["member_id"]) for item in record["items"][4:]] == [("Lamp", "blair")]
     assert record["review_status"] == "needs_review"
     assert_ledger_healthy(run.store)
+
+
+# === Code review round 1 (CR1-1, FR-170): the sign of a line on a mixed receipt ===============================================
+
+EXCHANGE_LINES = ["TARGET", "2026-09-19", "USD", "RETURN LAMP -4.50", "RETURN PAN -5.00", "MUG 4.50", "Subtotal 5.00", "Tax 0.40", "Total 5.40"]
+EXCHANGE_SUMMARY = ("5.00", "Subtotal 5.00"), ("0.40", "Tax 0.40"), ("5.40", "Total 5.40")
+
+
+def exchange_items(order):
+    """The model double's lines of EXCHANGE_LINES in the order given (the lamp and the pan are returned, the mug is bought)."""
+    rows = {"LAMP": ("RETURN LAMP -4.50", "4.50", True), "PAN": ("RETURN PAN -5.00", "5.00", True), "MUG": ("MUG 4.50", "4.50", False)}
+    return [returns_item(EXCHANGE_LINES, rows[name][0], name, rows[name][1], rows[name][2]) for name in order]
+
+
+def exchange_outputs(order):
+    from test_returns import summary_of
+    return [{"document_type": "receipt", "evidence": cite(1, "TARGET"), "issuer": value("Target", 1, "TARGET"), "document_date": value("2026-09-19", 2)},
+            summary_of(EXCHANGE_LINES, *EXCHANGE_SUMMARY), {"seller": value("Target", 1, "TARGET"), "seller_basis": "printed", "location": MISSING},
+            {"items": exchange_items(order)}, {"description": None, "category": None, "recurrence": None, "item_categories": [None] * 3}, {"rewards": []}]
+
+
+def test_cr1_1_a_purchases_correction_is_held_when_a_returned_item_of_the_same_size_moves_into_its_place(tmp_path, local_model):
+    """FR-170: on an exchange each line keeps its own sign, so a +4.50 mug's code never lands on a -4.50 returned lamp."""
+    manager, doc, parse_id = transcribe(tmp_path, local_model, EXCHANGE_LINES)
+    try:
+        local_model["outputs"] = exchange_outputs(["LAMP", "PAN", "MUG"])
+        run = extract(manager, doc, parse_id)
+        assert run["status"] == "succeeded", run["error"]
+        receipt_id = run["publication"]["id"]
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["position"], item["description"], item["line_total_minor"]) for item in record["items"]] == [(1, "LAMP", -450), (2, "PAN", -500), (3, "MUG", 450)]
+        assert (record["total_minor"], record["sale_label"]) == (-540, "Exchange")
+        manager.ledger.correct_item_fields(receipt_id, 3, {"product_code": "MUG-01"})
+        assert [item["product_code"] for item in manager.ledger.record("receipt", receipt_id)["items"]] == [None, None, "MUG-01"]
+        before = correction_rows(manager, receipt_id)
+        # The rows swap: line 3 is now the returned lamp, -4.50, the same size as the mug.
+        local_model["outputs"] = exchange_outputs(["PAN", "MUG", "LAMP"])
+        again = extract(manager, doc, parse_id, force=True)
+        assert again["status"] == "succeeded" and again["publication"]["id"] == receipt_id
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["position"], item["description"], item["line_total_minor"], item["product_code"]) for item in record["items"]] == [
+            (1, "PAN", -500, None), (2, "MUG", 450, None), (3, "LAMP", -450, None)]
+        assert len(record["issues"]) == 1 and record["issues"][0].startswith("Your change to line 3 (code: MUG-01) wasn't applied:")
+        assert "that line now prints -4.50, not 4.50." in record["issues"][0]
+        assert record["review_status"] == "needs_review"
+        assert correction_rows(manager, receipt_id) == before
+        # Read as the first time, the mug is line 3 again and its code applies, with no reason left.
+        local_model["outputs"] = exchange_outputs(["LAMP", "PAN", "MUG"])
+        extract(manager, doc, parse_id, force=True)
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [item["product_code"] for item in record["items"]] == [None, None, "MUG-01"]
+        assert [issue for issue in record["issues"] if "wasn't applied" in issue] == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+def test_cr1_1_a_whole_returns_correction_still_applies_when_its_lines_print_unsigned_and_is_signed_after_the_guard(tmp_path, local_model):
+    """SL-08's case: a return's lines are signed only after the guard, so its amounts are compared without the sign."""
+    from test_returns import RETURN, summary_of
+    lines = RETURN
+    summary = summary_of(lines, ("25.00", "Subtotal 25.00"), ("2.00", "Tax 2.00"), ("27.00", "REFUND TOTAL 27.00"), ("REFUND TOTAL", "REFUND TOTAL 27.00"))
+    sale = [returns_item(lines, "TOWEL SET 25.00", "TOWEL SET", "25.00", True)]
+    outputs = [{"document_type": "receipt", "evidence": cite(1, "TARGET"), "issuer": value("Target", 1, "TARGET"), "document_date": value("2026-09-19", 2)},
+               summary, {"seller": value("Target", 1, "TARGET"), "seller_basis": "printed", "location": MISSING}, {"items": sale},
+               {"description": None, "category": None, "recurrence": None, "item_categories": [None]}, {"rewards": []}]
+    manager, doc, parse_id = transcribe(tmp_path, local_model, lines)
+    try:
+        local_model["outputs"] = list(outputs)
+        run = extract(manager, doc, parse_id)
+        receipt_id = run["publication"]["id"]
+        assert [item["line_total_minor"] for item in manager.ledger.record("receipt", receipt_id)["items"]] == [-2500]
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "TWL-1"})
+        local_model["outputs"] = list(outputs)
+        extract(manager, doc, parse_id, force=True)
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["product_code"], item["line_total_minor"]) for item in record["items"]] == [("TWL-1", -2500)]
+        assert [issue for issue in record["issues"] if "wasn't applied" in issue] == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()

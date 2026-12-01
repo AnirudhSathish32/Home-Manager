@@ -309,6 +309,38 @@ def test_sc155_step1_a_unit_price_with_three_decimals_keeps_its_printed_text_and
     finished(run)
 
 
+def qty_invoice_pages():
+    """INV-TEXT's page with no Amount column (CR1-6): `Qty` and `Unit Price` only, so each line total is worked out as quantity x unit price (4 x 12.50, 2.5 x 40.00)."""
+    found = rf.left(780, "ACME SUPPLY CO") + rf.left(768, "Invoice Number INV-2041") + rf.left(756, "Invoice Date 10/01/2026") + rf.left(744, "Due Date 10/31/2026")
+    found += rf.left(732, "Bill To: Example Household") + rf.row_items(708, [(40, "Description"), (rf.QTY, "Qty", True), (rf.R, "Unit Price", True)])
+    for index, (label, qty, price, _) in enumerate(rf.INV_TEXT_ROWS):
+        found += rf.row_items(692 - 16 * index, [(40, label), (rf.QTY, qty, True), (rf.R, price, True)])
+    for number, (label, amount) in enumerate((("Subtotal", "150.00"), ("Shipping", "10.00"), ("Sales Tax 8.25%", "12.38"), ("Total", "172.38"), ("Amount Paid", "172.38"),
+                                              ("Balance Due", "0.00"))):
+        found += rf.amounts_at(652 - 16 * number, label, (rf.R, amount))
+    return [rf.page_of(found, rf.INVOICE_FOOTER)]
+
+
+def test_cr1_6_an_invoice_line_total_worked_out_from_its_quantity_and_unit_price_keeps_the_formula_and_where_it_is_printed(pdf_store, local_model):
+    run = invoice_run(pdf_store, local_model, pages=qty_invoice_pages())
+    run.stub(wrong_lines(run))
+    run.extract()
+    record = run.record
+    assert items_of(record, "quantity", "unit_price_minor") == [("Widget A", 5000, "other", "4", 1250), ("Install labor", 10000, "other", "2.5", 4000),
+                                                                 ("Shipping", 1000, "other", None, None), ("Sales Tax", 1238, "tax_fee", None, None)]
+    worked = [(item["details"] or {}).get("line_total_worked_out") for item in record["items"]]
+    assert [(entry["quantity"], entry["unit_price"]) for entry in worked[:2]] == [("4", "12.50"), ("2.5", "40.00")]
+    assert [entry["locator"]["quotes"] for entry in worked[:2]] == [["Widget A | 4 | 12.50"], ["Install labor | 2.5 | 40.00"]]
+    assert [entry["locator"]["line_ids"] for entry in worked[:2]] == [["page-1-layout-table-1-row-1"], ["page-1-layout-table-1-row-2"]]
+    assert worked[2:] == [None, None]  # Shipping and tax come from their anchors, not from a quantity and a price.
+    assert [note for note in run.notes if "worked out as 4 \u00d7 12.50 = 50.00" in note and "makes the subtotal 150.00" in note]
+    with run.store.connection() as db:  # The persisted rows carry it too.
+        stored = [json.loads(found[0] or "null") for found in db.execute("SELECT details_json FROM receipt_items WHERE receipt_id=? ORDER BY position", (run.run["publication"]["id"],))]
+    assert [bool((details or {}).get("line_total_worked_out")) for details in stored] == [True, True, False, False]
+    assert (record["invoice"]["total_minor"], record["invoice"]["subtotal_minor"]) == (17238, 15000)
+    finished(run)
+
+
 def test_sc155_step2_the_record_the_page_reads_sends_the_printed_text_of_the_unit_price(pdf_store, local_model):
     run = invoice_run(pdf_store, local_model, "INV-RATE")
     run.stub([*wrong_lines(run), run.entry("Printing", "Printing", "11.20", quantity="100", unit_price="0.10")])

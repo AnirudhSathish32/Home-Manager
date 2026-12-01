@@ -1848,10 +1848,9 @@ def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
         if from_count:
             quantity, unit_price = format(counts.count, "f"), counts.price.text if counts.price is not None else None
             locator = {"line_ids": [counts.line_id], "quotes": [counts.text]} if unit_price else None
-        given_discount = getattr(model, "discount", None)  # A bill line has none.
         values = {"line_total": format(total, "f") if total is not None else None, "quantity": quantity, "unit_price": unit_price,
                   "product_code": row.code or getattr(model, "product_code", None), "tax_code": row.mark or getattr(model, "tax_code", None),
-                  "discount": given_discount if given_discount and amount_supported(given_discount, cites) else None, "evidence": cites}
+                  "discount": None, "evidence": cites}  # The model's discount decides nothing: a printed money-off row's amount, below, is the only one (FR-157, FR-158).
         if invoice:  # A bill line's amount is a magnitude: money off is its line kind (credit), never a sign.
             values["amount"] = format(abs(total), "f") if total is not None else None
         if weights is not None:
@@ -4077,6 +4076,8 @@ def bill_lines(record, rows, money, issues, currency, total, fields=None, bill_k
             rent_line(item, row, due_date, notes)
         if rate is not None and rate.text:  # Not a whole number of minor units: the rate as printed is kept beside its rounded cents (D21, D25).
             item["details"] = {**(item.get("details") or {}), "unit_price": {"text": rate.text, "locator": engine["rate_locator"]}}
+        if engine is not None and engine.get("worked_out"):  # An invoice's line total worked out from its quantity and unit price is marked as a receipt's is (FR-163).
+            item["details"] = {**(item.get("details") or {}), "line_total_worked_out": engine["worked_out"]}
         item["line_total_minor"] = -amount if amount is not None and item["line_kind"] == "credit" else amount
         record["items"].append(item)
         if engine is not None:

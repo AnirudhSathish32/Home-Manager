@@ -11,7 +11,7 @@ from decimal import Decimal
 import re
 
 from home_manager.core.answers import CRITICAL, ROWS, kind_of
-from home_manager.finance import bill_tables, paystub_tables, receipt_tables
+from home_manager.finance import bill_tables, document_checks, paystub_tables, receipt_tables
 
 # The kinds of guess the pay engine and Record record on a pay stub (FR-74), the only names the summary may hold for them.
 GUESS_KINDS = (paystub_tables.HEADINGS_OVERRULED, paystub_tables.COLUMNS_GUESSED, paystub_tables.GROUP_GUESSED, paystub_tables.BOX_COLUMNS_GUESSED,
@@ -155,12 +155,19 @@ def arithmetic(kind, record):
 
     checks = []
     if kind == "receipt":
-        items = [item.get("line_total_minor") for item in record.get("items") or []]
+        # As the app checks it (finance/document_checks.py, documents/extraction.py): a summary charge (Shipping) is printed outside the subtotal and added to the
+        # total, and an order discount comes off the subtotal or the total, whichever the print says (splits.discount_off). A receipt printing neither is checked as before.
+        items = record.get("items") or []
+        goods, charges = document_checks.goods(items), document_checks.summary_charges(items)
+        lines = [item.get("line_total_minor") for item in goods]
         subtotal, tax, tip, total = (record.get(name) for name in ("subtotal_minor", "tax_minor", "tip_minor", "total_minor"))
-        if items and known(subtotal, *items):
-            checks.append(sum(items) == subtotal)
+        discount = record.get("discount_minor")
+        amounts = {"subtotal_minor": subtotal, "tax_minor": tax, "tip_minor": tip, "total_minor": total, "discount_minor": discount if known(discount) else None, "charges": charges}
+        off, inside = document_checks.discount_parts(amounts)
+        if lines and known(subtotal, *lines) and not any(item.get("discount_minor") for item in goods):
+            checks.append(sum(lines) - inside == subtotal)
         if known(subtotal, total):
-            checks.append(subtotal + (tax if known(tax) else 0) + (tip if known(tip) else 0) == total)
+            checks.append(subtotal + charges + (tax if known(tax) else 0) + (tip if known(tip) else 0) - off == total)
     elif kind in ("bank_statement", "credit_card_statement"):
         card = kind == "credit_card_statement"
         amounts = [row.get("amount_minor") for row in record.get("transactions") or []]

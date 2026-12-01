@@ -173,9 +173,9 @@ def small_items(values=("4.50", "3.25", "7.75", "0.64", "8.39"), top=780, name="
 
 def small_rate_items():
     """RC-SMALL-RATE (SC-155 step 3): `COFFEE` 4.50 and `MUFFIN` 2 at 3.459 = 6.92 (2 × 3.459 = 6.918); `SUBTOTAL 11.42`, `TAX 0.64`, `TOTAL 12.06`. The contract prints no
-    heading, but FR-04 makes a group of fewer than two rows no column unless a heading is printed over it, and only MUFFIN prints a quantity and a unit price: a
-    heading line (`Item`, `Qty`, `Price`, `Total`) is the one addition, so the cells are columns (a deviation named in the SL-04 handoff)."""
-    found = left(780, "SYNTH CAFE") + row_items(760, [(40, "Item"), (330, "Qty", True), (420, "Price", True), (R, "Total", True)]) + amounts_at(744, "COFFEE", (R, "4.50"))
+    heading (CR1-3 restored this: SL-04 had added one): MUFFIN's printed 2 (r 330) and 3.459 (r 420) are lone cells, so the item engine takes them as the quantity and the
+    unit price only because 2 x 3.459, rounded half up to the cent, is the row's 6.92."""
+    found = left(780, "SYNTH CAFE") + amounts_at(744, "COFFEE", (R, "4.50"))
     found += row_items(728, [(40, "MUFFIN"), (330, "2", True), (420, "3.459", True), (R, "6.92", True)])
     return found + amounts_at(704, "SUBTOTAL", (R, "11.42")) + amounts_at(688, "TAX", (R, "0.64")) + amounts_at(672, "TOTAL", (R, "12.06"))
 
@@ -201,6 +201,18 @@ def small_2p_pages():
     second = left(780, "Also on this order: one bottled water at 1.00.") + amounts_at(756, "SUBTOTAL", (R, "8.75")) + amounts_at(740, "TAX", (R, "0.64"))
     second += amounts_at(724, "TOTAL", (R, "9.39"))
     return [page_of(first), page_of(second)]
+
+
+def stack_pages():
+    """Two RC-SMALL-shaped receipts one above the other on one page (CR1-4, FR-167): SYNTH CAFE's `COFFEE` 4.50, `MUFFIN` 3.25, total 8.39; below it SYNTH BAKERY's `BAGEL`
+    3.00, `TEA` 2.00, `SUBTOTAL 5.00`, `TAX 0.40`, `TOTAL 5.40`."""
+    return [page_of(small_items() + small_items(("3.00", "2.00", "5.00", "0.40", "5.40"), top=560, name="SYNTH BAKERY", rows=("BAGEL", "TEA")))]
+
+
+def stack_prose_pages():
+    """RC-SMALL with, below it on the same page, a region of its own that has no item row: a line of prose and its own subtotal, tax and total (CR1-4 c)."""
+    second = left(560, "Also on this order: one bottled water at 1.00.") + amounts_at(540, "SUBTOTAL", (R, "8.75")) + amounts_at(524, "TAX", (R, "0.64"))
+    return [page_of(small_items() + second + amounts_at(508, "TOTAL", (R, "9.39")))]
 
 
 # --- INV-TEXT, INV-RATE, INV-DISC, INV-SUBBAD, INV-MULTI ------------------------------------------------------------------------------------
@@ -314,6 +326,8 @@ NOT_NATIVE = frozenset()
 RECORD_FIXTURES = {
     "SMALL-RETURN": lambda: [page_of(small_items(("4.50", "3.25", "1.25", "0.00", "1.25"), rows=("COFFEE", "RETURN MUFFIN")))],
     "RC-SMALL-RATE": lambda: [page_of(small_rate_items())],
+    "RC-STACK": stack_pages,
+    "RC-STACK-PROSE": stack_prose_pages,
     "CHARGE-PLAIN": lambda: [page_of(charge_items())],
     "CHARGE-DISCOUNT": lambda: [page_of(charge_items(total="12.00", discount="-3.00"))],
     "CHARGE-INSIDE": lambda: [page_of(charge_items(subtotal="7.00", total="12.00", discount="-3.00"))],
