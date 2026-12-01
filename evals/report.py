@@ -19,7 +19,7 @@ from .corpus import CASE_ID, TAGS, write_json
 from .decision import decide
 from .decision import markdown as decision_markdown
 from .decision import rules as decision_rules
-from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, RECEIPT_ROW_COUNTS, score
+from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, RECEIPT_GUESS_KINDS, RECEIPT_ROW_COUNTS, score
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
@@ -38,6 +38,9 @@ BILL_READERS = ("engine",)  # The bill comparison is the engine alone (specs/pdf
 READER_NAMES_BILL = {"engine": "Bill engine"}
 BILL_COUNTS = ("documents", "lines", "exact", "left_out", "checkable", "checks_held", "to_review", "unplaced", "failed", "files_split", "split_right",
                "split_review", "account_holder_read", "due_now", "amount_due_total")
+RECEIPT_TABLE_READERS = ("engine",)  # The receipt and invoice comparison is the item engine alone (specs/pdf-table-engine-receipts FR-175).
+READER_NAMES_RECEIPT = {"engine": "Item engine"}
+RECEIPT_TABLE_COUNTS = ("documents", "lines", "exact", "left_out", "checkable", "checks_held", "to_review", "unplaced", "failed", "files_split", "split_right")
 GUESS_COUNTS = ("made", "right")
 # docs/evals.md "Receipt items on their printed row": `whole` per receipt is summed as receipts_whole.
 RECEIPT_COUNTS = ("documents", "items", "on_row", "split_rows", "amount_only", "amount_missing", "receipts_whole", "failed")
@@ -84,7 +87,8 @@ def aggregate(lines):
            "rows": Counter(), "documents": Counter(), "strata": defaultdict(lambda: defaultdict(lambda: {"checked": 0, "wrong": 0, "cases": 0, "passed": 0})),
            "wall": [], "model_ms": [], "tokens": Counter(), "failures": Counter(), "first_try": Counter(), "arithmetic": Counter(),
            "attempts": Counter(), "readers": {reader: Counter() for reader in READERS}, "pay_readers": {reader: Counter() for reader in PAY_READERS},
-           "bill_readers": {reader: Counter() for reader in BILL_READERS}, "guesses": defaultdict(Counter), "receipt_rows": Counter()}
+           "bill_readers": {reader: Counter() for reader in BILL_READERS},
+           "receipt_tables": {reader: Counter() for reader in RECEIPT_TABLE_READERS}, "guesses": defaultdict(Counter), "receipt_rows": Counter()}
     for line in lines:
         kind, grades = line["document_type"], line["grades"] or {"fields": {}, "rows": {"scored": False}, "document": {"fully_checked": False, "perfect": None}}
         line_checked = line_wrong = 0
@@ -152,6 +156,15 @@ def aggregate(lines):
                 counts[key] += counted[key]
             for key in ("account_holder_read", "due_now", "amount_due_total"):  # A run from before FR-149 holds none of them.
                 counts[key] += counted.get(key, 0)
+            counts["unplaced"] += counted["unplaced"] or 0
+            counts["to_review"] += counted.get("to_review") or 0
+        for reader, counted in (details.get("receipt_tables") or {}).items():
+            if reader not in RECEIPT_TABLE_READERS:
+                continue
+            counts = out["receipt_tables"][reader]
+            counts["documents"] += 1
+            for key in ("lines", "exact", "left_out", "checkable", "checks_held", "files_split", "split_right", "failed"):
+                counts[key] += counted[key]
             counts["unplaced"] += counted["unplaced"] or 0
             counts["to_review"] += counted.get("to_review") or 0
         if details.get("receipt_rows"):
@@ -263,6 +276,20 @@ def bill_reader_summary(stats):
                      "checks_share": share(counts[reader]["checks_held"], counts[reader]["checkable"])} for reader in BILL_READERS}
 
 
+def receipt_table_summary(stats):
+    """The text-PDF receipts and invoices the item engine read (docs/evals.md "The two table readers"), counts and shares only. Suppressed below MIN_CELL files, like
+    any other cell."""
+    counts = stats["receipt_tables"]
+    documents = counts["engine"]["documents"]
+    if not documents:
+        return None
+    if documents < MIN_CELL:
+        return {"suppressed": True}
+    return {reader: {**{key: counts[reader][key] for key in RECEIPT_TABLE_COUNTS},
+                     "exact_share": share(counts[reader]["exact"], counts[reader]["lines"]),
+                     "checks_share": share(counts[reader]["checks_held"], counts[reader]["checkable"])} for reader in RECEIPT_TABLE_READERS}
+
+
 def receipt_row_summary(stats):
     """docs/evals.md "Receipt items on their printed row": counts and a share only. Suppressed below MIN_CELL receipts, like any other cell."""
     counts = stats["receipt_rows"]
@@ -274,14 +301,20 @@ def receipt_row_summary(stats):
 
 
 def guess_kinds(stats):
-    """The guess kinds a run reports: the pay engine's always, and the bill engine's besides when the run read text-PDF bills."""
-    return GUESS_KINDS + tuple(kind for kind in BILL_GUESS_KINDS if kind not in GUESS_KINDS) if stats["bill_readers"]["engine"]["documents"] else GUESS_KINDS
+    """The guess kinds a run reports: the pay engine's always, the bill engine's besides when the run read text-PDF bills and the item engine's when it read
+    text-PDF receipts or invoices."""
+    kinds = GUESS_KINDS
+    if stats["bill_readers"]["engine"]["documents"]:
+        kinds += tuple(kind for kind in BILL_GUESS_KINDS if kind not in kinds)
+    if stats["receipt_tables"]["engine"]["documents"]:
+        kinds += tuple(kind for kind in RECEIPT_GUESS_KINDS if kind not in kinds)
+    return kinds
 
 
 def guess_summary(stats):
-    """How many guesses the pay and bill engines made of each kind, and how many were right (the values they chose equal the answers; FR-74, FR-124).
-    Suppressed with the pay stub and bill comparisons when they are, since both rest on the same few files."""
-    documents = stats["pay_readers"]["engine"]["documents"] + stats["bill_readers"]["engine"]["documents"]
+    """How many guesses the pay, bill and item engines made of each kind, and how many were right (the values they chose equal the answers; FR-74, FR-124, FR-175).
+    Suppressed with the pay stub, bill and receipt comparisons when they are, since all rest on the same few files."""
+    documents = (stats["pay_readers"]["engine"]["documents"] + stats["bill_readers"]["engine"]["documents"] + stats["receipt_tables"]["engine"]["documents"])
     if not documents and not stats["guesses"]:
         return None
     if documents < MIN_CELL:
@@ -345,6 +378,8 @@ def summary(manifest, results, regressions):
             candidates[name]["pay_readers"] = pay_reader_summary(stats)
         if bill_reader_summary(stats):
             candidates[name]["bill_readers"] = bill_reader_summary(stats)
+        if receipt_table_summary(stats):
+            candidates[name]["receipt_tables"] = receipt_table_summary(stats)
         if guess_summary(stats) is not None:
             candidates[name]["guesses"] = guess_summary(stats)
         if receipt_row_summary(stats):
@@ -375,9 +410,9 @@ def allowed_keys():
             "reconcilable", "reconciled", "dropped", "unplaced", "failed", "exact_share", "reconciled_share", "pay_readers", "stubs", "values",
             "left_out", "checkable", "checks_held", "to_review", "split_right", "checks_share", "guesses", "made", "right", "bill_readers", "lines", "files_split",
             "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format"}
-    keys |= {"receipt_rows", "on_row_share"} | set(RECEIPT_COUNTS)
+    keys |= {"receipt_rows", "on_row_share", "receipt_tables"} | set(RECEIPT_COUNTS)
     keys |= set(STATUSES) | set(SOURCE_KINDS) | set(PAGE_BUCKETS) | set(ROW_COUNTS) | set(DOCUMENT_TYPES) | set(FIELD_ERRORS) | CASE_LISTS
-    keys |= set(FAILURE_KINDS) | set(TAGS) | set(GUESS_KINDS) | set(BILL_GUESS_KINDS)
+    keys |= set(FAILURE_KINDS) | set(TAGS) | set(GUESS_KINDS) | set(BILL_GUESS_KINDS) | set(RECEIPT_GUESS_KINDS)
     keys |= {field for fields in CRITICAL.values() for field in fields}
     return keys
 
@@ -605,6 +640,29 @@ def bill_comparison(stats):
     return out + ([] if stats["pay_readers"]["engine"]["documents"] else guess_line(stats))
 
 
+def receipt_table_comparison(stats):
+    """docs/evals.md "The two table readers": the item engine's counts on the text-PDF receipts and invoices of this run (its guesses are listed once, with the pay and
+    bill engines')."""
+    counts = stats["receipt_tables"]
+    if not counts["engine"]["documents"]:
+        return []
+    out = ["", f"Text-PDF receipts and invoices read by the item engine ({counts['engine']['documents']} files, "
+           f"{counts['engine']['lines']} lines, read from the saved reading with no model; more exact lines and more documents whose checks hold are better):", "",
+           "| Reader | Lines recorded exactly | Left out | Documents whose checks hold | Documents sent to review | Files split right | Files that split | Unplaced lines "
+           "| Reader failed |", "|---|---|---|---|---|---|---|---|---|"]
+    for reader in RECEIPT_TABLE_READERS:
+        each = counts[reader]
+        out.append(f"| {READER_NAMES_RECEIPT[reader]} | {each['exact']} of {each['lines']} ({percent(each['exact'], each['lines'])}) | {each['left_out']} | "
+                   f"{each['checks_held']} of {each['checkable']} | {each['to_review']} | {each['split_right']} of {each['files_split']} | "
+                   f"{each['files_split']} | {each['unplaced']} | {each['failed']} |")
+    out += ["", "Exact means the line's amount equals the answer's line total (a receipt's signed, an invoice's by magnitude), matched to the answer's line by amount. "
+            "Left out is an answer line the engine placed nowhere. Checks hold means every line was placed and a receipt's item rows add up to its answers' subtotal "
+            "(an invoice's lines to its total). Documents sent to review are the receipts and invoices the engine's records put in To check. Files that split are "
+            "files that hold several invoices or that the split rule cut into several; split right means the rule made as many parts as the file has invoices, each "
+            "holding its invoice's total. Unplaced lines are printed lines the engine found no column for and listed."]
+    return out + ([] if stats["pay_readers"]["engine"]["documents"] or stats["bill_readers"]["engine"]["documents"] else guess_line(stats))
+
+
 def receipt_rows(stats):
     """docs/evals.md "Receipt items on their printed row": whether the reading kept each checked item's name and price on one line."""
     counts = stats["receipt_rows"]
@@ -680,6 +738,7 @@ def markdown(manifest, results, regressions, previous):
         out += reader_comparison(stats)
         out += pay_comparison(stats)
         out += bill_comparison(stats)
+        out += receipt_table_comparison(stats)
         out += receipt_rows(stats)
         out += ["", "| Stratum | Value | Cases passed | Fields wrong of checked |", "|---|---|---|---|"]
         for dimension in ("document_type", "source_kind", "pages", "tag"):

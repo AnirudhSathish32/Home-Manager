@@ -11,13 +11,15 @@ from decimal import Decimal
 import re
 
 from home_manager.core.answers import CRITICAL, ROWS, kind_of
-from home_manager.finance import bill_tables, paystub_tables
+from home_manager.finance import bill_tables, paystub_tables, receipt_tables
 
 # The kinds of guess the pay engine and Record record on a pay stub (FR-74), the only names the summary may hold for them.
 GUESS_KINDS = (paystub_tables.HEADINGS_OVERRULED, paystub_tables.COLUMNS_GUESSED, paystub_tables.GROUP_GUESSED, paystub_tables.BOX_COLUMNS_GUESSED,
                paystub_tables.SPLIT_CHANGED)
 # The kinds of guess the bill engine and Record record on a bill (specs/pdf-table-engine-bills FR-124); split_changed is shared with the pay stubs.
 BILL_GUESS_KINDS = (bill_tables.CHARGE_COLUMN, bill_tables.UNCLASSIFIED_ROW, bill_tables.AMOUNT_DUE, bill_tables.SPLIT_CHANGED)
+# The kinds of guess the item engine and Record record on a text-PDF receipt or invoice (specs/pdf-table-engine-receipts FR-175); unclassified_row is the bill engine's too.
+RECEIPT_GUESS_KINDS = receipt_tables.GUESS_KINDS
 FIELD_ERRORS = ("missing", "invented", "sign", "scale", "digit", "date_swap", "year", "wrong_value")
 ROW_ERRORS = ("missing_row", "extra_row", "duplicate_row")
 # Why a document was not read or extracted: the model's JSON did not parse, broke the schema, or failed the app's
@@ -369,6 +371,59 @@ def bill_reader(bills, rows, parts, reasons=0, unplaced=None, failed=False, tota
     return out
 
 
+def receipt_table_reader(documents, rows, charges, parts=None, unplaced=None, failed=False, invoice=False):
+    """How the item engine did on a text-PDF receipt or invoice file (specs/pdf-table-engine-receipts FR-175). `documents` is the answers of each receipt or invoice of
+    the file in file order (Case.stubs); `rows` is the line total the engine placed on each item row, `charges` the amounts it read from the summary lines it also
+    records as lines (a summary charge and, on an invoice, an order discount and tax), all in minor units as printed (a receipt's signed, an invoice's by magnitude:
+    Record signs an invoice's by its line kind); `parts` is the list of each part's printed amounts under the invoice split rule (None for a receipt, which the model
+    splits). Counts only, no values.
+
+    documents    1 per file (the file the engine read)
+    lines        the answers' lines
+    exact        lines the engine placed with exactly the right amount
+    left_out     lines the engine placed nowhere
+    checkable    receipts whose answers give a subtotal, invoices whose answers give a total
+    checks_held  checkable documents whose every line was placed and whose item rows add up to the answers' subtotal (an invoice: whose lines add up to its total)
+    unplaced     printed lines the engine found no column for and listed
+    files_split  1 when the file holds several invoices or the rule cut it into several
+    split_right  1 when files_split and the rule made as many parts as the file has invoices, each holding its invoice's total
+    failed       the engine raised, so it placed nothing
+    """
+    unused = [] if failed else [abs(value) if invoice else value for value in [*rows, *charges]]
+    out = {"lines": 0, "exact": 0, "left_out": 0, "checkable": 0, "checks_held": 0, "unplaced": unplaced, "files_split": int(invoice and (len(documents) > 1 or len(parts or ()) > 1)),
+           "split_right": 0, "failed": failed}
+    placed = 0 if failed else sum(rows)
+    for answers in documents:
+        complete, total = True, 0
+        for line in answers.rows or []:
+            value = line["line_total_minor"]
+            if value is None:
+                continue
+            out["lines"] += 1
+            key = abs(value) if invoice else value
+            if key in unused:
+                unused.remove(key)
+                out["exact"] += 1
+                total += value
+            else:
+                out["left_out"] += 1
+                complete = False
+        name = "total_minor" if invoice else "subtotal_minor"
+        wanted = answers.fields[name].value if answers.fields[name].state != "unchecked" else None
+        if isinstance(wanted, int):
+            out["checkable"] += 1
+            out["checks_held"] += complete and (total if invoice else placed) == wanted
+    out["split_right"] = int(out["files_split"] and not failed and parts is not None and invoice_split_is_right(documents, parts))
+    return out
+
+
+def invoice_split_is_right(invoices, parts):
+    """Whether the split rule's parts are the file's invoices: as many parts as invoices, and part k's printed amounts include invoice k's total. `parts` is the list of
+    each part's amounts as minor units (sets)."""
+    totals = [invoice.fields["total_minor"].value if invoice.fields["total_minor"].state != "unchecked" else None for invoice in invoices]
+    return len(parts) == len(invoices) and all(total is None or total in amounts for total, amounts in zip(totals, parts))
+
+
 def bill_split_is_right(bills, parts):
     """Whether a rule's parts are the file's bills: as many parts as bills, and part k's printed amounts include bill k's amount due. `parts` is the list of
     each part's amounts as minor units (sets)."""
@@ -423,7 +478,7 @@ def grade_stubs(stubs, records):
 
 
 def guess_counts(records, each):
-    """{kind: {"made": n, "right": n}} of the guesses recorded on a pay stub or bill file's records (details.guesses, FR-74, FR-124). A guess is right when the
+    """{kind: {"made": n, "right": n}} of the guesses recorded on a pay stub, bill, receipt or invoice file's records (details.guesses, FR-74, FR-124, FR-175). A guess is right when the
     values it chose equal the answers: the stub's money values are all right (`values_right`). Guesses on a stub that cannot be judged (no
     per-stub grades, or its rows not confirmed complete) are not counted. Kinds are the engine's fixed list, so nothing else is recorded."""
     counts = {}
@@ -432,7 +487,7 @@ def guess_counts(records, each):
         if right is None:
             continue
         for guess in ((record or {}).get("details") or {}).get("guesses") or []:
-            if guess.get("kind") in GUESS_KINDS or guess.get("kind") in BILL_GUESS_KINDS:
+            if guess.get("kind") in GUESS_KINDS or guess.get("kind") in BILL_GUESS_KINDS or guess.get("kind") in RECEIPT_GUESS_KINDS:
                 entry = counts.setdefault(guess["kind"], {"made": 0, "right": 0})
                 entry["made"] += 1
                 entry["right"] += right

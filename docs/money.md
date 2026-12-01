@@ -217,7 +217,20 @@ Choosing Bill again uses its due date (or issue date) for counting. Changing the
   for** (the amount due less the rows above, negative when they add up to more), with the check's review reason.
   Invoices keep Invoice total and Remaining balance, and bills read before kinds keep their old rows until read again.
 
-Supplier invoices use the existing bill path, including paid invoices and invoices for goods. The record retains
+Supplier invoices use the existing bill path, including paid invoices and invoices for goods. **A text-PDF invoice takes its
+lines and amounts from the printed columns** (the item engine, `finance/receipt_tables.py`;
+[documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns)), not from the model, and a file of several invoices is
+split into one invoice each ([documents](documents.md#several-bills-in-one-file)). Its goods and service lines copy their quantity, unit
+price and amount from the cells; its **discount** (a `credit` line), its **shipping and other summary charges** (`other` lines) and its
+**tax** (a `tax_fee` line) are lines of the invoice too, their amounts from the lines that print them, in printed order, so the lines
+add up to the invoice total, which counts. Printed payments are still never lines. The checks, each a review reason when it fails (a
+check that holds adds to the bill's cross-checks): the lines add up to the invoice total; the invoice's subtotal less discounts plus
+charges and tax equals its total ("Invoice subtotal less discounts plus charges and tax (X) does not equal its total (Y)."); the goods
+and service lines (every line but those from a discount, charge or tax line) add up to the invoice's subtotal when it prints one ("Invoice
+goods and service lines add up to X, but its subtotal is Y."); the total less the payments equals the remaining balance; and a partly paid
+invoice is held ("This invoice is partially paid. Review its deposits and remaining payment together before counting; split-payment matching
+is not automatic."). A unit price with more decimals than the currency allows (`0.085`) is kept as printed text and rounded half up for
+`unit_price_minor`. A photographed or scanned invoice is read as before. The record retains
 the supplier, bill-to customer, invoice number, printed subtotal/tax/full total, payments or deposits, remaining
 balance and printed payment status (`receipts.invoice_json`, migration 069). Quantity and unit price remain separate
 from each charge's extended amount. The full invoice charge counts, not its remaining balance. Printed payments
@@ -676,7 +689,18 @@ one line by line:
   making the same kind of change on that position again replaces it, and **Undo** removes it. A unit price you corrected shows and is checked only while it applies;
   held or undone while held, the line shows and checks the rate it prints now. Because the reading may add a line the
   model missed, a line that moves keeps your person and category by what the item is (its description and amount), not by its number.
-  This guards every bill, text PDF, photographed, scanned or invoice, and never rewrites a bill you decided. Receipts are unchanged.
+  This guards every bill, text PDF, photographed, scanned or invoice, and never rewrites a bill you decided.
+- **A receipt item you corrected, after a receipt is read again.** The same guard now covers a receipt's items, text PDF or not (a price,
+  name, code, quantity, unit price or person you corrected, kept by the item's printed position). It is applied again only when the item
+  now at that position prints the amount its line printed when you made the correction (or, for a price, exactly your corrected price).
+  Otherwise the correction is **held**: not applied, kept in the history, and the receipt waits in Review with the reason "Your change to line
+  N (what you changed) wasn't applied: that line now prints X, not Y. Check the receipt's items and make the change again on the right
+  line." It applies again, and its reason goes, when a later reading prints the remembered amount at that position; making the same change
+  again replaces it and **Undo** removes it. This is how a better reading, one that finds an item the first reading missed and so moves every
+  later position, can no longer put your correction on the wrong item. What a reading keeps by description and line total (the item's category,
+  your person) is kept as before, and a receipt you approved or rejected is never rewritten. A person you assigned to an item (`member`) is
+  part of the guard, but receipts have no endpoint that sets it: those corrections come only from the database or a family copy
+  ([open work](open-work.md#pdf-table-engine)).
 
 - **A line you added, after a record is read again** ([Corrections](#corrections), "Lines you add"). A reading never matches, replaces
   or drops a line you added, and nothing re-creates one, so it is there once, with its values, your category, identification, write-off
@@ -891,6 +915,20 @@ the receipt total are the two figures that can be checked against each other. Ev
 - **Transaction drawer.** Shows a charge's split.
 - **Receipt page.** Shows each item's price, category and share, then the totals by category.
 - **Totals.** Category totals, budgets, the Home donut, the forecast and anomaly checks all count by item category.
+
+- **A summary charge is an item.** A line such as Shipping, Handling, a delivery or service fee, a bag fee or a bottle deposit, printed
+  between the subtotal and the total of a text-PDF receipt, is recorded as an item of its own: its name is the printed label, its
+  category the model's answer for it (else the receipt's), and it is marked a summary charge in its details. It counts and shares like any
+  other item, but it is never part of the check that the item lines add up to the subtotal; the total check adds it instead: subtotal
+  minus the order discount plus the summary charges plus tax and tip (plus the gratuity on a dining receipt) must equal the total, and the
+  reason reads "Subtotal, charges, tax and tip less discounts (…) do not equal the total (…)." A receipt printing no summary charge is
+  checked as before. The words that name one are in [documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns).
+- **A line total worked out.** A table that prints a quantity and a unit price but no line total column has each line total worked out as
+  quantity times unit price, rounded half up, only when the printed amounts do not add up to the subtotal and these products add up to it
+  exactly. Such a line is marked worked out in its details and noted ("Line N: no line total is printed; worked out as Q × P = T, which
+  with the other lines makes the subtotal S."). When the products do not add up either, nothing is worked out: the printed amount stays the
+  line total and the item-sum check sends the receipt to review. This is the only place an amount is multiplied; an item's unit price is
+  never calculated by dividing.
 
 **Receipts recorded before item categories existed** have items with no categories. The Items view offers **Categorise
 their items**, a one-time job (`finance/item_categories.py`) that asks the model about the stored item names; nothing is

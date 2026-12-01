@@ -1094,9 +1094,9 @@ roles, guesses and evidence. What a bill counts and how it is checked: [money](m
   never with document text), and a file of several bills is still split. A layout note on a page of an engine-read bill that says only
   `unresolved_columns` is not a review reason, on every text page of the file, with a charge table or not; any other layout issue
   still sends the bill to review. A photographed or scanned bill, and a bill with no text page, is read as before. **Invoices
-  (`invoice_marker`, `invoice_number` or `invoice_total` read) keep today's path** (`anchor_rows`, `anchor_summary`): a text-PDF bill
-  the model's summary reads as an invoice is read again with the printed tables, which costs one more summary question. Bills read
-  before extraction version `typed-extraction-v56-money-sign-rule` are read again on **Extract again**; a bill you confirmed or
+  (`invoice_marker`, `invoice_number` or `invoice_total` read) are read by the item engine**, not this one: a text-PDF bill the model's
+  summary reads as an invoice is read again with the item engine's tables ([below](#receipt-and-invoice-lines-from-the-printed-columns)).
+  Bills read before extraction version `typed-extraction-v56-money-sign-rule` are read again on **Extract again**; a bill you confirmed or
   rejected is not rewritten.
 - **Rows.** A row is a label at the left followed by an amount in an amount column, found by alignment alone; no date or heading is
   needed. A date printed on the line (`Rent 10/01/2026 - 10/31/2026 $1,450.00`) is label text, never an amount. A number followed in its own
@@ -1294,8 +1294,10 @@ splits exactly as before.
   bill." A split you made or confirmed raises none of these. The rule's reasons are dropped when the file falls back to one document.
 - **Each bill is a record of its own** (`receipts.segment`, as for pay stubs). Every part is classified before any is read. A part the model
   classifies as something other than a bill makes the file read as one document with the note "A part of this file is not a bill, so the
-  file was read as one document." A file of several **invoices is not split**: if any part reads as an invoice (`invoice_marker`,
-  `invoice_number` or `invoice_total` read), the whole file is read as one document on today's path with the note "A part of this file is
+  file was read as one document." A file of several **invoices is split too** ([below](#receipt-and-invoice-lines-from-the-printed-columns)):
+  a file that prints an invoice number is split by the same rule with two more keys, and when every part reads as an invoice each is recorded
+  as an invoice of its own. Only a file mixing invoices with other bills is not split: if some parts read as an invoice (`invoice_marker`,
+  `invoice_number` or `invoice_total` read) and some do not, the whole file is read as one document with the note "A part of this file is
   an invoice, so the file was read as one document." Otherwise each part is read on its own lines: its own bill kind, the engine's rows,
   totals and anchors whose lines lie in the part (the engine reads the file once; a table cut by your split gives each part its own
   rows), the amount-due and worked-out rules on its own anchors, its own checks, and is published with its own review status, payment
@@ -1336,7 +1338,152 @@ splits exactly as before.
     per bill by the rule in [money](money.md#reading-a-statement-or-receipt-again).
   - Two bills on one page are not split by the rule; **Split here** does it by hand. A bill's previous balance is not compared with the bill
     before it in the same file. A consolidated bill over several accounts is one bill.
-  - Donating a file with several bills is not supported. A file of several invoices stays one document.
+  - Donating a file with several bills or several invoices is not supported. A file mixing invoices with other bills stays one document.
+
+### Receipt and invoice lines from the printed columns
+
+Code: `documents/item_tables.py` (rows, columns, joined lines, anchors, other tables, after-total lines, unplaced lines; every word list below),
+`finance/receipt_tables.py` (which column of an item table is the line total, the quantity and the unit price, money off, lines worked out, the guesses and
+the cells Record reads), `documents/bill_split.py` (the invoice split), `documents/extraction.py` (`anchor_items`, also for an invoice with
+`invoice=True`, and `ExtractionService.bill_parts`), `finance/document_traces.py`. Spec: `specs/pdf-table-engine-receipts`. Like the statement, pay stub and
+bill engines it reads the saved reading's words and their positions, with no model and no network; the same input gives the same tables, roles, guesses,
+notes and evidence. What a receipt or invoice counts and how it is checked: [money](money.md#item-categories-and-splits) and
+[money](money.md#bills-and-their-lines).
+
+- **Which pages (one path).** Every `embedded_text` page with layout of a text-PDF receipt (general, grocery, dining or fuel) or invoice that holds an item
+  table takes its amounts from the engine. After the model classifies the document it is shown the engine's item tables as cells instead of the reader's
+  printed tables, and classifies each row (description, category, product code, tax code, `taxed`, `returned`, a grocery item's weight unit, a fuel
+  line's grade) citing it. Every line total, quantity, unit price, discount, weight and price per weight is copied from the row's cell in its role
+  column, or from its joined count or weight line; a blank cell stays blank, and the model's numbers decide nothing there. The description is the model's.
+  Every other page, a reading saved with no layout, a photographed or scanned receipt or invoice and a file combined from several images are read as
+  before: the model's values with the citation checks. A text page with no item table adds the note "Page N: no item table was found in the printed
+  columns, so its amounts are the reading's; check them." Nothing is added when the engine reads the page and finds a table.
+- **Rows.** A row starts at a visual line whose first run is text (the label, after an optional product code) and that holds an amount in a later run; no
+  date or heading is needed. Columns are amounts that line up by right edge, left edge or centre (the statement engine's tolerance); a whole number and a
+  decimal in one column are one column; headings, when printed (one or two lines, or one run over several columns), only label them, and their wording is
+  never required.
+  - **A product code** is a run of at least four digits with no decimal point printed before the label (`071057174 RUFFLES`, a UPC or SKU): label text kept
+    as the item's code, never money. A shorter leading number (`2 Burger`) is label text.
+  - **The tax-code mark** is one to three capital letters printed directly after the amount, apart from it (`4.29 BF`) or joined to it (`12.99T`). It is the
+    row's mark, never label text and never part of the amount. A mark is never `CR`, `DR`, a unit word (`LB`, `LBS`, `KG`, `OZ`, `EA`, `G`, `L`, `ML`, `QTY`, `PC`,
+    `PCS`, `GAL`) or a currency code. **A whole number is read the same way** (a currency with no minor unit, `601 T`, `601T`): the item engine reads the
+    whole number as the amount and `T` as its mark, but only in the line's last run, where a tax mark sits after the line total, and never `AM` or `PM` (a
+    time such as `10 AM` stays text). A code-like word in the label (`12AB`, `12 AB`, a code before the label) stays label text, and a whole number is
+    money only when it lands in an amount column, as for any whole number.
+  - **Never money:** a percentage (`8.25%`), a number joined to or followed by a unit word (`2.31 lb`, `10.312 GAL`; weight and volume lines are
+    [below](#receipt-and-invoice-lines-from-the-printed-columns)), a date, a phone number, an amount printed inside the label outside every amount column
+    (`T = GA TAX 7.75000 on $12.99 1.01`: `$12.99`).
+  - **Lines under a row.** A line directly under a row (within two and a half font sizes) with no amount in an amount column joins that row's label and
+    citations: a wrapped label, or a **side line** (`No onions`), whether or not it is printed further right. A line printed further right under a row that
+    has its own amount in an amount column (`+ Cheese 1.00`) is a row of its own. A **count line** (`10 @ 4.19 ea`, `2 @ 1.50`, `3 x 0.99 EA`; `@`, `x` or `×`,
+    then `ea`, `ea.`, `each` or `/ea`) gives its row the quantity and the unit price, a **weight line** (`2.31 lb @ 0.59/lb`: units `lb`, `lbs`, `kg`, `g`,
+    `oz`, the price per the same unit) the weight, its unit and the price per weight, and a **volume line** (`10.312 gal @ 3.499/gal`: units `gal`,
+    `gallon(s)`, `l`, `ltr`, `litre(s)`, `liter(s)`) a fuel line's volume and price, when count × price (weight × price per weight) rounded half up makes the
+    row's amount within one minor unit; otherwise it is an unplaced line. A **reference line** names a printed reference price under a row (`Regular Price 15.99`;
+    `regular price`, `reg price`, `reg`, `was`, `list price`, `orig`, `original price`, `compare at`) and is never money. A line joined to a row cites its own
+    printed words, so Find on an item lights all of its printed lines.
+- **Summary lines.** A line whose whole label is one of these phrases and that prints an amount is an **anchor**, never an item, wherever it is printed
+  (`ANCHOR_WORDS` in `documents/item_tables.py`; whole labels, case ignored, with `$`, a colon, dot leaders, amounts, masked numbers, percentages and a `#`
+  with its number taken out). The first match in this order wins:
+  - **information** (prefix: the label starts with it): total savings, you saved, your savings, savings, item count, total items, items sold, number of items;
+  - **balance due:** balance due, remaining balance, balance remaining;
+  - **tender** (prefix): visa, mastercard, master card, amex, american express, discover, debit, credit, credit card, cash, change, change due, gift card, ebt,
+    snap, paid with, amount paid, paid, payment, payments, deposit, deposits, tendered (a masked card number such as `VISA ****4821` follows the card name);
+  - **tip:** tip, tips, tip amount;
+  - **gratuity:** gratuity, service charge, auto gratuity, included gratuity;
+  - **subtotal:** subtotal, sub total, sub-total, merchandise subtotal, items subtotal, item subtotal, order subtotal;
+  - **tax:** tax, taxes, sales tax, total tax, tax total, estimated tax, vat, gst, hst, pst, and a **coded tax line** `X = … TAX …` (`T = GA TAX 7.75000 on $12.99
+    1.01`: the code is one to three letters or digits before the `=`; the amount is the line's last, never the taxable amount in the label);
+  - **order discount** (only between the first subtotal and the first total): discount, discounts, promotion, promotions, coupon, coupons, promo, order discount;
+  - **summary charge** (only between the first subtotal and the first total): shipping, shipping & handling, shipping and handling, delivery, delivery fee, service
+    fee, handling, surcharge, fee, fees, bag fee, bottle deposit, crv, estimated shipping;
+  - **total:** total, grand total, order total, total due, amount due, invoice total, total amount.
+  Outside that span a line with such a label is not an anchor. A row printed after the
+  document's first total anchor in reading order is never an item: a line with an amount after it that is no anchor, joined line or row of another table is
+  listed apart as an **after-the-total line** (a count in the diagnose output, no row, no note). On a dining receipt a `Total` printed after a tip is still a total
+  anchor, and which total counts is the dining rule's ([money](money.md#a-dining-receipt)).
+- **Which column is what** (`finance/receipt_tables.py`; the printed numbers decide, the model decides nothing). In order: **(a)** quantity and unit price: a pair of
+  columns whose product equals a third column on every row printing all three (half up, within one minor unit) are quantity and unit price, the third is the
+  line total; **(b)** the column whose signed amounts add up to the **subtotal**: the printed one (or the printed one plus an order discount the subtotal has
+  already taken off), else the subtotal worked out from the printed values (total − tax − tip − gratuity − summary charges + order discount) when the total is
+  printed; for an invoice the invoice subtotal, else the invoice total − tax − summary charges + discount; **(c)** headings break a tie and are the only guide
+  when (a) and (b) decide nothing; **(d)** one amount column is the line total. Which of a quantity and unit price pair is which: the column printing whole numbers or fewer decimals is the
+  quantity; failing that a heading; failing that the left one. Every other column is **other** and
+  never money (a "was" price, savings, points). When two columns both add up and no heading decides, the right-most is the line total and a note says so (an
+  `item_column` guess). The headings that decide, whole words, case ignored: **line total** (`total`, `amount`, `ext`, `extended`, `line total`, `sum`; `price` only
+  when it is the one money heading), **other** (`was`, `reg`, `regular`, `list`, `orig`, `original`, `savings`, `you save`, `points`, `msrp`), **quantity** (`qty`,
+  `quantity`, `count`, `units`, or `#`). A table with no item column (a savings summary, a points table, a delivery schedule) is an **other table** and gives
+  no lines.
+- **A line total worked out.** When an item table prints a quantity and a unit price but no line total column, and the printed amounts do not add up to the
+  subtotal but quantity × unit price, half up, of every row adds up to it exactly, each row's line total is that product, marked worked out in its details with the
+  note "Line N: no line total is printed; worked out as Q × P = T, which with the other lines makes the subtotal S." (a `line_total_worked_out` guess on
+  every such row). Otherwise nothing is worked out: the printed amount is the line total and the item-sum check judges it. Money is never worked out any other way.
+- **Money off.** A row printed with a minus (leading or trailing, `0.50-`), parentheses or `CR`, or an unsigned row whose label starts with `coupon`,
+  `discount`, `savings`, `you saved`, `instant savings`, `promo` or `markdown`, is money off and its amount is negative; an explicit `+` or `DR` is an amount
+  as printed. Where the money off goes is the model's answer as before (a row of its own, or the item's `discount`), with the amount from the print; a row the model
+  calls an item but the print marks money off is recorded as money off with the note ""X" is printed as money off, so it was recorded as money off." (an
+  invoice's, as a `credit` line). A returned item keeps its own rule ([money](money.md#returns)).
+- **Unit prices.** A unit price with more decimals than the currency allows (`0.085`, `3.459`) is kept exactly as printed text in the item's details and
+  its `unit_price_minor` is that price rounded half up; the product check uses the printed price.
+- **Summary amounts** come from their anchors: the subtotal, tax, tip, gratuity, order discount and total; an invoice's invoice subtotal, invoice tax, invoice
+  total, payments received and balance due; each coded tax line's amount; each tender's amount (its type and last four are the model's, kept only when printed).
+  When one kind prints more than one different value, the first on the document's first page in reading order is used with a note naming the others. On a dining
+  receipt the total and tip are decided by the dining rule from the printed lines, as before; the anchors do not override it. Else the model's value with the
+  citation checks.
+- **Summary charges** (shipping, handling, a bag fee) are recorded as an item of their own, described by the printed label, marked as a summary charge in its
+  details; it is never part of the item-lines-to-subtotal check and is added in the total check ([money](money.md#item-categories-and-splits)).
+- **Nothing dropped silently.** Every line on a text page that holds a label and an amount is an item row, an anchor, a row of another table, a joined line, an
+  after-the-total line or an **unplaced line**, listed in a note: "Page N: a printed line wasn't placed in any column, so it wasn't recorded: "…"" (a note, not a
+  review reason). A page with an item table lists the unplaced lines of that page; a page with no item table lists none. A row the model did not classify is
+  still recorded with its printed label and no category of its own, with the note "Page N: the printed item line "X" wasn't classified, so it was recorded with
+  its printed name." (an `unclassified_row` guess). A model line citing an anchor or a total ("Subtotal") is left out with a note; a model line citing no
+  engine row keeps its amount only when that amount is printed in the line it cites.
+- **Failure.** If the engine raises, the whole receipt or invoice is read like a photographed one with the note "The item lines couldn't be read from the printed
+  columns, so the reading's amounts were used; check them." (logged by class and run id, never with document text); in a file of several, every part is read that
+  way and the split is unchanged. A page with no item table adds its own note (above) and no review reason.
+- **Several receipts in one file** are split as before (the model's `ReceiptStarts`, page and region breaks, the split note until confirmed, your own split
+  winning). The engine reads the file once; each part is read on its own lines, with the rows, anchors and tables that lie in it (a table a split cuts gives each
+  part its own rows), its own checks and kind. A page whose first label-and-amount line is an item row starts a new receipt for the engine.
+- **Invoices.** A text-PDF invoice is read by this engine in place of the bill engine: its item table gives the goods and service lines (description, quantity,
+  unit price and amount from the cells), and its **tax** (a `tax_fee` line), **summary charges** (`other` lines) and **order discount** (a `credit` line) are lines
+  of the invoice too, their amounts from their anchors, in printed order, so its lines still add up to the invoice total. Payments received are the tender anchors
+  labelled `amount paid`, `paid`, `payment`, `payments`, `deposit` or `deposits`; several distinct values add up. The invoice keys (invoice number, invoice date)
+  and its due date come from the model's summary; invoice amounts come from the anchors. The checks are in [money](money.md#bills-and-their-lines).
+- **A file of several invoices is split.** A file that prints an invoice-number key line anywhere (a line starting `invoice number`, `invoice no.`, `invoice no` or
+  `invoice #` directly followed by its value) is split by the bill rule ([above](#several-bills-in-one-file)) with two more keys after `account`: **invoice
+  number** (the first word of the value, compared without case) and **invoice date** (`invoice date`, read like a statement date). A part's own amount due is
+  its invoice **total** or **balance due** anchor. When every part reads as an invoice, each is recorded as its own invoice (segment 0, 1, …) with the split
+  note of bills ("Split from a file holding several bills": no review for a certain split; the uncertain-boundary reasons for the rest); a file mixing invoices
+  with other bills is read as one document with the note "A part of this file is an invoice, so the file was read as one document." When no part reads as an
+  invoice, the invoice keys did not matter and the file is split by the plain bill rule. Two invoices never match as duplicates.
+- **What the engine adds and does not add.** No model or network call. No review reason of its own: a receipt or invoice goes to review only when today's checks
+  fail after the best choices ([money](money.md#item-categories-and-splits)), when a kept correction is held ([money](money.md#reading-a-statement-or-receipt-again))
+  or when an invoice split is uncertain. The anchoring notes ("… has no unambiguous native source column", "N native table row(s) were not accounted for", "A row
+  cites several native table rows") are not raised on a page the engine reads. Notes and guesses are kept in the record's `details`, shown with it, and only on a
+  receipt or invoice with a text page read by this engine.
+- **Evidence.** Every copied amount cites its printed words (a coded tax line cites its own amount, not the taxable amount in its label), and a row with a joined
+  side, wrapped, count, weight or reference line cites every line. Find on an item, on a tax line and on the total lights the printed amount.
+- **Reading again.** `EXTRACTION_VERSION` is `typed-extraction-v59-receipt-engine`: a receipt or invoice read by an older version is read again on **Extract again**;
+  one you confirmed or rejected is never rewritten. The same reading gives the same items, amounts, anchors, guesses, notes, evidence and split.
+- **Checking it on a real receipt.** `python scripts/statement_diagnose.py "<receipt or invoice PDF>" receipt` prints the engine's shapes and counts only (no model).
+  Its first line names the temporary folder it read into, which is deleted at the end. Per page it lists the item tables (each column's edges and zone as a
+  percentage of the page width, its kind and role, and how the role was decided), counts of rows, joined lines by kind (wrap, side, count, weight, volume,
+  reference), anchors by kind, other tables, after-the-total lines and unplaced lines; the guesses by kind; and, for a file with an invoice-number key line,
+  `N invoices: pages …`. It never prints a label, heading word, amount, date, product code or card digit, so its output can be pasted anywhere. It answers how many of
+  your receipts are text PDFs, and of which shape.
+- **The generator.** `evals/receipt_pdf_layouts.py make(seed, index)` draws one receipt or invoice file's pages and its expected items, summary amounts and split from its
+  own inputs, varying kind (POS slip, online order, dining order, fuel, invoice), headings, codes, marks, quantity and unit price columns with and without a line total,
+  a was column, count, weight, volume and reference lines, side lines, money off, tax lines, tip and gratuity, summary charges, an order discount, tenders, a
+  subtotal printed or not, two pages, one or two receipts a file, whole-number currencies and one to three invoices a file.
+  `tests/test_receipt_engine_generator.py` records 120 files of the fixed seed through the real services (`local_model` stubs) and reads each with the engine
+  alone; it takes about five minutes ([evals](evals.md#the-two-table-readers) describes the five of them in the eval corpus).
+- **Known limits.**
+  - Photographed and scanned receipts and invoices, combined images, decimal-comma amounts and a text page with no item table are read as before.
+  - A receipt with neither a subtotal nor a tax line, or with money off and no subtotal, has no cross-check, so it waits in To check under today's rules.
+  - The words above are a fixed list; a summary line the list does not name is an unplaced line, and a heading it does not know only ties the roles.
+  - A quantity-and-price table with no line total column whose printed amounts and products both fail to add up to the subtotal is read with the printed amount as
+    the line total, and the item-sum check sends it to review.
+  - Accuracy on real receipts is unmeasured: [open work](open-work.md#pdf-table-engine).
 
 ### Model runs, queues and cancellation
 

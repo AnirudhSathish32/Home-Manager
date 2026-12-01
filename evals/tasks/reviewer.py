@@ -73,7 +73,8 @@ def plant(found, kind, document):
 
 def cases():
     # A return's answers are signed and its print is not, so the planted amounts would not be printed.
-    receipts = [document for document in documents() if document["document_type"] == "receipt" and len(document["rows"]) >= 2 and "return" not in document["tags"]]
+    receipts = [document for document in documents() if document["document_type"] == "receipt" and len(document["rows"]) >= 2 and "return" not in document["tags"]
+                and "aligned" not in document["tags"]]  # An aligned text-PDF receipt prints no date to cite.
     out = []
     for index, document in enumerate(receipts):
         kind = PLANTS[index % len(PLANTS)]
