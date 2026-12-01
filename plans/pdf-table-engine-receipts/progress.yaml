@@ -188,4 +188,18 @@ slices:
       row shape a lone whole number for `601 T`, leaving the tokens for mark_of. Marks exclude NEVER_MARKS and AM/PM. Negative
       tests: `12AB`, `12 AB`, `10 AM`, a code before the label. The generator's xfail mechanism is deleted; SC-166 has zero misses.
       SL-11 docs must say the item engine reads a whole number followed by a mark.
-  SL-11: {status: todo}
+  SL-11:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: ed1baf6
+    end_head: 13e0ddc  # code 709f140, handoff 13e0ddc
+    verification: >-
+      Orchestrator rerun 2026-12-01: test_evals + test_eval_tasks + test_sampling 86 passed; evals.synthetic writes 64 cases;
+      ruff clean; plan hash matches; no protected files touched.
+    notes: >-
+      Deviations for code review, no contract value changed: evals/tasks/{decisions,interpretation,reviewer}.py skip "aligned"
+      documents (the new receipts print no date; case lists unchanged); two test_evals filters narrowed to the bill generator's
+      six (created[53:59]); the plan's `receipt_tables` function is `receipt_table_readers` (name clash with the finance module);
+      invoices are `bill` eval cases (no invoice type); RC-ONLINE's eval file prints no summary charge because the eval's receipt
+      arithmetic check does not know summary charges (INV-TEXT has one). First 59 cases pinned by hash.
