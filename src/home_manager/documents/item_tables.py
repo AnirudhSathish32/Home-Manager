@@ -21,6 +21,7 @@ first label-and-amount line is an item row starts a new receipt (decision D-SL1,
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import combinations
 import re
 from statistics import median
 
@@ -356,22 +357,28 @@ class Page:
     lines: list
     klass: dict  # line index -> [class, data]
     segment: int = 0
+    owned: set | None = None  # The indexes of the lines a part reading keeps (`read(result, keep)`); None keeps every line.
 
 
-def settle(pages):
+def settle(pages, anchored=frozenset()):
     """The document-level rules of P3: which receipt each page belongs to, the positional anchor kinds (OD-4) and the lines after a total (D-P2).
     A total anchor closes the receipt: the label-and-amount lines after it on its page are `after_total`; a page whose first row-or-anchor line is an item row
-    starts a new receipt (D-SL1)."""
+    starts a new receipt (D-SL1). A part reading (`Page.owned`) settles on its own lines alone: another part's total closes nothing in it (FR-167); a positional
+    anchor the whole file's settling kept (`anchored`: its (page, line index)) stays one in the part, as it was when the parts' split was made."""
     segment, closed = 0, False
+    ours = lambda page, index: page.owned is None or index in page.owned  # noqa: E731
     for page in pages:
-        first = next((name for index in sorted(page.klass) for name in [page.klass[index][0]] if name in ("anchor", "row")), None)
+        if page.owned is not None and not page.owned:  # None of this page is the part's: a receipt of its own, as far as the part goes.
+            page.segment = -page.number
+            continue
+        first = next((name for index in sorted(page.klass) if ours(page, index) for name in [page.klass[index][0]] if name in ("anchor", "row")), None)
         if closed and first == "row":
             segment, closed = segment + 1, False
         page.segment = segment
-        closed = closed or any(name == "anchor" and data[0] == "total" for name, data in page.klass.values())
+        closed = closed or any(name == "anchor" and data[0] == "total" for index, (name, data) in page.klass.items() if ours(page, index))
     for number in {page.segment for page in pages}:
         group = [page for page in pages if page.segment == number]
-        events = [(page.number, index, page.klass[index]) for page in group for index in sorted(page.klass)]
+        events = [(page.number, index, page.klass[index]) for page in group for index in sorted(page.klass) if ours(page, index)]
         position = {(page, index): order for order, (page, index, _) in enumerate(events)}
 
         def first_of(kind, events=events, position=position):
@@ -388,7 +395,7 @@ def settle(pages):
                     valid = subtotal < here
                 else:
                     valid = not any(other == "row" and here < position[(p, i)] < total for p, i, (other, _) in events)
-                if not valid:
+                if not valid and (page, index) not in anchored:
                     entry[0], entry[1] = _row_or_text(next(item for item in group if item.number == page).lines[index])
         total = first_of("total")  # Positional kinds that became rows are not totals; recomputed for the lines after the total.
         if total is not None:
@@ -487,6 +494,27 @@ def mark_of(view, line, cell):
     return None, []
 
 
+def number_of(token):
+    """The exact value of an amount or integer token, None when its word is unreadable."""
+    return Decimal(token.value) if token.kind == "integer" else token.value[0]
+
+
+def proven_rates(cells, assigned):
+    """The two lone cells of a row (printed in no column: no heading, and no other row aligned with them) that are its quantity and its unit price, else None. Only
+    the product proves it (FR-156 a without headings, CR1-3): quantity × unit price, rounded half up to the decimal places the row's line total prints, equals an
+    amount the row prints in a column, and no other pair of lone cells and column amounts does. `assigned`: the ids of the row's cells that sit in a column."""
+    lone = [cell for cell in cells if id(cell) not in assigned and (number_of(cell.token) or 0) > 0]
+    totals = [cell for cell in cells if id(cell) in assigned and (number_of(cell.token) or 0) > 0]
+    found = []
+    for first, second in combinations(lone, 2):
+        product = number_of(first.token) * number_of(second.token)
+        for total in totals:
+            target = number_of(total.token)
+            if product.quantize(Decimal(1).scaleb(min(target.as_tuple().exponent, 0)), ROUND_HALF_UP) == target:
+                found.append((first, second))
+    return found[0] if len(found) == 1 else None
+
+
 def read_page(page, previous, made, serial, anchors, after_total):
     """One page: its anchors, after-total lines, tables and unplaced lines. Returns (tables still open, the page's unplaced lines)."""
     number, view, lines, klass = page.number, page.view, page.lines, page.klass
@@ -518,6 +546,13 @@ def read_page(page, previous, made, serial, anchors, after_total):
         gid = len(groups)
         groups[gid] = group_of(entries, local, alignment)
         group_of_cell.update({id(flat[item][1]): gid for item in local})
+    for line in rows:  # A quantity and a unit price printed with no heading and no row aligned with them: a column each, when the row's own product proves it.
+        cells = [cell for cell in klass[line.index][1][2] if cell.kind in ("amount", "integer")]
+        assigned = {id(cell) for cell in cells if group_of_cell.get(id(cell)) is not None or inside(cell, groups) is not None}
+        for cell in proven_rates(cells, assigned) or ():
+            gid = len(groups)
+            groups[gid] = group_of([(cell.token, 0)], [0], ALIGNMENTS[0])
+            group_of_cell[id(cell)] = gid
     slots = {}
     for line in rows:
         placed, stray = {}, []
@@ -667,8 +702,10 @@ def join_line(view, line, name, data, entry, line_id):
     return Joined(name, line_id, word_ids, text, weight=weight, unit=data["unit"], price=price_of(data["price"]))
 
 
-def read(result):
-    """Read a saved reading (`PDFResult`) into its item tables. Only `embedded_text` pages with a saved layout are read."""
+def read(result, keep=None):
+    """Read a saved reading (`PDFResult`) into its item tables. Only `embedded_text` pages with a saved layout are read. keep: a function of a saved layout line
+    id, for the reading of one part of a file (FR-167): totals and the lines after them are settled on the lines it keeps alone (the rows and columns are still
+    found on the whole page), and a page with none of its lines is read (the tables keep their ids) but closes nothing and continues no table into or out of the part."""
     pages, views, line_pages = [], {}, {}
     for page in result.pages:
         if page.method != "embedded_text" or page.layout is None:
@@ -680,9 +717,16 @@ def read(result):
         for line in lines:
             klass[line.index] = list(classify(line, above))
             above = klass[line.index][0]
-        pages.append(Page(page.number, view, lines, klass))
+        owned = None if keep is None else {line.index for line in lines if any(keep(line_id) for line_id in view.lines([word.id for word in line.words]))}
         line_pages.update({line.id: page.number for line in page.layout.lines})
-    settle([page for page in pages if page is not None])
+        pages.append(Page(page.number, view, lines, klass, owned=owned))
+    if keep is not None:  # The positional anchors the whole file keeps (settled on copies), for the part's own settling.
+        whole = [Page(page.number, page.view, page.lines, {index: list(entry) for index, entry in page.klass.items()}) for page in pages if page is not None]
+        settle(whole)
+        anchored = {(page.number, index) for page in whole for index, (name, data) in page.klass.items() if name == "anchor" and data[0] in POSITIONAL}
+    else:
+        anchored = frozenset()
+    settle([page for page in pages if page is not None], anchored)
     made, previous, anchors, unplaced_by_page, after_total, serial = [], [], [], {}, [], [0]
     segment = None
     for page in pages:

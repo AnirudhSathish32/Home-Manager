@@ -3212,9 +3212,11 @@ class Ledger:
         state = self.line_state(db, receipt_id)
         receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
         currency, noun = receipt["currency"], "bill" if receipt["document_kind"] == "bill" else "receipt"
-        # A return's lines are signed after this reading is stored (set_receipt_direction), so its amounts are compared as printed, without the sign.
-        flat = (lambda minor: abs(minor) if minor is not None else None) if self.effective_receipt_direction(db, receipt) == "return" else (lambda minor: minor)  # noqa: E731
         printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
+        # A whole return's lines are signed after this reading is stored (set_receipt_direction), so only then are its amounts compared as printed,
+        # without the sign. An exchange (lines of both signs) keeps each line's own sign: a purchase's correction never fits a returned item (FR-170).
+        whole_return = self.effective_receipt_direction(db, receipt) == "return" and len({minor < 0 for minor in printed.values() if minor}) <= 1
+        flat = (lambda minor: abs(minor) if minor is not None else None) if whole_return else (lambda minor: minor)  # noqa: E731
         if found:
             state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None}  # This reading's own amounts (FR-119).
         plain = lambda minor: money(minor, currency)["decimal"] if minor is not None else "no amount"  # noqa: E731

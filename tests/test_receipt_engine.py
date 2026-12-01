@@ -806,6 +806,31 @@ def test_sc154_step3_a_printed_line_total_column_means_nothing_is_worked_out(rea
     assert items_of(reader, "RC-ONLINE").worked == {} and items_of(reader, "ONLINE-BADTOTAL").worked == {}
 
 
+def rate_pages(muffin, total="12.06"):
+    """RC-SMALL-RATE's shape with no heading (CR1-3): COFFEE 4.50, then `muffin`, a list of (x, text) cells printed after the label MUFFIN, the last at r 520."""
+    found = rf.left(780, "SYNTH CAFE") + rf.amounts_at(744, "COFFEE", (rf.R, "4.50")) + rf.row_items(728, [(40, "MUFFIN"), *[(x, text, True) for x, text in muffin]])
+    return [rf.page_of(found + rf.amounts_at(704, "SUBTOTAL", (rf.R, "11.42")) + rf.amounts_at(688, "TAX", (rf.R, "0.64")) + rf.amounts_at(672, "TOTAL", (rf.R, total)))]
+
+
+def test_cr1_3_a_heading_free_quantity_and_unit_price_are_columns_when_their_product_is_the_line_total(reader):
+    items = items_of(reader, rf.RECORD_FIXTURES["RC-SMALL-RATE"]())  # 2 × 3.459 = 6.918 → 6.92, printed in the row's Total column.
+    assert role_list(items) == ["quantity", "unit_price", "line_total"] and items.roles[0].decided_by == "product" and items.guesses == [] and items.worked == {}
+    assert column_texts(items, "quantity") == ["2"] and column_texts(items, "unit_price") == ["3.459"] and column_texts(items, "line_total") == ["4.50", "6.92"]
+    assert [row.stray for row in items.reading.tables[0].rows] == [[], []] and items.reading.unplaced == []
+
+
+def test_cr1_3_without_the_proof_the_lone_numbers_stay_unread(reader):
+    items = decided(reader, rate_pages([(330, "2"), (420, "3.459"), (rf.R, "6.93")]))  # 6.918 → 6.92, not the printed 6.93.
+    assert role_list(items) == ["line_total"]
+    assert [[token.text for token in row.stray] for row in items.reading.tables[0].rows] == [[], ["2", "3.459"]]
+
+
+def test_cr1_3_two_pairs_that_fit_equally_well_prove_nothing(reader):
+    items = decided(reader, rate_pages([(300, "2"), (360, "2"), (420, "2"), (rf.R, "4.00")], total="8.50"))  # Any two of the three 2s make the 4.00.
+    assert role_list(items) == ["line_total"]
+    assert [[token.text for token in row.stray] for row in items.reading.tables[0].rows] == [[], ["2", "2", "2"]]
+
+
 def qty_pages(rows, tail):
     """A headed Qty / Price table with no Total column, then the summary lines `tail` as (label, amount)."""
     found = rf.left(780, "SYNTH SHOP") + rf.heading(760, (420, "Qty"), (rf.R, "Price"))
@@ -1005,6 +1030,34 @@ def test_sc159_engine_a_file_of_two_receipts_gives_each_part_its_own_rows_anchor
         assert [row.id for row in table.rows] == [f"{items.adapted[number - 1].id}-row-{n}" for n in range(1, len(rows) + 1)]
         assert anchors_of(part.reading) == anchors and part.engine_pages == {number} and [role.decided_by for role in part.roles] == ["sum"]
         assert part.reading.pages_without_tables == [] and part.reading.unplaced == []
+
+
+def stack_parts(reader, name):
+    """(the file's reading, the evidence line ids of the top part, those of the part below it) for a fixture of two regions on one page: the lower starts at its merchant line."""
+    result = reader(rf.RECORD_FIXTURES[name]())
+    ids = list(evidence_texts(result, 1))
+    texts = evidence_texts(result, 1)
+    cut = next(position for position, line in enumerate(ids) if texts[line].startswith(("SYNTH BAKERY", "Also on this order")))
+    return receipt_tables.read(result), ids[:cut], ids[cut:]
+
+
+def test_cr1_4_two_receipts_on_one_page_are_each_read_on_their_own_lines(reader):
+    items, top, bottom = stack_parts(reader, "RC-STACK")
+    [table] = items.adapted
+    assert [row.label for row in table.rows] == ["COFFEE", "MUFFIN"]  # The whole file's reading has the second receipt's rows after the first total (D-P2).
+    first, second = receipt_tables.for_lines(items, top), receipt_tables.for_lines(items, bottom)
+    assert [[row.label for row in part.adapted[0].rows] for part in (first, second)] == [["COFFEE", "MUFFIN"], ["BAGEL", "TEA"]]
+    assert [anchors_of(part.reading) for part in (first, second)] == [[("subtotal", "7.75"), ("tax", "0.64"), ("total", "8.39")], [("subtotal", "5.00"), ("tax", "0.40"), ("total", "5.40")]]
+    assert [part.engine_pages for part in (first, second)] == [{1}, {1}] and [part.reading.pages_without_tables for part in (first, second)] == [[], []]
+    assert [part.reading.after_total for part in (first, second)] == [[], []] and [[role.decided_by for role in part.roles] for part in (first, second)] == [["sum"], ["sum"]]
+
+
+def test_cr1_4_a_part_with_no_row_of_its_own_gets_the_pages_no_table_note(reader):
+    items, top, bottom = stack_parts(reader, "RC-STACK-PROSE")
+    first, second = receipt_tables.for_lines(items, top), receipt_tables.for_lines(items, bottom)
+    assert [row.label for row in first.adapted[0].rows] == ["COFFEE", "MUFFIN"] and first.reading.pages_without_tables == []
+    assert second.adapted == [] and second.engine_pages == set() and second.reading.pages_without_tables == [1]  # FR-164: it is read like a photographed receipt.
+    assert anchors_of(second.reading) == [("subtotal", "8.75"), ("tax", "0.64"), ("total", "9.39")]
 
 
 def test_for_lines_judges_each_part_on_its_own_anchors_so_two_worked_out_receipts_number_their_lines_from_one(reader):

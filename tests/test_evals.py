@@ -138,6 +138,15 @@ def test_arithmetic_checks_the_models_own_numbers():
     assert arithmetic("receipt", {**receipt, "total_minor": 2300}) is False
     assert arithmetic("receipt", {**receipt, "items": [{"line_total_minor": 1200}]}) is False
     assert arithmetic("receipt", {"total_minor": 600, "items": []}) is None  # A total alone: nothing to add up.
+    # CR1-7: a summary charge is printed outside the subtotal and added to the total, an order discount comes off whichever the print says (as the app checks it).
+    charged = {"subtotal_minor": 1000, "tax_minor": None, "tip_minor": None, "total_minor": 1500, "items": [{"line_total_minor": 1000}, {"line_total_minor": 500, "details": {"summary_charge": {}}}]}
+    assert arithmetic("receipt", charged) is True
+    assert arithmetic("receipt", {**charged, "total_minor": 1000}) is False and arithmetic("receipt", {**charged, "subtotal_minor": 1500}) is False
+    assert arithmetic("receipt", {**charged, "items": [{"line_total_minor": 1000}, {"line_total_minor": 500}]}) is False  # Unmarked, the 500 is a line of the subtotal.
+    assert arithmetic("receipt", {**charged, "discount_minor": 300, "total_minor": 1200}) is True  # 1000 + 500 - 300, the discount printed after the subtotal.
+    inside = {**charged, "discount_minor": 300, "items": [{"line_total_minor": 1300}, {"line_total_minor": 500, "details": {"summary_charge": {}}}]}
+    assert arithmetic("receipt", inside) is True  # The subtotal already has it off: the lines (1300) less it make 1000, and 1000 + 500 = 1500.
+    assert arithmetic("receipt", {**inside, "total_minor": 1200}) is False
     bank = {"opening_balance_minor": 1000, "closing_balance_minor": 1500, "transactions": [{"amount_minor": -500}, {"amount_minor": 1000}]}
     assert arithmetic("bank_statement", bank) is True and arithmetic("bank_statement", {**bank, "closing_balance_minor": 1400}) is False
     card = {"previous_balance_minor": 1000, "statement_balance_minor": 1300, "transactions": [{"amount_minor": -1300}, {"amount_minor": 1000}]}
@@ -550,6 +559,8 @@ def test_pay_stub_aligned_files_are_added_after_the_existing_documents_and_chang
     assert any(line in ("Gross Pay", "Taxes", "Deductions", "Net Pay") for line in added[2]["lines"])  # The summary box.
     assert any(row["current_minor"] is None and row["ytd_minor"] for row in added[3]["rows"])  # A year-to-date-only row.
     assert [len(document["stubs"] or []) for document in added] == [0, 0, 0, 0, 3] and len({stub["fields"]["pay_date"] for stub in added[4]["stubs"]}) == 3
+    assert [document["charges"] for document in added] == [[], [3], [], [], []] and added[1]["rows"][3]["description"] == "Handling"  # CR1-7: RC-ONLINE's summary charge is back.
+    assert sum(row["line_total_minor"] for row in added[1]["rows"][:3]) == added[1]["fields"]["subtotal_minor"] and added[1]["rows"][3]["line_total_minor"] == 144
     assert added[4]["stubs"][0]["fields"] == added[4]["fields"] and added[4]["stubs"][0]["rows"] == added[4]["rows"]
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
@@ -601,7 +612,8 @@ def test_every_synthetic_answer_is_printed_and_adds_up():
         missing = [value for value in amounts if money(abs(value), exponent) not in text]
         assert not missing, (document["lines"][0], missing)
         assert document["fields"]["currency"] in text
-        record = {**document["fields"], key: document["rows"]}
+        rows = [{**row, "details": {"summary_charge": {}}} if number in document["charges"] else row for number, row in enumerate(document["rows"])]  # The app marks a charge so.
+        record = {**document["fields"], key: rows}
         expected = None if "no_items" in document["tags"] else True
         assert arithmetic(kind, record) is expected, document["lines"][0]
         Answers(document_type=kind, fields={name: {"value": value, "state": "correct"} for name, value in document["fields"].items()},

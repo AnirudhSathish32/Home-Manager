@@ -39,8 +39,9 @@ KIND_FORMS = {"dining": "ReceiptDiningSummary", "grocery": "ReceiptGrocerySummar
 
 
 def flat_receipts():
-    """The corpus's two text-PDF receipts, in corpus order (evals/synthetic.py: `source="pdf"`, no `layout`)."""
-    found = [document for document in synthetic.documents() if document["document_type"] == "receipt" and document["source"] == "pdf"]
+    """The corpus's two flat text-PDF receipts, in corpus order (evals/synthetic.py: `source="pdf"`, no `layout`, not tagged "aligned"; the aligned receipts come after them)."""
+    found = [document for document in synthetic.documents()
+             if document["document_type"] == "receipt" and document["source"] == "pdf" and not document["layout"] and "aligned" not in document["tags"]]
     assert len(found) == 2, len(found)
     return found
 

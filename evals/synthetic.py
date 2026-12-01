@@ -77,7 +77,7 @@ BILL_FILES = (
 TOTAL_BILL_FILES = ((5, {**BILL_BASE, "account_line": "name", "due_now": "alone"}),)
 # The five aligned-column receipt and invoice files (specs/pdf-table-engine-receipts FR-175), as (index, the generator's fixed choices): RC-GROC, a grocery slip with
 # a tax mark apart, a count line, a weight line, a reference line, two coded tax lines, a card tender and a savings line; RC-ONLINE, an online order with quantity,
-# unit price and line total columns and a card tender; RC-DINE, a dining order with a plain side line, a priced side line and a tip; INV-TEXT, an
+# unit price and line total columns, a summary charge and a card tender; RC-DINE, a dining order with a plain side line, a priced side line and a tip; INV-TEXT, an
 # invoice paid in full with a discount, a handling charge and tax; INV-MULTI, a file of three invoices. Every dimension the generator draws is fixed here (its own
 # `settle` rules still apply); the index only picks which drawn words, names and amounts print.
 RECEIPT_BASE = dict(kind="pos", heading="known1", columns="total", codes=False, mark="none", counts="none", reference=False, sides="none", off="none", tax="one",
@@ -85,7 +85,7 @@ RECEIPT_BASE = dict(kind="pos", heading="known1", columns="total", codes=False, 
                     savings=False, currency="USD", rate=False)
 RECEIPT_FILES = (
     (0, {**RECEIPT_BASE, "mark": "apart", "counts": "both", "reference": True, "tax": "coded", "tenders": "card", "savings": True}),
-    (1, {**RECEIPT_BASE, "kind": "online", "columns": "qty_price_total", "tenders": "card"}),
+    (1, {**RECEIPT_BASE, "kind": "online", "columns": "qty_price_total", "tenders": "card", "charge": True}),
     (2, {**RECEIPT_BASE, "kind": "dining", "sides": "both", "tip": "tip", "tenders": "card"}),
     (3, {**RECEIPT_BASE, "kind": "invoice", "discount": True, "charge": True}),
     (4, {**RECEIPT_BASE, "kind": "invoice", "invoices": 3}),
@@ -132,12 +132,13 @@ def random_day(rng, start=date(2026, 1, 5), end=date(2026, 9, 25)):
     return start + timedelta(days=rng.randrange((end - start).days))
 
 
-def case(document_type, lines, fields, rows, tags=(), source="png", faded=False, layout=None, stubs=None):
+def case(document_type, lines, fields, rows, tags=(), source="png", faded=False, layout=None, stubs=None, charges=()):
     """layout: positioned pages ({"items": [(x, y, text), ...]}) for a PDF whose columns are placed by position; lines are then its texts.
-    stubs: for a file of several pay stubs or bills, [{"fields": ..., "rows": ...}] one per stub or bill in file order (fields and rows are then the first's)."""
+    stubs: for a file of several pay stubs or bills, [{"fields": ..., "rows": ...}] one per stub or bill in file order (fields and rows are then the first's).
+    charges: the positions of the rows that are a receipt's summary charges (Shipping), printed outside its subtotal; the answers' rows can't carry that mark."""
     assert set(fields) == set(CRITICAL[document_type]), (document_type, set(fields) ^ set(CRITICAL[document_type]))
     return {"document_type": document_type, "lines": lines, "fields": fields, "rows": rows, "tags": list(tags), "source": source, "faded": faded,
-            "layout": layout, "stubs": stubs}
+            "layout": layout, "stubs": stubs, "charges": list(charges)}
 
 
 def receipt(rng, shop, *, count=None, items=None, charge=None, currency="USD", exponent=2, symbol="", tax_rate=825, tip=None,
@@ -350,8 +351,9 @@ def aligned_receipt(index, **choices):
         answers.append({"fields": fields, "rows": rows})
     first = answers[0]
     invoices = layout.choices["kind"] == "invoice"
+    charges = [] if invoices else [number for number, item in enumerate(layout.documents[0]["items"]) if item["charge"]]  # An invoice's lines are all lines (a bill's check).
     return case("bill" if invoices else "receipt", lines, first["fields"], first["rows"], ("aligned",), "pdf", layout=pages,
-                stubs=answers if len(answers) > 1 else None)
+                stubs=answers if len(answers) > 1 else None, charges=charges)
 
 
 def documents():

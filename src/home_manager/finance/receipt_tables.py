@@ -86,6 +86,8 @@ class ItemTables:
     raw: item_tables.ItemReading | None = None  # What the reader found before any role was decided: `for_lines` decides again on a part of it.
     base: dict = field(default_factory=dict)  # Table id to its adapted table before roles (`for_lines` gives each part its own rows and roles).
     currency: str | None = None
+    evidence: object = None  # The saved reading `read` was given: `for_lines` reads a part of it again on the part's own lines (FR-167).
+    maps: dict = field(default_factory=dict)  # Page number to its `PageMap`, for adapting a part's own tables.
 
 
 # --- Numbers and signs (FR-157) --------------------------------------------------------------------------------------------
@@ -437,7 +439,7 @@ def read(evidence, currency=None):
     lines_of, line_pages = evidence_index(evidence)
     maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
     base = {table.id: made for table in raw.tables if (made := adapt_base(table, maps)) is not None}
-    return build(raw, base, lines_of, line_pages, currency)
+    return replace(build(raw, base, lines_of, line_pages, currency), evidence=evidence, maps=maps)
 
 
 def for_lines(items, line_ids, currency=None):
@@ -446,18 +448,25 @@ def for_lines(items, line_ids, currency=None):
     its own rows (FR-167). `currency` None keeps the one `read` was given."""
     ids = set(line_ids)
     mine = lambda *layout: any(items.lines_of.get(line, line) in ids for line in layout)  # noqa: E731
-    raw = items.raw
+    raw, base = items.raw, items.base
+    if items.evidence is not None:  # The part is read on its own lines: its total closes its receipt, another part's never does (FR-167).
+        raw = item_tables.read(items.evidence, mine)
+        base = {table.id: made for table in raw.tables if (made := adapt_base(table, items.maps)) is not None}
     tables = []
     for table in raw.tables:
         rows = [row for row in table.rows if mine(*(line for line in row.line_ids if line not in {item.line_id for item in row.joined}))]
         if rows:
             tables.append(replace(table, rows=rows, pages=sorted({row.page for row in rows})))
     pages = {page for page in (page_number(line_id) for line_id in ids) if page is not None}
+    read_pages = set(raw.line_pages.values())
+    held = {page for table in tables for page in table.pages}
     part = replace(raw, tables=tables, other_tables=[table for table in raw.other_tables if any(mine(*row.line_ids) for row in table.rows)],
                    anchors=[anchor for anchor in raw.anchors if mine(anchor.line_id)], unplaced=[line for line in raw.unplaced if mine(line.line_id)],
-                   after_total=[line for line in raw.after_total if mine(line)], pages_without_tables=[page for page in sorted(raw.pages_without_tables) if page in pages],
+                   after_total=[line for line in raw.after_total if mine(line)],
+                   # A page of the part with no row of its own is a page with no item table for it, even where another part's table is printed (FR-164).
+                   pages_without_tables=sorted(page for page in pages & read_pages if page not in held),
                    line_pages={line: page for line, page in raw.line_pages.items() if mine(line)})
-    return build(part, items.base, items.lines_of, items.line_pages, items.currency if currency is None else currency)
+    return replace(build(part, base, items.lines_of, items.line_pages, items.currency if currency is None else currency), evidence=items.evidence, maps=items.maps)
 
 
 def split_anchors(items):
