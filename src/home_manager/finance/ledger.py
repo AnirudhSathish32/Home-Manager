@@ -3213,10 +3213,19 @@ class Ledger:
         receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
         currency, noun = receipt["currency"], "bill" if receipt["document_kind"] == "bill" else "receipt"
         printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
-        # A whole return's lines are signed after this reading is stored (set_receipt_direction), so only then are its amounts compared as printed,
-        # without the sign. An exchange (lines of both signs) keeps each line's own sign: a purchase's correction never fits a returned item (FR-170).
-        whole_return = self.effective_receipt_direction(db, receipt) == "return" and len({minor < 0 for minor in printed.values() if minor}) <= 1
-        flat = (lambda minor: abs(minor) if minor is not None else None) if whole_return else (lambda minor: minor)  # noqa: E731
+        # A whole return's lines are signed after this reading is stored (set_receipt_direction), so only then may an amount be compared as printed,
+        # without the sign: when this reading's lines share one sign, the receipt is a return, the previous reading was not an exchange (its stored
+        # lines and its `read` amounts do not have both signs) and the correction was not made on a bought (positive) line that now prints negative.
+        # Anywhere else each line keeps its own sign, so a purchase's correction never fits a returned item (FR-170).
+        signs = lambda amounts: {minor < 0 for minor in amounts if minor}  # noqa: E731
+        previously_mixed = len(signs(stored.values())) > 1 or len(signs(state["read"].values())) > 1
+        returned = self.effective_receipt_direction(db, receipt) == "return" and len(signs(printed.values())) <= 1 and not previously_mixed
+
+        def same(now, then):
+            if returned and now is not None and then is not None and not (then > 0 and now < 0):
+                return abs(now) == abs(then)
+            return now == then
+
         if found:
             state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None}  # This reading's own amounts (FR-119).
         plain = lambda minor: money(minor, currency)["decimal"] if minor is not None else "no amount"  # noqa: E731
@@ -3234,8 +3243,8 @@ class Ledger:
                 state["amounts"][str(item["id"])] = before if found_chain else stored.get(position)
             remembered = state["amounts"][str(item["id"])]
             now_prints = printed.get(position)
-            fits = position in printed and (flat(now_prints) == flat(remembered) or (
-                name == "price" and flat(now_prints) == flat(to_minor(item["value"], currency) if item["value"] is not None else None)))
+            fits = position in printed and (same(now_prints, remembered) or (
+                name == "price" and same(now_prints, to_minor(item["value"], currency) if item["value"] is not None else None)))
             if fits:
                 continue
             skipped.add(item["id"])

@@ -360,13 +360,15 @@ class Page:
     owned: set | None = None  # The indexes of the lines a part reading keeps (`read(result, keep)`); None keeps every line.
 
 
-def settle(pages, anchored=frozenset()):
+def settle(pages):
     """The document-level rules of P3: which receipt each page belongs to, the positional anchor kinds (OD-4) and the lines after a total (D-P2).
     A total anchor closes the receipt: the label-and-amount lines after it on its page are `after_total`; a page whose first row-or-anchor line is an item row
-    starts a new receipt (D-SL1). A part reading (`Page.owned`) settles on its own lines alone: another part's total closes nothing in it (FR-167); a positional
-    anchor the whole file's settling kept (`anchored`: its (page, line index)) stays one in the part, as it was when the parts' split was made."""
+    starts a new receipt (D-SL1). A part reading (`Page.owned`) settles on its own lines alone: another part's total closes nothing in it, and its positional
+    anchors are decided on its own subtotal, total and order, never on the whole file's (FR-167). A part with a subtotal and no total (its total lies in the next
+    part, as an invoice's page 2 does when the page after it prints the amount due) keeps the positional anchors printed after its subtotal."""
     segment, closed = 0, False
     ours = lambda page, index: page.owned is None or index in page.owned  # noqa: E731
+    part = any(page.owned is not None for page in pages)
     for page in pages:
         if page.owned is not None and not page.owned:  # None of this page is the part's: a receipt of its own, as far as the part goes.
             page.segment = -page.number
@@ -389,13 +391,15 @@ def settle(pages, anchored=frozenset()):
             name, data = entry
             here = position[(page, index)]
             if name == "anchor" and data[0] in POSITIONAL:
-                if total is None or here > total:
+                if total is None:
+                    valid = part and subtotal is not None and subtotal < here
+                elif here > total:
                     valid = False
                 elif subtotal is not None and subtotal < total:
                     valid = subtotal < here
                 else:
                     valid = not any(other == "row" and here < position[(p, i)] < total for p, i, (other, _) in events)
-                if not valid and (page, index) not in anchored:
+                if not valid:
                     entry[0], entry[1] = _row_or_text(next(item for item in group if item.number == page).lines[index])
         total = first_of("total")  # Positional kinds that became rows are not totals; recomputed for the lines after the total.
         if total is not None:
@@ -702,31 +706,41 @@ def join_line(view, line, name, data, entry, line_id):
     return Joined(name, line_id, word_ids, text, weight=weight, unit=data["unit"], price=price_of(data["price"]))
 
 
-def read(result, keep=None):
-    """Read a saved reading (`PDFResult`) into its item tables. Only `embedded_text` pages with a saved layout are read. keep: a function of a saved layout line
-    id, for the reading of one part of a file (FR-167): totals and the lines after them are settled on the lines it keeps alone (the rows and columns are still
-    found on the whole page), and a page with none of its lines is read (the tables keep their ids) but closes nothing and continues no table into or out of the part."""
-    pages, views, line_pages = [], {}, {}
+def prepare(result):
+    """The pages of a saved reading tokenized and each line classified, once: (page number, view, lines, line index -> [class, data]) for a page the engine reads,
+    None for another. A part's reading (`read(result, keep, prepared_pages)`) takes these again instead of tokenizing its pages (FR-167: the engine reads the file once);
+    `read` copies the classes before it settles them, so one preparation serves every part."""
+    pages = []
     for page in result.pages:
         if page.method != "embedded_text" or page.layout is None:
             pages.append(None)
             continue
-        view = views[page.number] = PageView(page.layout)
+        view = PageView(page.layout)
         lines = [prepared(view, line) for line in tokenize_page(view)]
         klass, above = {}, None
         for line in lines:
             klass[line.index] = list(classify(line, above))
             above = klass[line.index][0]
+        pages.append((page.number, view, lines, klass))
+    return pages
+
+
+def read(result, keep=None, prepared_pages=None):
+    """Read a saved reading (`PDFResult`) into its item tables. Only `embedded_text` pages with a saved layout are read. keep: a function of a saved layout line
+    id, for the reading of one part of a file (FR-167): totals and the lines after them are settled on the lines it keeps alone (the rows and columns are still
+    found on the whole page), and a page with none of its lines is read (the tables keep their ids) but closes nothing and continues no table into or out of the part.
+    prepared_pages: `prepare(result)`, when the pages were prepared already."""
+    pages, views, line_pages = [], {}, {}
+    for page, found in zip(result.pages, prepare(result) if prepared_pages is None else prepared_pages):
+        if found is None:
+            pages.append(None)
+            continue
+        number, view, lines, klass = found
+        views[number] = view
         owned = None if keep is None else {line.index for line in lines if any(keep(line_id) for line_id in view.lines([word.id for word in line.words]))}
-        line_pages.update({line.id: page.number for line in page.layout.lines})
-        pages.append(Page(page.number, view, lines, klass, owned=owned))
-    if keep is not None:  # The positional anchors the whole file keeps (settled on copies), for the part's own settling.
-        whole = [Page(page.number, page.view, page.lines, {index: list(entry) for index, entry in page.klass.items()}) for page in pages if page is not None]
-        settle(whole)
-        anchored = {(page.number, index) for page in whole for index, (name, data) in page.klass.items() if name == "anchor" and data[0] in POSITIONAL}
-    else:
-        anchored = frozenset()
-    settle([page for page in pages if page is not None], anchored)
+        line_pages.update({line.id: number for line in page.layout.lines})
+        pages.append(Page(number, view, lines, {index: list(entry) for index, entry in klass.items()}, owned=owned))
+    settle([page for page in pages if page is not None])
     made, previous, anchors, unplaced_by_page, after_total, serial = [], [], [], {}, [], [0]
     segment = None
     for page in pages:
@@ -751,4 +765,4 @@ def read(result, keep=None):
 
 
 __all__ = ["ANCHOR_WORDS", "COUNT_LINE", "MONEY_OFF_WORDS", "NOT_CODES", "PHONE", "REFERENCE_WORDS", "UNIT_WORDS", "Cell", "ItemAnchor", "ItemColumn", "ItemReading", "ItemRow",
-           "ItemTable", "Joined", "Line", "Unplaced", "read"]
+           "ItemTable", "Joined", "Line", "Unplaced", "prepare", "read"]

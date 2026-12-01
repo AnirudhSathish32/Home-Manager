@@ -88,6 +88,7 @@ class ItemTables:
     currency: str | None = None
     evidence: object = None  # The saved reading `read` was given: `for_lines` reads a part of it again on the part's own lines (FR-167).
     maps: dict = field(default_factory=dict)  # Page number to its `PageMap`, for adapting a part's own tables.
+    prepared: list | None = None  # `item_tables.prepare(evidence)`: the pages tokenized and classified once, taken again by every part (FR-167).
 
 
 # --- Numbers and signs (FR-157) --------------------------------------------------------------------------------------------
@@ -435,11 +436,12 @@ def build(raw, base, lines_of, line_pages, currency):
 def read(evidence, currency=None):
     """Read a saved PDF reading (`PDFResult`) into item tables, their column roles and Record's adapted tables. `currency` (an ISO code, None for two decimals)
     decides which whole-number columns are money (OD-9); the targets are the file's own anchors, so a file of several receipts is judged per part by `for_lines`."""
-    raw = item_tables.read(evidence)
+    prepared = item_tables.prepare(evidence)
+    raw = item_tables.read(evidence, prepared_pages=prepared)
     lines_of, line_pages = evidence_index(evidence)
     maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
     base = {table.id: made for table in raw.tables if (made := adapt_base(table, maps)) is not None}
-    return replace(build(raw, base, lines_of, line_pages, currency), evidence=evidence, maps=maps)
+    return replace(build(raw, base, lines_of, line_pages, currency), evidence=evidence, maps=maps, prepared=prepared)
 
 
 def for_lines(items, line_ids, currency=None):
@@ -450,7 +452,7 @@ def for_lines(items, line_ids, currency=None):
     mine = lambda *layout: any(items.lines_of.get(line, line) in ids for line in layout)  # noqa: E731
     raw, base = items.raw, items.base
     if items.evidence is not None:  # The part is read on its own lines: its total closes its receipt, another part's never does (FR-167).
-        raw = item_tables.read(items.evidence, mine)
+        raw = item_tables.read(items.evidence, mine, items.prepared)
         base = {table.id: made for table in raw.tables if (made := adapt_base(table, items.maps)) is not None}
     tables = []
     for table in raw.tables:
@@ -466,7 +468,7 @@ def for_lines(items, line_ids, currency=None):
                    # A page of the part with no row of its own is a page with no item table for it, even where another part's table is printed (FR-164).
                    pages_without_tables=sorted(page for page in pages & read_pages if page not in held),
                    line_pages={line: page for line, page in raw.line_pages.items() if mine(line)})
-    return replace(build(part, base, items.lines_of, items.line_pages, items.currency if currency is None else currency), evidence=items.evidence, maps=items.maps)
+    return replace(build(part, base, items.lines_of, items.line_pages, items.currency if currency is None else currency), evidence=items.evidence, maps=items.maps, prepared=items.prepared)
 
 
 def split_anchors(items):

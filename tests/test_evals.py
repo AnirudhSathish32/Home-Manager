@@ -559,8 +559,6 @@ def test_pay_stub_aligned_files_are_added_after_the_existing_documents_and_chang
     assert any(line in ("Gross Pay", "Taxes", "Deductions", "Net Pay") for line in added[2]["lines"])  # The summary box.
     assert any(row["current_minor"] is None and row["ytd_minor"] for row in added[3]["rows"])  # A year-to-date-only row.
     assert [len(document["stubs"] or []) for document in added] == [0, 0, 0, 0, 3] and len({stub["fields"]["pay_date"] for stub in added[4]["stubs"]}) == 3
-    assert [document["charges"] for document in added] == [[], [3], [], [], []] and added[1]["rows"][3]["description"] == "Handling"  # CR1-7: RC-ONLINE's summary charge is back.
-    assert sum(row["line_total_minor"] for row in added[1]["rows"][:3]) == added[1]["fields"]["subtotal_minor"] and added[1]["rows"][3]["line_total_minor"] == 144
     assert added[4]["stubs"][0]["fields"] == added[4]["fields"] and added[4]["stubs"][0]["rows"] == added[4]["rows"]
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
@@ -973,6 +971,8 @@ def test_receipt_aligned_files_are_added_after_the_existing_documents_and_change
     assert [document["fields"]["receipt_kind"] for document in added[:3]] == ["grocery", "general", "dining"]
     assert [len(document["stubs"] or []) for document in added] == [0, 0, 0, 0, 3] and len({invoice["fields"]["due_date"] for invoice in added[4]["stubs"]}) == 3
     assert added[4]["stubs"][0]["fields"] == added[4]["fields"] and added[4]["stubs"][0]["rows"] == added[4]["rows"]
+    assert [document["charges"] for document in added] == [[], [3], [], [], []] and added[1]["rows"][3]["description"] == "Handling"  # CR1-7: RC-ONLINE's summary charge is back.
+    assert sum(row["line_total_minor"] for row in added[1]["rows"][:3]) == added[1]["fields"]["subtotal_minor"] and added[1]["rows"][3]["line_total_minor"] == 144
     texts = ["\n".join(document["lines"]) for document in added]
     assert "TOTAL SAVINGS" in texts[0] and "Regular Price" in texts[0] and any(line.endswith(" ea") for line in added[0]["lines"]) and "/lb" in texts[0]
     assert all(word in texts[1] for word in ("Qty", "Price")) and "Tip" in texts[2] and all(text.count("Invoice Number") == len(document["stubs"] or [1]) for text, document in zip(texts[3:], added[3:]))

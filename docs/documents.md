@@ -1449,7 +1449,10 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   winning). The engine reads the file once; each part is then read on its own lines, with the rows, anchors and tables that lie in it (a table a split cuts gives each
   part its own rows), its own checks and kind. A part's total closes only that part: where two receipts are printed one above the other on one page and the split
   falls between them, the lower one's rows are its own items, not lines after the upper one's total, and a part left with no row of its own on a page gets that page's
-  no-table note. A page whose first label-and-amount line is an item row starts a new receipt for the engine.
+  no-table note. A part decides its own `Shipping`-like lines (the summary charges and order discounts printed between a subtotal and a total) from its own subtotal,
+  total and order, never from the whole file's: another receipt's subtotal or total on a neighbouring page makes none of them a charge here; a part with a subtotal
+  and no total of its own (the amount due is on the page after it) keeps those printed after its subtotal. The pages are tokenized and their lines classified once
+  per file and shared by every part, so the file's table ids are the same in each. A page whose first label-and-amount line is an item row starts a new receipt for the engine.
 - **Invoices.** A text-PDF invoice is read by this engine in place of the bill engine: its item table gives the goods and service lines (description, quantity,
   unit price and amount from the cells), and its **tax** (a `tax_fee` line), **summary charges** (`other` lines) and **order discount** (a `credit` line) are lines
   of the invoice too, their amounts from their anchors, in printed order, so its lines still add up to the invoice total. Payments received are the tender anchors

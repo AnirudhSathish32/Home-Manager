@@ -1060,6 +1060,47 @@ def test_cr1_4_a_part_with_no_row_of_its_own_gets_the_pages_no_table_note(reader
     assert anchors_of(second.reading) == [("subtotal", "8.75"), ("tax", "0.64"), ("total", "9.39")]
 
 
+def test_cr2_2_a_part_decides_its_positional_anchors_on_its_own_lines_not_the_whole_files(reader):
+    """FR-154, FR-167: page 1 has a subtotal and no total and page 2 a total and no subtotal, so the whole file reads them as one receipt and keeps page 2's `Shipping`
+    as a summary charge; page 2 alone is a receipt where `Shipping` comes before another item, so it is an item row."""
+    result = reader(rf.RECORD_FIXTURES["RC-CROSS"]())
+    alone = receipt_tables.read(reader(rf.RECORD_FIXTURES["RC-CROSS"]()[1:]))
+    assert [row.label for row in alone.adapted[0].rows] == ["Shipping", "Notebook"] and anchors_of(alone.reading) == [("total", "15.00")]
+    items = receipt_tables.read(result)
+    assert ("summary_charge", "5.00") in anchors_of(items.reading)  # The whole file's reading: one receipt, Shipping after its subtotal.
+    part = receipt_tables.for_lines(items, part_ids(result, 2))
+    [table] = part.adapted
+    assert [row.label for row in part.reading.tables[0].rows] == ["Shipping", "Notebook"]
+    assert [row.label for row in table.rows] == ["Shipping", "Notebook"] and anchors_of(part.reading) == [("total", "15.00")]
+    first = receipt_tables.for_lines(items, part_ids(result, 1))
+    assert [row.label for row in first.adapted[0].rows] == ["COFFEE", "MUFFIN"] and anchors_of(first.reading) == [("subtotal", "7.75")]
+
+
+def test_cr2_2_a_part_with_a_subtotal_and_no_total_keeps_the_charge_printed_after_its_subtotal(reader):
+    """SC-161 (c): INV-JOIN's page 2 prints a subtotal and shipping and no total (the amount due is on page 3), so the part of pages 1 and 2 keeps `Shipping` as a charge."""
+    result = reader("INV-JOIN")
+    items = receipt_tables.read(result)
+    part = receipt_tables.for_lines(items, [*part_ids(result, 1), *part_ids(result, 2)])
+    assert [(anchor.page, anchor.kind, anchor.token.text) for anchor in part.reading.anchors if anchor.kind == "summary_charge"] == [(1, "summary_charge", "10.00"), (2, "summary_charge", "5.00")]
+    assert [row.label for table in part.reading.tables for row in table.rows] == ["Widget A", "Install labor", "Widget A"]
+
+
+def test_cr2_4_each_page_is_tokenized_once_for_a_file_whatever_the_number_of_parts(reader, monkeypatch):
+    """FR-167: the engine reads the file once. Three pages, three parts: 3 tokenizations, not 3 for the file and 3 for each part."""
+    result = reader(rf.RECORD_FIXTURES["RC-SMALL-3P"]())
+    calls = []
+    original = item_tables.tokenize_page
+    monkeypatch.setattr(item_tables, "tokenize_page", lambda view: calls.append(view) or original(view))
+    items = receipt_tables.read(result)
+    assert len(calls) == 3
+    parts = [receipt_tables.for_lines(items, part_ids(result, number)) for number in (1, 2, 3)]
+    assert len(calls) == 3
+    assert [[row.label for row in part.adapted[0].rows] for part in parts] == [["COFFEE", "MUFFIN"]] * 3
+    assert [[table.id for table in part.reading.tables] for part in parts] == [[table.id] for table in items.reading.tables]  # The table ids stay the file's.
+    again = receipt_tables.for_lines(items, part_ids(result, 2))
+    assert len(calls) == 3 and serialized(again.reading) == serialized(parts[1].reading)
+
+
 def test_for_lines_judges_each_part_on_its_own_anchors_so_two_worked_out_receipts_number_their_lines_from_one(reader):
     pages = [*rf.FIXTURES["ONLINE-QTY"](), *rf.FIXTURES["ONLINE-QTY"]()]
     result = reader(pages)

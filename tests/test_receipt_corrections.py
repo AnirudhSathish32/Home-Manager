@@ -290,7 +290,7 @@ def exchange_outputs(order):
     from test_returns import summary_of
     return [{"document_type": "receipt", "evidence": cite(1, "TARGET"), "issuer": value("Target", 1, "TARGET"), "document_date": value("2026-09-19", 2)},
             summary_of(EXCHANGE_LINES, *EXCHANGE_SUMMARY), {"seller": value("Target", 1, "TARGET"), "seller_basis": "printed", "location": MISSING},
-            {"items": exchange_items(order)}, {"description": None, "category": None, "recurrence": None, "item_categories": [None] * 3}, {"rewards": []}]
+            {"items": exchange_items(order)}, {"description": None, "category": None, "recurrence": None, "item_categories": [None] * len(order)}, {"rewards": []}]
 
 
 def test_cr1_1_a_purchases_correction_is_held_when_a_returned_item_of_the_same_size_moves_into_its_place(tmp_path, local_model):
@@ -350,6 +350,55 @@ def test_cr1_1_a_whole_returns_correction_still_applies_when_its_lines_print_uns
         record = manager.ledger.record("receipt", receipt_id)
         assert [(item["product_code"], item["line_total_minor"]) for item in record["items"]] == [("TWL-1", -2500)]
         assert [issue for issue in record["issues"] if "wasn't applied" in issue] == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+# === Code review round 2 (CR2-1, FR-170): the previous reading was an exchange ================================================
+
+def test_cr2_1_a_purchases_correction_is_held_when_the_exchange_is_read_again_with_only_returned_lines(tmp_path, local_model):
+    """FR-170: MUG +4.50, PAN -5.00, LAMP -4.50 and the mug's code on line 1; read again with only LAMP and PAN, every line prints a negative amount, but the
+    correction was made on a bought line, so it never lands on the returned lamp that now stands at line 1."""
+    manager, doc, parse_id = transcribe(tmp_path, local_model, EXCHANGE_LINES)
+    try:
+        local_model["outputs"] = exchange_outputs(["MUG", "PAN", "LAMP"])
+        run = extract(manager, doc, parse_id)
+        assert run["status"] == "succeeded", run["error"]
+        receipt_id = run["publication"]["id"]
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["position"], item["description"], item["line_total_minor"]) for item in record["items"]] == [(1, "MUG", 450), (2, "PAN", -500), (3, "LAMP", -450)]
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "MUG-01"})
+        before = correction_rows(manager, receipt_id)
+        local_model["outputs"] = exchange_outputs(["LAMP", "PAN"])
+        again = extract(manager, doc, parse_id, force=True)
+        assert again["status"] == "succeeded" and again["publication"]["id"] == receipt_id
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["position"], item["description"], item["line_total_minor"], item["product_code"]) for item in record["items"]] == [(1, "LAMP", -450, None), (2, "PAN", -500, None)]
+        [reason] = [issue for issue in record["issues"] if "wasn't applied" in issue]  # The other reason is the item sum of the two lines left (not this correction's).
+        assert reason.startswith("Your change to line 1 (code: MUG-01) wasn't applied:") and "that line now prints -4.50, not 4.50." in reason
+        assert record["review_status"] == "needs_review" and correction_rows(manager, receipt_id) == before
+        with manager.store.connection() as db:
+            assert [tuple(row) for row in db.execute("SELECT position,description,product_code FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,))] == [
+                (1, "LAMP", None), (2, "PAN", None)]
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+def test_cr2_1_a_returned_lines_correction_is_held_when_a_bought_line_takes_its_place_in_an_exchange(tmp_path, local_model):
+    """FR-170, signed comparison across a change of exchange membership: the lamp's code (line 1, -4.50) never lands on a bought mug of the same size."""
+    manager, doc, parse_id = transcribe(tmp_path, local_model, EXCHANGE_LINES)
+    try:
+        local_model["outputs"] = exchange_outputs(["LAMP", "PAN", "MUG"])
+        receipt_id = extract(manager, doc, parse_id)["publication"]["id"]
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "LAMP-01"})
+        local_model["outputs"] = exchange_outputs(["MUG", "PAN", "LAMP"])
+        extract(manager, doc, parse_id, force=True)
+        record = manager.ledger.record("receipt", receipt_id)
+        assert [(item["description"], item["product_code"]) for item in record["items"]] == [("MUG", None), ("PAN", None), ("LAMP", None)]
+        [reason] = [issue for issue in record["issues"] if "wasn't applied" in issue]
+        assert reason.startswith("Your change to line 1 (code: LAMP-01) wasn't applied:")
         assert_ledger_healthy(manager.store)
     finally:
         manager.close()
