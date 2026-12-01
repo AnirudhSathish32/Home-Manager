@@ -314,9 +314,11 @@ def test_sc119_c_a_photographed_bill_holds_a_member_when_a_line_is_added_above_i
         assert_ledger_healthy(manager.store)
 
 
-# --- A receipt is unchanged ---------------------------------------------------------------------------------------------------------
+# --- A receipt's price correction is guarded too (FR-170) ------------------------------------------------------------------------------
 
 def test_sc119_variant_a_receipts_price_correction_still_lands_on_its_position_with_no_reason(tmp_path):
+    """The name is the contract's (SC-163 lists this test by it). Since FR-170 a receipt's position correction is held like a bill's: the line now
+    at position 2 prints 3.00, not the 4.50 the corrected line printed, so the 5.00 is not written onto Coffee."""
     store, ledger, docs = open_books(tmp_path / "managed")
     try:
         def reading(items):
@@ -329,9 +331,12 @@ def test_sc119_variant_a_receipts_price_correction_still_lands_on_its_position_w
         ledger.publish_receipt(reading([("Napkins", 50), ("Coffee", 300), ("Bagel", 450)]), {**source, "run_id": "again"}, "needs_review")
         with store.connection() as db:
             assert [tuple(row) for row in db.execute("SELECT position,description,line_total_minor FROM receipt_items WHERE receipt_id=? ORDER BY position",
-                                                     (receipt_id,))] == [(1, "Napkins", 50), (2, "Coffee", 500), (3, "Bagel", 450)]
-            assert db.execute("SELECT details_json FROM receipts WHERE id=?", (receipt_id,)).fetchone()[0] is None
-        assert ledger.record("receipt", receipt_id)["issues"] == []
+                                                     (receipt_id,))] == [(1, "Napkins", 50), (2, "Coffee", 300), (3, "Bagel", 450)]
+        record = ledger.record("receipt", receipt_id)
+        assert len(record["issues"]) == 1
+        assert record["issues"][0].startswith("Your change to line 2 (price: 5.00) wasn't applied:")
+        assert "3.00" in record["issues"][0] and "4.50" in record["issues"][0]
+        assert record["review_status"] == "needs_review"
         assert_ledger_healthy(store)
     finally:
         store.close()

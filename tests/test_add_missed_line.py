@@ -834,9 +834,12 @@ def test_a_stale_position_correction_never_lands_on_an_added_line_or_carries_its
     assert items_of(store, rid)[2][:4] == (3, "Bag fee", 50, key(1))  # The stale price:3 was not applied to it.
     stale = next(entry for entry in ledger.history("receipt", rid) if entry["field"] == "price:3")
     assert "Bag fee" not in stale["label"]
-    with pytest.raises(ValueError, match="Receipt item not found"):
-        ledger.undo_corrections("receipt", rid, [stale["id"]])
-    assert items_of(store, rid)[2][2] == 50
+    # FR-170: the receipt no longer has a read line 3, so the price correction is held, as a bill's is. Undoing a held correction writes nothing to a line.
+    record = ledger.record("receipt", rid)
+    assert record["review_status"] == "needs_review" and any(issue.startswith("Your change to line 3 (price: 31.00) wasn't applied:") for issue in record["issues"])
+    ledger.undo_corrections("receipt", rid, [stale["id"]])
+    assert items_of(store, rid)[2][:4] == (3, "Bag fee", 50, key(1))
+    assert not any("Your change to line 3" in issue for issue in ledger.record("receipt", rid)["issues"])
 
 
 def test_a_bills_stale_line_type_never_lands_on_an_added_line_and_a_read_lines_held_correction_is_still_held(client):

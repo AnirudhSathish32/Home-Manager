@@ -108,7 +108,17 @@ def test_item_only_correction_reapplies_and_undo_missing(app_client):
     with manager.store.connection() as db:
         db.execute('UPDATE receipt_items SET line_total_minor=NULL WHERE receipt_id=? AND position=1', (rid,))
     saved = ledger.correct_item(rid, 1, '35')
+    # FR-170: the line now prints 40.00, not the missing amount the correction was made on, so 35 is held and the line keeps what it prints.
     itemised_receipt(ledger, docs['receipt.png'])
+    assert ledger.record('receipt', rid)['items'][0]['line_total_minor'] == 4000
+    assert any(issue.startswith("Your change to line 1 (price: 35.00) wasn't applied:") for issue in ledger.record('receipt', rid)['issues'])
+    # A reading that again prints no amount on that line gets the correction applied again.
+    source = source_of(docs['receipt.png'], 'extraction:receipt')
+    items = [{'description': name, 'product_code': None, 'quantity': '1', 'unit_price_minor': total, 'line_total_minor': total, 'discount_minor': None,
+              'taxed': False, 'category': category, 'locator': {'line_ids': [f'line-{index}']}}
+             for index, (name, total, category) in enumerate([('EGGS', None, 'groceries'), ('SOAP', 1000, 'household supplies')], 2)]
+    ledger.publish_receipt({'merchant': 'Fresh Market', 'purchase_date': '2026-09-28', 'subtotal_minor': 5000, 'tax_minor': None, 'tip_minor': None, 'total_minor': 5000,
+                            'currency': 'USD', 'issues': [], 'items': items, 'category': 'groceries', 'locator': {'line_ids': ['line-1']}}, source, 'verified')
     assert ledger.record('receipt', rid)['items'][0]['line_total_minor'] == 3500
     assert ledger.undo_corrections('receipt', rid, saved['correction_ids'])['items'][0]['line_total_minor'] is None
     assert sum(row['amount_minor'] for row in ledger.record('receipt', rid)['splits']) == 5000

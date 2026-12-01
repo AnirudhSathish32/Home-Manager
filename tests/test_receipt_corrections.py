@@ -1,0 +1,272 @@
+"""A receipt item correction after a re-read (specs/pdf-table-engine-receipts/test-contract.md SC-162; FR-170, FR-172 for corrections, FR-173), slice SL-08.
+
+Journey A and its variants seed RC-ONLINE the way the contract says: the version patched to v58 with the engine fault double, so the model's own reading (two goods,
+no Wireless Mouse) is what the previous version left; the correction rows are made through the ledger (or by SQL where the variant says), and the new version then reads
+the file through the real services with the engine. Journey C is an image receipt read through the vision double. Expected values are the contract's literals.
+"""
+
+import json
+
+from conftest import assert_ledger_healthy
+from home_manager.documents import extraction
+from home_manager.finance.ledger import Ledger
+import receipt_engine_fixtures as rf
+from test_extraction import MISSING, cite, extract, transcribe
+from test_pdf import pdf_store  # noqa: F401
+from test_receipt_engine_record import (  # noqa: F401  (no_network is autouse: C-net)
+    ONLINE_LABELS,
+    V58,
+    fault,
+    finished,
+    items_of,
+    no_network,
+    online_stub,
+    reasons,
+    started,
+    started_as,
+)
+
+HOME = "furniture & decor"  # The contract says `home`; the category list has no such name, and a lamp is furniture and decor.
+CODE = "Your change to line 2 (code: LAMP-01) wasn't applied:"
+
+
+def seed_online(pdf_store, local_model, monkeypatch, goods=(0, 2)):
+    """RC-ONLINE as the previous version left it: v58, the engine fault double, the model's stub listing only `goods` (default: no Wireless Mouse)."""
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-ONLINE"]()))
+    items = [run.item(ONLINE_LABELS[number], ONLINE_LABELS[number], rf.ONLINE_ROWS[number][3], taxed=True, quantity=rf.ONLINE_ROWS[number][1],
+                      unit_price=rf.ONLINE_ROWS[number][2]) for number in goods]
+    online_stub(run, wrong=False, items=items, final=len(items), single=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", V58)
+        fault(patch)
+        run.extract()
+    assert run.run["prompt_version"] == V58
+    receipt_id = run.run["publication"]["id"]
+    assert items_of(run.record) == [(ONLINE_LABELS[number], int(round(float(rf.ONLINE_ROWS[number][3]) * 100))) for number in goods]
+    assert run.record["review_status"] == "needs_review"
+    return run, receipt_id
+
+
+def read_again(run, receipt_id):
+    """The new version reads the file again with STUB-ONLINE (the engine adds the Wireless Mouse and Shipping); a new run, the same receipt."""
+    before = run.run["id"]
+    online_stub(run, wrong=False)
+    run.extract_again(force=False)
+    assert run.run["id"] != before and run.run["prompt_version"] == extraction.EXTRACTION_VERSION and run.run["publication"]["id"] == receipt_id
+    return run.record
+
+
+def codes(record):
+    return [item["product_code"] for item in record["items"]]
+
+
+def correction_rows(run, receipt_id):
+    with run.store.connection() as db:
+        return [tuple(row) for row in db.execute("SELECT id,field,value,previous FROM record_corrections WHERE record_type='receipt_item' AND record_id=? ORDER BY id",
+                                                 (receipt_id,))]
+
+
+def lamp_and_code(run, receipt_id):
+    """Step 1: the code correction on line 2 and the Desk Lamp's category (HOME) (PATCH /api/receipts/{id}/items/2, PUT .../category)."""
+    ledger = Ledger(run.store)
+    ledger.correct_item_fields(receipt_id, 2, {"product_code": "LAMP-01"})
+    ledger.set_item_category(receipt_id, 2, HOME)
+    record = run.record
+    assert (record["items"][1]["description"], record["items"][1]["category"], record["items"][1]["category_source"]) == ("Desk Lamp", HOME, "user")
+    assert [row[1:3] for row in correction_rows(run, receipt_id)] == [("product_code:2", "LAMP-01")]
+    return record["items"][1]["id"]
+
+
+def held(run, receipt_id, lamp_id, reason=CODE):
+    """Steps 2 and 3 (and their variants): EXP-ONLINE's lines, the Desk Lamp kept at line 3 by description and line total with its category, and one held reason."""
+    record = read_again(run, receipt_id)
+    assert items_of(record) == [("USB-C Cable 2m", 1598), ("Wireless Mouse", 2499), ("Desk Lamp", 3999), ("Shipping", 599)]
+    assert codes(record)[:3] == [None, None, None]  # LAMP-01 was written onto nothing.
+    lamp = record["items"][2]
+    assert (lamp["id"], lamp["category"], lamp["category_source"]) == (lamp_id, HOME, "user")
+    reasons(record, "line 2", "wasn't applied", "24.99", "39.99")
+    assert len(record["issues"]) == 1 and record["issues"][0].startswith(reason)
+    assert record["issues"][0].endswith("Check the receipt's items and make the change again on the right line.")
+    return record
+
+
+# === Journey A: RC-ONLINE =====================================================================================================
+
+def test_sc162_a_a_code_correction_on_a_line_that_moved_is_held_kept_and_applied_when_its_line_prints_that_amount_again(pdf_store, local_model, monkeypatch):
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch)
+    assert [(item["position"], item["description"], item["line_total_minor"]) for item in run.record["items"]] == [(1, "USB-C Cable 2m", 1598), (2, "Desk Lamp", 3999)]
+    lamp_id = lamp_and_code(run, receipt_id)
+    before = correction_rows(run, receipt_id)
+    record = held(run, receipt_id, lamp_id)  # Steps 2 and 3
+    # 4. Kept: the row is unchanged, still the latest of its field, and History lists it.
+    assert correction_rows(run, receipt_id) == before
+    entries = Ledger(run.store).history("receipt", receipt_id)
+    assert [entry for entry in entries if entry.get("field") == "product_code:2" or "LAMP-01" in json.dumps(entry)]
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM receipt_items WHERE receipt_id=?", (receipt_id,)).fetchone()[0] == 4
+        assert db.execute("SELECT count(*) FROM record_corrections").fetchone()[0] == 1
+    assert record["review_status"] == "needs_review"
+    # 5. Extract again on the unchanged reading: the same held reason, nothing applied, the same item ids.
+    ids = [item["id"] for item in record["items"]]
+    online_stub(run, wrong=False)
+    run.extract_again(force=True)
+    again = run.record
+    assert [item["id"] for item in again["items"]] == ids and codes(again)[:3] == [None, None, None]
+    reasons(again, "line 2", "wasn't applied", "24.99", "39.99")
+    assert len(again["issues"]) == 1
+    assert correction_rows(run, receipt_id) == before
+    # 6. The same code on line 3 and line 2's code cleared: line 2's reason is gone; reading again gives line 3 its code and no held reason.
+    ledger = Ledger(run.store)
+    ledger.correct_item_fields(receipt_id, 3, {"product_code": "LAMP-01"})
+    ledger.correct_item_fields(receipt_id, 2, {"product_code": ""})
+    assert [issue for issue in run.record["issues"] if "wasn't applied" in issue] == []
+    online_stub(run, wrong=False)
+    run.extract_again(force=True)
+    final = run.record
+    assert codes(final) == [None, None, "LAMP-01", None]
+    assert [issue for issue in final["issues"] if "wasn't applied" in issue] == []
+    assert final["items"][2]["id"] == lamp_id and final["items"][2]["category"] == HOME
+    assert final["review_status"] == "verified" and final["issues"] == []
+    assert_ledger_healthy(run.store)
+
+
+def test_sc162_a_final_state_after_step_4_is_one_receipt_four_items_one_correction_and_needs_review(pdf_store, local_model, monkeypatch):
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch)
+    lamp_id = lamp_and_code(run, receipt_id)
+    record = held(run, receipt_id, lamp_id)
+    with run.store.connection() as db:
+        counts = [db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in ("receipts", "receipt_items", "record_corrections")]
+    assert counts == [1, 4, 1] and record["review_status"] == "needs_review"
+    finished(run)
+
+
+# === Journey B: nothing shifted ===============================================================================================
+
+def test_sc162_b_a_correction_on_a_line_that_did_not_move_is_applied_with_no_reason(pdf_store, local_model, monkeypatch):
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch, goods=(0, 1, 2))
+    Ledger(run.store).correct_item_fields(receipt_id, 2, {"product_code": "MOUSE-9"})
+    record = read_again(run, receipt_id)
+    assert items_of(record) == [("USB-C Cable 2m", 1598), ("Wireless Mouse", 2499), ("Desk Lamp", 3999), ("Shipping", 599)]
+    assert codes(record) == [None, "MOUSE-9", None, None]
+    assert [issue for issue in record["issues"] if "wasn't applied" in issue] == []
+    assert record["review_status"] == "verified" and record["issues"] == []
+    finished(run)
+
+
+# === Journey C: an image receipt ==============================================================================================
+
+CAFE = ["SYNTH CAFE", "COFFEE 4.50", "MUFFIN 3.52", "SUBTOTAL 7.75", "TAX 0.64", "TOTAL 8.39"]
+CAFE_AGAIN = ["SYNTH CAFE", "COFFEE 4.50", "WATER 1.00", "MUFFIN 3.25", "SUBTOTAL 8.75", "TAX 0.64", "TOTAL 9.39"]
+
+
+def cafe_replies(lines):
+    """The model double for a photographed cafe receipt: its items are the lines between the merchant and the subtotal."""
+    text = lambda start: next((number, line) for number, line in enumerate(lines, 1) if line.startswith(start))  # noqa: E731
+    item_lines = [(number, line) for number, line in enumerate(lines, 1) if 1 < number and not line.split()[0] in ("SUBTOTAL", "TAX", "TOTAL")]
+    amount = lambda line: line.split()[-1]  # noqa: E731
+    value = lambda number, line, quote=None: {"value": quote or amount(line), "status": "proposed", "evidence": cite(number, line)}  # noqa: E731
+    summary = {"merchant": {"value": "SYNTH CAFE", "status": "proposed", "evidence": cite(1, lines[0])}, "purchase_date": MISSING, "currency": MISSING,
+               "subtotal": value(*text("SUBTOTAL")), "tax": value(*text("TAX")), "tip": MISSING, "total": value(*text("TOTAL"))}
+    issuer = {"value": "SYNTH CAFE", "status": "proposed", "evidence": cite(1, lines[0])}
+    return {"Classification": [{"document_type": "receipt", "evidence": cite(1, lines[0]), "issuer": issuer, "document_date": MISSING, "receipt_kind": "general",
+                                "receipt_kind_evidence": cite(1, lines[0])}],
+            "ReceiptSummary": [summary], "ReceiptIdentity": [{"seller": issuer, "seller_basis": "printed", "location": MISSING}],
+            "Items": [{"items": [{"description": line.rsplit(" ", 1)[0].title(), "product_code": None, "quantity": None, "unit_price": None, "line_total": amount(line),
+                                  "discount": None, "taxed": None, "tax_code": None, "returned": None, "evidence": cite(number, line)} for number, line in item_lines]}],
+            "PurchaseDescription": [{"description": None, "category": "dining", "recurrence": None, "item_categories": ["dining"] * len(item_lines)}],
+            "Rewards": [{"rewards": []}]}
+
+
+def test_sc162_c_an_image_receipts_price_correction_is_held_when_a_line_is_added_above_it_and_applied_when_it_prints_again(tmp_path, local_model):
+    from model_server import vision_answer
+    manager, doc, parse_id = transcribe(tmp_path, local_model, CAFE)
+    try:
+        local_model["by_schema"] = cafe_replies(CAFE)
+        run = extract(manager, doc, parse_id)
+        assert run["status"] == "succeeded", run["error"]
+        receipt_id = run["publication"]["id"]
+        assert [(item["position"], item["description"], item["line_total_minor"]) for item in manager.ledger.record("receipt", receipt_id)["items"]] == [(1, "Coffee", 450), (2, "Muffin", 352)]
+        manager.ledger.correct_item(receipt_id, 2, "3.25")
+        assert [item["line_total_minor"] for item in manager.ledger.record("receipt", receipt_id)["items"]] == [450, 325]
+
+        def read(lines):
+            local_model["output"] = vision_answer("\n".join(lines))
+            manager.start_receipt(doc["id"], force=True)
+            manager.future.result(timeout=30)
+            again_id = manager.receipts.history(doc["id"])[0]["id"]
+            local_model["by_schema"] = cafe_replies(lines)
+            ran = extract(manager, doc, again_id, force=True)
+            assert ran["status"] == "succeeded", ran["error"]
+            assert ran["publication"]["id"] == receipt_id
+            return manager.ledger.record("receipt", receipt_id)
+        # 1. A line above it: line 2 now prints 1.00, not the 3.52 the corrected line printed.
+        record = read(CAFE_AGAIN)
+        assert [(item["position"], item["description"], item["line_total_minor"]) for item in record["items"]] == [(1, "Coffee", 450), (2, "Water", 100), (3, "Muffin", 325)]
+        reasons(record, "line 2", "1.00", "3.52")
+        assert any(issue.startswith("Your change to line 2 (price: 3.25) wasn't applied:") for issue in record["issues"])
+        # 2. The first transcription again: line 2 prints 3.52 again, so the correction applies and its reason goes.
+        record = read(CAFE)
+        assert [(item["position"], item["description"], item["line_total_minor"]) for item in record["items"]] == [(1, "Coffee", 450), (2, "Muffin", 325)]
+        assert [issue for issue in record["issues"] if "wasn't applied" in issue] == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+# === Variants =================================================================================================================
+
+def test_sc162_variant_a_correction_made_before_this_change_is_compared_with_the_amount_the_previous_reading_stored(pdf_store, local_model, monkeypatch):
+    """The code correction row is inserted by SQL in today's shape (field, value, previous: no remembered amount)."""
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch)
+    with run.store.connection() as db:
+        db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,created_at) VALUES('receipt_item',?,'product_code:2','LAMP-01',NULL,'2026-10-21T00:00:00Z')",
+                   (receipt_id,))
+        db.execute("UPDATE receipt_items SET product_code='LAMP-01' WHERE receipt_id=? AND position=2", (receipt_id,))
+    Ledger(run.store).set_item_category(receipt_id, 2, HOME)
+    lamp_id = run.record["items"][1]["id"]
+    before = correction_rows(run, receipt_id)
+    record = held(run, receipt_id, lamp_id)
+    assert correction_rows(run, receipt_id) == before and record["review_status"] == "needs_review"
+    assert_ledger_healthy(run.store)
+
+
+def test_sc162_variant_a_receipt_you_decided_is_never_rewritten(pdf_store, local_model, monkeypatch):
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch)
+    lamp_and_code(run, receipt_id)
+    Ledger(run.store).review("receipt", receipt_id, "verified")
+
+    def rows():
+        with run.store.connection() as db:
+            return [[tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] for table in ("receipts", "receipt_items")]
+    before = rows()
+    online_stub(run, wrong=False)
+    run.extract_again(force=False)
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION
+    assert rows() == before
+    assert [issue for issue in run.record["issues"] if "wasn't applied" in issue] == []
+    finished(run)
+
+
+def test_sc162_variant_a_member_and_a_description_correction_on_a_line_that_moved_are_held_like_the_code(pdf_store, local_model, monkeypatch):
+    """`member:2` (blair) is inserted by SQL (receipts have no API to set it); `description:2` (Lamp) goes through the ledger."""
+    run, receipt_id = seed_online(pdf_store, local_model, monkeypatch)
+    with run.store.connection() as db:
+        db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,created_at) VALUES('receipt_item',?,'member:2','blair',NULL,'2026-10-21T00:00:00Z')",
+                   (receipt_id,))
+        db.execute("UPDATE receipt_items SET member_id='blair',member_source='user' WHERE receipt_id=? AND position=2", (receipt_id,))
+    Ledger(run.store).correct_item_fields(receipt_id, 2, {"description": "Lamp"})
+    before = correction_rows(run, receipt_id)
+    record = read_again(run, receipt_id)
+    mine = [issue for issue in record["issues"] if "wasn't applied" in issue]
+    assert len(mine) == 2, record["issues"]
+    for prefix in ("Your change to line 2 (person: blair) wasn't applied:", "Your change to line 2 (name: Lamp) wasn't applied:"):
+        found = [issue for issue in mine if issue.startswith(prefix)]
+        assert len(found) == 1 and "24.99" in found[0] and "39.99" in found[0], (prefix, mine)
+    assert correction_rows(run, receipt_id) == before
+    # The renamed line no longer matches Desk Lamp by description, so it is the "worked on" item the reading did not find again and is kept at the end (today's rule);
+    # blair is on it, not on any line the reading printed.
+    assert [item["member_id"] for item in record["items"][:4]] == [None, None, None, None]
+    assert [(item["description"], item["member_id"]) for item in record["items"][4:]] == [("Lamp", "blair")]
+    assert record["review_status"] == "needs_review"
+    assert_ledger_healthy(run.store)
