@@ -204,8 +204,20 @@ slices:
       invoices are `bill` eval cases (no invoice type); RC-ONLINE's eval file prints no summary charge because the eval's receipt
       arithmetic check does not know summary charges (INV-TEXT has one). First 59 cases pinned by hash.
   SL-12:
-    status: in_progress
+    status: done
     title: "fixes for code review round 1"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 62b10cb
+    end_head: 813af44  # code 2e951d8, handoff 813af44
+    verification: >-
+      Orchestrator rerun 2026-12-01: receipt engine, record, invoice, corrections, bill corrections, add-missed-line, planned
+      bugfixes, segments, evals, eval tasks, generator, bill engine + generator, paystub, table engine -> 1842 passed, 120 skipped,
+      1 failed (test_evals pay-stub test: CR2-3) in 16m22s; ruff clean; plan hash matches; no protected files touched; test lines
+      removed are only the RC-SMALL-RATE heading, the old flat_receipts filter and one ReceiptRun line.
+  SL-13:
+    status: in_progress
+    title: "fixes for code review round 2"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
@@ -221,5 +233,15 @@ code_review:
         - {id: CR1-5, severity: MAJOR, where: "tests/receipt_engine_baseline.py flat_receipts", what: "SL-11's three aligned eval receipts break both SC-156(a) tests (AssertionError: 5)", disposition: "confirmed (reproduced, 2 failed); fix in SL-12"}
         - {id: CR1-6, severity: MINOR, where: "extraction.py bill_lines", what: "an invoice's worked-out line total stores no details marker (FR-163)", disposition: "fix in SL-12"}
         - {id: CR1-7, severity: MINOR, where: "evals/graders.py arithmetic; evals/synthetic.py RC-ONLINE", what: "the arithmetic grader rejects correct summary-charge receipts; RC-ONLINE's eval file dropped its charge to dodge it", disposition: "fix in SL-12"}
+    - round: 2
+      reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents
+      revision: 813af44  # SL-12 (2e951d8, handoff 813af44); changed hunks 62b10cb..813af44
+      result: changes required (3 MAJOR, 1 MINOR)
+      round1_status: {CR1-1: partial (see CR2-1), CR1-2: resolved, CR1-3: resolved, CR1-4: partial (see CR2-2), CR1-5: resolved, CR1-6: resolved, CR1-7: resolved (assertions misplaced, CR2-3)}
+      findings:
+        - {id: CR2-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections whole_return", what: "one-sign test uses only the current lines: exchange MUG +450, PAN -500, LAMP -450, correct MUG code, reread LAMP, PAN -> LAMP -450 gets MUG-01, no held reason (FR-170)", disposition: "confirmed (code read); fix in SL-13"}
+        - {id: CR2-2, severity: MAJOR, where: "documents/item_tables.py kept positional anchors", what: "whole-file positional anchors cross receipt parts: page 2's Shipping (an item by FR-154) stays summary_charge from page 1's subtotal; page 2 part gets zero rows", disposition: "accepted on the reviewer's repro; fix in SL-13"}
+        - {id: CR2-3, severity: MAJOR, where: "tests/test_evals.py:562", what: "the restored-charge assertions sit in the pay-stub test (everything[48:53])", disposition: "confirmed (reproduced: 1 failed); fix in SL-13"}
+        - {id: CR2-4, severity: MINOR, where: "finance/receipt_tables.py for_lines", what: "each part rereads the whole file (12 page tokenizations vs 3 for a 3-part file); FR-167 says the engine reads the file once", disposition: "fix in SL-13 (cache prepared pages)"}
 final_verification:
   status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
