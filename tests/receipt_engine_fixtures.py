@@ -209,6 +209,14 @@ def stack_pages():
     return [page_of(small_items() + small_items(("3.00", "2.00", "5.00", "0.40", "5.40"), top=560, name="SYNTH BAKERY", rows=("BAGEL", "TEA")))]
 
 
+def cross_pages():
+    """Two receipts on two pages (CR2-2, FR-154, FR-167): page 1 is `COFFEE` 4.50, `MUFFIN` 3.25 and `Subtotal 7.75` with no total; page 2 is another receipt, `Shipping`
+    5.00 and `Notebook` 10.00 above `Total 15.00` with no subtotal, where `Shipping` comes before an item and so is an item itself."""
+    first = left(780, "SYNTH CAFE") + amounts_at(744, "COFFEE", (R, "4.50")) + amounts_at(728, "MUFFIN", (R, "3.25")) + amounts_at(704, "Subtotal", (R, "7.75"))
+    second = left(780, "SYNTH STATIONERY") + amounts_at(744, "Shipping", (R, "5.00")) + amounts_at(728, "Notebook", (R, "10.00")) + amounts_at(704, "Total", (R, "15.00"))
+    return [page_of(first), page_of(second)]
+
+
 def stack_prose_pages():
     """RC-SMALL with, below it on the same page, a region of its own that has no item row: a line of prose and its own subtotal, tax and total (CR1-4 c)."""
     second = left(560, "Also on this order: one bottled water at 1.00.") + amounts_at(540, "SUBTOTAL", (R, "8.75")) + amounts_at(524, "TAX", (R, "0.64"))
@@ -328,6 +336,8 @@ RECORD_FIXTURES = {
     "RC-SMALL-RATE": lambda: [page_of(small_rate_items())],
     "RC-STACK": stack_pages,
     "RC-STACK-PROSE": stack_prose_pages,
+    "RC-CROSS": cross_pages,
+    "RC-SMALL-3P": lambda: [page_of(small_items(name=f"SYNTH CAFE {number}")) for number in (1, 2, 3)],
     "CHARGE-PLAIN": lambda: [page_of(charge_items())],
     "CHARGE-DISCOUNT": lambda: [page_of(charge_items(total="12.00", discount="-3.00"))],
     "CHARGE-INSIDE": lambda: [page_of(charge_items(subtotal="7.00", total="12.00", discount="-3.00"))],
