@@ -203,3 +203,23 @@ slices:
       six (created[53:59]); the plan's `receipt_tables` function is `receipt_table_readers` (name clash with the finance module);
       invoices are `bill` eval cases (no invoice type); RC-ONLINE's eval file prints no summary charge because the eval's receipt
       arithmetic check does not know summary charges (INV-TEXT has one). First 59 cases pinned by hash.
+  SL-12:
+    status: in_progress
+    title: "fixes for code review round 1"
+code_review:
+  risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
+  rounds:
+    - round: 1
+      reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents
+      revision: fe6b178
+      result: changes required (5 MAJOR, 2 MINOR, 0 BLOCKER)
+      findings:
+        - {id: CR1-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections", what: "a whole-receipt return compares every line unsigned, so on an exchange a +450 purchase's correction lands on a -450 return (FR-170)", disposition: "confirmed (code read); fix in SL-12"}
+        - {id: CR1-2, severity: MAJOR, where: "documents/extraction.py anchor_items copy", what: "the model's discount survives when its number is anywhere in the row's citations; a printed price becomes a discount and the receipt verifies (FR-158)", disposition: "confirmed (code read); fix in SL-12"}
+        - {id: CR1-3, severity: MAJOR, where: "documents/item_tables.py; tests/receipt_engine_fixtures.py RC-SMALL-RATE", what: "the fixture adds a heading the contract forbids (SC-155 step 3); without it Muffin loses quantity and rate. SL-04's accepted deviation reversed", disposition: "confirmed (contract read); fix in SL-12"}
+        - {id: CR1-4, severity: MAJOR, where: "item_tables.settle / receipt_tables.for_lines", what: "two receipts on one page split by region: the second part gets no engine rows and no no-table note (FR-167)", disposition: "accepted on the reviewer's repro; fix in SL-12"}
+        - {id: CR1-5, severity: MAJOR, where: "tests/receipt_engine_baseline.py flat_receipts", what: "SL-11's three aligned eval receipts break both SC-156(a) tests (AssertionError: 5)", disposition: "confirmed (reproduced, 2 failed); fix in SL-12"}
+        - {id: CR1-6, severity: MINOR, where: "extraction.py bill_lines", what: "an invoice's worked-out line total stores no details marker (FR-163)", disposition: "fix in SL-12"}
+        - {id: CR1-7, severity: MINOR, where: "evals/graders.py arithmetic; evals/synthetic.py RC-ONLINE", what: "the arithmetic grader rejects correct summary-charge receipts; RC-ONLINE's eval file dropped its charge to dodge it", disposition: "fix in SL-12"}
+final_verification:
+  status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
