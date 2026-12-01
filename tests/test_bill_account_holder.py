@@ -126,7 +126,7 @@ def test_fr136_a_photographed_bill_reads_the_account_holder_from_its_transcribed
     assert all(item["line_holder"] is None for item in run.record["items"])
 
 
-def test_fr136_an_invoice_keeps_todays_path_and_has_no_account_holder(pdf_store, local_model, monkeypatch):
+def test_fr136_an_invoice_is_read_by_the_item_engine_and_has_no_account_holder(pdf_store, local_model, monkeypatch):
     import test_bill_engine_record as record_tests
     items = record_tests.invoice_items()
     monkeypatch.setattr(record_tests, "invoice_items", lambda **options: [*items, *bf.left(600, "Account Name: Jordan Rivera")])

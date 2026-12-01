@@ -25,7 +25,7 @@ import bill_engine_fixtures as bf
 from home_manager.core.jobs import Work
 from home_manager.documents import extraction
 from home_manager.documents.reasoning import ReasoningConfig
-from home_manager.finance import bill_tables
+from home_manager.finance import bill_tables, receipt_tables
 from home_manager.finance.family_routing import FamilyRouting
 from home_manager.finance.ledger import Ledger
 import home_manager.library
@@ -1209,9 +1209,22 @@ def test_scanned_one_bill_pdf_still_checks_a_models_amount_against_its_cited_lin
     assert failed["status"] == "failed" and "amount is not printed" in failed["error"]
 
 
-# === A text-PDF invoice stays on today's path (D5, FR-120) ===================================================================
+def line_answers(run, entries, engine=True):
+    """The `BillLines` answers for an invoice the item engine reads (FR-168): one per run of lines it covers with item rows and per run it doesn't (each run is
+    one question), each holding the entries whose first cited line is in the run; engine False (it failed): the whole invoice is one question."""
+    covered = ({line_id for table in receipt_tables.read(run.evidence).adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]} if engine else set())
+    sections = []
+    for line in run.lines:
+        if not sections or (line.id in covered) != sections[-1][0]:
+            sections.append([line.id in covered, []])
+        sections[-1][1].append(line.id)
+    return [{"line_items": [entry for entry in entries if entry["evidence"][0]["line_id"] in ids]} for _, ids in sections]
+
+
+# === A text-PDF invoice is read by the item engine, its summary asked once (FR-168; was D5, FR-120) =======================================
 
 def test_invoice_a_text_pdf_invoice_is_read_again_on_todays_path_without_the_engine(pdf_store, local_model):
+    """FR-168 (SC-163): the name is the old one; the invoice is now read by the item engine, its summary asked once, its lines request carrying the engine's table."""
     run = started(pdf_store, local_model, bf.util_pages())
     run.__class__ = BillRun
     rows = {key: run.model_line(key, entry) for key, entry in bf.STUB_UTIL.items()}
@@ -1226,12 +1239,71 @@ def test_invoice_a_text_pdf_invoice_is_read_again_on_todays_path_without_the_eng
     header = run.header({**UTIL_FIELDS, "amount_due": ("97.55", "97.55", "97.55"), "new_charges": ("97.55", "97.55", "97.55")})
     run.local_model["by_schema"] = {"Classification": [{"document_type": "bill", "evidence": run.cite("CITY POWER"), "issuer": header["provider"],
                                                         "document_date": MISSING, "bill_kind": "general", "bill_kind_evidence": []}],
-                                    "BillSummary": [{**header, **invoice}, {**header, **invoice}], "BillLines": [{"line_items": list(rows.values())}]}
+                                    "BillSummary": [header], "BillLines": [{"line_items": rows}]}
+    run.before = len(run.local_model["requests"])
+
+
+def test_scanned_one_bill_pdf_is_read_exactly_as_before_with_no_engine_and_its_amounts_checked_against_their_lines(pdf_store, local_model):
+    run = started_scanned(pdf_store, local_model, bf.mini_transcription(1))
+    scanned_stub(run)
+    run.extract()
+    record = run.record
+    expected = bf.exp_mini(1)
+    assert [(item["description"], item["line_total_minor"]) for item in record["items"]] == [(label, minor) for label, minor, _ in expected["lines"]]
+    assert (record["total_minor"], record["amount_due_minor"], record["due_date"]) == (expected["total_minor"], expected["amount_due_minor"], expected["due_date"])
+    questions = run.requests("BillLines")
+    assert questions and all("reported_tables" not in question for question in questions)  # No charge table: the engine never ran.
+    assert all("copies each amount" not in request["messages"][0]["content"] for request in run.local_model["requests"][run.before:])
+    assert not [note for note in run.notes if note.startswith("Page ") or "charge lines couldn't be read" in note]
+    assert (record["details"] or {}).get("guesses") is None
+
+
+def test_scanned_one_bill_pdf_still_checks_a_models_amount_against_its_cited_line(pdf_store, local_model):
+    from home_manager.core.jobs import Work
+    run = started_scanned(pdf_store, local_model, bf.mini_transcription(1))
+    scanned_stub(run, amount="13.00")  # Customer Charge 13.00 is not printed in the line it cites ("Customer Charge 12.00").
+    run.local_model["by_schema"]["BillLines"] *= 2  # The correction asks again and is answered with the same wrong amount.
+    from home_manager.documents.reasoning import ReasoningConfig
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    run.extraction.run(run_id, Work.detached())
+    failed = run.extraction.get(run_id)
+    assert failed["status"] == "failed" and "amount is not printed" in failed["error"]
+
+
+# === A text-PDF invoice is read by the item engine, its summary asked once (FR-168; was D5, FR-120) =======================================
+
+def test_invoice_a_text_pdf_invoice_is_read_by_the_item_engine_and_its_summary_is_asked_once(pdf_store, local_model):
+    run = started(pdf_store, local_model, bf.util_pages())
+    run.__class__ = BillRun
+    rows = {key: run.model_line(key, entry) for key, entry in bf.STUB_UTIL.items()}
+    cites = {"Energy Tier 1": ("Energy Tier 1", "500 kWh 0.1200", "60.00"), "Energy Tier 2": ("Energy Tier 2", "140 kWh 0.1430", "20.02"),
+             "Customer Charge": ("Customer Charge", "12.00"), "State Tax": ("State Tax", "5.53")}
+    for key, row in rows.items():
+        row["evidence"] = [{"line_id": run.line(text).id, "quote": run.line(text).text} for text in cites[key]]
+        row["unit_price"] = row["quantity"] = None
+    invoice = {"invoice_number": {"value": "INV-77", "status": "proposed", "evidence": run.cite("Account Number", "1234-5678-9012")}}
+    # The invoice marker must be printed where it is cited: cite the digits of the account line as the "invoice number".
+    invoice["invoice_number"]["value"] = "1234-5678-9012"
+    header = run.header({**UTIL_FIELDS, "amount_due": ("97.55", "97.55", "97.55"), "new_charges": ("97.55", "97.55", "97.55")})
+    runs = receipt_tables.read(run.evidence)
+    covered = {line_id for table in runs.adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]}
+    sections, ids = [], [line.id for line in run.lines]
+    for line_id in ids:  # One question per run of lines the item engine covers with rows, and per run it doesn't.
+        if not sections or (line_id in covered) != sections[-1][0]:
+            sections.append([line_id in covered, []])
+        sections[-1][1].append(line_id)
+    run.local_model["by_schema"] = {"Classification": [{"document_type": "bill", "evidence": run.cite("CITY POWER"), "issuer": header["provider"],
+                                                        "document_date": MISSING, "bill_kind": "general", "bill_kind_evidence": []}],
+                                    "BillSummary": [{**header, **invoice}],
+                                    "BillLines": line_answers(run, list(rows.values()))}
     run.before = len(run.local_model["requests"])
     run.extract()
-    assert run.asked().count("BillSummary") == 2  # One extra summary question, for the text-PDF invoice only (R-E).
-    assert not [table for request in run.requests("BillLines") for table in request.get("reported_tables", []) if table["table_id"] == "page-1-charges-1"]
+    assert run.asked().count("BillSummary") == 1  # FR-168: no re-read; the summary is asked once.
     assert run.record["bill_kind"] == "general" and run.record["invoice"] is not None
+    tables = [table for request in run.requests("BillLines") for table in request.get("reported_tables", [])]
+    assert any(table["table_id"].startswith("page-1-items-") for table in tables)  # The line request carries the item engine's table...
+    assert not [table for table in tables if "-layout-table-" in table["table_id"] or table["table_id"].startswith("page-1-charges-")]  # ...no printed grid, no charge table.
 
 
 # === Review round 1, finding 3 (SL-11): an invoice with no engine charge table still takes the old path =====================
@@ -1262,7 +1334,7 @@ def invoice_run(pdf_store, local_model):
                         "evidence": [{"line_id": line.id, "quote": line.text}]})
     run.local_model["by_schema"] = {"Classification": [{"document_type": "bill", "evidence": run.cite("ACME SUPPLY CO"), "issuer": header["provider"],
                                                         "document_date": MISSING, "bill_kind": "general", "bill_kind_evidence": []}],
-                                    "BillSummary": [header, header], "BillLines": [{"line_items": entries}, {"line_items": entries}]}
+                                    "BillSummary": [header], "BillLines": line_answers(run, entries)}  # FR-168: the summary is asked once; the lines per run the item engine makes.
     run.before = len(run.local_model["requests"])
     return run
 
@@ -1272,26 +1344,33 @@ def invoice_amounts(run):
 
 
 def test_sl11_f3_an_invoice_with_no_engine_charge_table_is_read_again_on_todays_native_path(pdf_store, local_model):
+    """FR-168, OD-9 (SC-163): the name is the old one; the bill engine finds no charge table, and the item engine reads the whole numbers as money."""
     run = invoice_run(pdf_store, local_model)
-    assert bill_tables.read(run.evidence).adapted == []  # The engine finds no charge table in whole numbers.
+    assert bill_tables.read(run.evidence).adapted == []  # The bill engine finds no charge table in whole numbers.
     run.extract()
-    assert run.asked().count("BillSummary") == 2  # The engine path's question, then the invoice path's.
+    assert run.asked().count("BillSummary") == 1  # FR-168: no re-read.
     assert run.record["invoice"] is not None
     amounts = invoice_amounts(run)
-    assert [(name, minor) for name, minor, _ in amounts] == [("Widget", 10000), ("Gadget", 20000)]
-    assert [item["cell_evidence"]["amount"]["quote"] for _, _, item in amounts] == ["100", "200"]  # Each amount is its printed cell, from the reader's table.
-    assert all(item["cell_evidence"]["amount"]["source"] == "pdf_text" for _, _, item in amounts)
+    assert [(name, minor) for name, minor, _ in amounts] == [("Widget", 10000), ("Gadget", 20000)]  # The Total column's whole numbers make the total (100 + 200 = 300, OD-9).
+    assert [item["cell_evidence"]["amount"]["quote"] for _, _, item in amounts] == ["100", "200"]  # Each amount is its printed cell, from the item engine's table.
+    assert run.record["invoice"]["total_minor"] == 30000
+    tables = [table for request in run.requests("BillLines") for table in request.get("reported_tables", [])]
+    assert tables and not [table for table in tables if "-layout-table-" in table["table_id"]]  # No printed table-grid evidence (OD-1).
     assert BILL_FAILED_NOTE_TEXT not in [*run.notes, *(run.record.get("notes") or [])]
 
 
 def test_sl11_f3_an_invoice_read_after_the_engine_failed_is_read_again_on_todays_native_path(pdf_store, local_model, monkeypatch):
+    """FR-165 (SC-163): the name is the old one; the item engine's fault reads the invoice like a photographed one, with the failure note and no printed grid."""
     run = invoice_run(pdf_store, local_model)
-    monkeypatch.setattr(extraction.bill_tables, "read", lambda evidence, firsts=None: (_ for _ in ()).throw(RuntimeError("synthetic engine failure")))
+    run.local_model["by_schema"]["BillLines"] = line_answers(run, [entry for answer in run.local_model["by_schema"]["BillLines"] for entry in answer["line_items"]], engine=False)
+    monkeypatch.setattr(extraction.receipt_tables, "read", lambda evidence, currency=None: (_ for _ in ()).throw(RuntimeError("synthetic engine failure")))
     run.extract()
-    assert run.asked().count("BillSummary") == 2
+    assert run.asked().count("BillSummary") == 1
     amounts = invoice_amounts(run)
-    assert [(name, minor) for name, minor, _ in amounts] == [("Widget", 10000), ("Gadget", 20000)]
-    assert [item["cell_evidence"]["amount"]["quote"] for _, _, item in amounts] == ["100", "200"]
+    assert [(name, minor) for name, minor, _ in amounts] == [("Widget", 100), ("Gadget", 100)]  # The model's amounts, as today's citation checks allow (1 is printed in each line).
+    assert extraction.ITEMS_FAILED_NOTE in run.notes  # FR-165.
+    assert not any(item.get("cell_evidence") for _, _, item in amounts)
+    assert not [table for request in run.requests("BillLines") for table in request.get("reported_tables", []) if "-layout-table-" in table["table_id"]]  # OD-1.
     assert BILL_FAILED_NOTE_TEXT not in [*run.notes, *(run.record.get("notes") or [])]
 
 
