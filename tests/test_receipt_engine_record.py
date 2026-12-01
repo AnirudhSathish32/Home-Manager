@@ -1,7 +1,8 @@
 """Record uses the item engine for a receipt (specs/pdf-table-engine-receipts/test-contract.md), slice SL-03: SC-146 steps 3 - 5 and variants (b) - (f), SC-147
 step 2, SC-148 record steps, SC-152, SC-153 (b), SC-156, SC-157 (a) and (b), SC-164 steps 1 and 2 for a receipt, SC-165 for a receipt (GROC-STRAY, ONLINE-WAS-EQ),
 SC-169 steps 2 and 3 and the duplicate-capture variant for RC-GROC; slice SL-04: SC-149, SC-150, SC-151, SC-153 (a), SC-154, SC-155 step 3, SC-158 steps 1 - 4, SC-165
-for ONLINE-QTY and the `shares_charge` tests. Later slices add several receipts in one file (SL-05), invoices (SL-06, SL-07) and held corrections (SL-08).
+for ONLINE-QTY and the `shares_charge` tests; slice SL-05: SC-159 (several receipts in one file), SC-157 (c), and the RC-PAIR retry and concurrent-Extract
+variants. Later slices add invoices (SL-06, SL-07) and held corrections (SL-08).
 
 Every file goes through the real services as tests/test_paystub_engine_record.py does: `make_pdf` into the Inbox, `capture`, `ReceiptService` (no vision call for text
 pages), then `ExtractionService` with the contract's doubles (`local_model` by schema). Expected values are the contract's literals in tests/receipt_engine_fixtures.py,
@@ -28,6 +29,7 @@ import pytest
 from conftest import assert_ledger_healthy, inbox_scan
 from home_manager.core.jobs import Work
 from home_manager.documents import extraction
+from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.finance import document_traces, receipt_tables
 from home_manager.finance.ledger import Ledger
@@ -49,11 +51,17 @@ NO_DETAILS = {"tax_lines": [], "tax_legend": [], "tenders": []}
 class ReceiptRun(Run):
     """One fixture, read and then extracted through the real services, with the receipt doubles."""
 
+    scope = None  # A file of several receipts: the ids of the lines of the receipt a stub is being built for (None: the whole file).
+
+    @property
+    def pool(self):
+        return self.lines if self.scope is None else [line for line in self.lines if line.id in self.scope]
+
     def runs(self):
         """The runs of evidence lines the engine covers with item rows, and the runs it doesn't, in file order: each is one model question."""
         covered = {line_id for table in ENGINE(self.evidence).adapted for line_id in [*(row.line_id for row in table.rows), *table.spans]}
         runs = []
-        for line in self.lines:
+        for line in self.pool:
             if not runs or (line.id in covered) != runs[-1][0]:
                 runs.append([line.id in covered, []])
             runs[-1][1].append(line.id)
@@ -61,7 +69,8 @@ class ReceiptRun(Run):
 
     def nth(self, text, number=1):
         """The number-th evidence line starting with the text."""
-        return [line for line in self.lines if line.text.startswith(text)][number - 1]
+        found = [line for line in self.pool if line.text.startswith(text)] or [line for line in self.pool if text in line.text]
+        return found[number - 1]
 
     def at(self, text, label=None, quote=None, number=1):
         """Evidence citing the line starting with `label` (default: `text`); quote: what is quoted (default: the whole line)."""
@@ -81,15 +90,16 @@ class ReceiptRun(Run):
     def printed(self, text, number=1):
         """A value citing the number-th line that ends with the amount (a line that is the amount alone, or a label and its amount joined), for a fixture whose
         reading splits a label from its amount."""
-        found = [line for line in self.lines if re.search(rf"(^|\s){re.escape(text)}$", line.text.strip())][number - 1]
+        found = [line for line in self.pool if re.search(rf"(^|\s){re.escape(text)}$", line.text.strip())][number - 1]
         return {"value": text, "status": "proposed", "evidence": [{"line_id": found.id, "quote": text}]}
 
     def header(self, merchant, summary=None, **fields):
         """The summary answer: the merchant (cited on its line), a date, USD printed in the footer, and the given fields (a name to a ready answer)."""
         answer = {name: MISSING for name in ("merchant", "purchase_date", "currency", "subtotal", "tax", "tip", "total")}
-        footer = next(line for line in self.lines if line.text.startswith("This receipt"))
-        answer.update(merchant=self.value(merchant, merchant), purchase_date=self.value(DATE, merchant, merchant),
-                      currency={"value": "USD", "status": "proposed", "evidence": [{"line_id": footer.id, "quote": "US dollars"}]})
+        footer = next((line for line in self.pool if line.text.startswith("This receipt")), None)  # A part cut off before the footer prints no currency.
+        answer.update(merchant=self.value(merchant, merchant), purchase_date=self.value(DATE, merchant, merchant))
+        if footer is not None:
+            answer["currency"] = {"value": "USD", "status": "proposed", "evidence": [{"line_id": footer.id, "quote": "US dollars"}]}
         answer.update(fields)
         return {**answer, **(summary or {})}
 
@@ -1085,3 +1095,254 @@ def test_sc158_steps2_to_4_tax_lines_the_total_and_a_count_cite_their_own_words(
     assert [texts[line_id].split()[0] for line_id in little["line_ids"] if texts[line_id].split()[0] in ("211180042", "10")] == ["211180042", "10"]  # Its row line, then its count line.
     assert (little["cell_evidence"]["quantity"]["quote"], little["cell_evidence"]["unit_price"]["quote"]) == ("10", "4.19")
     assert little["cell_evidence"]["amount"]["quote"] == "41.90"
+
+
+# === SL-05: several receipts in one file (RC-PAIR) ============================================================================
+
+SPLIT_REASON = "This receipt was split from a file holding several; confirm the split on the document's page."
+
+
+def page_start(run, page):
+    """The id of the first evidence line of a page."""
+    return next(line.id for line in run.lines if extraction.line_page(line.id) == page)
+
+
+def part_of(run, first, last=None):
+    """The ids of the evidence lines from the line `first` (an id) up to the line before `last`, or to the end of its page."""
+    ids = [line.id for line in run.lines]
+    start = ids.index(first)
+    stop = ids.index(last) if last else next((number for number in range(start, len(ids)) if extraction.line_page(ids[number]) != extraction.line_page(first)), len(ids))
+    return set(ids[start:stop])
+
+
+def scoped(run, build, scope):
+    """The model double `build()` makes for one receipt of the file, whose questions and citations lie in the lines `scope`, taken out of `run`."""
+    run.scope = scope
+    try:
+        build()
+    finally:
+        run.scope = None
+    answers, run.local_model["by_schema"] = run.local_model["by_schema"], {}
+    return answers
+
+
+def small_stub(run, printed=False):
+    """RC-SMALL's model double, classes right and no item amount (the engine's cells decide), or the model's own printed reading (the engine failed)."""
+    items = [run.item("Coffee", "COFFEE", "4.50" if printed else None), run.item("Muffin", "MUFFIN", "3.25" if printed else None)]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("7.75", "SUBTOTAL"), "total": run.value("8.39", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2,
+             single=printed)
+
+
+def pair_stub(run, printed=False, fail_summary=False):
+    """The model double for RC-PAIR: the file's classification, `ReceiptStarts` giving page 2's first line, each part's classification, and each part's own answers
+    in file order (the double pops them by schema)."""
+    first = scoped(run, (lambda: printed_groc_stub(run)) if printed else (lambda: groc_stub(run, wrong=False)), part_of(run, page_start(run, 1)))
+    second = scoped(run, lambda: small_stub(run, printed), part_of(run, page_start(run, 2)))
+    replies = {}
+    for answers in (first, second):
+        for name, entries in answers.items():
+            replies.setdefault(name, []).extend(entries)
+    replies["Classification"].insert(0, first["Classification"][0])  # The file's own classification comes first.
+    start = next(line for line in run.lines if line.id == page_start(run, 2))
+    replies["ReceiptStarts"] = [{"starts": [{"line_id": start.id, "quote": start.text}]}]
+    if fail_summary:
+        replies["ReceiptSummary"][0] = {"unexpected": "not a summary"}  # A model error on part 2: the run fails as runs fail today.
+    run.local_model["by_schema"] = replies
+    run.before = len(run.local_model["requests"])
+
+
+def pair(pdf_store, local_model, extract=True, **options):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-PAIR"]()))
+    before = run.fingerprint()
+    pair_stub(run, **options)
+    if extract:
+        run.extract()
+    return run, before
+
+
+def parts(run):
+    """The two receipts of the run, as `Ledger.record` returns them, in file order."""
+    ledger = Ledger(run.store)
+    return [ledger.record("receipt", part["id"]) for part in run.run["publication"]["segments"]]
+
+
+def notes_in(record):
+    return (record["details"] or {}).get("notes", [])
+
+
+def whole_file_covered(run):
+    """C-segments: the parts the document lists cover its lines, each line in exactly one, in order."""
+    lines = [line.id for line in run.lines if line.text.strip()]
+    spans = [(lines.index(row["first_line_id"]), lines.index(row["last_line_id"])) for row in run.extraction.split(run.doc["id"])["segments"]]
+    assert spans[0][0] == 0 and spans[-1][1] == len(lines) - 1 and all(spans[number][1] + 1 == spans[number + 1][0] for number in range(len(spans) - 1))
+    return spans
+
+
+def expect_pair(run, confirmed=False):
+    """SC-159 step 1's end state (and, once the split is confirmed, step 2's): two receipts, each read from its own rows and anchors."""
+    assert len(run.run["publication"]["segments"]) == 2 and len(whole_file_covered(run)) == 2
+    groc, small = parts(run)
+    assert items_of(groc) == rf.EXP_GROC["items"] and items_of(small) == rf.EXP_SMALL["items"]
+    assert (groc["subtotal_minor"], groc["tax_minor"], groc["total_minor"]) == (5918, 274, 6192)
+    assert (small["subtotal_minor"], small["tax_minor"], small["total_minor"]) == (rf.EXP_SMALL["subtotal"], rf.EXP_SMALL["tax"], rf.EXP_SMALL["total"])
+    assert [item["product_code"] for item in groc["items"]] == rf.EXP_GROC["codes"] and [item["product_code"] for item in small["items"]] == [None, None]
+    assert [(line["code"], line["amount_minor"]) for line in groc["tax_lines"]] == rf.EXP_GROC["tax_lines"] and small["tax_lines"] == []  # The anchors of the other page are not here.
+    assert [entry["minor"] for entry in groc["details"]["tenders"]] == [6192] and not (small["details"] or {}).get("tenders")
+    assert [issue for record in (groc, small) for issue in record["issues"]] == ([] if confirmed else [SPLIT_REASON] * 2)
+    for record in (groc, small):
+        assert record["review_status"] == ("verified" if confirmed else "needs_review")
+        assert [note for note in notes_in(record) if "wasn't placed in any column" in note] == []
+    return groc, small
+
+
+def stable(rows):
+    """A snapshot less its `category_splits` row ids: the table is derived and rewritten receipt by receipt (`DELETE` and `INSERT`), so the second receipt's rows get new
+    rowids, which no scenario reads (SC-165 lists the other tables)."""
+    return {table: [row[1:] for row in found] if table == "category_splits" else found for table, found in rows.items()}
+
+
+def pair_requests_are_per_part(run):
+    """Each part's questions carry its own lines and tables only (receipt 1 has no anchor of page 1, and the reverse)."""
+    for schemas, mine, other in ((("ReceiptGrocerySummary", "GroceryItems"), "SYNTH MART", "SYNTH CAFE"), (("ReceiptSummary", "Items"), "SYNTH CAFE", "SYNTH MART")):
+        asked = [json.dumps(request) for schema in schemas for request in run.requests(schema)]
+        assert any(mine in text for text in asked) and not any(other in text for text in asked), schemas
+    assert not any("COFFEE" in json.dumps(request) for request in run.requests("GroceryItems")) and not any("RUFFLES" in json.dumps(request) for request in run.requests("Items"))
+    no_grid(run)
+
+
+def only_the_split_reason(record):
+    """The split's reason and today's layout reviews (a PDF read like a photographed one keeps them) and no other issue."""
+    assert SPLIT_REASON in record["issues"] and [issue for issue in record["issues"] if issue != SPLIT_REASON and "PDF layout needs review" not in issue] == []
+
+
+def test_sc159_a_file_of_two_receipts_is_read_by_the_engine_part_by_part_and_the_split_is_confirmed_and_changed(pdf_store, local_model):
+    run, before = pair(pdf_store, local_model)
+    # Step 1: two receipts, each with the split reason and no other.
+    first = expect_pair(run)
+    pair_requests_are_per_part(run)
+    assert run.run["publication"]["split_confirmed"] is False
+    assert Counter(run.asked())["ReceiptStarts"] == 1 and Counter(run.asked())["Classification"] == 3
+    assert [item["category"] for record in first for item in record["items"]] == ["groceries"] * 5
+    ids = [part["id"] for part in run.run["publication"]["segments"]]
+    # Step 2: Confirm split drops the reason from both: both count automatically.
+    assert run.extraction.confirm_split(run.doc["id"])["confirmed"] is True
+    expect_pair(run, confirmed=True)
+    # Step 3: Extract again gives the same two ids, items and amounts, and the split is still confirmed.
+    pair_stub(run)
+    run.extract(force=True)
+    assert [part["id"] for part in run.run["publication"]["segments"]] == ids
+    expect_pair(run, confirmed=True)
+    assert run.run["publication"]["split_confirmed"] is True
+    again = stable(snapshot(run))  # FR-173: a third reading of the unchanged file changes nothing (the confirm left each item's own status as it was, so the first
+    pair_stub(run)  # re-extraction is compared with the next, not with the state before it).
+    run.extract(force=True)
+    assert stable(snapshot(run)) == again
+    # Step 4: a split you change, with a start at the Water Filter row: three parts, every line in exactly one.
+    water = next(line for line in run.lines if line.text.startswith("07200120 WATER FILTER"))
+    page_two = next(line for line in run.lines if extraction.line_page(line.id) == 2)
+    run.extraction.set_split(run.doc["id"], ["page-1-layout-line-1", water.id, page_two.id])
+    ahead, behind = part_of(run, "page-1-layout-line-1", water.id), part_of(run, water.id)
+    cut = {
+        "Classification": [], "ReceiptIdentity": [], "PurchaseDescription": [], "Rewards": [], "ReceiptGrocerySummary": [], "GroceryItems": [], "ReceiptSummary": [], "Items": []}
+    answers = [
+        scoped(run, lambda: run.stub("grocery", "SYNTH MART", [run.item("Ruffles", "071057174 RUFFLES", product_code="071057174"), run.item("Little Veg", "211180042 LITLE VEGET",
+                                                                                                                                  product_code="211180042")], {}, final=2), ahead),
+        scoped(run, lambda: run.stub("grocery", "WATER FILTER", [run.item("Water Filter", "07200120 WATER FILTER", product_code="07200120")], {}, final=1,
+                                     classify="07200120 WATER FILTER"), behind),
+        scoped(run, lambda: small_stub(run), part_of(run, page_two.id))]
+    for part in answers:
+        for name, entries in part.items():
+            cut[name].extend(entries)
+    cut["Classification"].insert(0, answers[0]["Classification"][0])
+    run.local_model["by_schema"] = cut
+    run.before = len(run.local_model["requests"])
+    run.extract(force=True)
+    assert len(run.run["publication"]["segments"]) == 3 and len(whole_file_covered(run)) == 3
+    cut_parts = parts(run)
+    assert {"Ruffles", "Little Veg"} <= {item["description"] for item in cut_parts[0]["items"]} and "Water Filter" in {item["description"] for item in cut_parts[1]["items"]}
+    assert items_of(cut_parts[2]) == rf.EXP_SMALL["items"]  # Page 2 is read as before: a cut inside page 1 doesn't touch it.
+    assert run.fingerprint() == before and run.extraction.split(run.doc["id"])["confirmed"] is True  # The user's split counts as confirmed.
+    finished(run)
+
+
+# --- SC-157 (c): the engine fails on a file of two receipts ---------------------------------------------------------------------
+
+def test_sc157_c_a_failed_engine_reads_every_receipt_of_the_file_like_a_photographed_one_and_the_split_stands(pdf_store, local_model, monkeypatch, caplog):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-PAIR"]()))
+    pair_stub(run, printed=True)  # Shaped with the real engine, then the engine is made to fail.
+    fault(monkeypatch)
+    caplog.set_level(logging.WARNING)
+    run.extract()
+    assert len(run.run["publication"]["segments"]) == 2 and len(whole_file_covered(run)) == 2  # C-segments(2): the split is unchanged.
+    groc, small = parts(run)
+    for record in (groc, small):
+        assert FAILED_NOTE in notes_in(record) and record["review_status"] == "needs_review"
+        only_the_split_reason(record)
+    assert items_of(groc) == rf.EXP_GROC["items"] and items_of(small) == rf.EXP_SMALL["items"]
+    assert (groc["total_minor"], small["total_minor"]) == (6192, 839)
+    found = [entry for entry in caplog.records if "item table read" in entry.getMessage()]
+    assert len(found) == 1 and "RuntimeError" in found[0].getMessage()  # One failure for the file, not one per part.
+    for forbidden in ("SYNTH", "RUFFLES", "COFFEE", "61.92"):
+        assert forbidden not in caplog.text
+    no_grid(run)
+    finished(run)
+
+
+def test_sc157_c_a_part_with_no_text_page_gets_no_failure_note_and_is_read_as_before(pdf_store, local_model, monkeypatch):
+    """FR-165 reads the printed columns of a part with a text page; a part with none (a scan) has none to fail, so it takes no note (the decision for SL-03's open issue)."""
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-PAIR"]()))
+    original = extraction.read_result
+
+    def scanned_second_page(value):
+        result = original(value)
+        result.pages[1].layout = None  # Page 2 has no layout to read: a reading of it can only be a photographed one.
+        return result
+    monkeypatch.setattr(extraction, "read_result", scanned_second_page)
+    run.evidence = scanned_second_page(run.service.get(run.parse_id)["result"])
+    run.lines = list(extraction.evidence_lines(run.evidence))
+    pair_stub(run, printed=True)
+    fault(monkeypatch)
+    run.extract()
+    groc, small = parts(run)
+    assert notes_in(groc).count(FAILED_NOTE) == 1 and FAILED_NOTE not in notes_in(small) and notes_in(small) == []
+    assert items_of(groc) == rf.EXP_GROC["items"] and items_of(small) == rf.EXP_SMALL["items"]
+    only_the_split_reason(small)
+    finished(run)
+
+
+# --- The retry and concurrent-Extract variants for RC-PAIR ----------------------------------------------------------------------
+
+def test_pair_retry_a_failed_run_publishes_nothing_and_extract_again_gives_the_end_state_of_a_clean_run(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-PAIR"]()))
+    before = run.fingerprint()
+    pair_stub(run, fail_summary=True)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    run.extraction.run(run_id, Work.detached())
+    assert run.extraction.get(run_id)["status"] == "failed"
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 0 and db.execute("SELECT count(*) FROM document_segments").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM receipt_items").fetchone()[0] == 0
+    pair_stub(run)
+    run.extract()
+    expect_pair(run)
+    with run.store.connection() as db:  # No duplicate segment or receipt.
+        assert db.execute("SELECT count(*) FROM document_segments").fetchone()[0] == 2 and db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 2
+    finished(run, before)
+
+
+def test_pair_concurrent_two_extract_requests_in_a_row_are_one_run_and_two_receipts(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-PAIR"]()))
+    pair_stub(run)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    first, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    second, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    assert first == second  # The queue's dedupe: one run for both requests.
+    run.extraction.run(first, Work.detached())
+    run.run = run.extraction.get(first)
+    assert run.run["status"] == "succeeded", run.run["error"]
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM extraction_runs WHERE document_id=?", (run.doc["id"],)).fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 2
+    expect_pair(run)
+    finished(run)
