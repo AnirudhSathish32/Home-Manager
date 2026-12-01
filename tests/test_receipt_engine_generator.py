@@ -40,20 +40,7 @@ from test_receipt_engine_record import (  # noqa: F401 - no_network is the autou
     started_as,
 )
 
-# Engine defects the generator found are listed here as strict expected failures until the engine is fixed (none now). Each such case is still judged in full, so
-# it fails loudly once the engine is fixed.
-WHOLE_NUMBER_MARK = ("the item engine reads no row whose whole-number amount (a currency with no decimals) has a tax-code mark apart: `charge_tables.cells_of`, shared with the bill "
-                     "reader, takes an integer as a cell only when it stands alone in its run, so `601 T` is no amount (FR-151 and OD-9 name each alone); see the SL-10 handoff")
-ESCALATED_RECORD = {index: WHOLE_NUMBER_MARK for index in (19, 26, 33, 89, 105, 115)}
-ESCALATED_ROWS = dict(ESCALATED_RECORD)
-
-
-def escalated(index, table):
-    return [pytest.mark.xfail(strict=True, reason=table[index])] if index in table else []
-
-
-CASES = [pytest.param(index, marks=escalated(index, ESCALATED_RECORD), id=f"case{index}") for index in range(gen.CASES)]
-ROW_CASES = [pytest.param(index, marks=escalated(index, ESCALATED_ROWS), id=f"case{index}") for index in range(gen.CASES)]
+CASES = [pytest.param(index, id=f"case{index}") for index in range(gen.CASES)]
 CATEGORIES = {"grocery": "groceries", "general": "electronics", "dining": "dining", "fuel": "transportation"}
 
 
@@ -86,7 +73,7 @@ def engine_rows(items):
     return Counter((row.label.strip(), row.code, row.mark) for table in items.reading.tables for row in table.rows)
 
 
-@pytest.mark.parametrize("index", ROW_CASES)
+@pytest.mark.parametrize("index", CASES)
 def test_generator_only_case_engine_rows_are_exact(index, tmp_path):
     case = gen.layout(index)
     where = context(case, index)
@@ -365,8 +352,6 @@ def probed_cases():
     """Generated files for the probe: the first file of each kind, of each number of receipts or invoices and of each number of pages."""
     found = {}
     for index in range(gen.CASES):
-        if index in ESCALATED_RECORD:
-            continue
         choices = gen.layout(index).choices
         found.setdefault(f"{choices['kind']}", index)
         found.setdefault(f"docs-{choices['invoices'] if choices['kind'] == 'invoice' else choices['receipts']}-{choices['kind'] == 'invoice'}", index)
@@ -439,15 +424,6 @@ def test_generator_only_every_fr174_variation_occurs():
         seen.update(layouts.variations(gen.layout(index)))
     missing = sorted(tag for tag in REQUIRED if not seen[tag])
     assert not missing, f"seed {gen.SEED}: variations that no case of {gen.CASES} has: {missing}"
-
-
-def test_generator_only_every_variation_is_also_read_by_a_case_that_passes_through_the_record():
-    """The escalated files (strict expected failures above) never take a variation out of the Record test: each is covered by a case that is not escalated."""
-    seen = Counter()
-    for index in range(gen.CASES):
-        if index not in ESCALATED_RECORD:
-            seen.update(layouts.variations(gen.layout(index)))
-    assert not sorted(tag for tag in REQUIRED if not seen[tag])
 
 
 def test_generator_only_follows_its_own_rules():

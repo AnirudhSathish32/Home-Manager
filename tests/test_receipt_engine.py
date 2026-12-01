@@ -324,6 +324,46 @@ def test_sc169_step3_a_usd_receipt_printed_in_whole_numbers_still_has_its_column
     assert anchors_of(reading) == [("subtotal", "7"), ("tax", "1"), ("total", "8")]
 
 
+def whole_mark_page(style, labels=("4901234567890 ONIGIRI", "4901234567891 GREEN TEA", "SANDWICH")):
+    """A yen receipt of three rows: the first two carry the tax-code mark T apart (`601 T`) or joined (`601T`), the third none (FR-151, OD-9)."""
+    found = rf.left(780, "SYNTH KONBINI") + rf.left(768, "Currency JPY")
+    for y, label, amount, tag in ((744, labels[0], "601", "T"), (728, labels[1], "420", "T"), (712, labels[2], "300", None)):
+        found += rf.amounts_at(y, label, (rf.R, amount)) if tag is None or style == "apart" else rf.row_items(y, [(40, label)]) + rf.joined(y, amount, tag)
+        if tag and style == "apart":
+            found += rf.mark(y, tag)
+    return [rf.page_of(found + rf.amounts_at(688, "SUBTOTAL", (rf.R, "1321")) + rf.amounts_at(672, "TOTAL", (rf.R, "1321")), rf.YEN_FOOTER)]
+
+
+@pytest.mark.parametrize("style", ["apart", "joined"])
+def test_sc169_step4_a_whole_number_amount_with_a_tax_code_mark_is_the_amount_and_its_mark(reader, style):
+    reading = engine_of(reader, whole_mark_page(style))
+    [table] = reading.tables
+    assert [column.kind for column in table.columns] == ["integer"]
+    assert [(row.label, row.code, row.mark, row.amounts[table.columns[0].id].text) for row in table.rows] == [
+        ("ONIGIRI", "4901234567890", "T", "601"), ("GREEN TEA", "4901234567891", "T", "420"), ("SANDWICH", None, None, "300")]
+    assert anchors_of(reading) == [("subtotal", "1321"), ("total", "1321")] and reading.unplaced == [] and reading.other_tables == []
+
+
+def test_sc169_step4_the_mark_words_of_a_whole_number_are_the_printed_mark(reader):
+    result = reader(whole_mark_page("apart"))
+    [table] = item_tables.read(result).tables
+    words = {word.id: word.text for word in result.pages[0].layout.words}
+    assert [[words[word_id] for word_id in row.mark_word_ids] for row in table.rows] == [["T"], ["T"], []]
+
+
+def test_sc169_step4_a_code_like_word_in_a_label_and_a_time_are_never_an_amount_or_a_mark(reader):
+    """OD-9: only a whole number in an amount column is money; `12AB` and `10 AM` printed beside the label, a cell no mark and a code before the label stay text."""
+    found = rf.left(780, "SYNTH KONBINI") + rf.left(768, "Currency JPY")
+    found += rf.amounts_at(744, "4901234567890 CABLE 12AB", (rf.R, "450")) + rf.amounts_at(728, "TEA 12 AB", (rf.R, "150"))
+    found += rf.row_items(712, [(40, "OPENED"), (330, "10", True), (338, "AM")]) + rf.row_items(696, [(40, "LUNCH"), (rf.R - 40, "12AB", True), (rf.R, "300", True)])
+    found += rf.amounts_at(672, "SUBTOTAL", (rf.R, "900")) + rf.amounts_at(656, "TOTAL", (rf.R, "900"))
+    reading = engine_of(reader, [rf.page_of(found, rf.YEN_FOOTER)])
+    [table] = reading.tables
+    assert [(row.label, row.code, row.mark, [cell.text for cell in row.amounts.values()]) for row in table.rows] == [
+        ("CABLE 12AB", "4901234567890", None, ["450"]), ("TEA 12 AB", None, None, ["150"]), ("LUNCH 12AB", None, None, ["300"])]
+    assert reading.unplaced == [] and reading.other_tables == []  # The time is a line of text: no row, no amount, no unplaced line.
+
+
 # === SC-156: pages with no item table =========================================================================================
 
 def test_sc156_a_the_flat_text_receipts_have_no_item_table_and_no_unplaced_line(reader):
