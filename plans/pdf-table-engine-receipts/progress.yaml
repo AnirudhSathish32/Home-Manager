@@ -154,5 +154,24 @@ slices:
       item engine's cell ids (page-1-items-1-row-1-cell-1) and summary ids (page-1-layout-line-10-total) are not in the viewer's
       layout; a citedTargets helper in receipt.js passes line or word ids instead unless the cell is a layout-table cell. docs/ui.md
       sourceViewer row updated. Date-dependent test above is pre-existing; add it to the final-run accepted list only on those days.
-  SL-10: {status: todo}
+  SL-10:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: c77e936
+    end_head: 8fee072  # code a835e27, handoff 8fee072
+    verification: >-
+      Orchestrator rerun 2026-12-01: test_receipt_engine_generator.py + test_bill_engine_generator.py 527 passed, 120 skipped
+      (each case runs in the receipt or the invoice test), 12 xfailed in 8m45s; ruff clean on the four files; plan hash matches;
+      no protected files touched.
+    notes: >-
+      SL10-E1, a real engine miss: a whole-number amount with a tax-code mark apart (`601 T`, JPY) is no cell
+      (charge_tables.cells_of takes an integer only alone in its run), so the page gets no item table; 6 of 120 files are strict
+      xfails. Orchestrator decision: FR-151 (marks after amounts) and FR-174 (whole-number currencies, marks apart, zero misses)
+      require it, so it is fixed inside this feature as SL-10-FIX, not a contract change. The generator leaves out two
+      undecidable combinations (no subtotal and no tax; money off and no subtotal) named in the handoff. The probe's receipt
+      mode uses neither masked nor shape (nothing to mask).
+  SL-10-FIX:
+    status: in_progress
+    scope: SL10-E1, read a whole-number amount followed by a tax-code mark (apart or joined) as the amount and its mark.
   SL-11: {status: todo}
