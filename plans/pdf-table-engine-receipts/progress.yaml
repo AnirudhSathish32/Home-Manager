@@ -86,7 +86,23 @@ slices:
       P6.5/D-P7 and SC-157 (c)). For code review: a user cut between a row's label and its amount (RC-GROC prints labels
       first, amounts after) lets amounts land in the next part as unclassified rows; the contract leaves cut-part values
       open (G8). Split confirm/set steps call ExtractionService methods directly, not HTTP routes.
-  SL-06: {status: todo}
+  SL-06:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 969b566
+    end_head: 35dfb02  # code 6f9b9e2, handoff 35dfb02
+    verification: >-
+      Orchestrator rerun 2026-11-30: test_invoice_engine.py + test_receipt_engine_record.py 72 passed; the SL-06 regression
+      list (9 bill files) 707 passed, 1 skipped (opt-in browser) in 10m04s; ruff clean; plan hash matches; no protected files
+      touched. test_bill_split.py::test_sc128_* fails as expected until SL-07 makes its contract-listed edit.
+    notes: >-
+      For code review: SC-160 step 6's "Install labor (line 2) has no member" contradicts the existing identity rule that
+      bills SC-119 asserts (test_bill_corrections.py:151: an item found again by name and amount keeps the member you set);
+      the worker kept today's ledger behaviour and left that assertion out (contract wording to correct; a positive
+      assertion of today's member would pin it). The three listed test_bill_engine_record.py invoice tests had their bodies
+      rewritten under their contract names. Layout notes waived on every invoice text page with a layout and NO_ITEM_TABLE on
+      an invoice page with no item table (as SL-03 for receipts); worked-out totals store no detail on invoice lines.
   SL-07: {status: todo}
   SL-08: {status: todo}
   SL-09: {status: todo}
