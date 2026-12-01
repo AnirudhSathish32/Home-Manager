@@ -5374,21 +5374,23 @@ class ExtractionService:
         # Incomplete or ambiguous native source coverage requires review even when
         # the typed extractor can resolve individual cells.
         engine = pay if pay is not None and pay is not PAY_FAILED else None
-        record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else [ITEMS_FAILED_NOTE] if items is ITEMS_FAILED
+        ids = {line.id for line in lines}
+        # P6.2: the item engine's path for this part of a receipt, as the bill's: a part with an item table is read from its columns; one with text pages and
+        # none is read like a photographed receipt (with a note per page); one with no text page (a scan, a photo) is read as before, whatever happened to the
+        # engine's reading of the other parts (FR-165: the failure note is for a part with printed columns).
+        layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if items is not None else set()
+        text_part = bool(layout_pages & {line_page(line_id) for line_id in ids})
+        failed = items is ITEMS_FAILED and text_part
+        record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else [ITEMS_FAILED_NOTE] if failed
                                  else []), []
         reading_bill = bill if bill is not None and bill is not BILL_FAILED else None
-        ids = {line.id for line in lines}
         # P7.1: the bill engine's path for this part. A part with a charge table is read from its columns; one with text pages and none is read like a
         # photographed bill; one with no text page (a scan, a photo) is read as before.
         text_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if reading_bill else set()
         bill_part = bill_tables.for_lines(reading_bill, ids) if reading_bill and text_pages & {line_page(line_id) for line_id in ids} else None
         from_columns = bill_part is not None and bool(bill_part.engine_pages)
-        # P6.2: the item engine's path for this part of a receipt, as the bill's: a part with an item table is read from its columns; one with text pages and
-        # none is read like a photographed receipt (with a note per page); one with no text page (a scan, a photo) is read as before.
         reading_items = items if items is not None and items is not ITEMS_FAILED else None
-        layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if reading_items is not None else set()
-        item_part = (receipt_tables.for_lines(reading_items, ids, item_currency(lines, home_currency))
-                     if layout_pages & {line_page(line_id) for line_id in ids} else None)
+        item_part = receipt_tables.for_lines(reading_items, ids, item_currency(lines, home_currency)) if reading_items is not None and text_part else None
         from_items = item_part is not None and bool(item_part.engine_pages)
         layout_notes = (pay_layout_notes(evidence, engine or reading_bill, lines, None if engine else text_pages) if engine or bill_part is not None
                         else pay_layout_notes(evidence, item_part, lines, layout_pages) if item_part is not None
@@ -5397,7 +5399,7 @@ class ExtractionService:
         tables = reported_tables(evidence)
         part = None
         # The reader's printed tables are taken away, whether or not the engine found a charge or item table.
-        suppressed = bill is BILL_FAILED or bill_part is not None or items is ITEMS_FAILED or item_part is not None
+        suppressed = bill is BILL_FAILED or bill_part is not None or failed or item_part is not None
         if engine:
             part = paystub_tables.for_lines(engine, ids)
             tables = pay_tables_of(tables, engine, part, ids)
@@ -5543,7 +5545,7 @@ class ExtractionService:
                 "due_now": due_now, "category": category, "recurrence": recurrence, "item_categories": item_categories, "rewards": rewards,
                 "terms": terms, "term_notes": term_notes, "decision": checks, "notes": notes,
                 "cell_references": cell_references, "summary_references": summary_references, "printed_columns": printed_columns, "item_lines": item_lines,
-                "item_engine": classification.document_type == "receipt" and (items is ITEMS_FAILED or item_part is not None),
+                "item_engine": classification.document_type == "receipt" and (failed or item_part is not None),
                 "evidence": evidence if statement_pdf and not rebuild_failed else None}
 
     def record(self, run, parse, reading, lines, home_currency, segment=0, split=False):
