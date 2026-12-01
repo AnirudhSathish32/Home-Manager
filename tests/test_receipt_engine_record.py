@@ -1,7 +1,7 @@
 """Record uses the item engine for a receipt (specs/pdf-table-engine-receipts/test-contract.md), slice SL-03: SC-146 steps 3 - 5 and variants (b) - (f), SC-147
 step 2, SC-148 record steps, SC-152, SC-153 (b), SC-156, SC-157 (a) and (b), SC-164 steps 1 and 2 for a receipt, SC-165 for a receipt (GROC-STRAY, ONLINE-WAS-EQ),
-SC-169 steps 2 and 3 and the duplicate-capture variant for RC-GROC. Later slices add the summary charge, worked-out line total, money-off and dining assertions
-(SL-04), several receipts in one file (SL-05), invoices (SL-06, SL-07) and held corrections (SL-08).
+SC-169 steps 2 and 3 and the duplicate-capture variant for RC-GROC; slice SL-04: SC-149, SC-150, SC-151, SC-153 (a), SC-154, SC-155 step 3, SC-158 steps 1 - 4, SC-165
+for ONLINE-QTY and the `shares_charge` tests. Later slices add several receipts in one file (SL-05), invoices (SL-06, SL-07) and held corrections (SL-08).
 
 Every file goes through the real services as tests/test_paystub_engine_record.py does: `make_pdf` into the Inbox, `capture`, `ReceiptService` (no vision call for text
 pages), then `ExtractionService` with the contract's doubles (`local_model` by schema). Expected values are the contract's literals in tests/receipt_engine_fixtures.py,
@@ -10,8 +10,9 @@ STUB-ONLINE-WRONG). The summary question's amounts are wrong but printed: a summ
 before Record sees it (so the contract's `subtotal 60.18` is answered `61.92`, the total's printed value, and so on). The item questions' amounts are not checked on
 a line the engine covers, so they are wrong as the contract writes them.
 
-SL-03 does not build summary charges (SL-04), so RC-ONLINE's goods rows, summary amounts and notes are asserted here, not its `Shipping` item, its total check or
-`C-auto`.
+SL-04 adds what a receipt's printed columns decide beside its items: the summary charge item (RC-ONLINE's `Shipping`, RC-DINE's `Delivery Fee`) and the total
+check that names it, money off and its signs, line totals worked out, a unit price with more decimals than cents, tax lines citing their amount's word, and the
+shares that count a summary charge (the `shares_charge` tests, hand-worked).
 
 The double answers each question with the entries whose cited line is in that question's lines (one question is a run of lines the engine covers with item rows, or
 a run it doesn't), so a fixture's chunking needs no hand-written order.
@@ -28,8 +29,9 @@ from conftest import assert_ledger_healthy, inbox_scan
 from home_manager.core.jobs import Work
 from home_manager.documents import extraction
 from home_manager.documents.receipt_service import ReceiptService
-from home_manager.finance import receipt_tables
+from home_manager.finance import document_traces, receipt_tables
 from home_manager.finance.ledger import Ledger
+from home_manager.finance.provenance import provenance_for
 import receipt_engine_fixtures as rf
 from test_extraction import MISSING
 from test_paystub_engine_record import Run, no_network, started  # noqa: F401  (no_network is autouse: C-net)
@@ -76,6 +78,12 @@ class ReceiptRun(Run):
         return {"description": description, "product_code": None, "quantity": None, "unit_price": None, "line_total": total, "discount": None, "taxed": None,
                 "tax_code": None, "returned": None, "evidence": evidence, **fields}
 
+    def printed(self, text, number=1):
+        """A value citing the number-th line that ends with the amount (a line that is the amount alone, or a label and its amount joined), for a fixture whose
+        reading splits a label from its amount."""
+        found = [line for line in self.lines if re.search(rf"(^|\s){re.escape(text)}$", line.text.strip())][number - 1]
+        return {"value": text, "status": "proposed", "evidence": [{"line_id": found.id, "quote": text}]}
+
     def header(self, merchant, summary=None, **fields):
         """The summary answer: the merchant (cited on its line), a date, USD printed in the footer, and the given fields (a name to a ready answer)."""
         answer = {name: MISSING for name in ("merchant", "purchase_date", "currency", "subtotal", "tax", "tip", "total")}
@@ -85,7 +93,7 @@ class ReceiptRun(Run):
         answer.update(fields)
         return {**answer, **(summary or {})}
 
-    def stub(self, kind, merchant, items, summary=None, final=None, category="groceries", classify=None, single=False, **fields):
+    def stub(self, kind, merchant, items, summary=None, final=None, category="groceries", classify=None, single=False, categories=None, **fields):
         """The contract's `local_model` by schema: the classification citing the merchant line, the summary (`fields` and `summary` replace the answer's fields),
         the identity, the description, no rewards, and the items of each run (the entries whose first cited line is in the run). final: how many items the
         recorded receipt holds (the description's one category each)."""
@@ -99,7 +107,7 @@ class ReceiptRun(Run):
                                 "receipt_kind": kind, "receipt_kind_evidence": self.at(classify or merchant)}],
             form: [header], "ReceiptIdentity": [{"seller": issuer, "seller_basis": "printed", "location": MISSING}],
             rows: [{"items": list(items)}] if single else [{"items": [entry for entry in items if entry["evidence"][0]["line_id"] in ids]} for _, ids in runs],
-            "PurchaseDescription": [{"description": None, "category": category, "recurrence": None, "item_categories": [category] * (final if final is not None else len(items))}],
+            "PurchaseDescription": [{"description": None, "category": category, "recurrence": None, "item_categories": categories or [category] * (final if final is not None else len(items))}],
             "Rewards": [{"rewards": []}]}
         self.questions = 1 if single else len(runs)
         self.before = len(self.local_model["requests"])
@@ -181,21 +189,22 @@ def groc(pdf_store, local_model, name="RC-GROC", extract=True, shuffle=None, **o
 ONLINE_LABELS = ("USB-C Cable 2m", "Wireless Mouse", "Desk Lamp")
 
 
-def online_stub(run, wrong=True, items=None, extra=(), final=None, **options):
+def online_stub(run, wrong=True, items=None, extra=(), final=None, total="84.05", **options):
     """The model double for RC-ONLINE (or a variant). wrong: STUB-ONLINE-WRONG (every item amount, quantity and unit price wrong; the summary amounts wrong but
-    printed) or STUB-ONLINE (classes and amounts right). `Shipping` is not listed: the engine's summary items are SL-04's."""
+    printed) or STUB-ONLINE (classes and amounts right). `Shipping` is not listed: the engine records it from its anchor (FR-162); the description's answer holds
+    one category for it."""
     if items is None:
         wrong_items = rf.STUB_ONLINE_WRONG
-        items = [run.item(label, label, wrong_items["amounts"][number] if wrong else rf.ONLINE_ROWS[number][3],
+        items = [run.item(label, label, wrong_items["amounts"][number] if wrong else rf.ONLINE_ROWS[number][3], taxed=True,
                           quantity=wrong_items["quantities"][number] if wrong else rf.ONLINE_ROWS[number][1],
                           unit_price=wrong_items["unit_prices"][number] if wrong else rf.ONLINE_ROWS[number][2]) for number, label in enumerate(ONLINE_LABELS)]
-    paid = tender(run, "84.05", label="Paid with Visa ending 4821", number=None)
-    summary = {"subtotal": run.value("84.05", "Order Total"), "total": run.value("80.96", "Subtotal"), "tax": run.value("5.99", "Shipping"),
+    paid = tender(run, total, label="Paid with Visa ending 4821", number=None)
+    summary = {"subtotal": run.value(total, "Order Total"), "total": run.value("80.96", "Subtotal"), "tax": run.value("5.99", "Shipping"),
                "order_discount": run.value("5.10", "Tax"), "tenders": [paid]}
     if not wrong:
-        summary = {"subtotal": run.value("80.96", "Subtotal"), "total": run.value("84.05", "Order Total"), "tax": run.value("5.10", "Tax"),
+        summary = {"subtotal": run.value("80.96", "Subtotal"), "total": run.value(total, "Order Total"), "tax": run.value("5.10", "Tax"),
                    "order_discount": run.value("8.00", "Discounts", quote="-8.00"), "tenders": [paid]}
-    run.stub("general", "SYNTH SHOP ONLINE", [*items, *extra], summary, final=final if final is not None else len(items), category="electronics", **options)
+    run.stub("general", "SYNTH SHOP ONLINE", [*items, *extra], summary, final=final if final is not None else len(items) + 1, category="electronics", **options)
 
 
 def online(pdf_store, local_model, name="RC-ONLINE", extract=True, **options):
@@ -398,10 +407,13 @@ def test_sc146_f_a_shuffled_content_stream_reads_the_same_receipt(pdf_store, loc
 def test_sc147_every_goods_row_comes_from_its_printed_cells_with_or_without_heading_words(pdf_store, local_model, name):
     run, before = online(pdf_store, local_model, name)
     record = run.record
-    assert items_of(record, "quantity", "unit_price_minor") == [("USB-C Cable 2m", 1598, "2", 799), ("Wireless Mouse", 2499, "1", 2499), ("Desk Lamp", 3999, "1", 3999)]
+    assert items_of(record, "quantity", "unit_price_minor") == [("USB-C Cable 2m", 1598, "2", 799), ("Wireless Mouse", 2499, "1", 2499), ("Desk Lamp", 3999, "1", 3999),
+                                                                ("Shipping", 599, None, None)]
     assert (record["subtotal_minor"], record["discount_minor"], record["tax_minor"], record["total_minor"], record["tip_minor"]) == (8096, 800, 510, 8405, None)
     assert [(entry["minor"], entry["last_four"]) for entry in record["details"]["tenders"]] == [(8405, "4821")]
+    assert [bool((item["details"] or {}).get("summary_charge")) for item in record["items"]] == [False, False, False, True]
     assert run.guesses == []
+    auto(record)
     no_feature_review(record)
     no_grid(run)
     planned_questions(run)
@@ -413,7 +425,8 @@ def test_sc147_every_goods_row_comes_from_its_printed_cells_with_or_without_head
 def test_sc148_a_a_was_column_is_never_an_amount_a_quantity_or_a_unit_price(pdf_store, local_model):
     run, before = online(pdf_store, local_model, "ONLINE-WAS", wrong=False)
     record = run.record
-    assert items_of(record, "quantity", "unit_price_minor") == [("USB-C Cable 2m", 1598, "2", 799), ("Wireless Mouse", 2499, "1", 2499), ("Desk Lamp", 3999, "1", 3999)]
+    assert items_of(record, "quantity", "unit_price_minor") == [("USB-C Cable 2m", 1598, "2", 799), ("Wireless Mouse", 2499, "1", 2499), ("Desk Lamp", 3999, "1", 3999),
+                                                                ("Shipping", 599, None, None)]
     was = {999, 2999, 4999}
     assert not {value for item in record["items"] for value in (item["line_total_minor"], item["unit_price_minor"])} & was
     assert run.guesses == []
@@ -424,7 +437,7 @@ def test_sc148_a_a_was_column_is_never_an_amount_a_quantity_or_a_unit_price(pdf_
 def test_sc148_b_two_columns_that_both_fit_take_the_right_most_with_a_guess_and_a_note(pdf_store, local_model):
     run, before = online(pdf_store, local_model, "ONLINE-WAS-EQ", wrong=False)
     record = run.record
-    assert items_of(record) == rf.EXP_ONLINE["items"][:3]
+    assert items_of(record) == rf.EXP_ONLINE["items"]
     assert [guess["kind"] for guess in run.guesses] == ["item_column"]
     noted(run, "Page 1", "right-most")
     assert run.guesses[0]["text"] in run.notes
@@ -440,16 +453,17 @@ def test_sc152_a_a_printed_row_the_model_missed_is_added_and_a_total_it_listed_i
     items = [run.item("USB-C Cable 2m", "USB-C Cable 2m", wrong["amounts"][0], quantity="3", unit_price="8.99", taxed=True),
              run.item("Desk Lamp", "Desk Lamp", wrong["amounts"][2], taxed=True), run.item("Subtotal", "Subtotal", "80.96")]
     summary = {"subtotal": run.value("80.96", "Subtotal"), "total": run.value("84.05", "Order Total"), "tax": run.value("5.10", "Tax")}
-    run.stub("general", "SYNTH SHOP ONLINE", items, summary, final=3, category="electronics")
+    run.stub("general", "SYNTH SHOP ONLINE", items, summary, final=4, category="electronics")
     run.extract()
     record = run.record
     assert items_of(record, "quantity", "unit_price_minor", "taxed") == [("USB-C Cable 2m", 1598, "2", 799, True), ("Wireless Mouse", 2499, "1", 2499, None),
-                                                                      ("Desk Lamp", 3999, "1", 3999, True)]
+                                                                      ("Desk Lamp", 3999, "1", 3999, True), ("Shipping", 599, None, None, None)]
     assert record["items"][1]["category"] in (None, "")
     noted(run, "Subtotal", "printed total")
     noted(run, "Wireless Mouse")
     assert [guess["kind"] for guess in run.guesses] == ["unclassified_row"]
     assert [issue for issue in record["issues"] if "Item line totals" in issue] == []
+    auto(record)
     no_feature_review(record)
     finished(run)
 
@@ -457,9 +471,10 @@ def test_sc152_a_a_printed_row_the_model_missed_is_added_and_a_total_it_listed_i
 def test_sc152_b_two_model_lines_on_one_printed_row_keep_the_first_with_a_note(pdf_store, local_model):
     run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-ONLINE"]()))
     items = [run.item(label, label, rf.ONLINE_ROWS[number][3]) for number, label in enumerate(ONLINE_LABELS)] + [run.item("Desk Lamp", "Desk Lamp", "39.99")]
-    run.stub("general", "SYNTH SHOP ONLINE", items, {"subtotal": run.value("80.96", "Subtotal")}, final=3, category="electronics")
+    run.stub("general", "SYNTH SHOP ONLINE", items, {"subtotal": run.value("80.96", "Subtotal")}, final=4, category="electronics")
     run.extract()
-    assert items_of(run.record) == rf.EXP_ONLINE["items"][:3]
+    assert items_of(run.record) == rf.EXP_ONLINE["items"]
+    auto(run.record)
     noted(run, "Two items were read from", "Desk Lamp", "first was kept")
     finished(run)
 
@@ -467,9 +482,9 @@ def test_sc152_b_two_model_lines_on_one_printed_row_keep_the_first_with_a_note(p
 def test_sc152_c_a_line_citing_a_line_that_does_not_print_its_amount_is_left_out_with_a_note(pdf_store, local_model):
     run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-ONLINE"]()))
     items = [run.item(label, label, rf.ONLINE_ROWS[number][3]) for number, label in enumerate(ONLINE_LABELS)] + [run.item("Gift wrap", "Order #4401304", "3.00")]
-    run.stub("general", "SYNTH SHOP ONLINE", items, {"subtotal": run.value("80.96", "Subtotal")}, final=3, category="electronics")
+    run.stub("general", "SYNTH SHOP ONLINE", items, {"subtotal": run.value("80.96", "Subtotal")}, final=4, category="electronics")
     run.extract()
-    assert items_of(run.record) == rf.EXP_ONLINE["items"][:3]
+    assert items_of(run.record) == rf.EXP_ONLINE["items"]
     noted(run, "Gift wrap", "left out")
     finished(run)
 
@@ -743,6 +758,19 @@ def test_sc165_receipt_a_second_run_on_the_same_reading_publishes_the_same_rows_
     assert engine_json(run) == first_engine
 
 
+def test_sc165_worked_out_line_totals_a_second_run_publishes_the_same_rows_notes_guesses_and_evidence(pdf_store, local_model):
+    run, _ = online(pdf_store, local_model, "ONLINE-QTY")
+    first_asked, first_record, first_rows, first_engine = Counter(run.asked()), run.record, snapshot(run), engine_json(run)
+    assert [guess["kind"] for guess in run.guesses] == ["line_total_worked_out"] * 3 and len(run.notes) >= 3
+    online_stub(run)  # The double pops its answers: the same ones again.
+    run.extract_again()
+    assert snapshot(run) == first_rows
+    assert (run.record["details"], run.record["issues"]) == (first_record["details"], first_record["issues"])
+    assert [item["details"] for item in run.record["items"]] == [item["details"] for item in first_record["items"]]
+    assert Counter(run.asked()) == first_asked
+    assert engine_json(run) == first_engine
+
+
 # === Duplicate capture =======================================================================================================
 
 def test_duplicate_rc_groc_dropped_twice_is_one_file_and_one_receipt(pdf_store, local_model):
@@ -756,3 +784,304 @@ def test_duplicate_rc_groc_dropped_twice_is_one_file_and_one_receipt(pdf_store, 
         assert db.execute("SELECT count(*) FROM blobs").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
     expect_groc(run)
     finished(run)
+
+
+# === SL-04: summary charges, money off, worked-out line totals, rates, evidence ================================================
+
+# --- SC-149: summary charges (RC-ONLINE) -------------------------------------------------------------------------------------------
+
+def test_sc149_step2_a_summary_charge_is_an_item_the_checks_add_to_the_subtotal_and_the_shares_sum_to_the_total(pdf_store, local_model):
+    run, before = online(pdf_store, local_model)
+    record = run.record
+    assert items_of(record) == rf.EXP_ONLINE["items"]
+    shipping = record["items"][3]
+    assert shipping["details"]["summary_charge"]["label"] == "Shipping" and shipping["details"]["summary_charge"]["locator"]["line_ids"]
+    assert (shipping["quantity"], shipping["unit_price_minor"]) == (None, None) and shipping["category"] in (None, "")
+    assert [bool((item["details"] or {}).get("summary_charge")) for item in record["items"]] == [False, False, False, True]
+    assert (record["subtotal_minor"], record["discount_minor"], record["tax_minor"], record["tip_minor"], record["total_minor"]) == (8096, 800, 510, None, 8405)
+    assert [(entry["tender_type"], entry["minor"], entry["last_four"]) for entry in record["details"]["tenders"]] == [("card", 8405, "4821")]
+    shares = shares_of(run.store, run.run["publication"]["id"])[0]
+    # Hand-worked: Shipping's taxed answer is empty, so the 5.10 tax follows every item's amount (splits.tax_parts, today's rule), like the 8.00 off: each share is
+    # amount × 84.05 / 86.95, so Shipping's is 5.99 × 0.96665 = 5.79 and the others 15.45 (15.447), 24.16 (24.157), 38.65 (38.656); the two spare cents go to the largest
+    # remainders (15.447 and 24.157 round up).
+    shares = shares_of(run.store, run.run["publication"]["id"])[0]
+    assert shares == [1545, 2416, 3865, 579] and [item["share_minor"] for item in record["items"]] == shares
+    assert record["totals_mismatch"] is False
+    assert record["issues"] == [] and record["review_status"] == "verified"
+    assert not [item for item in record["items"] if (item["details"] or {}).get("line_total_worked_out")]  # SC-154 step 3: a printed line total column works nothing out.
+    assert run.guesses == []
+    no_feature_review(record)
+    with run.store.connection() as db:
+        assert db.execute("SELECT sum(amount_minor) FROM category_splits WHERE receipt_id=? AND transaction_id IS NULL", (run.run["publication"]["id"],)).fetchone()[0] == 8405
+    finished(run, before)
+
+
+def test_sc149_step3_a_receipt_printing_no_summary_charge_checks_exactly_as_today(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["RC-SMALL"]()))
+    items = [run.item("Coffee", "COFFEE", "4.50"), run.item("Muffin", "MUFFIN", "3.25")]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("7.75", "SUBTOTAL"), "total": run.value("8.39", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2)
+    run.extract()
+    record = run.record
+    assert items_of(record) == rf.EXP_SMALL["items"]
+    assert (record["subtotal_minor"], record["tax_minor"], record["total_minor"]) == (rf.EXP_SMALL["subtotal"], rf.EXP_SMALL["tax"], rf.EXP_SMALL["total"])
+    assert not [item for item in record["items"] if (item["details"] or {}).get("summary_charge")]
+    auto(record)
+    finished(run)
+
+
+def test_sc149_step3_without_a_summary_charge_a_misprinted_total_has_todays_wording(pdf_store, local_model):
+    pages = [rf.page_of(rf.small_items(("4.50", "3.25", "7.75", "0.64", "8.49")))]
+    run = started_as(started(pdf_store, local_model, pages))
+    items = [run.item("Coffee", "COFFEE", "4.50"), run.item("Muffin", "MUFFIN", "3.25")]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("7.75", "SUBTOTAL"), "total": run.value("8.49", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2)
+    run.extract()
+    reasons(run.record, "Subtotal, tax and tip (8.39 USD) do not equal the total (8.49 USD).")
+    assert not [issue for issue in run.record["issues"] if "charges" in issue]
+    finished(run)
+
+
+# --- shares_charge: the shares and checks count a summary charge (P7.8, hand-worked) ---------------------------------------------
+
+CHARGE_CASES = [("CHARGE-PLAIN", "10.00", "15.00", "-", [600, 400, 500], "Item line totals (15.00 USD)"),
+                ("CHARGE-DISCOUNT", "10.00", "12.00", "-3.00", [480, 320, 400], "Item line totals (15.00 USD)"),
+                ("CHARGE-INSIDE", "7.00", "12.00", "-3.00", [480, 320, 400], "Item line totals (12.00 USD)")]
+
+
+@pytest.mark.parametrize("name, subtotal, total, discount, expected, broken", CHARGE_CASES, ids=[case[0] for case in CHARGE_CASES])
+def test_shares_charge_a_summary_charge_takes_its_own_share_and_never_moves_an_order_discount_onto_the_goods(pdf_store, local_model, name, subtotal, total, discount,
+                                                                                                           expected, broken):
+    run = started_as(started(pdf_store, local_model, rf.RECORD_FIXTURES[name]()))
+    summary = {"subtotal": run.value(subtotal, "Subtotal"), "total": run.value(total, "Total"), "tax": run.value("0.00", "Tax")}
+    if discount != "-":
+        summary["order_discount"] = run.value("3.00", "Discounts", quote="-3.00")
+    run.stub("general", "SYNTH SHOP", [run.item("Widget", "WIDGET", "6.00"), run.item("Gadget", "GADGET", "4.00")], summary, final=3, category="household",
+             categories=["household", "electronics", "shipping"])  # Three categories, so the shares are each item's own and not one category's total.
+    run.extract()
+    receipt_id = run.run["publication"]["id"]
+
+    def holds(record):
+        assert [item["share_minor"] for item in record["items"]] == expected and shares_of(run.store, receipt_id)[0] == expected
+        assert items_of(record)[2][0] == "Shipping" and (record["items"][2]["details"] or {}).get("summary_charge")
+        assert record["totals_mismatch"] is False
+    record = run.record
+    holds(record)
+    auto(record)  # No review reason and no item-sum warning (hand-worked: the goods alone make the subtotal, less a discount the subtotal already has off).
+    ledger = Ledger(run.store)
+    ledger.correct_item(receipt_id, 1, "11.00")  # An edit that works the item-sum warning out again (refresh_item_sum).
+    edited = run.record
+    assert [issue for issue in edited["issues"] if broken in issue], edited["issues"]  # The goods alone, never with Shipping, are compared with the subtotal.
+    assert edited["totals_mismatch"] is False
+    ledger.correct_item(receipt_id, 1, "6.00")
+    again = run.record
+    assert [issue for issue in again["issues"] if "Item line totals" in issue] == []
+    assert [item["share_minor"] for item in again["items"]] == expected and again["totals_mismatch"] is False
+    finished(run)
+
+
+def test_shares_charge_the_base_of_the_shares_holds_the_charge_when_the_goods_alone_carry_the_tax():
+    """Hand-worked, on the ledger's own division: widget 6.00 and gadget 4.00 taxed, Shipping 5.00 not (so the tax 1.00 is theirs alone), subtotal 10.00, total 16.00. The base
+    is the subtotal plus the charge, 15.00, which the three lines make: no order discount to spread, so each keeps its amount and the goods take the tax in proportion
+    (0.60 and 0.40): 6.60, 4.40 and 5.00. Leaving the charge out of the base would take 5.00 off the three lines and give 6.78, 4.52 and 4.70."""
+    receipt = {"subtotal_minor": 1000, "discount_minor": None, "tax_minor": 100, "tip_minor": None, "total_minor": 1600, "printed_total_minor": None, "currency": "USD",
+               "category": "household", "charges": 500, "tax_lines": [], "tax_source": None, "one_category": 0, "receipt_kind": "general", "document_kind": "receipt"}
+    items = [{"description": name, "line_total_minor": minor, "discount_minor": None, "taxed": taxed, "tax_code": None, "category": category}
+             for name, minor, taxed, category in (("Widget", 600, True, "household"), ("Gadget", 400, True, "electronics"), ("Shipping", 500, False, "shipping"))]
+    assert Ledger.net_subtotal(receipt, 500) == 1500 and Ledger.net_subtotal(receipt) == 1000
+    assert [share[2] for share in Ledger.shares(receipt, items, 1600, "USD", None)] == [660, 440, 500]
+
+
+# --- SC-150: side lines, priced side lines, delivery fee, dining rule (RC-DINE) ------------------------------------------------
+
+def dine(pdf_store, local_model, total="27.38"):
+    """RC-DINE (or the same receipt with its total misprinted), recorded with STUB-DINE: the amounts the print holds cited where they are printed."""
+    pages = [rf.page_of([(x, y, total if text == "27.38" else text) for x, y, text in rf.dine_items()])]
+    run = started_as(started(pdf_store, local_model, pages))
+    items = [run.item("Burger", "Burger", "14.50"), run.item("Fries", "Fries", "4.25"), run.item("+ Cheese", "+ Cheese", "1.00"), run.item("No onions", "No onions", "0.00")]
+    summary = {"subtotal": run.value("19.75", "Subtotal"), "tax": run.value("1.63", "Tax"), "tip": run.value("4.00", "Tip"), "total": run.value(total, "Total")}
+    run.stub("dining", "SYNTH BURGER BAR", items, summary, final=4, category="dining")
+    run.extract()
+    return run
+
+
+def test_sc150_a_delivery_fee_is_an_item_the_dining_check_adds_and_a_side_line_is_not_an_item(pdf_store, local_model):
+    run = dine(pdf_store, local_model)
+    record = run.record
+    assert items_of(record) == rf.EXP_DINE["items"]
+    assert [bool((item["details"] or {}).get("summary_charge")) for item in record["items"]] == [False, False, False, True]
+    assert (record["subtotal_minor"], record["tax_minor"], record["tip_minor"], record["total_minor"]) == (1975, 163, 400, 2738)
+    texts = {line.id: line.text for line in run.lines}
+    assert [texts[line_id].split()[0] for line_id in record["items"][0]["line_ids"]] == ["Burger", "No"]  # Burger cites its row's line, then the side line under it.
+    noted(run, "No onions")
+    assert {split["category"] for split in record["splits"]} == {"dining"}
+    dining = next(check for check in record["checks"] if check["name"] == "dining")
+    assert dining["passes"] is True and dining["figure"]["minor"] == 2738
+    auto(record)
+    finished(run)
+
+
+def test_sc150_the_dining_check_with_a_delivery_fee_fails_with_the_wording_naming_charges(pdf_store, local_model):
+    run = dine(pdf_store, local_model, total="27.48")  # 19.75 + 2.00 + 1.63 + 4.00 = 27.38, not 27.48.
+    record = run.record
+    assert items_of(record) == rf.EXP_DINE["items"] and record["total_minor"] == 2748
+    reasons(record, "Subtotal, charges, tax, tip and gratuity (27.38 USD) do not equal the total (27.48 USD).")
+    assert len(record["issues"]) == 1
+    no_feature_review(record)
+    finished(run)
+
+
+# --- SC-151: money off ---------------------------------------------------------------------------------------------------------
+
+def coupon_run(pdf_store, local_model, name, coupon_as_item=True):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES[name]()))
+    items = [run.item("Milk", "MILK", "3.49"), run.item("Bread", "BREAD", "2.50")]
+    if coupon_as_item:
+        items.insert(1, run.item("Coupon", "COUPON", "0.50"))
+    else:
+        items[0] = run.item("Milk", "MILK", "3.49", discount="0.50")
+    summary = {"subtotal": run.printed("5.49", 1), "tax": run.printed("0.00"), "total": run.printed("5.49", 2)}
+    run.stub("grocery", "SYNTH GROCER", items, summary, final=len(items), category="groceries")
+    run.extract()
+    return run
+
+
+@pytest.mark.parametrize("name", ["RC-COUPON", "COUPON-PAREN", "COUPON-LEAD", "COUPON-CR", "COUPON-WORD"])
+def test_sc151_a_row_printed_as_money_off_is_recorded_negative_with_a_note_whatever_the_model_answered(pdf_store, local_model, name):
+    run = coupon_run(pdf_store, local_model, name)
+    record = run.record
+    assert items_of(record) == [("Milk", 349), ("Coupon", -50), ("Bread", 250)]
+    noted(run, "Coupon", "money off")
+    assert (record["subtotal_minor"], record["tax_minor"], record["total_minor"]) == (549, 0, 549)
+    auto(record)  # 349 - 50 + 250 = 549 (the item-sum check holds) and 549 + 0 = 549.
+    finished(run)
+
+
+def test_sc151_step2_a_coupon_the_model_gave_as_the_items_discount_takes_its_amount_from_the_print(pdf_store, local_model):
+    run = coupon_run(pdf_store, local_model, "RC-COUPON", coupon_as_item=False)
+    record = run.record
+    assert items_of(record, "discount_minor") == [("Milk", 349, 50), ("Bread", 250, None)]
+    assert [note for note in run.notes if "COUPON" in note or "Coupon" in note or "wasn't classified" in note] == []
+    assert run.guesses == []
+    texts = {line.id: line.text for line in run.lines}
+    cited = [texts[line_id] for line_id in record["items"][0]["line_ids"]]  # The coupon row's lines are cited with the item (the reader may print a label and its amount as two lines).
+    assert any(text.startswith("MILK") for text in cited) and any(text.startswith("COUPON") for text in cited) and any("0.50" in text for text in cited)
+    auto(record)  # The item-sum check is skipped (an item has its own discount: today's rule); the total check holds.
+    finished(run)
+
+
+def test_sc151_step4_a_returned_item_keeps_todays_rule_and_gets_no_money_off_note(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.RECORD_FIXTURES["SMALL-RETURN"]()))
+    items = [run.item("Coffee", "COFFEE", "4.50"), run.item("Muffin", "RETURN MUFFIN", "3.25", returned=True)]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("1.25", "SUBTOTAL"), "tax": run.value("0.00", "TAX"), "total": run.value("1.25", "TOTAL")}, final=2)
+    run.extract()
+    record = run.record
+    assert items_of(record) == [("Coffee", 450), ("Muffin", -325)]
+    assert [note for note in run.notes if "money off" in note] == []
+    auto(record)
+    finished(run)
+
+
+# --- SC-153 (a): the total check names the charges ---------------------------------------------------------------------------------
+
+def test_sc153_a_a_misprinted_total_fails_the_check_that_names_the_charges_and_every_item_is_kept(pdf_store, local_model):
+    run, before = online(pdf_store, local_model, "ONLINE-BADTOTAL", wrong=False, total="85.05")
+    record = run.record
+    assert items_of(record) == rf.EXP_ONLINE["items"] and record["total_minor"] == 8505
+    reasons(record, "Subtotal, charges, tax and tip less discounts (84.05 USD) do not equal the total (85.05 USD).")
+    assert len(record["issues"]) == 1
+    no_feature_review(record)
+    finished(run, before)
+
+
+# --- SC-154: line totals worked out --------------------------------------------------------------------------------------------
+
+WORKED = ["Line 1: no line total is printed; worked out as 2 × 7.99 = 15.98, which with the other lines makes the subtotal 80.96.",
+          "Line 2: no line total is printed; worked out as 1 × 24.99 = 24.99, which with the other lines makes the subtotal 80.96.",
+          "Line 3: no line total is printed; worked out as 1 × 39.99 = 39.99, which with the other lines makes the subtotal 80.96."]
+
+
+def test_sc154_a_a_table_with_quantity_and_unit_price_and_no_line_total_works_every_row_out(pdf_store, local_model):
+    run, before = online(pdf_store, local_model, "ONLINE-QTY")
+    record = run.record
+    assert items_of(record, "quantity", "unit_price_minor") == [("USB-C Cable 2m", 1598, "2", 799), ("Wireless Mouse", 2499, "1", 2499), ("Desk Lamp", 3999, "1", 3999),
+                                                                ("Shipping", 599, None, None)]
+    goods = record["items"][:3]
+    assert [item["details"]["line_total_worked_out"]["quantity"] for item in goods] == ["2", "1", "1"]
+    assert [item["details"]["line_total_worked_out"]["unit_price"] for item in goods] == ["7.99", "24.99", "39.99"]
+    assert all(item["details"]["line_total_worked_out"]["locator"]["line_ids"] for item in goods)
+    assert "line_total_worked_out" not in (record["items"][3]["details"] or {})
+    for text in WORKED:
+        assert text in run.notes
+        assert text not in record["issues"]
+    assert [guess["kind"] for guess in run.guesses] == ["line_total_worked_out"] * 3
+    assert [guess["text"] for guess in run.guesses] == WORKED
+    # The trace of a worked row: quantity times unit price is the line total (receipt.worked_line).
+    names = [check["name"] for check in record["checks"]]
+    assert [name for name in names if name.startswith("worked_line")] == ["worked_line:1", "worked_line:2", "worked_line:3"]
+    trace = document_traces.TRACES["receipt.worked_line"](run.store, "receipt.worked_line", {"receipt_id": str(run.run["publication"]["id"]), "position": "1"})
+    assert trace["reconciles"] is True
+    auto(record)
+    finished(run, before)
+
+
+def test_sc154_b_a_table_whose_products_do_not_make_the_subtotal_works_nothing_out(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.FIXTURES["ONLINE-QTY-BAD"]()))
+    items = [run.item(label, label, "1.00") for label in ONLINE_LABELS]
+    summary = {"subtotal": run.value("81.96", "Subtotal"), "total": run.value("85.05", "Order Total"), "tax": run.value("5.10", "Tax"),
+               "order_discount": run.value("8.00", "Discounts", quote="-8.00")}
+    run.stub("general", "SYNTH SHOP ONLINE", items, summary, final=4, category="electronics")
+    run.extract()
+    record = run.record
+    assert items_of(record, "quantity") == [("USB-C Cable 2m", 799, "2"), ("Wireless Mouse", 2499, "1"), ("Desk Lamp", 3999, "1"), ("Shipping", 599, None)]
+    assert not [item for item in record["items"] if (item["details"] or {}).get("line_total_worked_out")]
+    assert [note for note in run.notes if "worked out" in note] == [] and run.guesses == []
+    reasons(record, "Item line totals (72.97 USD) do not equal the subtotal (81.96 USD).")
+    assert len(record["issues"]) == 1  # The total check holds: 81.96 - 8.00 + 5.99 + 5.10 = 85.05.
+    finished(run)
+
+
+# --- SC-155 step 3: a unit price with more decimals than cents -----------------------------------------------------------------
+
+def test_sc155_step3_a_receipt_unit_price_printed_with_three_decimals_keeps_its_text_and_checks_on_it(pdf_store, local_model):
+    run = started_as(started(pdf_store, local_model, rf.RECORD_FIXTURES["RC-SMALL-RATE"]()))
+    items = [run.item("Coffee", "COFFEE", "4.50"), run.item("Muffin", "MUFFIN", "6.00", quantity="3", unit_price="2.00")]
+    run.stub("general", "SYNTH CAFE", items, {"subtotal": run.value("11.42", "SUBTOTAL"), "total": run.value("12.06", "TOTAL"), "tax": run.value("0.64", "TAX")}, final=2)
+    run.extract()
+    record = run.record
+    assert items_of(record, "quantity", "unit_price_minor") == [("Coffee", 450, None, None), ("Muffin", 692, "2", 346)]
+    assert record["items"][1]["details"]["unit_price"]["text"] == "3.459" and record["items"][1]["details"]["unit_price"]["locator"]["quotes"]
+    assert "unit_price" not in (record["items"][0]["details"] or {})
+    assert record["items"][1]["display"]["unit_price_minor"] == "3.459"
+    assert record["items"][1]["table"]["unit_price"]["display"] == "3.459 USD"
+    assert [issue for issue in record["issues"] if "precision" in issue] == []
+    auto(record)  # The product check on the printed price: 2 x 3.459 = 6.918 = 6.92.
+    finished(run)
+
+
+# --- SC-158: evidence lights the printed words --------------------------------------------------------------------------------
+
+def test_sc158_step1_an_items_amount_cites_its_word_and_its_lines_are_every_line_of_its_row(pdf_store, local_model):
+    run = dine(pdf_store, local_model)
+    burger = run.record["items"][0]
+    texts = {line.id: line.text for line in run.lines}
+    assert burger["cell_evidence"]["amount"]["quote"] == "14.50"
+    assert [texts[line_id] for line_id in burger["line_ids"]] == ["Burger 14.50", "No onions"]  # Both lines of the row, in order.
+    delivery = run.record["items"][3]
+    assert delivery["cell_evidence"]["amount"]["quote"] == "2.00"  # A summary charge cites its amount word.
+
+
+def test_sc158_steps2_to_4_tax_lines_the_total_and_a_count_cite_their_own_words(pdf_store, local_model):
+    run, _ = groc(pdf_store, local_model)
+    receipt_id = run.run["publication"]["id"]
+    texts = {line.id: line.text for line in run.lines}
+    with run.store.connection() as db:
+        locators = [json.loads(found[0]) for found in db.execute("SELECT locator_json FROM receipt_tax_lines WHERE receipt_id=? ORDER BY position", (receipt_id,))]
+        total = provenance_for(db, "receipt", receipt_id, "total")["provenance"]["document"]
+    assert [texts[locator["line_ids"][0]].split()[0] for locator in locators] == ["T", "B"]  # The tax line's own printed line, then the line of its amount.
+    assert [locator["cells"]["amount"]["quote"] for locator in locators] == ["1.01", "1.73"]  # Not the `$12.99` and `$46.19` the lines print.
+    assert [cell["quote"] for cell in total["cells"]] == ["61.92"]
+    amounts = [line.id for line in run.lines if line.text.strip().endswith("61.92")]  # The total's amount, then the tender's: the reader prints them top to bottom.
+    assert len(amounts) == 2 and total["lines"] == [amounts[0]]  # Not the tender line.
+    little = run.record["items"][1]
+    assert [texts[line_id].split()[0] for line_id in little["line_ids"] if texts[line_id].split()[0] in ("211180042", "10")] == ["211180042", "10"]  # Its row line, then its count line.
+    assert (little["cell_evidence"]["quantity"]["quote"], little["cell_evidence"]["unit_price"]["quote"]) == ("10", "4.19")
+    assert little["cell_evidence"]["amount"]["quote"] == "41.90"

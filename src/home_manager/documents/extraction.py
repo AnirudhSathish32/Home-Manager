@@ -1750,10 +1750,11 @@ def item_currency(lines, home_currency):
 
 def anchor_items(header, rows, part, evidence, lines, kind):
     """What a receipt's engine-read part decides, over the model's classes (plan P5): (header, rows, cell_references, summary_references, item_lines, notes,
-    guesses). Each item row of the printed columns is one item: its amount, quantity, unit price, product code and tax-code mark copied from its cells and joined
+    guesses, summary_items). summary_items are the receipt's summary charges (Shipping), each also the last of `rows` (FR-162). Each item row of the printed columns is one item: its amount, quantity, unit price, product code and tax-code mark copied from its cells and joined
     lines, its evidence all its lines (FR-158, FR-166). A model line takes the first row it cites, preferring one it cites by the row's own lines; a second line on a
     row, one citing a printed summary amount, and one citing nothing printed are left out with a note (FR-160). A printed row no line took is added with its printed
-    name. The summary amounts are the printed ones where a kind prints a single value (FR-159); a dining receipt's tip and total are `dining_total.decide`'s."""
+    name. A row printed as money off is recorded negative, or is the money off of the item before it that has a `discount` (FR-157). The summary amounts are the
+    printed ones where a kind prints a single value (FR-159); a dining receipt's tip and total are `dining_total.decide`'s."""
     from .native_values import reference
     texts = {line.id: line.text for line in lines}
     position = {line.id: place for place, line in enumerate(lines)}
@@ -1767,11 +1768,12 @@ def anchor_items(header, rows, part, evidence, lines, kind):
             joined = {item.line_id for item in row.joined}
             for line_id in row.line_ids:
                 owner.setdefault(line_id, (table, row, line_id not in joined))
-    special = {}  # The evidence lines of a printed summary amount (label and amount): never an item.
+    special, charge_lines = {}, {}  # The evidence lines of a printed summary amount (label and amount): never an item; a summary charge's lines are its own item (FR-162).
     for anchor in part.reading.anchors:
         mapping = maps.get(anchor.page)
+        charge = anchor.kind == "summary_charge" and receipt_tables.numeric(anchor.token)
         for line_id in (mapping.lines([*anchor.word_ids, *anchor.token.word_ids]) if mapping is not None else [part.lines_of.get(anchor.line_id, anchor.line_id)]):
-            special.setdefault(line_id, "a printed total")
+            (charge_lines.setdefault(line_id, anchor) if charge else special.setdefault(line_id, "a printed total"))
 
     claims = []  # (model, (table, row) or None, cited only a joined line of the row)
     for model in rows:
@@ -1793,12 +1795,19 @@ def anchor_items(header, rows, part, evidence, lines, kind):
                 continue
             taken[row.id] = model
             kept.append((model, found))
+    consumed = {}  # A summary charge anchor's order to the model line that cites it: that line is the charge's item (FR-162).
     for model, found, _ in claims:
         if found is not None:
             continue
         cites = [cite.line_id for cite in model.evidence]
         why = next((special[line_id] for line_id in cites if line_id in special), None)
-        if why is not None:
+        charge = next((charge_lines[line_id] for line_id in cites if line_id in charge_lines), None) if why is None else None
+        if charge is not None:
+            if charge.order in consumed:
+                notes.append(f"\"{collapsed(model.description)}\" is a printed total, not an item; it was left out.")
+            else:
+                consumed[charge.order] = model
+        elif why is not None:
             notes.append(f"\"{collapsed(model.description)}\" is {why}, not an item; it was left out.")
         elif model.line_total and amount_supported(model.line_total, model.evidence):
             kept.append((model, None))
@@ -1822,9 +1831,13 @@ def anchor_items(header, rows, part, evidence, lines, kind):
         counts = next((item for item in row.joined if item.kind == "count"), None)
         weights = next((item for item in row.joined if item.kind == "weight"), None)
         quantity = cells[roles["quantity"]].quote.strip() or None if "quantity" in roles else None
-        unit_price = cells[roles["unit_price"]].quote.strip() or None if "unit_price" in roles else None
-        if counts is not None and quantity is None:
+        rate = cells[roles["unit_price"]] if "unit_price" in roles else None
+        unit_price = rate.quote.strip() or None if rate is not None else None
+        locator = {"line_ids": [rate.line_id], "quotes": [rate.quote]} if unit_price else None  # Where the unit price is printed, kept with it when it isn't whole cents (FR-158).
+        from_count = counts is not None and quantity is None
+        if from_count:
             quantity, unit_price = format(counts.count, "f"), counts.price.text if counts.price is not None else None
+            locator = {"line_ids": [counts.line_id], "quotes": [counts.text]} if unit_price else None
         values = {"line_total": format(total, "f") if total is not None else None, "quantity": quantity, "unit_price": unit_price,
                   "product_code": row.code or (model.product_code if model is not None else None), "tax_code": row.mark or (model.tax_code if model is not None else None),
                   "discount": model.discount if model is not None and model.discount and amount_supported(model.discount, cites) else None, "evidence": cites}
@@ -1832,19 +1845,50 @@ def anchor_items(header, rows, part, evidence, lines, kind):
             values.update(weight=format(weights.weight, "f"), weight_unit=weights.unit, price_per_weight=weights.price.text if weights.price is not None else None)
         refs = {name: reference(cells[roles[role]]) for name, role in (("amount", "line_total"), ("quantity", "quantity"), ("unit_price", "unit_price"))
                 if role in roles and cells[roles[role]].word_ids}
-        return values, refs, {"copied": True, "added": False, "worked": row.worked is not None, "row": row.id}
+        mapping = maps.get(row.page)
+        if from_count and mapping is not None:  # A count line's `10 @ 4.19 ea` cites its count and its price word (FR-166).
+            words = {"quantity": next((word_id for word_id in counts.word_ids if printed_decimal(mapping.words.get(word_id)) == counts.count), None),
+                     "unit_price": counts.price.word_ids[0] if counts.price is not None and counts.price.word_ids else None}
+            refs.update({name: reference(paystub_tables.cell_of(f"{row.id}-count-{name}", counts.line_id, mapping.words[word_id], [word_id], mapping, [counts.line_id], native=True))
+                         for name, word_id in words.items() if word_id in mapping.words})
+        line = {"copied": True, "added": False, "worked": row.worked is not None, "row": row.id, "money_off": bool(row.money_off), "rate_text": unit_price,
+                "rate_locator": locator, "signed": total is not None and row.worked is None,
+                "worked_out": {"quantity": row.worked.quantity_text, "unit_price": row.worked.unit_price_text,
+                               "locator": {"line_ids": [line_id for line_id in dict.fromkeys(row.line_ids) if line_id in texts][:10],
+                                           "quotes": [texts[line_id] for line_id in dict.fromkeys(row.line_ids) if line_id in texts][:10]}} if row.worked is not None else None}
+        return values, refs, line
+
+    # The money off a model line gave as an item's own `discount`: the printed money-off row right after the item, which no model line took, is its amount (FR-157).
+    given = {}  # The item's row id to (the money-off row, its amount): that row is no item.
+    for table in part.adapted:
+        column = receipt_tables.line_total_column(found_roles[table.id])
+        for number, row in enumerate(table.rows[1:], 1):
+            before, token = table.rows[number - 1], engine[row.id].amounts.get(column) if row.id in engine else None
+            if row.id in taken or not row.money_off or before.id not in taken or not receipt_tables.numeric(token) or not taken[before.id].discount:
+                continue
+            if abs(printed_decimal(taken[before.id].discount) or 0) == receipt_tables.magnitude(token):
+                given[before.id] = (row, receipt_tables.magnitude(token))
 
     out = []  # (model line, cell references, item line)
     for model, found in kept:
         if found is None:
             out.append((model, {}, {"copied": False, "added": False, "worked": False, "row": None}))
             continue
-        values, refs, line = copy(*found, model)
+        table, row = found
+        values, refs, line = copy(table, row, model)
+        if row.money_off and line["signed"] and not (model.line_total or "").strip().startswith(("-", "\u2212", "(")):
+            notes.append(f"\"{collapsed(model.description)}\" is printed as money off, so it was recorded as money off.")
+        if row.id in given:  # Its discount is the next row's printed amount, whose lines are cited with the item's (SC-151 step 2).
+            money_row, amount = given[row.id]
+            values["discount"] = format(amount, "f")
+            known = {cite.line_id for cite in values["evidence"]}
+            values["evidence"] = [*values["evidence"], *[EvidenceQuote(line_id=line_id, quote=texts[line_id]) for line_id in dict.fromkeys(money_row.line_ids)
+                                                         if line_id in texts and line_id not in known]][:10]
         out.append((model.model_copy(update={name: value for name, value in values.items() if name in type(model).model_fields}), refs, line))
     shape = GroceryItem if kind == "grocery" else Item
     for table in part.adapted:
         for row in table.rows:
-            if row.id in taken:
+            if row.id in taken or row.id in {money.id for money, _ in given.values()}:
                 continue
             values, refs, line = copy(table, row, None)
             label = collapsed(row.label)[:500] or "Unlabeled item"
@@ -1928,10 +1972,12 @@ def anchor_items(header, rows, part, evidence, lines, kind):
             amount = format(receipt_tables.magnitude(anchor.token), "f")
             if index is None:
                 lines_found.append(TaxLine(code=anchor.code, rate=None, taxable_amount=None, amount=amount, evidence=quotes))
-                used.add(len(lines_found) - 1)
+                index = len(lines_found) - 1
             else:
-                used.add(index)
                 lines_found[index] = lines_found[index].model_copy(update={"amount": amount, "evidence": quotes})
+            used.add(index)
+            if located[2] is not None:  # The amount's own word lights in Find, not the `$12.99` the line's label prints (FR-166); `publish` moves it to the tax line.
+                references[f"tax_line:{index + 1}"] = located[2]
         updates["tax_lines"] = lines_found
     # Tenders: each model tender citing a tender anchor takes its printed amount.
     if hasattr(header, "tenders") and header.tenders:
@@ -1946,8 +1992,27 @@ def anchor_items(header, rows, part, evidence, lines, kind):
             used.add(tender_anchors.index(anchor))
             tenders.append(entry.model_copy(update={"amount": format(receipt_tables.magnitude(anchor.token), "f"), "evidence": quotes}))
         updates["tenders"] = tenders
+    # FR-162: each summary charge anchor is an item of its own after the goods rows, in printed order; the model line that cited it is that item.
+    summary_items = []
+    for anchor in sorted((anchor for anchor in anchors if anchor.kind == "summary_charge"), key=lambda anchor: anchor.order):
+        located, quotes = anchor_evidence(anchor, "charge")
+        if located is None:
+            continue
+        printed = collapsed(quotes[0].quote.replace("|", " ")) if quotes else ""  # The label as printed: its line less the amount.
+        if anchor.token.text in printed:
+            printed = collapsed(printed[:printed.rfind(anchor.token.text)] + printed[printed.rfind(anchor.token.text) + len(anchor.token.text):])
+        label = printed.strip(" :.-$\u20ac\u00a3\u00a5")[:500] or collapsed(anchor.label)[:500] or "Summary charge"
+        model = consumed.get(anchor.order)
+        values = {"description": label, "product_code": None, "quantity": None, "unit_price": None, "line_total": format(receipt_tables.signed(anchor.token, False), "f"),
+                  "discount": None, "tax_code": None, "evidence": quotes}
+        item = (model.model_copy(update=values) if model is not None
+                else shape(taxed=None, returned=None, **{name: value for name, value in values.items() if name in shape.model_fields}))
+        locator = {"line_ids": [cite.line_id for cite in quotes], "quotes": [cite.quote for cite in quotes]}
+        out.append((item, {"amount": located[2]} if located[2] is not None else {},
+                    {"copied": True, "added": model is None, "worked": False, "row": None, "signed": True, "summary": {"label": label, "locator": locator}}))
+        summary_items.append(item)
     return (header.model_copy(update=updates) if updates else header, [model for model, _, _ in out], [refs for _, refs, _ in out], references,
-            [line for _, _, line in out], notes, guesses)
+            [line for _, _, line in out], notes, guesses, summary_items)
 
 
 # A pay stub's printed totals row, which may be lettered: "Total Earnings (A)", "Net Payment (A-B)".
@@ -2451,11 +2516,11 @@ def worked_out_tip(dining, record, currency):
             f"{basis['bill']['label']} {amount_text(bill, currency)}, not printed; check it."]
 
 
-def attach_side_lines(rows, lines, item_categories, cell_references):
-    """(rows, item_categories, cell_references, notes) of a receipt with each row dropped that only cites lines printed indented under
+def attach_side_lines(rows, lines, item_categories, cell_references, item_lines=None):
+    """(rows, item_categories, cell_references, notes, item_lines) of a receipt with each row dropped that only cites lines printed indented under
     an item with no price of their own, its lines joining the previous kept row's evidence (FR-23, docs/documents.md "Receipt kinds").
     A line whose indent is unknown (no reading of it, or the model gave none) never counts, so a reading without indent changes nothing.
-    item_categories and cell_references follow the rows by position."""
+    item_categories, cell_references and item_lines (what anchor_items decided beside each row; None for a receipt it didn't read) follow the rows by position."""
     by_id = {line.id: line for line in lines}
     kept, dropped = [], []  # Positions of the rows kept, and (the row, the kept row it joins) of those dropped.
     evidence = {}
@@ -2469,7 +2534,7 @@ def attach_side_lines(rows, lines, item_categories, cell_references):
         else:
             kept.append(position)
     if not dropped:
-        return rows, item_categories, cell_references, []
+        return rows, item_categories, cell_references, [], item_lines
     notes = [f"“{by_id[row.evidence[0].line_id].text}” is printed under “{rows[join].description}” with no price of its own, "
              "so it was kept with that item, not as an item." for _, row, join in dropped[:3]]
     if len(dropped) > 3:
@@ -2479,7 +2544,7 @@ def attach_side_lines(rows, lines, item_categories, cell_references):
         return [value for position, value in enumerate(values) if position not in {gone for gone, _, _ in dropped}]
     kept_rows = [rows[position].model_copy(update={"evidence": evidence[position]}) if position in evidence else rows[position] for position in kept]
     return (kept_rows, remaining(item_categories) if item_categories else item_categories,
-            remaining(cell_references) if cell_references else cell_references, notes)
+            remaining(cell_references) if cell_references else cell_references, notes, remaining(item_lines) if item_lines else item_lines)
 
 
 def amount_supported(value, evidence):
@@ -2811,13 +2876,15 @@ discount_parts = document_checks.discount_parts
 
 
 def receipt_checks(amounts, items):
-    """(passed, failed) arithmetic checks of a receipt: subtotal less an order-wide discount, tax and tip make the total; items
-    make the subtotal (less a discount already inside it)."""
+    """(passed, failed) arithmetic checks of a receipt: subtotal less an order-wide discount, plus summary charges, tax and tip make the total; items
+    (without the summary charges) make the subtotal (less a discount already inside it)."""
     passed = failed = 0
-    off, inside = discount_parts(amounts)
+    charges = document_checks.summary_charges(items)  # Printed outside the subtotal (FR-162, P7.8).
+    off, inside = discount_parts({**amounts, "charges": charges})
     if amounts["subtotal_minor"] is not None and amounts["tax_minor"] is not None and amounts["total_minor"] is not None:
-        ok = amounts["subtotal_minor"] - off + amounts["tax_minor"] + (amounts["tip_minor"] or 0) == amounts["total_minor"]
+        ok = amounts["subtotal_minor"] - off + charges + amounts["tax_minor"] + (amounts["tip_minor"] or 0) == amounts["total_minor"]
         passed, failed = passed + ok, failed + (not ok)
+    items = document_checks.goods(items)
     lines = [item["line_total_minor"] for item in items]
     if lines and None not in lines and amounts["subtotal_minor"] is not None and not any(item["discount_minor"] for item in items):
         ok = sum(lines) - inside == amounts["subtotal_minor"]
@@ -3059,12 +3126,13 @@ def unprinted_amounts(record, line_text, issues, money, currency, off):
     items, charged, tip = record["items"], record["total_minor"], record["tip_minor"] or 0
     if charged is None or currency is None:
         return
+    charges, goods = document_checks.summary_charges(items), document_checks.goods(items)  # A summary charge is printed outside the subtotal (FR-162).
     printed = record["subtotal_minor"] is not None
-    lines = [item["line_total_minor"] for item in items]
-    lines = sum(lines) if lines and None not in lines and not any(item["discount_minor"] for item in items) else None
+    lines = [item["line_total_minor"] for item in goods]
+    lines = sum(lines) if lines and None not in lines and not any(item["discount_minor"] for item in goods) else None
     base = record["subtotal_minor"] if printed else lines
     tax, read = record["tax_minor"], record["tax_minor"] is not None
-    if tax is None and base is not None and (gap := charged - (base - off) - tip):
+    if tax is None and base is not None and (gap := charged - (base + charges - off) - tip):
         found = [line_id for line_id, text in line_text.items() if TAX_WORD.search(text) and line_amount(text) is not None
                  and money(str(line_amount(text)), "Tax", magnitude=True) == abs(gap)]
         if not found:
@@ -3078,7 +3146,7 @@ def unprinted_amounts(record, line_text, issues, money, currency, off):
     if printed or (tax is None and base is None):
         return
     # Total less tax and tip, plus the discount taken off (with no tax read, only reached when the item lines make the total).
-    record["subtotal_minor"] = charged - (tax or 0) - tip + off
+    record["subtotal_minor"] = charged - (tax or 0) - tip - charges + off
     checked, mismatch = document_checks.item_sum_check(items, record, currency, derived=True)
     if mismatch:
         issues.append(mismatch)
@@ -3172,19 +3240,28 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
             if receipt_kind == "fuel" and pump_only(row, line_text):
                 issues.append(f"Item {index} is the pump number, not an item; it was left out.")
                 continue
+            engine = engine_lines[index - 1] if kind == "receipt" and engine_lines and engine_lines[index - 1].get("copied") else None  # anchor_items' decisions (P5).
             line = money(row.line_total, f"Item {index} line total")
-            if line is not None and line < 0 and not minus_printed(row.line_total, row.evidence):
+            if line is not None and line < 0 and not (engine and engine.get("signed")) and not minus_printed(row.line_total, row.evidence):  # A printed row's sign is FR-157's.
                 line = -line
             # A returned line is money back: negative whether or not its minus sign was printed (docs/money.md "Returns").
             if line is not None and row.returned and line > 0 and (
                     printed_return or any(says_return(cite.quote) for cite in row.evidence)):
                 line = -line
+            rate = None
+            if engine is not None and engine.get("rate_text") and currency in EXPONENTS:  # Copied from the print: judged by its value, never by a precision issue (FR-158).
+                try:
+                    rate = bill_tables.printed_rate(engine["rate_text"], currency)
+                except ValueError:
+                    rate = None
             record["items"].append({"description": " ".join(row.description.split()), "product_code": readable_text(row.product_code), "quantity": readable_text(row.quantity),
-                                    "unit_price_minor": money(row.unit_price, f"Item {index} unit price"), "line_total_minor": line,
+                                    "unit_price_minor": rate.minor if rate else money(row.unit_price, f"Item {index} unit price"), "line_total_minor": line,
                                     "discount_minor": money(row.discount, f"Item {index} discount"), "taxed": row.taxed, "locator": locator(row.evidence)})
             read_rows.append((index, row))
             if receipt_kind == "grocery" and details:
                 grocery_item(record, record["items"][-1], row, index, line_text, issues, currency)
+            if engine is not None:
+                engine_details(record, record["items"][-1], engine, rate, row, index, issues, currency, grocery=receipt_kind == "grocery" and details)
         record["cross_checks"] += count_lines(record["items"], line_text, currency)
         tax_codes(record, header, read_rows, line_text, issues, money, details)
         order_details(record, header, line_text, money, issues, details)
@@ -3192,17 +3269,22 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
         receipt_details(receipt_kind, record, kind_fields, money, issues, currency, line_text)
         receipt_tenders(record, (getattr(header, "tenders", None) or []) if details else [], money, issues)
         gratuity = (record["details"].get("gratuity") or {}).get("minor")
-        checked = document_checks.dining(record["subtotal_minor"], record["tax_minor"], record["tip_minor"], gratuity, record["total_minor"], currency)             if receipt_kind == "dining" and currency else None
-        charged = checked[0] if checked else total([record["subtotal_minor"], record["tax_minor"], record["tip_minor"] or 0])
-        off, _ = discount_parts(record)
+        charges = document_checks.summary_charges(record["items"])  # Items printed outside the subtotal (FR-162): the checks add them to it (P7.4, P7.8).
+        based = record["subtotal_minor"] + charges if record["subtotal_minor"] is not None else None
+        checked = (document_checks.dining(record["subtotal_minor"], record["tax_minor"], record["tip_minor"], gratuity, record["total_minor"], currency, charges=charges)
+                   if receipt_kind == "dining" and currency else None)
+        charged = checked[0] if checked else total([based, record["tax_minor"], record["tip_minor"] or 0])
+        off, _ = discount_parts({**record, "charges": charges})
         charged = charged - off if charged is not None else None
         if charged is not None and record["total_minor"] is not None:
             if charged != record["total_minor"]:
-                what = ("Subtotal, tax, tip and gratuity" if checked else "Subtotal, tax and tip") + (" less discounts" if off else "")
+                what = ("Subtotal, charges, tax, tip and gratuity" if charges else "Subtotal, tax, tip and gratuity") if checked else (
+                    "Subtotal, charges, tax and tip" if charges else "Subtotal, tax and tip")
+                what += " less discounts" if off else ""
                 issues.append(f"{what} ({format_minor(charged, currency)}) do not equal the total ({format_minor(record['total_minor'], currency)}).")
             else:
                 record["cross_checks"] += 1
-        checked, mismatch = document_checks.item_sum_check(record["items"], record, currency)
+        checked, mismatch = document_checks.item_sum_check(record["items"], {**record, "charges": charges}, currency)
         if mismatch:
             issues.append(mismatch)
         else:
@@ -3467,6 +3549,29 @@ def printed_text(text, evidence, what, line_text, issues):
         issues.append(f"{what} was not printed where it was cited and was left out.")
         return None
     return {"status": "proposed", "text": masked_text(shown, what, issues)[:200], "minor": None, "unit": None, "locator": locator(masked(evidence))}
+
+
+def engine_details(record, item, engine, rate, row, index, issues, currency, grocery=False):
+    """What anchor_items decided beside a receipt row (plan P5, P7.5, P7.6), kept in the item's details: a summary charge's mark (FR-162), a unit price that isn't
+    whole minor units as printed text (FR-158) and a line total worked out from its quantity and unit price (FR-163). The product check of a row that prints a
+    quantity and a unit price, on the printed rate (a grocery row's is `grocery_item`'s)."""
+    found = dict(item.get("details") or {})
+    if engine.get("summary"):
+        found["summary_charge"] = engine["summary"]
+    if rate is not None and rate.text:
+        found["unit_price"] = {"text": rate.text, "locator": engine["rate_locator"]}
+    if engine.get("worked_out"):
+        found["line_total_worked_out"] = engine["worked_out"]
+    if found:
+        item["details"] = found
+    if (not grocery and not engine.get("worked") and not engine.get("summary") and item["quantity"] and engine.get("rate_text") and item["line_total_minor"] is not None
+            and currency in EXPONENTS):
+        checked = document_checks.unit_line(item["quantity"], engine["rate_text"], abs(item["line_total_minor"]), currency)
+        if checked and checked[2]:
+            record["cross_checks"] += 1
+        elif checked:
+            issues.append(f"Item {index} ({item['description']}): {item['quantity']} \u00d7 {engine['rate_text']} = {format_minor(checked[0], currency)}, "
+                          f"not the printed line total {format_minor(abs(item['line_total_minor']), currency)}.")
 
 
 def grocery_item(record, item, row, index, line_text, issues, currency):
@@ -4997,7 +5102,12 @@ class ExtractionService:
             kept = record["details"].setdefault("notes", [])
             kept += [note for note in engine_notes if note not in kept]
         if summary_references:
-            record["locator"]["cells"] = summary_references
+            cells = {name: found for name, found in summary_references.items() if not name.startswith("tax_line:")}
+            if cells:
+                record["locator"]["cells"] = cells
+            for number, line in enumerate(record.get("tax_lines") or [], 1):  # A tax line's amount cites its own word (FR-166).
+                if f"tax_line:{number}" in summary_references:
+                    line["locator"]["cells"] = {"amount": summary_references[f"tax_line:{number}"]}
         if kind == "paystub" and cell_references:
             for row, reference in zip(record.get("lines", []), cell_references):
                 cells = {name: reference[name] for name in ("current", "ytd") if reference.get(name)}
@@ -5348,7 +5458,7 @@ class ExtractionService:
             record_notes += [note for note in bill_notes if note not in record_notes]
             guesses = bill_guesses
         elif from_items and classification.document_type == "receipt" and header is not None:
-            header, rows, cell_references, summary_references, item_lines, item_notes, item_guesses = anchor_items(header, rows, item_part, evidence, lines, kind)
+            header, rows, cell_references, summary_references, item_lines, item_notes, item_guesses, _ = anchor_items(header, rows, item_part, evidence, lines, kind)
             record_notes += [note for note in item_notes if note not in record_notes]
             guesses = item_guesses
         elif tables and header is not None:
@@ -5442,8 +5552,9 @@ class ExtractionService:
         paystub, bill = classification.document_type == "paystub", classification.document_type == "bill"
         notes = reading["notes"] + ([SPLIT_NOTE] if split and not paystub and not bill else [])  # A split pay stub or bill carries its note as a record note (FR-82, FR-131).
         item_categories, cell_references = reading["item_categories"], reading.get("cell_references")
+        item_lines = None
         if classification.document_type == "receipt":
-            rows, item_categories, cell_references, side_notes = attach_side_lines(rows, lines, item_categories, cell_references)
+            rows, item_categories, cell_references, side_notes, item_lines = attach_side_lines(rows, lines, item_categories, cell_references, reading.get("item_lines"))
             notes += side_notes
         summary_references, dining = reading.get("summary_references"), None
         if classification.document_type == "receipt" and reading.get("receipt_kind") == "dining" and header is not None:
@@ -5482,7 +5593,7 @@ class ExtractionService:
                                                              cell_references, summary_references,
                                                              reading.get("receipt_kind"), reading.get("kind_change", False),
                                                              reading.get("printed_columns", False), reading.get("evidence"),
-                                                             engine_notes, reading.get("guesses"), reading.get("engine_lines"), reading.get("bill_fields"), reading.get("worked_out"),
+                                                             engine_notes, reading.get("guesses"), item_lines if classification.document_type == "receipt" else reading.get("engine_lines"), reading.get("bill_fields"), reading.get("worked_out"),
                                                              reading.get("due_now"), dining, reading.get("item_engine", False))
         return scrubbed(result), publication
 

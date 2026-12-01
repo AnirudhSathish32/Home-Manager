@@ -52,13 +52,14 @@ def item_amount(item):
     return total + discount if total < 0 else total - discount
 
 
-def discount_off(subtotal, discount, tax, tip, total):
+def discount_off(subtotal, discount, tax, tip, total, charges=0):
     """How much of a receipt's printed order-wide discount comes off its printed subtotal: all of it ("Subtotal 89.99,
-    Discounts 8.99, Total 84.04"), or none when the subtotal already has it taken off (subtotal, tax and tip make the total
-    without it). None stands for nothing printed."""
+    Discounts 8.99, Total 84.04"), or none when the subtotal already has it taken off (subtotal, any summary charges, tax and
+    tip make the total without it). None stands for nothing printed. charges: the receipt's summary charges (Shipping), printed
+    outside its subtotal."""
     if not discount:
         return 0
-    if subtotal is not None and total is not None and subtotal + (tax or 0) + (tip or 0) == total:
+    if subtotal is not None and total is not None and subtotal + (charges or 0) + (tax or 0) + (tip or 0) == total:
         return 0
     return discount
 

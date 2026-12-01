@@ -1332,10 +1332,11 @@ class Ledger:
         stored = json.loads(row["validation_json"])
         old = [issue for issue in stored if issue.startswith(document_checks.ITEM_SUM)]
         derived = any(document_checks.SUBTOTAL_DERIVED in issue for issue in old)  # A subtotal the reading worked out keeps its wording.
-        items = [dict(item) for item in db.execute("SELECT line_total_minor,discount_minor FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,))]
+        items = [{**item, "details": json.loads(item.pop("details_json") or "null")} for item in
+                 (dict(item) for item in db.execute("SELECT line_total_minor,discount_minor,details_json FROM receipt_items WHERE receipt_id=? ORDER BY position", (receipt_id,)))]
         printed = row["printed_total_minor"] if row["printed_total_minor"] is not None else row["total_minor"]  # As net_subtotal reads the discount.
         amounts = {"subtotal_minor": row["subtotal_minor"], "discount_minor": row["discount_minor"], "tax_minor": row["tax_minor"], "tip_minor": row["tip_minor"],
-                   "total_minor": printed}
+                   "total_minor": printed, "charges": document_checks.summary_charges(items)}
         _, mismatch = document_checks.item_sum_check(items, amounts, row["currency"], derived)
         if ([mismatch] if mismatch else []) == old:
             return
@@ -1370,18 +1371,22 @@ class Ledger:
         """(receipt as a dict with its tax_lines, items, [(transaction id or None, target, currency)], shared part) for dividing a
         receipt by item category, or None when it has no total or no items."""
         receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
-        items = [dict(row) for row in db.execute("SELECT id,description,line_total_minor,discount_minor,taxed,tax_code,category,member_id FROM receipt_items "
+        items = [dict(row) for row in db.execute("SELECT id,description,line_total_minor,discount_minor,taxed,tax_code,category,member_id,details_json FROM receipt_items "
                                                  "WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (receipt_id,))]
         if receipt is None or receipt["total_minor"] is None or not items:
             return None
+        # What the receipt prints outside its subtotal as items (Shipping): net_subtotal and discount_off count them (FR-162, decision D-P6).
+        charges = document_checks.summary_charges([{**item, "details": json.loads(item["details_json"] or "null")} for item in items])
+        for item in items:
+            del item["details_json"]
         # The per-code tax lines (magnitudes, in printed order) and which rule set them up travel with the receipt (finance/splits.py tax_parts).
-        receipt = {**receipt, "tax_lines": [(line["code"], line["amount_minor"]) for line in db.execute(
+        receipt = {**receipt, "charges": charges, "tax_lines": [(line["code"], line["amount_minor"]) for line in db.execute(
             "SELECT code,amount_minor FROM receipt_tax_lines WHERE receipt_id=? ORDER BY position", (receipt_id,))]}
-        charges = [(None, receipt["total_minor"], receipt["currency"])] + [(row["id"], -row["amount_minor"], row["currency"]) for row in db.execute(
+        targets = [(None, receipt["total_minor"], receipt["currency"])] + [(row["id"], -row["amount_minor"], row["currency"]) for row in db.execute(
             "SELECT t.id,t.amount_minor,t.currency FROM transaction_receipt_links l JOIN transactions t ON t.id=l.transaction_id "
             "WHERE l.receipt_id=? AND l.review_status<>'rejected'", (receipt_id,))]
         shared = db.execute("SELECT share_minor,total_minor,member_id FROM record_shares WHERE record_type='receipt' AND record_id=?", (receipt_id,)).fetchone()
-        return receipt, items, charges, shared
+        return receipt, items, targets, shared
 
     @staticmethod
     def tax_plan(receipt, items):
@@ -1389,22 +1394,23 @@ class Ledger:
         return splits.tax_parts(items, receipt["tax_minor"], receipt.get("tax_lines"), receipt.get("tax_source"), receipt["currency"])
 
     @staticmethod
-    def net_subtotal(receipt):
-        """The printed subtotal less an order-wide discount taken off it (finance/splits.py discount_off), which allocate()
-        then shares by item amount like any other order-wide discount."""
+    def net_subtotal(receipt, charges=0):
+        """The printed subtotal plus the summary charges printed outside it (Shipping), less an order-wide discount taken off it (finance/splits.py
+        discount_off), which allocate() then shares by item amount like any other order-wide discount. charges is an argument, never read from receipt,
+        which is a `receipts` row where the page checks its totals; every caller passes the receipt's own (split_inputs', 0 for a bill)."""
         subtotal, discount = receipt["subtotal_minor"], receipt["discount_minor"] if "discount_minor" in receipt.keys() else None
         if subtotal is None:
             return None
-        return subtotal - splits.discount_off(subtotal, discount, receipt["tax_minor"], receipt["tip_minor"],
-                                              receipt["printed_total_minor"] if "printed_total_minor" in receipt.keys() and receipt["printed_total_minor"] is not None
-                                              else receipt["total_minor"])
+        return subtotal + charges - splits.discount_off(subtotal, discount, receipt["tax_minor"], receipt["tip_minor"],
+                                                        receipt["printed_total_minor"] if "printed_total_minor" in receipt.keys() and receipt["printed_total_minor"] is not None
+                                                        else receipt["total_minor"], charges)
 
     @staticmethod
     def shares(receipt, items, target, currency, shared, recorder=NULL, tip_category=None):
         """One charge's (or the receipt's own) division by item category, summing to target. A live recorder gets the
         last pass: the one whose rounding gives the stored shares (finance/traces.py split). tip_category marks the tip's own
         row (finance/ledger.py record: FR-27) and changes nothing else."""
-        args = (items, Ledger.net_subtotal(receipt), receipt["tax_minor"], receipt["tip_minor"])
+        args = (items, Ledger.net_subtotal(receipt, receipt["charges"]), receipt["tax_minor"], receipt["tip_minor"])
         parts = Ledger.tax_plan(receipt, items).parts
         wholly = {"one_category": Ledger.one_category(receipt), "tip_category": tip_category}
         last = lambda final: recorder if final else NULL
@@ -2257,7 +2263,7 @@ class Ledger:
         """One canonical record with its rows, evidence and review history."""
         if record_type not in RECORD_TABLES:
             raise ValueError("Unknown financial record type.")
-        printed_rates = {}  # A bill line's unit price as printed (position to text), where it isn't a whole number of cents and no correction of yours replaced it.
+        printed_rates = {}  # A bill or receipt line's unit price as printed (position to text), where it isn't a whole number of cents and no correction of yours replaced it.
         with self.store.connection() as db:
             row = db.execute(f"SELECT * FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
             if row is None:
@@ -2312,9 +2318,11 @@ class Ledger:
                                                {"field": "unit_price", "label": "Unit price", "kind": "receipt_money",
                                                 "value": money(abs(unit), row["currency"])["decimal"] if unit is not None else None},
                                                {**item["correctable"][0], "label": "Line total"}]
-                    text = ((item["details"] or {}).get("unit_price") or {}).get("text") if bill else None
+                    text = ((item["details"] or {}).get("unit_price") or {}).get("text")
                     if text and not unit_price_correction_applies(db, record_id, item["position"]):
                         printed_rates[item["position"]] = text
+                        if not bill:  # A receipt's row shows the rate as printed too (FR-158, plan P7.5).
+                            item["table"]["unit_price"] = {"display": f"{text} {currency_code(row['currency'])}", "per": None}
                     if bill:  # A bill's lines: what each is and whose (docs/money.md "Bills and their lines").
                         # A rent bill's line takes a rent type (specs/bill-kinds FR-45), which sets its line kind.
                         kind = ({"field": "line_type", "label": "Type", "kind": "choice", "value": item["line_type"], "options": list(RENT_LINE_TYPES)}
@@ -2336,7 +2344,7 @@ class Ledger:
                 value["category_column"] = self.category_column(db, row)
                 printed_total = row["printed_total_minor"] if row["printed_total_minor"] is not None else row["total_minor"]  # Before gift cards.
                 value["totals_mismatch"] = (row["subtotal_minor"] is not None and printed_total is not None
-                                             and abs(self.net_subtotal(row) + (row["tax_minor"] or 0) + (row["tip_minor"] or 0) - printed_total) > 1)
+                                             and abs(self.net_subtotal(row, found[0]["charges"] if found else 0) + (row["tax_minor"] or 0) + (row["tip_minor"] or 0) - printed_total) > 1)
                 # The order-wide discount as the footer shows it, money off: −8.99 on a sale (docs/money.md "Order discounts and order numbers").
                 value["discount_shown_minor"] = -row["discount_minor"] if row["discount_minor"] else None
                 value["splits"] = [dict(split) for split in db.execute(
