@@ -3,6 +3,7 @@
 Usage:  python scripts/statement_diagnose.py "<path to a statement PDF>" [year] [card]
         python scripts/statement_diagnose.py "<path to a pay stub PDF>" paystub
         python scripts/statement_diagnose.py "<path to a bill PDF>" bill
+        python scripts/statement_diagnose.py "<path to a receipt or invoice PDF>" receipt
 
 The rebuild places year-less dates in the statement's period; the script uses the whole of `year` (default this year).
 `card` runs the table engine as a credit-card statement (positive amounts are charges); the default is a bank statement.
@@ -32,6 +33,12 @@ role decided and how it was decided), counts of rows, totals, section titles (ho
 lines, account-name lines (a count; never the name), other-table rows and unplaced lines; the guesses by kind; how many bills the file splits into and the pages of each; per page, which keys it prints (due date,
 statement date, account) and whether each equals the open bill's or differs, never a value; and which uncertainty rules of FR-129 fired, by letter. It needs no model
 and prints no heading word, label, provider, amount, date or digit of an account. The output holds only words of its own and numbers that count or place things.
+
+With `receipt` the file is read as a receipt or an invoice and only the item engine's section is printed (documents/item_tables.py, finance/receipt_tables.py and
+documents/bill_split.py, specs/pdf-table-engine-receipts FR-177, plan P11): per page, the item tables found (each column's edges and zone as a percentage of the page
+width, its role and how it was decided), counts of rows, joined lines (by kind), summary anchors by kind, other tables, lines after a total and unplaced lines; the guesses
+by kind; for a file with invoice keys, how many invoices it splits into and the pages of each. The first line names the temporary folder the script reads into (deleted at
+the end). It needs no model and prints no label, heading word, merchant, amount, date, code or card digit; only words of its own and numbers that count or place things.
 """
 from datetime import date
 import json
@@ -49,7 +56,7 @@ from home_manager.documents.extraction import MAX_BILLS  # noqa: E402
 from home_manager.documents.layout_context import evidence_lines, native_page, viewer_context  # noqa: E402
 from home_manager.documents.paystub_split import stub_parts  # noqa: E402
 from home_manager.documents.pdf_reader import complete_pdf, read_result, worker  # noqa: E402
-from home_manager.finance import bill_tables, paystub_tables, statement_rows, statement_tables  # noqa: E402
+from home_manager.finance import bill_tables, paystub_tables, receipt_tables, statement_rows, statement_tables  # noqa: E402
 from home_manager.finance.pdf_import import PageView, assign, is_heading, native_spec  # noqa: E402
 from home_manager.library.storage import digest_file  # noqa: E402
 from home_manager.models import vision  # noqa: E402
@@ -259,6 +266,76 @@ def bill_section(result):
     print(f"FR-129 reasons that fired: {', '.join(letters) or 'none'}")
 
 
+def receipt_section(result):
+    """The item engine's reading of a receipt or invoice PDF (FR-177, plan P11): counts, roles, shapes and positions only, never a word of the file."""
+    print(f"pages: {len(result.pages)}")
+    try:
+        items = receipt_tables.read(result)
+    except Exception as exc:  # The type only: an exception's text may quote the document.
+        print(f"the item engine raised {type(exc).__name__}")
+        items = None
+    if items is not None:
+        reading = items.reading
+        roles = {entry.table_id: entry for entry in items.roles}
+        guesses = {}
+        for guess in items.guesses:
+            guesses[guess.kind] = guesses.get(guess.kind, 0) + 1
+        print(f"item tables: {len(reading.tables)}   other tables: {len(reading.other_tables)}   unplaced lines: {len(reading.unplaced)}"
+              f"   pages without an item table: {reading.pages_without_tables}")
+        print(f"guesses by kind: {guesses or 'none'}")
+        for page in result.pages:
+            layout = page.layout
+            print(f"\n=== Page {page.number} === method: {page.method}")
+            if layout is None:
+                print("no layout saved")
+                continue
+            width = layout.preview_width
+
+            def span(pair, width=width):
+                return "edge" if any(math.isinf(value) for value in pair) else f"{100 * pair[0] / width:.1f}–{100 * pair[1] / width:.1f}"
+            tables = [table for table in reading.tables if page.number in table.pages]
+            others = [table for table in reading.other_tables if page.number in table.pages]
+            rows = [row for table in tables for row in table.rows if row.page == page.number]
+            joined = {}
+            for row in rows:
+                for item in row.joined:
+                    joined[item.kind] = joined.get(item.kind, 0) + 1
+            anchors = {}
+            for anchor in reading.anchors:
+                if anchor.page == page.number:
+                    anchors[anchor.kind] = anchors.get(anchor.kind, 0) + 1
+            other_rows = sum(1 for table in others for row in table.rows if row.page == page.number)
+            after = sum(1 for line_id in reading.after_total if int(bill_split.PAGE.match(line_id).group(1)) == page.number)
+            unplaced = sum(1 for line in reading.unplaced if line.page == page.number)
+            print(f"item tables: {len(tables)}   rows: {len(rows)}   joined lines: {sum(joined.values())} {joined or ''}".rstrip())
+            print(f"anchors by kind: {anchors or 'none'}   other tables: {len(others)} ({other_rows} rows)   after-total lines: {after}   unplaced lines: {unplaced}")
+            for table in tables:
+                decided = roles[table.id]
+                print(f"  {table.id}: {len(table.columns)} columns, roles decided by: {decided.decided_by}   rows here: {len([row for row in table.rows if row.page == page.number])}"
+                      f"   heading lines: {len(table.headings)}   pages: {table.pages}")
+                for column in table.columns:
+                    print(f"    {column.kind:<7} {column.align:<6} edge {100 * column.edge / width:.1f}%  extent {span(column.extent)}%  zone {span(column.zone)}%"
+                          f"  role {decided.roles.get(column.id, 'other')}  heading words: {len(column.labels)}")
+            if not tables:
+                print("  no item table on this page")
+    lines = [line for line in evidence_lines(result) if line.text.strip()]
+    if not any((key := bill_split.key_of(line, True)) is not None and key.kind == "invoice_number" for line in lines):
+        print("\nno invoice keys")
+        return
+    try:
+        anchors = receipt_tables.split_anchors(items) if items is not None else None
+        split = bill_split.bill_parts(lines, anchors, invoice=True)
+    except Exception as exc:
+        print(f"\nthe split rule raised {type(exc).__name__}")
+        return
+    pages = bill_split.pages_of(lines)
+    found = []
+    for first, last in split.parts:
+        numbers = [page for page, start, _ in pages if first <= start < last]
+        found.append(f"{numbers[0]}" if len(numbers) == 1 else f"{numbers[0]}-{numbers[-1]}")
+    print(f"\n{len(found)} invoice{'s' if len(found) != 1 else ''}: pages {', '.join(found)}")
+
+
 ARGUMENTS = sys.argv[1:]
 source = Path(ARGUMENTS[0]).resolve()
 with tempfile.TemporaryDirectory() as folder:
@@ -276,6 +353,11 @@ if "paystub" in ARGUMENTS[1:]:
 
 if "bill" in ARGUMENTS[1:]:
     bill_section(result)
+    raise SystemExit(0)
+
+if "receipt" in ARGUMENTS[1:]:
+    print(f"temporary folder: {folder}")  # The folder the script read into: it is deleted when the script ends.
+    receipt_section(result)
     raise SystemExit(0)
 
 print("pages:", len(result.pages))
