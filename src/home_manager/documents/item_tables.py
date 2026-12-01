@@ -90,6 +90,8 @@ COUNT_LINE = re.compile(r"\s*(\d+(?:\.\d+)?)\s*(?:@|x|×)\s*\$?\s*(\d[\d,]*\.\d+
 WEIGHT_LINE = re.compile(r"\s*(?P<weight>\d+(?:\.\d+)?)\s*(?P<unit>lb|lbs|kg|g|oz)\s*@\s*\$?(?P<price>\d[\d,]*\.\d+)\s*/\s*(?P=unit)\s*", re.IGNORECASE)
 VOLUME_LINE = re.compile(r"\s*(?P<weight>\d+(?:\.\d+)?)\s*(?P<unit>gal|gallons?|l|ltr|litres?|liters?)\s*@\s*\$?(?P<price>\d[\d,]*\.\d+)\s*/\s*(?P=unit)\s*", re.IGNORECASE)
 JOINED_MARK = re.compile(r"^(?P<amount>[-(]?\$?[\d,]*\.\d+\)?-?)(?P<mark>[A-Z]{1,3})$")
+JOINED_WHOLE = re.compile(r"^(?P<amount>\d+)(?P<mark>[A-Z]{1,3})$")  # `601T`: a whole number (a currency with no minor unit) joined to its mark (FR-151, OD-9).
+NOT_WHOLE_MARKS = frozenset({"AM", "PM"})  # `10 AM`, `12PM` are times; a whole number's mark is never one.
 CODE_DIGITS = 4  # A leading run of at least this many digits is a product code; a shorter one is label text (D-P1).
 MARK_GAP = ALIGN + 0.6  # A mark printed apart sits within this many font sizes of its amount's right edge.
 UNDER = 2.5  # A line is directly under a row when its baseline is at most this many font sizes below the row's.
@@ -229,24 +231,32 @@ def makes(product, tokens):
 
 def split_marks(view, line):
     """A mark joined to its amount (`12.99T`, one word) becomes the amount and the mark, two tokens over the word's two parts: the amount's box ends at its
-    own last digit, so the column it sits in is the print's (FR-151)."""
+    own last digit, so the column it sits in is the print's (FR-151). In the line's last run (after the label) a whole number joined to its mark (`601T`)
+    splits the same way into an integer and the mark (OD-9); a joined word anywhere else (the label's `12AB`) is text."""
     characters = view.layout.characters
     matrix = view.layout.page_to_preview
     by_id = {word.id: word for word in view.layout.words}
     changed, runs = False, []
-    for found in line.tokens:
+    for number, found in enumerate(line.tokens):
         made = []
         for token in found:
             match = JOINED_MARK.match(token.text) if token.kind == "text" and len(token.word_ids) == 1 else None
+            whole = None
+            if match is None and number > 0 and number == len(line.tokens) - 1 and token.kind == "text" and len(token.word_ids) == 1:
+                whole = JOINED_WHOLE.match(token.text)
+                if whole is not None and (whole["mark"] in NEVER_MARKS or whole["mark"] in NOT_WHOLE_MARKS):
+                    whole = None
+            match = match or whole
             word = by_id.get(token.word_ids[0]) if match else None
-            if match is None or word is None or amount_of(match["amount"]) in (None, (None, None, None)) or len(word.character_indexes) != len(token.text):
+            if match is None or word is None or whole is None and amount_of(match["amount"]) in (None, (None, None, None)) or len(word.character_indexes) != len(token.text):
                 made.append(token)
                 continue
             cut = len(match["amount"])
             amount_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[:cut])
             mark_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[cut:])
-            made += [Token("amount", token.word_ids, amount_box, match["amount"], amount_of(match["amount"])),
-                     Token("text", token.word_ids, mark_box, match["mark"])]
+            first = (Token("integer", token.word_ids, amount_box, match["amount"], int(match["amount"])) if whole is not None
+                     else Token("amount", token.word_ids, amount_box, match["amount"], amount_of(match["amount"])))
+            made += [first, Token("text", token.word_ids, mark_box, match["mark"])]
             changed = True
         runs.append(made)
     return rebuilt(line, runs) if changed else line
@@ -270,8 +280,32 @@ def merge_units(line):
     return rebuilt(line, runs) if changed else line
 
 
+@dataclass
+class ItemLine(Line):
+    """A prepared line that holds whole numbers with a mark (`601 T`, `601T`): `whole` lists those runs' indexes. The tokens stay as printed (`mark_of` reads the
+    mark from them); `shaped` reads a whole number and its mark as the lone whole number the shared row shape takes (OD-9)."""
+    whole: list[int] = field(default_factory=list)
+
+
+def whole_with_mark(view, line):
+    """The line, as an `ItemLine` when its last run (after the label) is exactly a whole number and a mark printed within `MARK_GAP` of it (one to three capital letters,
+    never CR, DR, a unit word, an ISO code or a time of day), else unchanged."""
+    runs = [number for number, tokens in enumerate(line.tokens)
+            if number > 0 and number == len(line.tokens) - 1 and len(tokens) == 2 and tokens[0].kind == "integer" and tokens[1].kind == "text" and re.fullmatch(r"[A-Z]{1,3}", tokens[1].text)
+            and tokens[1].text not in NEVER_MARKS and tokens[1].text not in NOT_WHOLE_MARKS and tokens[1].box[0] - tokens[0].box[2] <= view.size * MARK_GAP]
+    return ItemLine(line.index, line.words, line.runs, line.tokens, line.led_by_text, runs) if runs else line
+
+
+def shaped(line):
+    """The line the row shape reads: a whole number's mark leaves its run, so the run holds the lone whole number (`cells_of`, shared with the bill reader and
+    unchanged)."""
+    if not isinstance(line, ItemLine) or not line.whole:
+        return line
+    return rebuilt(line, [tokens[:1] if number in line.whole else tokens for number, tokens in enumerate(line.tokens)])
+
+
 def prepared(view, line):
-    return split_tails(without_phones(merge_units(split_marks(view, line))))
+    return whole_with_mark(view, split_tails(without_phones(merge_units(split_marks(view, line)))))
 
 
 def value_token(line):
@@ -309,7 +343,7 @@ def classify(line, above):
         found = anchor_kind(label)
         if found:
             return "anchor", (found[0], found[1], clean_anchor(label), token)
-    cut = shape(line)
+    cut = shape(shaped(line))
     if cut and any(cell.kind in ("amount", "integer") for cell in cut[2]):
         return "row", cut
     return "text", None
@@ -364,7 +398,7 @@ def settle(pages):
 
 
 def _row_or_text(line):
-    cut = shape(line)
+    cut = shape(shaped(line))
     return ("row", cut) if cut and any(cell.kind in ("amount", "integer") for cell in cut[2]) else ("text", None)
 
 
