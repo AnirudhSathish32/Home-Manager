@@ -1,18 +1,18 @@
 {
   "feature": "pdf-table-engine-receipts",
   "spec": {
-    "sha256": "2d34e34c39cee8b7b39274d34865d482c83f0b3df66abf44533cd39c63936eed",
+    "sha256": "167fb6d80716e8b41c645c6a2f4b1edef76555616accba98ea033b7e8b161c24",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-11-30T11:49:16-05:00",
+    "approved_at": "2026-12-01T21:02:12-05:00",
     "approved_via": "agent",
-    "permission": "approve the spec and iterate through the plan until it passes"
+    "permission": "Amend contract + clean fix (Recommended): Approve adding the two tests to SC-163's edit list. Then one fix slice stores every receipt's incoming reading (empty readings and amount-less lines too) and removes the snapshot, plus a 6th Codex review"
   },
   "plan": {
     "sha256": "a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffdeb09",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-11-30T11:55:20-05:00",
+    "approved_at": "2026-12-01T21:02:12-05:00",
     "approved_via": "agent",
-    "permission": "implement the slices as well once the plan and planning review come back positively if they come back positive just auto accept it and implement slices",
-    "spec_sha256": "2d34e34c39cee8b7b39274d34865d482c83f0b3df66abf44533cd39c63936eed"
+    "permission": "Amend contract + clean fix (Recommended): Approve adding the two tests to SC-163's edit list. Then one fix slice stores every receipt's incoming reading (empty readings and amount-less lines too) and removes the snapshot, plus a 6th Codex review",
+    "spec_sha256": "167fb6d80716e8b41c645c6a2f4b1edef76555616accba98ea033b7e8b161c24"
   }
 }
