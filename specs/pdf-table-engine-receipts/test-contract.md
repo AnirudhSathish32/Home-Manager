@@ -629,6 +629,14 @@ stay), and the statement, pay stub and bill generators.
   `tests/test_dining_receipts.py:758` (its `LIKE 'typed-extraction-v58%'`). Only the version string changes, to the new
   `EXTRACTION_VERSION`; every other assertion stands. `tests/test_dining_baseline_capture.py`'s pin runs only in capture
   mode and is not edited.
+- Tests touched by keeping every receipt reading's own amounts (FR-170, code review CR5-1/CR5-2, amended 2026-12-01 with
+  the human's approval). A receipt now stores the amounts its latest reading printed, per position (an empty reading and a
+  line printed with no amount included), so the guard never takes a stored row as printed:
+  `tests/test_receipt_kinds.py::test_journey_kind_change_reading_again_and_review_protection`'s exact `details_json` key
+  set gains that reading's key; every other assertion stands.
+  `tests/test_planned_bugfixes.py::test_item_only_correction_reapplies_and_undo_missing` builds its "reading with no
+  amount" through the stored reading instead of only editing `receipt_items`; its asserted values (4000, the held
+  `Your change to line 1 (price: 35.00) wasn't applied:` issue, 3500, undo to `None`, splits 5000) stand.
 - None other is known at `273005f`. If a receipt test's position correction now holds because its line shifted (FR-170),
   the handoff names it with that requirement before it is edited.
 Any other test whose expected value changes is a defect against this contract.
