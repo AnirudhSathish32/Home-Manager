@@ -261,8 +261,18 @@ slices:
       amended SC-163 bullet exactly.
     title: "fix for code review round 5 (CR5-1, CR5-2): store every receipt reading's own amounts; remove capture_reading"
   SL-17:
-    status: in_progress
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 760eec4
+    end_head: c0e0949  # code 560a973, handoff c0e0949
+    verification: >-
+      Orchestrator rerun 2026-12-01: the same 20 files as SL-16 -> 1274 passed in 21m32s; ruff clean; plan gate approved; the only
+      removed test lines are the :677 held-forever test (renamed and flipped, as CR6-1 requires) and a helper signature.
     title: "fix for code review round 6 (CR6-1): a kept line's correction can apply again on a matching reading"
+  SL-18:
+    status: in_progress
+    title: "fix for code review round 7 (CR7-1): a kept line's ordinal from printed amounts only"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
@@ -318,5 +328,12 @@ code_review:
       prior_status: {CR1-1..CR4-2: resolved, CR5-1: resolved, CR5-2: resolved}
       findings:
         - {id: CR6-1, severity: MAJOR, where: "finance/ledger.py guard (~3277, `not unprinted`); tests/test_receipt_corrections.py:677", what: "an `unprinted` correction (made on a retained line) is held forever: the same MUG +450 coming back at position 1 never gets its code, and a price corrected to 4.00 stays held even when a reading prints exactly 400, which FR-170 allows", disposition: "human 2026-12-01: small fix (exact corrected-price match applies; a kept line carries the amount it was last printed with) + a 7th Codex review (budget 7); fix in SL-17"}
+    - round: 7
+      reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
+      revision: c0e0949  # SL-17 (560a973, handoff c0e0949); changed hunks 760eec4..c0e0949
+      result: changes required (1 MAJOR, fails safe); stops for the human
+      prior_status: {CR6-1: both repros resolved, incomplete for duplicate descriptions (CR7-1), CR5-1: resolved, CR5-2: resolved, CR1..CR4: resolved}
+      findings:
+        - {id: CR7-1, severity: MAJOR, where: "finance/ledger.py carry_basis (~1173, item_keys(earlier)), consumed ~3315", what: "a kept line's ordinal comes from stored (possibly corrected) amounts: MUG 4.50 + MUG 4.00, line 1 price corrected to 4.00, both kept, line 2 code corrected -> basis [MUG, 400, 1] instead of ordinal 0, so the returning line 2 stays held (fails safe: held, never misapplied)", disposition: "human 2026-12-01: tiny fix (ordinal from printed amounts only) + regression, orchestrator verification and a fresh Claude subagent review of the hunk; no 8th Codex round; fix in SL-18"}
 final_verification:
   status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
