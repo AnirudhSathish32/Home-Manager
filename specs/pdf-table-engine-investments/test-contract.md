@@ -614,6 +614,11 @@ stub, bill and receipt generators.
   `tests/test_bill_engine_record.py:249`, `tests/test_bill_printed_total.py:367`, `tests/test_bill_account_holder.py:311`,
   `tests/test_vision_indent.py:444` and `tests/test_dining_receipts.py:758` (its `LIKE 'typed-extraction-v59%'`). Only the
   version string changes, to the new `EXTRACTION_VERSION`; every other assertion stands.
+- Tests pinning the migration listing at 84 files (FR-195, OD-4, R-B1):
+  `tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature` (`:869–875`) and
+  `tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added` (`:732–736`). Each keeps asserting the
+  listing 001 to 084 exactly as today (names and order) and accepts exactly one later file,
+  `085_investment_printed_price.sql`, and nothing else after it; every other assertion stands.
 - None other is known at `618d31c`. Any other test whose expected value changes is a defect against this contract; the
   handoff names it with the requirement before it is edited.
 Evidence: the suites above.
@@ -628,7 +633,7 @@ Actions/checkpoints:
    (2) `status` `kept_reviewed`; `investment_valuations`, `holdings` and `investment_events` rows byte-identical.
 3. Migrations: at most one new file, which only adds one nullable column to `investment_valuations` (OD-4) and holds no
    `UPDATE`, `INSERT` or `DELETE`; after migrating a library holding (1)'s seed, every existing row's new column is NULL and
-   every other column unchanged.
+   every other column unchanged. That file is `085_investment_printed_price.sql`, the one SC-184's listing tests accept.
 Evidence: `-k sc185`.
 
 ## SC-186 — determinism
