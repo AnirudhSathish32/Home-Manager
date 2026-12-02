@@ -531,3 +531,79 @@ def test_cr3_1_d_a_purchases_corrections_keep_applying_across_rereads(tmp_path, 
         assert_ledger_healthy(manager.store)
     finally:
         manager.close()
+
+
+# === Code review round 4 (CR4-1, CR4-2, FR-170, FR-173): printed amounts come only from the reading's own items ==============
+
+def held_reasons(record):
+    return [issue for issue in record["issues"] if "wasn't applied" in issue]
+
+
+def test_cr4_1_a_a_price_you_corrected_is_never_remembered_as_what_the_line_printed(tmp_path, local_model):
+    """The reviewer's repro: LAMP prints -4.50; its price is corrected to -5.00; the direction is set to Sale; then its code is corrected. The code remembers the
+    -4.50 the reading printed, so a reading where the PAN prints -5.00 at line 1 doesn't take it (the corrected price is not a printed amount)."""
+    manager, doc, parse_id, receipt_id = exchange_read(tmp_path, local_model, ["LAMP"])
+    try:
+        manager.ledger.correct_item_fields(receipt_id, 1, {"price": "5.00"})
+        manager.ledger.correct("receipt", receipt_id, {"direction": "sale"})
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "LAMP-01"})
+        before = correction_rows(manager, receipt_id)
+        [correction_id] = [str(row[0]) for row in before if row[1] == "product_code:1"]
+        for reading in (1, 2):
+            record = read_exchange(manager, doc, parse_id, receipt_id, local_model, ["PAN"])
+            [reason] = held_reasons(record)
+            assert reason.startswith("Your change to line 1 (code: LAMP-01) wasn't applied:") and "that line now prints -5.00, not -4.50." in reason, reading
+            assert [row[1] for row in lines_of(manager, receipt_id)] == ["PAN"] and [row[3] for row in lines_of(manager, receipt_id)] == [None], reading
+            assert record["review_status"] == "needs_review" and correction_rows(manager, receipt_id) == before, reading
+        assert line_state_of(manager, receipt_id)["amounts"][correction_id] == -450 and correction_id in line_state_of(manager, receipt_id)["printed"]
+        # Read as the first time, the lamp prints -4.50 again: the code applies and the reason goes.
+        record = read_exchange(manager, doc, parse_id, receipt_id, local_model, ["LAMP"])
+        assert [row[3] for row in lines_of(manager, receipt_id)] == ["LAMP-01"] and held_reasons(record) == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+def test_cr4_1_b_the_mirror_an_identical_reading_still_takes_the_code_after_a_price_correction_and_a_return(tmp_path, local_model):
+    """MUG prints +4.50; its price is corrected to 4.00; the receipt is saved as a return; then its code is corrected. The code remembers +4.50, so the identical
+    reading applies it and holds nothing (it must not have remembered the 4.00 the user typed)."""
+    manager, doc, parse_id, receipt_id = exchange_read(tmp_path, local_model, ["MUG"])
+    try:
+        manager.ledger.correct_item_fields(receipt_id, 1, {"price": "4.00"})
+        manager.ledger.correct("receipt", receipt_id, {"direction": "return"})
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "MUG-01"})
+        [correction_id] = [str(row[0]) for row in correction_rows(manager, receipt_id) if row[1] == "product_code:1"]
+        for reading in (1, 2):
+            record = read_exchange(manager, doc, parse_id, receipt_id, local_model, ["MUG"])
+            assert [row[3] for row in lines_of(manager, receipt_id)] == ["MUG-01"], reading
+            assert held_reasons(record) == [], reading
+        assert line_state_of(manager, receipt_id)["amounts"][correction_id] == 450
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+def test_cr4_2_a_line_kept_for_your_work_is_never_a_printed_amount_across_identical_empty_rereads(tmp_path, local_model):
+    """The reviewer's repro: LAMP -4.50, PAN -5.00, MUG +4.50 saved as a return; LAMP's code corrected; MUG given a category of yours. A reading with no items keeps
+    only MUG (position 1, signed -4.50 by the return). It printed nothing, so LAMP's code is held, on the first such reading and on the identical one after it."""
+    manager, doc, parse_id, receipt_id = exchange_read(tmp_path, local_model)
+    try:
+        manager.ledger.correct("receipt", receipt_id, {"direction": "return"})
+        manager.ledger.correct_item_fields(receipt_id, 1, {"product_code": "LAMP-01"})
+        manager.ledger.set_item_category(receipt_id, 3, "household supplies")
+        before = correction_rows(manager, receipt_id)
+        for reading in (1, 2):
+            record = read_exchange(manager, doc, parse_id, receipt_id, local_model, [])
+            [reason] = held_reasons(record)
+            assert reason.startswith("Your change to line 1 (code: LAMP-01) wasn't applied:"), reading
+            assert [row[1:4:2] for row in lines_of(manager, receipt_id)] == [("MUG", None)], reading  # Still kept, and without the lamp's code.
+            with manager.store.connection() as db:
+                assert db.execute("SELECT category,category_source FROM receipt_items WHERE receipt_id=? AND position=1", (receipt_id,)).fetchone()[:] == ("household supplies", "user")
+            assert record["review_status"] == "needs_review" and correction_rows(manager, receipt_id) == before, reading
+        assert "the receipt no longer has a line 1; it printed -4.50." in reason  # The kept MUG printed nothing, so there is no line 1 to compare.
+        record = read_exchange(manager, doc, parse_id, receipt_id, local_model, ["LAMP", "PAN", "MUG"])
+        assert [row[1:4:2] for row in lines_of(manager, receipt_id)][:3] == [("LAMP", "LAMP-01"), ("PAN", None), ("MUG", None)]  # The kept MUG follows them.
+        assert held_reasons(record) == []
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
