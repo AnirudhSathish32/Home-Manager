@@ -1,15 +1,16 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: pdf-table-engine-investments
 plan_sha256: null  # set when the plan is approved (gate.py approve --stage plan)
-spec_sha256: 8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839
+spec_sha256: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 1f72532
 start_head: null
 baseline_failures: plans/pdf-table-engine-investments/baseline-failures.txt  # written on START_HEAD before SL-01
-open_route_backs:
+open_route_backs: []
+resolved_route_backs:
   - id: R-B1
-    what: "SC-184 must list tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added and tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature (OD-4's migration 085 breaks both)"
-    blocks: [SL-03]
+    what: "SC-184 lists tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added and tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature (OD-4's migration 085 breaks both)"
+    resolution: "human decision: contract amended; each test keeps asserting 001-084 exactly and accepts exactly one later file, 085_investment_printed_price.sql; bundle re-approved (spec_sha256 above). SL-03 edits both."
 slices:
   SL-01: {status: pending}
   SL-02: {status: pending}
