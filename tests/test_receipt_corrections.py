@@ -835,3 +835,61 @@ def test_cr6_1_d_a_correction_on_a_kept_line_with_no_known_basis_and_one_beside_
         assert_ledger_healthy(manager.store)
     finally:
         manager.close()
+
+
+# === Code review round 7 (CR7-1, FR-170, FR-173): a kept line's ordinal counts printed amounts only ===============================
+
+def two_mugs_kept(tmp_path, local_model, correct_price):
+    """MUG 4.50 and MUG 4.00, both given your category (optionally line 1's price corrected to 4.00), then a reading with no items keeps both. Returns
+    (manager, read, receipt_id), where read(prices) reads the mugs again through Extract."""
+    manager, doc, parse_id = transcribe(tmp_path, local_model, MUG_LINES)
+
+    def read(prices):
+        local_model["outputs"] = mug_outputs(prices)
+        run = extract(manager, doc, parse_id, force=True)
+        assert run["status"] == "succeeded", run["error"]
+        return manager.ledger.record("receipt", run["publication"]["id"])
+    receipt_id = read(["4.50", "4.00"])["id"]
+    for position in (1, 2):
+        manager.ledger.set_item_category(receipt_id, position, "household supplies")
+    if correct_price:
+        manager.ledger.correct_item_fields(receipt_id, 1, {"price": "4.00"})
+    read([])
+    assert [row[:3] for row in lines_of(manager, receipt_id)] == [(1, "MUG", 400 if correct_price else 450), (2, "MUG", 400)]
+    return manager, read, receipt_id
+
+
+def test_cr7_1_a_a_kept_lines_ordinal_ignores_a_price_you_corrected_on_an_earlier_line(tmp_path, local_model):
+    """The reviewer's repro: two mugs printed at 4.50 and 4.00, line 1's price corrected to 4.00, both kept by an empty reading, line 2's code corrected to
+    MUG-SECOND. The reading before printed one mug at 4.00, so line 2 is ordinal 0, not 1 (your 4.00 on line 1 is not a printed amount): the original
+    reading, twice, applies the code, with no reason."""
+    manager, read, receipt_id = two_mugs_kept(tmp_path, local_model, correct_price=True)
+    try:
+        state = line_state_of(manager, receipt_id)
+        assert state["read"] == {} and sorted(state["basis"].values()) == [["MUG", 400, 0], ["MUG", 450, 0]]  # The empty reading kept both; the basis is what they printed.
+        manager.ledger.correct_item_fields(receipt_id, 2, {"product_code": "MUG-SECOND"})
+        [correction_id] = [str(row[0]) for row in correction_rows(manager, receipt_id) if row[1] == "product_code:2"]
+        assert line_state_of(manager, receipt_id)["unprinted_basis"] == {correction_id: ["MUG", 400, 0]}
+        for reading in (1, 2):
+            record = read(["4.50", "4.00"])
+            assert held_reasons(record) == [], reading
+            assert [row[3] for row in lines_of(manager, receipt_id) if row[0] == 2] == ["MUG-SECOND"], reading
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()
+
+
+def test_cr7_1_b_the_same_with_no_price_correction_is_unchanged(tmp_path, local_model):
+    """Two mugs at 4.50 and 4.00 kept, line 2's code corrected, no price corrected: line 2's basis is ordinal 0 and the original reading, twice, applies the code."""
+    manager, read, receipt_id = two_mugs_kept(tmp_path, local_model, correct_price=False)
+    try:
+        manager.ledger.correct_item_fields(receipt_id, 2, {"product_code": "MUG-SECOND"})
+        [correction_id] = [str(row[0]) for row in correction_rows(manager, receipt_id) if row[1] == "product_code:2"]
+        assert line_state_of(manager, receipt_id)["unprinted_basis"] == {correction_id: ["MUG", 400, 0]}
+        for reading in (1, 2):
+            record = read(["4.50", "4.00"])
+            assert held_reasons(record) == [], reading
+            assert [row[3] for row in lines_of(manager, receipt_id) if row[0] == 2] == ["MUG-SECOND"], reading
+        assert_ledger_healthy(manager.store)
+    finally:
+        manager.close()

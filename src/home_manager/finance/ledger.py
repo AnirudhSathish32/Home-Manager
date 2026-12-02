@@ -1168,14 +1168,19 @@ class Ledger:
         """What a line kept for your work last printed (FR-170): for each kept line, `[its description, the amount it last printed, its ordinal among
         lines of that description and amount]`, kept by item id in `line_corrections.basis`. The amount is the one a real reading printed at the line's
         position in the reading before this one (`read`), or the basis the line already carried when that reading kept it too; never a stored amount,
-        which may hold your correction. A line with no such amount (a record from before `read`, or one no reading printed) has none."""
+        which may hold your correction. A line with no such amount (a record from before `read`, or one no reading printed) has none. The ordinal
+        counts, as `printed_item` does on the guard side, the earlier positions that reading printed with the same description and the same printed
+        amount, never a stored amount (CR7-1)."""
         state = self.line_state(db, receipt_id)
-        keys = {item["id"]: key for item, key in zip(earlier, self.item_keys(earlier))}
+        read = state["read"] or {}
+        names = {item["position"]: normalize_name(item["description"]) for item in earlier if str(item["position"]) in read}
         basis = {}
         for item in kept if state["read"] is not None else ():
             carried = state["basis"].get(str(item["id"]))
-            if carried is None and str(item["position"]) in state["read"]:
-                carried = [keys[item["id"]][0], state["read"][str(item["position"])], keys[item["id"]][2]]
+            if carried is None and str(item["position"]) in read:
+                amount, name = read[str(item["position"])], names[item["position"]]
+                ordinal = sum(1 for position, other in names.items() if position < item["position"] and other == name and read[str(position)] == amount)
+                carried = [name, amount, ordinal]
             if carried is not None:
                 basis[str(item["id"])] = carried
         if basis != state["basis"]:
