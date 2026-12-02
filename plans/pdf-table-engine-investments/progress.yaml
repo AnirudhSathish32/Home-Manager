@@ -1,23 +1,30 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: pdf-table-engine-investments
-plan_sha256: null  # set when the plan is approved (gate.py approve --stage plan)
+plan_sha256: a750dd82fac1a2430be1d05614d16c2a6a75dddd3e1432285993342ced3a628d
+session_plan_hash: a750dd82fac1a2430be1d05614d16c2a6a75dddd3e1432285993342ced3a628d
 spec_sha256: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 1f72532
-start_head: null
-baseline_failures: plans/pdf-table-engine-investments/baseline-failures.txt  # written on START_HEAD before SL-01
+start_head: e63ea3e
+baseline_failures: plans/pdf-table-engine-investments/baseline-failures.txt  # 67 ids
+baseline_run:
+  full_suite: >-
+    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between f757b56 and START_HEAD e63ea3e
+    (git diff --stat empty). pdf-table-engine-receipts final_verification at f757b56 on 2026-12-02: exit 1, 54 failed, 5944 passed,
+    262 skipped, 20 errors; 67 failing ids, identical to its baseline-failures.txt, copied here.
+  browser: pending  # run on START_HEAD in a detached worktree by the orchestrator
 open_route_backs: []
 resolved_route_backs:
   - id: R-B1
     what: "SC-184 lists tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added and tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature (OD-4's migration 085 breaks both)"
     resolution: "human decision: contract amended; each test keeps asserting 001-084 exactly and accepts exactly one later file, 085_investment_printed_price.sql; bundle re-approved (spec_sha256 above). SL-03 edits both."
 slices:
-  SL-01: {status: pending}
-  SL-02: {status: pending}
-  SL-03: {status: pending}
-  SL-04: {status: pending}
-  SL-05: {status: pending}
-  SL-06: {status: pending}
-  SL-07: {status: pending}
-  SL-08: {status: pending}
-  SL-09: {status: pending}
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
+  SL-08: {status: todo}
+  SL-09: {status: todo}
