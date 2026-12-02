@@ -452,8 +452,8 @@ Actions/checkpoints:
    `2030-08-15` (the rate, maturity and CUSIP printed in its joined line, which it cites); C-account(`|1111|USD`, 2798750);
    C-checks(6) (C1 4 + C2 1 + C3 1); C-issues([]).
 5. `GET /api/investments/{account_id}` (IN-BROK) -> SYBX's price as the server sends it shows `23.4567`; browser (opt-in):
-   the Investments page shows `23.4567` built from the server's value. The value trace is asserted only where the plan names
-   a trace line showing a statement price (G8).
+   the Investments page shows `23.4567` built from the server's value. The value trace is unchanged and not asserted here
+   (FR-188, G8).
 Evidence: `-k sc176`; `tests/test_investment_engine_browser.py -k sc176`.
 
 ## SC-177 — cash printed apart
@@ -571,8 +571,6 @@ Seed: a second library, Journey A's seed and step 1.
 4. (b) The same through a fault-path re-read: from Journey A's seed and step 1, Extract again with the engine fault double
    and a stub omitting SYGC -> the held issue as step 1 plus today's sum issue (facts `14,997.50`, `18,000.00`:
    10,000.00 + 3,573.56 + 1,423.94 = 14,997.50); nothing written onto another holding (G6).
-5. Undo: removing the held correction makes its issue go on the next reading — asserted only once the human decides G7
-   **(human)**.
 ### Variants
 - **Reverse key move (G5):** seed through the engine (key `id:SYGC`), correct its value to 3,000.00, then Extract again with
   the engine fault double and a stub giving SYGC no identifier -> holding H kept, key becomes the name key, value 300000.
@@ -745,35 +743,18 @@ written here. **(human)** marks the ones the human should decide or confirm befo
 - **G1 Which column of a product pair is the quantity without headings.** FR-182 (a) is symmetric in q and p, and in
   IN-BROK-NOHEAD SYBX holds either way (23.4567 × 152.3465 … 152.3475 also contains 3,573.56). SC-171 gives the outcome
   (quantity `152.347`, price `23.4567`); the rule is the plan's.
-- **G2 C2 against a holdings total when cash is printed apart (human).** FR-189 C2 reads "the holdings (plus cash printed
-  apart) add up to the holdings total when printed", but in IN-BROK-CASH the printed `Total Securities 16,576.06` excludes
-  the cash, so the literal text fails while SC-177 says C2 holds. The contract follows SC-177: the holdings total is
-  compared with the table's holdings (without cash printed apart), and the ending value with holdings + cash apart + accrued
-  interest. FR-189's wording should say so.
+- **G2 C2 against a holdings total when cash is printed apart.** Resolved by the spec: FR-189 C2 compares the holdings total with the holdings alone and adds cash printed apart only for the ending value (SC-177).
 - **G3 How the checks count in `cross_checks`.** FR-189 says "each check that holds adds"; whether C2's two comparisons count
   once or twice, whether C4 counts, and whether an FR-193 household match counts in the same field is the contract's reading
   (one each, see C-checks). The plan may record them elsewhere, but must keep the counts written here or the human amends
   them.
-- **G4 Per 100 judged per row or per column (human).** FR-182 (a) and C1 allow "the same with the product divided by 100",
-  but a brokerage table mixing shares and bonds (BOND-MIXED, common in real statements) holds only if each row may be per
-  share or per 100. The contract reads it per row (SC-176 d); if the human means per column, BOND-MIXED's value column would
-  fall to FR-182 (b) and C1 per instrument class, and step 4's role assertion changes (the holdings and value stay).
+- **G4 Per 100 judged per row or per column.** Resolved by the spec: per row (FR-182 (a), FR-189 C1, SC-176 BOND-MIXED).
 - **G5 FR-194 (a)'s reverse case.** "or the same identifier, when the reading has none" can't match on an identifier the
   reading lacks. The contract reads it as: the reading's normalized name equals the stored name of exactly one holding that
   has an identifier (the reverse-key variant of SC-183).
-- **G6 SC-183's "a stub that omits SYGC" on an engine page (human).** On an engine page FR-186 still records an engine row no
-  model holding cites (description its printed label, class `other`), under the same name key as the v59 seed, so the
-  correction would apply rather than be held. The contract makes the held case real with a reissued file of the same date
-  (IN-BROK-SOLD, Journey B) and with a fault-path re-read (Journey B step 4), and keeps SC-183's outcome. The spec's SC-183
-  row should name one of these.
-- **G7 "Undo removes it" (human).** No undo exists for holding corrections at `618d31c`: `POST
-  /api/finance/records/{record_type}/{record_id}/corrections/undo` takes `RecordType` = statement, transaction, receipt,
-  income_record (`app/api.py:63`), not `holding`. Either this phase adds an undo for holding corrections (new scope: an
-  endpoint and a page control) or FR-194 drops the sentence. SC-183 step 5 is untestable until decided.
-- **G8 "The value trace shows the printed price" (human or plan).** At `618d31c` the only trace line with a holding price is
-  the market-quote path (`finance/wealth_traces.py:44`, a quote's price, not a statement's); a statement value's trace shows
-  the account value only. The contract asserts the Investments page (SC-176 step 5) and asserts a trace only if the plan
-  names an existing trace that shows a statement holding's price; adding one is new scope.
+- **G6 SC-183's held case on an engine page.** Resolved by the spec: SC-183 names IN-BROK-SOLD and a re-read after an engine failure (Journey B steps 1 and 4).
+- **G7 "Undo removes it".** Resolved by the spec: FR-194 drops the sentence and undo for holding corrections is a non-goal of this phase; SC-183 has no undo step.
+- **G8 "The value trace shows the printed price".** Resolved by the spec: FR-188 names the Investments page only; the value trace is unchanged (SC-176 step 5).
 - **G9 A symbol column and the printed label.** Whether IN-BROK's Symbol column (x 190) is part of an unclassified row's
   printed label, and whether such a row keeps the printed symbol as its identifier, is open. SC-175 asserts the name starts
   with `SYNTH GROWTH CO` and the numbers; not its key.
