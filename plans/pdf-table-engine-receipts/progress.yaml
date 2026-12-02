@@ -228,8 +228,19 @@ slices:
       assertions, moved unchanged to the receipt aligned test.
     notes: CR2-2, CR2-3, CR2-4 resolved per review round 3; CR2-1 partial (CR3-1).
   SL-14:
-    status: in_progress
+    status: done
     title: "fix for code review round 3 (CR3-1)"
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: b2b31c4
+    end_head: fd91f06  # code 8dd8001, handoff fd91f06
+    verification: >-
+      Orchestrator rerun 2026-12-01: receipt and bill corrections, add-missed-line, planned bugfixes, receipt engine record,
+      invoice engine, receipts, dining receipts, bill engine record, returns, receipt kinds, segments, record history -> 559 passed
+      in 11m29s; ruff clean; plan hash matches; no protected files touched; no test line removed.
+  SL-15:
+    status: in_progress
+    title: "fix for code review round 4 (CR4-1, CR4-2): the guard's printed amounts come only from the incoming reading's rows"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
@@ -262,5 +273,13 @@ code_review:
       round2_status: {CR2-1: partial (see CR3-1), CR2-2: resolved, CR2-3: resolved, CR2-4: resolved}
       findings:
         - {id: CR3-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections previously_mixed", what: "exchange LAMP -450, PAN -500, MUG +450 saved as a return; correct LAMP code; reread MUG only -> held (right); the identical reread again -> LAMP-01 lands on MUG, held reason gone. The exchange evidence is rebuilt from the latest reading only (FR-170, FR-173)", disposition: "human 2026-12-01: fix (remember the printed amount, compare signed; ambiguous legacy corrections held) + a 4th Codex review of that change; codex budget raised to 4; fix in SL-14"}
+    - round: 4
+      reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
+      revision: fd91f06  # SL-14 (8dd8001, handoff fd91f06); changed hunks b2b31c4..fd91f06
+      result: changes required (2 MAJOR); stops for the human
+      prior_status: {CR1-1: resolved, CR2-1: resolved, CR3-1: exact repro resolved, broader leak remains via CR4-2}
+      findings:
+        - {id: CR4-1, severity: MAJOR, where: "finance/ledger.py remember_reading (~3148) and guard (~3210)", what: "the first Sale/return change captures `read` from stored lines that already hold a price correction, so a corrected -500 is remembered as printed; a code correction then lands on PAN printing -500 with no issue (and MUG +450 corrected to +400 holds wrongly on an identical reread)", disposition: "human 2026-12-01: source fix in SL-15 + a 5th Codex review (budget 5)"}
+        - {id: CR4-2, severity: MAJOR, where: "finance/ledger.py guard printed map (~3240, ~3249) with retention (~1120)", what: "a retained item (kept because the user worked on it) enters the printed map; after one reread direction normalization signs it, and a second identical reread applies a held code correction to it (FR-170, FR-173)", disposition: "human 2026-12-01: source fix in SL-15 + a 5th Codex review (budget 5)"}
 final_verification:
   status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
