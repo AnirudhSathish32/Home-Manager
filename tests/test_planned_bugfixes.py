@@ -1,4 +1,6 @@
 """Planned October fixes, using only synthetic documents and local model responses."""
+import json
+
 from conftest import inbox_scan
 from home_manager.finance import family_corrections
 from model_server import vision_answer
@@ -107,6 +109,10 @@ def test_item_only_correction_reapplies_and_undo_missing(app_client):
     rid = itemised_receipt(ledger, docs['receipt.png'])
     with manager.store.connection() as db:
         db.execute('UPDATE receipt_items SET line_total_minor=NULL WHERE receipt_id=? AND position=1', (rid,))
+        # The reading that printed no amount on line 1 is the stored reading (FR-170): the line printed none, line 2 printed 1000.
+        details = json.loads(db.execute('SELECT details_json FROM receipts WHERE id=?', (rid,)).fetchone()[0])
+        details['line_corrections']['read'] = {'1': None, '2': 1000}
+        db.execute('UPDATE receipts SET details_json=? WHERE id=?', (json.dumps(details), rid))
     saved = ledger.correct_item(rid, 1, '35')
     # FR-170: the line now prints 40.00, not the missing amount the correction was made on, so 35 is held and the line keeps what it prints.
     itemised_receipt(ledger, docs['receipt.png'])

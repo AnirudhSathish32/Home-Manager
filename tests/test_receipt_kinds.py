@@ -784,7 +784,7 @@ def test_journey_kind_change_reading_again_and_review_protection(tmp_path, local
         local_model["by_schema"] = read_as(lines, "fuel")
         extract(manager, doc, parse_id, force=True)
         assert receipt_row(manager)["receipt_kind"] == "fuel"
-        assert set(json.loads(receipt_row(manager)["details_json"])) == {"general", "fuel"}
+        assert set(json.loads(receipt_row(manager)["details_json"])) == {"general", "fuel", "line_corrections"}
         pump = manager.ledger.correct("receipt", receipt_id, {"detail:pump_number": "18"})
         # 5. Undo the kind change: general again, and fuel details aren't current.
         kind_change = next(entry for entry in manager.ledger.history("receipt", receipt_id) if entry.get("field") == "receipt_kind")
