@@ -367,4 +367,9 @@ validate_feature:
     BLOCKED: the preflight ~/.agent-harness/environment.py does not exist (searched ~/.agent-harness, ~/.agents, ~/.claude). The
     human chose 2026-12-02 to skip validation and take the Playwright browser tests and the full suite (final_verification) as the
     end-to-end evidence.
-acceptance: pending  # the human's
+acceptance:
+  status: accepted
+  by: Anirudh Sathish
+  at: 2026-12-02
+  via: agent, on the human's instruction
+  permission: "you can go ahead and accept the receipts phase"
