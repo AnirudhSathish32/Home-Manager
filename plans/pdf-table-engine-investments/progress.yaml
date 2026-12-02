@@ -19,12 +19,21 @@ resolved_route_backs:
     what: "SC-184 lists tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added and tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature (OD-4's migration 085 breaks both)"
     resolution: "human decision: contract amended; each test keeps asserting 001-084 exactly and accepts exactly one later file, 085_investment_printed_price.sql; bundle re-approved (spec_sha256 above). SL-03 edits both."
 slices:
-  SL-01: {status: todo}
-  SL-02: {status: todo}
-  SL-03: {status: todo}
-  SL-04: {status: todo}
-  SL-05: {status: todo}
-  SL-06: {status: todo}
-  SL-07: {status: todo}
-  SL-08: {status: todo}
-  SL-09: {status: todo}
+  SL-01:
+    status: todo
+  SL-02:
+    status: todo
+  SL-03:
+    status: todo
+  SL-04:
+    status: todo
+  SL-05:
+    status: todo
+  SL-06:
+    status: todo
+  SL-07:
+    status: todo
+  SL-08:
+    status: todo
+  SL-09:
+    status: todo
