@@ -249,8 +249,20 @@ slices:
       protected files touched; no test line removed. Deviation (capture_reading snapshot) found unsound in review round 5.
     title: "fix for code review round 4 (CR4-1, CR4-2): the guard's printed amounts come only from the incoming reading's rows"
   SL-16:
-    status: in_progress
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 9856fef
+    end_head: 48d0577  # code 2c24963, handoff 48d0577
+    verification: >-
+      Orchestrator rerun 2026-12-01: the 13 slice files plus migrations, bill account holder, bill printed total, bill kinds,
+      statement forms, paystub forms and paystub split (every other details_json test) -> 1270 passed in 21m33s; ruff clean on the
+      changed files (test_receipt_kinds.py's F402 at :1007 is pre-existing); plan gate approved; the two test edits match the
+      amended SC-163 bullet exactly.
     title: "fix for code review round 5 (CR5-1, CR5-2): store every receipt reading's own amounts; remove capture_reading"
+  SL-17:
+    status: in_progress
+    title: "fix for code review round 6 (CR6-1): a kept line's correction can apply again on a matching reading"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
@@ -299,5 +311,12 @@ code_review:
       findings:
         - {id: CR5-1, severity: MAJOR, where: "finance/ledger.py capture_reading (~3158)", what: "the first-change snapshot certifies a retained position as printed: MUG kept by its category after an empty reread, Return, code MUG-01 -> read {1: 450} marked printed; a later PAN +450 at position 1 gets MUG-01 and the reason goes", disposition: "human 2026-12-01: amend SC-163 (two tests), store every receipt reading, remove capture_reading; 6th Codex review (budget 6); fix in SL-16"}
         - {id: CR5-2, severity: MAJOR, where: "finance/ledger.py (~3218, filters ~3159, ~3264)", what: "an incoming line with no amount is dropped from `read`, so a fresh price correction on it is called legacy and held on every identical reread; the base code reapplied it (regression)", disposition: "human 2026-12-01: amend SC-163 (two tests), store every receipt reading, remove capture_reading; 6th Codex review (budget 6); fix in SL-16"}
+    - round: 6
+      reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
+      revision: 48d0577  # SL-16 (2c24963, handoff 48d0577); changed hunks 9856fef..48d0577
+      result: changes required (1 MAJOR); stops for the human
+      prior_status: {CR1-1..CR4-2: resolved, CR5-1: resolved, CR5-2: resolved}
+      findings:
+        - {id: CR6-1, severity: MAJOR, where: "finance/ledger.py guard (~3277, `not unprinted`); tests/test_receipt_corrections.py:677", what: "an `unprinted` correction (made on a retained line) is held forever: the same MUG +450 coming back at position 1 never gets its code, and a price corrected to 4.00 stays held even when a reading prints exactly 400, which FR-170 allows", disposition: "human 2026-12-01: small fix (exact corrected-price match applies; a kept line carries the amount it was last printed with) + a 7th Codex review (budget 7); fix in SL-17"}
 final_verification:
   status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
