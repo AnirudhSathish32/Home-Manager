@@ -1,10 +1,10 @@
 {
   "feature": "pdf-table-engine-investments",
   "spec": {
-    "sha256": "8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839",
+    "sha256": "62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-02T11:14:52-05:00",
+    "approved_at": "2026-12-02T16:24:54-05:00",
     "approved_via": "agent",
-    "permission": "once the spec is done approve it then go through the design tests and plan-feature"
+    "permission": "Amend contract (Recommended): Add both tests to SC-184's edit list: they keep checking 001\u2013084 and accept 085 after. The spec bundle hash changes, so I re-approve the spec on your behalf, the plan records the new hash, and it's ready for your plan approval."
   }
 }
