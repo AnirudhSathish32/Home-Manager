@@ -227,6 +227,9 @@ slices:
       plan hash matches; no protected files touched; charge_tables.py untouched; the only removed test lines are the two charge
       assertions, moved unchanged to the receipt aligned test.
     notes: CR2-2, CR2-3, CR2-4 resolved per review round 3; CR2-1 partial (CR3-1).
+  SL-14:
+    status: in_progress
+    title: "fix for code review round 3 (CR3-1)"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
@@ -258,6 +261,6 @@ code_review:
       result: changes required (1 MAJOR); final allowed round, so the loop stops for the human
       round2_status: {CR2-1: partial (see CR3-1), CR2-2: resolved, CR2-3: resolved, CR2-4: resolved}
       findings:
-        - {id: CR3-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections previously_mixed", what: "exchange LAMP -450, PAN -500, MUG +450 saved as a return; correct LAMP code; reread MUG only -> held (right); the identical reread again -> LAMP-01 lands on MUG, held reason gone. The exchange evidence is rebuilt from the latest reading only (FR-170, FR-173)", disposition: "open: needs the human (3 rounds spent, Codex budget 3/3)"}
+        - {id: CR3-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections previously_mixed", what: "exchange LAMP -450, PAN -500, MUG +450 saved as a return; correct LAMP code; reread MUG only -> held (right); the identical reread again -> LAMP-01 lands on MUG, held reason gone. The exchange evidence is rebuilt from the latest reading only (FR-170, FR-173)", disposition: "human 2026-12-01: fix (remember the printed amount, compare signed; ambiguous legacy corrections held) + a 4th Codex review of that change; codex budget raised to 4; fix in SL-14"}
 final_verification:
   status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
