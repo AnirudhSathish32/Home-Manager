@@ -702,8 +702,12 @@ one line by line:
   applied. A receipt keeps them on every reading (`line_corrections.read`): what each position printed, a line printed with no amount as a
   present position with no amount, and a reading with no items as an empty one. A stored line is never taken as printed. An item a reading
   keeps for your work, or a line you added, printed nothing in it, so a correction made on its position is remembered as such
-  (`unprinted`) and is always held, whatever a later reading prints there; a price you corrected or a sign you set is never remembered as
-  what a line printed.
+  (`unprinted`); a price you corrected or a sign you set is never remembered as what a line printed. A kept line carries what a real
+  reading last printed for it (`basis`: its description, that amount and its ordinal, from the reading before, never a stored amount),
+  and a correction made on it remembers that (`unprinted_basis`). It applies when a later reading prints that amount again at its position
+  as the same item (the same description and ordinal), or, for a price, exactly your corrected price; the same amount under another item
+  does not take it. Without such a basis (a line no reading is known to have printed), or while nothing prints there, it is held. A line you
+  added keeps its corrections in its own chain, so none of this applies to it.
   Otherwise the correction is **held**: not applied, kept in the history, and the receipt waits in Review with the reason "Your change to line
   N (what you changed) wasn't applied: that line now prints X, not Y. Check the receipt's items and make the change again on the right
   line." It applies again, and its reason goes, when a later reading prints the remembered amount at that position; making the same change
