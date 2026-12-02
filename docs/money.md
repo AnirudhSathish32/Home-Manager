@@ -692,10 +692,12 @@ one line by line:
   This guards every bill, text PDF, photographed, scanned or invoice, and never rewrites a bill you decided.
 - **A receipt item you corrected, after a receipt is read again.** The same guard now covers a receipt's items, text PDF or not (a price,
   name, code, quantity, unit price or person you corrected, kept by the item's printed position). It is applied again only when the item
-  now at that position prints the amount its line printed when you made the correction (or, for a price, exactly your corrected price). On a
-  whole return (every line of this reading the same sign, the receipt a return, and the reading before it not an exchange) the amounts are compared without
-  the sign, since its lines are signed after the guard; on an exchange each line keeps its own sign, so a bought item's correction is never applied to a
-  returned item of the same size, not even when the exchange is read again with only its returned lines left.
+  now at that position prints the amount its line printed when you made the correction (or, for a price, exactly your corrected price).
+  Both amounts are the printed ones, as a reading gives them before **Sale or return** signs a whole return's lines, and they are always compared
+  with their sign: a bought item's correction is never applied to a returned item of the same size, whatever the readings before or after it held
+  (`line_corrections.read` keeps each reading's own amounts, `amounts` the amount each correction was made on, `printed` which corrections have
+  it as printed). A correction made before the printed amount was kept, on a receipt that is or was a return, can't tell the sign of its stored
+  amount, so it is held, never guessed; making the change again replaces it with one that remembers the printed amount.
   Otherwise the correction is **held**: not applied, kept in the history, and the receipt waits in Review with the reason "Your change to line
   N (what you changed) wasn't applied: that line now prints X, not Y. Check the receipt's items and make the change again on the right
   line." It applies again, and its reason goes, when a later reading prints the remembered amount at that position; making the same change
