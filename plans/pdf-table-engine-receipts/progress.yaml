@@ -271,7 +271,14 @@ slices:
       removed test lines are the :677 held-forever test (renamed and flipped, as CR6-1 requires) and a helper signature.
     title: "fix for code review round 6 (CR6-1): a kept line's correction can apply again on a matching reading"
   SL-18:
-    status: in_progress
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: a3756c2
+    end_head: f6c10e6  # code 0b8c606, handoff f6c10e6
+    verification: >-
+      Orchestrator rerun 2026-12-01: the same 20 files as SL-16 -> 1276 passed in 21m38s; ruff clean; no test line removed;
+      carry_basis now counts the ordinal as printed_item does.
     title: "fix for code review round 7 (CR7-1): a kept line's ordinal from printed amounts only"
 code_review:
   risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
@@ -335,5 +342,12 @@ code_review:
       prior_status: {CR6-1: both repros resolved, incomplete for duplicate descriptions (CR7-1), CR5-1: resolved, CR5-2: resolved, CR1..CR4: resolved}
       findings:
         - {id: CR7-1, severity: MAJOR, where: "finance/ledger.py carry_basis (~1173, item_keys(earlier)), consumed ~3315", what: "a kept line's ordinal comes from stored (possibly corrected) amounts: MUG 4.50 + MUG 4.00, line 1 price corrected to 4.00, both kept, line 2 code corrected -> basis [MUG, 400, 1] instead of ordinal 0, so the returning line 2 stays held (fails safe: held, never misapplied)", disposition: "human 2026-12-01: tiny fix (ordinal from printed amounts only) + regression, orchestrator verification and a fresh Claude subagent review of the hunk; no 8th Codex round; fix in SL-18"}
+    - round: 8
+      reviewer: claude/opus general-purpose subagent (fresh context), independence context-only; the human chose it over an 8th Codex round
+      revision: f6c10e6  # SL-18 (0b8c606); changed hunks a3756c2..f6c10e6
+      result: approve (0 BLOCKER, 0 MAJOR, 1 MINOR, 2 INFO)
+      prior_status: {CR7-1: resolved (test a fails on a3756c2's source, b passes)}
+      findings:
+        - {id: CR8-1, severity: MINOR, where: "finance/ledger.py carry_basis (~1175)", what: "a kept line's name is the stored description, so renaming one of two same-named lines can keep the other's correction held (fails safe)", disposition: "accepted as a known gap (the human's CR7-1 decision kept the description source); recorded in docs/open-work.md"}
 final_verification:
-  status: pending  # first run at fe6b178 stopped at 13% to make way for SL-12; rerun after the review loop
+  status: running  # first run at fe6b178 stopped at 13% for SL-12; rerun after the review loop closed (round 8 approve)

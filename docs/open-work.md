@@ -275,6 +275,10 @@ What is not built:
     to assign an item to a person.
   - **A receipt that can't be cross-checked waits in To check.** One with neither a subtotal nor a tax line, or with money off and no subtotal,
     has nothing to check its lines against, which is today's rule and not the engine's.
+  - **A renamed kept line can keep a correction held.** A line kept for your work remembers which item it was by its description and its
+    place among lines printing the same description and amount ([money](money.md#reading-a-statement-or-receipt-again)). The amount is
+    always the printed one, but the description is the stored one, so if you renamed one of two same-named lines, a correction on the other
+    can stay held when the receipt prints them again. It never lands on the wrong line; making the change again applies it.
 - **Bills (phase 4, `specs/pdf-table-engine-bills`): what is left.** A text-PDF bill's amounts come from the engine alone; the lines add
   up to the new charges (printed, or worked out), not the amount due as the phase 1 spec said
   ([documents](documents.md#bill-lines-from-the-printed-columns), [money](money.md#bills-and-their-lines)).
