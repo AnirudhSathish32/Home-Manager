@@ -2838,6 +2838,7 @@ class Ledger:
             resolved = [issue for issue in issues if issue.startswith(label)]
             issues = [issue for issue in issues if not issue.startswith(label)]
             if kind == "sale_type":
+                self.remember_reading(db, record_id)
                 self.set_receipt_direction(db, record_id, value)
             elif record_type == "receipt" and field == "total" and current["printed_total_minor"] is not None:
                 # The printed total of a receipt paid partly by gift card; refresh_paid works out what was paid from it.
@@ -3123,13 +3124,30 @@ class Ledger:
 
     @staticmethod
     def line_state(db, receipt_id):
-        """The remembered line amounts by correction id (minor units), the held correction ids, the undone undo rows (as text ids), and `read`: the
-        amount each position printed in the latest reading of a bill with line corrections, before any was applied (the current reading's own
-        amounts, which a correction made now remembers; the `amounts` stay the history of each correction)."""
+        """The remembered line amounts by correction id (minor units), the held correction ids, the undone undo rows (as text ids), `read`: the
+        amount each position printed in the latest reading of a bill or receipt with line corrections (or a sale-or-return change), before any
+        was applied (the current reading's own amounts, which a correction made now remembers; the `amounts` stay the history of each
+        correction), and `printed`: the ids of the corrections whose remembered amount is the printed one, in the guard's convention, before a
+        sale-or-return change signs a whole return's lines. A receipt's correction not in `printed` was made before that was kept (FR-170)."""
         row = db.execute("SELECT details_json FROM receipts WHERE id=?", (receipt_id,)).fetchone()
         found = (json.loads(row[0]) if row and row[0] else {}).get(LINE_CORRECTIONS) or {}
         return {"amounts": dict(found.get("amounts") or {}), "held": list(found.get("held") or []), "undone": list(found.get("undone") or []),
-                "read": dict(found.get("read") or {})}
+                "read": dict(found.get("read") or {}), "printed": list(found.get("printed") or [])}
+
+    @staticmethod
+    def direction_corrected(db, receipt_id):
+        """Whether the receipt has ever had a Sale or return change: its lines may be signed other than as printed (set_receipt_direction)."""
+        return db.execute("SELECT 1 FROM record_corrections WHERE record_type='receipt' AND record_id=? AND field='direction'", (receipt_id,)).fetchone() is not None
+
+    def remember_reading(self, db, receipt_id):
+        """Before the first Sale or return change on a receipt that has no `read` yet: its lines are as printed, so keep them as the reading's own
+        amounts. A later correction then remembers what the line printed, however the change signs it afterwards (FR-170)."""
+        state = self.line_state(db, receipt_id)
+        if state["read"] or self.direction_corrected(db, receipt_id):
+            return
+        state["read"] = {str(position): minor for position, minor in db.execute(
+            "SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,)) if minor is not None}
+        self.save_line_state(db, receipt_id, state)
 
     @staticmethod
     def save_line_state(db, receipt_id, state):
@@ -3176,23 +3194,30 @@ class Ledger:
         """A line's correction was just written (a bill's or a receipt's, FR-119, FR-170): remember the amount the line has as read, before
         any price correction of yours, so a reading again applies it only to a line that prints that amount. Making the same change again
         replaces a held one: its held mark and reason go. Called before the correction changes the line."""
-        row = db.execute("SELECT i.line_total_minor,r.currency FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
+        row = db.execute("SELECT i.line_total_minor,r.currency,r.document_kind FROM receipt_items i JOIN receipts r ON r.id=i.receipt_id "
                          "WHERE i.receipt_id=? AND i.position=? AND i.added_key IS NULL", (receipt_id, position)).fetchone()
         if row is None:
             return
         state = self.line_state(db, receipt_id)
-        amount = row["line_total_minor"]
+        # A receipt's amount is remembered as the reading printed it (the guard's `printed`), not as stored: a Sale or return change signs a whole
+        # return's lines after the guard, so the stored amount is not what a reading prints (FR-170). Known where this reading's amounts are kept
+        # (`read`) or no such change was ever made, which leaves a stored line as printed; otherwise the amount is not marked as printed.
+        signed = self.direction_corrected(db, receipt_id)
+        amount, known = row["line_total_minor"], not signed
         prior = db.execute("SELECT id FROM record_corrections WHERE record_type='receipt_item' AND record_id=? AND field=? AND id<? ORDER BY id DESC LIMIT 1",
                            (receipt_id, f"price:{position}", correction_id)).fetchone()
-        if prior is not None and str(prior[0]) not in (*state["held"], *state["undone"]):  # An applied price correction: its line is not as read.
-            if str(position) in state["read"]:  # A reading since has printed this position: that is the line as read, whatever the price correction says.
-                amount = state["read"][str(position)]
-            elif str(prior[0]) in state["amounts"]:
-                amount = state["amounts"][str(prior[0])]
+        applied = prior is not None and str(prior[0]) not in (*state["held"], *state["undone"])  # An applied price correction: its line is not as read.
+        if str(position) in state["read"] and (applied or row["document_kind"] != "bill"):  # This reading's own amount: the line as read, whatever a price or a sign says.
+            amount, known = state["read"][str(position)], True
+        elif applied:
+            if str(prior[0]) in state["amounts"]:
+                amount, known = state["amounts"][str(prior[0])], str(prior[0]) in state["printed"] or not signed
             else:  # Made before amounts were remembered.
                 found, before = self.price_chain_start(db, receipt_id, position, row["currency"])
                 amount = before if found else amount
         state["amounts"][str(correction_id)] = amount
+        if known and row["document_kind"] != "bill":
+            state["printed"].append(str(correction_id))
         replaced = []
         for held in list(state["held"]):
             earlier = db.execute("SELECT field,value FROM record_corrections WHERE id=?", (int(held),)).fetchone()
@@ -3213,21 +3238,15 @@ class Ledger:
         receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
         currency, noun = receipt["currency"], "bill" if receipt["document_kind"] == "bill" else "receipt"
         printed = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
-        # A whole return's lines are signed after this reading is stored (set_receipt_direction), so only then may an amount be compared as printed,
-        # without the sign: when this reading's lines share one sign, the receipt is a return, the previous reading was not an exchange (its stored
-        # lines and its `read` amounts do not have both signs) and the correction was not made on a bought (positive) line that now prints negative.
-        # Anywhere else each line keeps its own sign, so a purchase's correction never fits a returned item (FR-170).
-        signs = lambda amounts: {minor < 0 for minor in amounts if minor}  # noqa: E731
-        previously_mixed = len(signs(stored.values())) > 1 or len(signs(state["read"].values())) > 1
-        returned = self.effective_receipt_direction(db, receipt) == "return" and len(signs(printed.values())) <= 1 and not previously_mixed
-
-        def same(now, then):
-            if returned and now is not None and then is not None and not (then > 0 and now < 0):
-                return abs(now) == abs(then)
-            return now == then
-
-        if found:
-            state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None}  # This reading's own amounts (FR-119).
+        # Both sides are as printed: `printed` is this reading's own lines, before set_receipt_direction signs a whole return's, and a correction's
+        # remembered amount is the printed amount of the reading it was made on (remember_line_amount). So an amount is always compared signed, and
+        # a bought item's correction never fits a returned item of the same size, whatever the lines of the readings before or after it were (FR-170).
+        # A receipt's correction made before the printed amount was kept (not in `printed`) cannot tell which sign its stored amount had when the
+        # receipt is or was a return, so it is held, never guessed.
+        signed = noun == "receipt" and (self.direction_corrected(db, receipt_id) or self.effective_receipt_direction(db, receipt) == "return")
+        if found or noun == "receipt":  # This reading's own amounts (FR-119); a receipt with neither a correction nor a sale-or-return change keeps none.
+            kept = found or self.direction_corrected(db, receipt_id)
+            state["read"] = {str(position): minor for position, minor in printed.items() if minor is not None} if kept else {}
         plain = lambda minor: money(minor, currency)["decimal"] if minor is not None else "no amount"  # noqa: E731
         skipped, held, reasons = set(), [], []
         for item in sorted(found, key=lambda row: int(row["field"].split(":")[1])):
@@ -3243,15 +3262,21 @@ class Ledger:
                 state["amounts"][str(item["id"])] = before if found_chain else stored.get(position)
             remembered = state["amounts"][str(item["id"])]
             now_prints = printed.get(position)
-            fits = position in printed and (same(now_prints, remembered) or (
-                name == "price" and same(now_prints, to_minor(item["value"], currency) if item["value"] is not None else None)))
+            unknown = signed and str(item["id"]) not in state["printed"]
+            fits = not unknown and position in printed and (now_prints == remembered or (
+                name == "price" and now_prints == (to_minor(item["value"], currency) if item["value"] is not None else None)))
             if fits:
                 continue
             skipped.add(item["id"])
             held.append(str(item["id"]))
             what = self.held_prefix(position, name, item["value"])
-            prints = f"that line now prints {plain(now_prints)}, not {plain(remembered)}." if position in printed \
-                else f"the {noun} no longer has a line {position}; it printed {plain(remembered)}."
+            if position not in printed:
+                prints = f"the {noun} no longer has a line {position}; it printed {plain(remembered)}."
+            elif unknown:
+                prints = (f"it was made before the amount a line printed was kept, and this receipt's amounts change sign with Sale or return, "
+                          f"so it can't tell that line {position}, which prints {plain(now_prints)}, is the line it was made on.")
+            else:
+                prints = f"that line now prints {plain(now_prints)}, not {plain(remembered)}."
             reasons.append(f"{what} {prints} Check the {noun}'s {'lines' if noun == 'bill' else 'items'} and make the change again on the right line.")
         state["held"] = held
         self.save_line_state(db, receipt_id, state)
