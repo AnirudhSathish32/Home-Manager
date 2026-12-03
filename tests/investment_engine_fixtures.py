@@ -118,19 +118,24 @@ def two_page_pages(repeat_heading=True):
     return [page_of(first), page_of(second)]
 
 
+UNIT_EDGES = (265, 312, 380, 430, 488, 543, 610)  # IN-BROK-UNIT's right edges: quantity, price, market value, unit cost, cost basis, gain/loss, % of account.
+UNIT_SUMMARY_EDGES = (THIS, 515)  # The summary block's columns: Year to Date moved from r 540 so it doesn't merge with the Gain/Loss column.
+UNIT_HEAD = ("Description", "Symbol", "Quantity", "Price", "Market Value", "Unit Cost", "Cost Basis", "Gain/Loss", "% of Account")
+
+
 def unit_pages():
-    """IN-BROK-UNIT (SC-170 c): a `Unit Cost` column at r 430 between Market Value (r 380) and Cost Basis, Price r 320, Quantity r 265. The contract keeps Cost Basis at r 460,
-    where `8,000.00` would print over `200.00`, so Cost Basis is at r 480; no heading line (its words would overlap too) and no Gain/Loss values (printed at r 525 their left edges
-    line up with the Year to Date summary values' and the two read as one left-aligned column; no expected value depends on it)."""
-    edges = (265, 320, 380, 430, 480, 525, PCT)  # Cost Basis moves right by 20: at r 460 `8,000.00` would print over `200.00`.
-    rows = [("SYNTH TOTAL MARKET ETF", "SYMX", "40", "250.00", "10,000.00", "200.00", "8,000.00", "", "55.6%"),
-            ("SYNTH BOND INDEX FUND", "SYBX", "152.347", "23.4567", "3,573.56", "23.63", "3,600.00", "", "19.9%"),
-            ("SYNTH GROWTH CO", "SYGC", "25", "120.10", "3,002.50", "100.00", "2,500.00", "", "16.7%"),
+    """IN-BROK-UNIT (SC-170 c): IN-BROK with a `Unit Cost` column at r 430 between Market Value and Cost Basis, every value and the column order the contract's. Positions-only
+    deviation: the contract's r 265 / 320 / 380 / 430 / 460 / 515 / 585 put `8,000.00` over `200.00` (Cost Basis at r 460 starts left of Unit Cost's r 430 edge), the Price
+    and Market Value heading words touch and the Gain/Loss and Year to Date columns share left edges, so the right edges are r 265 / 312 / 380 / 430 / 488 / 543 / 610 and
+    the summary block's Year to Date column is at r 515 (not 540); the heading line, the Gain/Loss values and the summary are all kept."""
+    rows = [("SYNTH TOTAL MARKET ETF", "SYMX", "40", "250.00", "10,000.00", "200.00", "8,000.00", "2,000.00", "55.6%"),
+            ("SYNTH BOND INDEX FUND", "SYBX", "152.347", "23.4567", "3,573.56", "23.63", "3,600.00", "-26.44", "19.9%"),
+            ("SYNTH GROWTH CO", "SYGC", "25", "120.10", "3,002.50", "100.00", "2,500.00", "502.50", "16.7%"),
             ("Cash & Sweep", "", "", "", "1,423.94", "", "", "", "7.9%")]
-    found = header() + summary_items()  # No heading line: the contract's wider columns leave no room for the heading words (they would overlap).
+    found = header() + summary_items(edges=UNIT_SUMMARY_EDGES) + row_items(584, [(40, UNIT_HEAD[0]), (SYMBOL_X, UNIT_HEAD[1]), *[(edge, text, True) for edge, text in zip(UNIT_EDGES, UNIT_HEAD[2:])]])
     for number, row in enumerate(rows):
-        found += row_items(568 - 16 * number, [(40, row[0]), (SYMBOL_X, row[1]), *[(edge, text, True) for edge, text in zip(edges, row[2:]) if text]])
-    return [page_of([*found, *amounts_at(496, "Total Account Value", (380, "18,000.00"))])]
+        found += row_items(568 - 16 * number, [(40, row[0]), (SYMBOL_X, row[1]), *[(edge, text, True) for edge, text in zip(UNIT_EDGES, row[2:]) if text]])
+    return [page_of([*found, *amounts_at(496, "Total Account Value", (UNIT_EDGES[2], "18,000.00"))])]
 
 
 def nogain_pages():
