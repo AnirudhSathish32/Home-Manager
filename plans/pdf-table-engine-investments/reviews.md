@@ -77,3 +77,14 @@ unchanged, so no new review pass was run.
 Extended (human decision): SC-184 also lets `tests/test_document_split.py::without_081_columns` strip `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, 085's trailing `NULL` on `INSERT INTO "investment_valuations"` lines, as it treats 081/083; spec hash now d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c (was 9176c184…); slice scope unchanged, no new review pass.
 
 Plan status: **READY for human re-approval** (plan hash changed; no open BLOCKER/MAJOR, no open route-back). Review-Risk: HIGH. Slices: 9.
+
+## R-B3 closed (human decision, after the final full suite)
+The final full suite's only new failure was `tests/test_statement_accounts.py::test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing`:
+its rewind `Old.take_back` (to version 72) does not drop 085's `price_text`, so re-running 085 fails with `duplicate column name:
+price_text`. The human approved amending the contract: SC-184 qualifies `tests/test_statement_*.py` with "(except below)" and lists
+the helper as an edited test (it also drops `investment_valuations.price_text` exactly as it drops 081's and 083's columns; nothing
+else changes). Spec hash now 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10 (was d2ea5c6f…), HEAD 39378c3. The plan
+records the new hash, a tests-edited row and an R-B3 risk paragraph: a fix worker makes the edit and runs
+`.venv/bin/python -m pytest tests/test_statement_accounts.py -q`. Slice scope unchanged, so no new review pass was run.
+
+Plan status: **READY for human re-approval** (plan hash changed; no open BLOCKER/MAJOR, no open route-back). Review-Risk: HIGH. Slices: 9.

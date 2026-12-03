@@ -1,6 +1,6 @@
 # Table engine, phase 6: text-PDF investment statements read from their printed columns — implementation plan
 Spec: specs/pdf-table-engine-investments/spec.md (with specs/pdf-table-engine-investments/test-contract.md)
-Spec sha256: d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c
+Spec sha256: 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10
 Review-Risk: HIGH
 Review-Risk-Rationale: It changes which printed number becomes every text-PDF investment statement's holding values, prices, cost bases
 and ending value (net worth, the forecast, gains, RMD bases), adds a schema migration (a stored printed price), turns one file into
@@ -62,6 +62,7 @@ each keeps asserting the listing 001 to 084 exactly as today (names and order) a
 | Tests edited (contract SC-184) | Version pins: `tests/test_receipt_engine_record.py:330`, `tests/test_bill_engine_record.py:249`, `tests/test_bill_printed_total.py:367`, `tests/test_bill_account_holder.py:311`, `tests/test_vision_indent.py:444`, `tests/test_dining_receipts.py:758` (`LIKE 'typed-extraction-v59%'`); `tests/test_evals.py` 64-case assertions `:455`, `:459`, `:499`, `:539`, `:553`, `:566`, `:581`, `:594`, `:969`, `:983`, `:1098`, `:1334–1341` | Edited only in the slice that changes them, each with its FR. `tests/test_layout_consumers.py:536` is **not** edited: `anchor_rows` keeps its investment-statement branch (G17) |
 | Tests edited (contract SC-184, R-B1) | Migration-listing pins: `tests/test_receipt_engine_record.py:732–736`, `tests/test_bill_engine_record.py:869–875` | SL-03 only: 001 – 084 still asserted exactly; exactly one later file, `085_investment_printed_price.sql`, accepted; every other assertion stands |
 | Tests edited (contract SC-184, R-B2) | Library rewinds that re-run later migration steps: `tests/test_document_split.py::merged_library` (`:326–338`, the rewind to `SPLIT_STEP - 1`), `tests/test_paystub_split.py::library_at_076` (`:88–94`) | A fix worker after SL-06: each also drops `investment_valuations.price_text` (085's only addition) exactly as it drops 081's and 083's columns; `tests/test_document_split.py::without_081_columns` (`:756–765`) also strips `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, 085's trailing `NULL` on `INSERT INTO "investment_valuations"` lines, as the contract states; no other line changes; every assertion stands |
+| Tests edited (contract SC-184, R-B3) | The last library rewind that re-runs later migration steps: `tests/test_statement_accounts.py::Old.take_back` (`:318–344`, the rewind to version 72 under `test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing`) | A fix worker after the final full suite: it also drops `investment_valuations.price_text` (085's only addition) exactly as it drops 081's and 083's columns; no other line changes; every assertion stands (its `snapshot()` compares two post-085 libraries, so nothing is stripped) |
 | Docs | `docs/documents.md` "Receipt and invoice lines from the printed columns" `:1343` (the new section follows it); `docs/planning.md` "Reading statements" `:338`; `docs/money.md` "Corrections" `:419` (Holdings bullet `:512–514`); `docs/evals.md` "The two table readers" `:174`; `docs/open-work.md` "PDF table engine" `:212` (FR-43 `:241–242`) | SL-09 |
 
 ## Architecture, contracts, data flow and decisions
@@ -583,6 +584,12 @@ reading-level unit half of (c) (`test_sc176_c_unit_…`) and SC-185 step 3 are b
   `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, 085's trailing `NULL` on its `INSERT` lines, as the
   contract states. No slice row changes: a fix worker after SL-06 makes the edit and runs
   `.venv/bin/python -m pytest tests/test_document_split.py tests/test_paystub_split.py -q`.
+- **R-B3 Last library rewind (resolved by the human: contract amended; hash on line 3).** Found by the final full suite: its only
+  new failure was `tests/test_statement_accounts.py::test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing`,
+  whose rewind `Old.take_back` (to version 72) does not drop 085's `price_text`, so re-running 085 fails with `duplicate column name:
+  price_text`. SC-184 now lists the helper as an edited test: it also drops `investment_valuations.price_text` exactly as it drops
+  081's and 083's columns; nothing else changes and every assertion stands. No slice row changes: a fix worker makes the edit and runs
+  `.venv/bin/python -m pytest tests/test_statement_accounts.py -q`.
 - **R1 Word-list reach.** Real statements print summary words the lists miss (U1). A missed anchor becomes a row or an unplaced line;
   C2 then fails and the statement shows an issue (it waits for review anyway). The diagnose mode measures it; the generator prints
   synonyms.
