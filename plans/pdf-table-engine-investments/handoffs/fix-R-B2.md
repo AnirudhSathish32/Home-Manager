@@ -34,3 +34,25 @@ The task says to stop and report this rather than edit. The likely fix is to add
 to the `startswith` tuple in `without_081_columns` (and its docstring/comment at ~:756 and ~:788 saying 085 too). That needs
 a contract amendment to SC-184's R-B2 bullet. If `investment_valuations` has rows in that library, INSERT lines would also
 differ (`price_text` NULL at the end); none appeared as the first diff, but this was not checked beyond it.
+
+## Part 2
+
+```yaml
+slice: R-B2 (part 2)
+result: ready_for_verification
+provider: claude
+model: claude-sonnet-5-5
+model_family: anthropic
+helper_subagents: 0
+start_head: ac593469546d9e74b0eef751c0eb8509e7c6a9f5
+end_head: <handoff commit, see git log>
+commit: 219e8e55719af1e61aa525a9e7818542da5f4c0b
+changed_files:
+  - tests/test_document_split.py   # without_081_columns: strips CREATE TABLE "investment_valuations"; upgraded dump also loses the trailing NULL (price_text) on investment_valuations INSERTs; docstring mentions 085
+checks:
+  - command: ".venv/bin/python -m pytest tests/test_document_split.py tests/test_paystub_split.py -q"
+    exit_code: 0      # 57 passed
+escalations: []
+```
+
+No assertion changed; docs/open-work.md untouched and unstaged.
