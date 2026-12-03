@@ -590,8 +590,9 @@ Requirement IDs: FR-195
 Each passes unchanged: `tests/test_investments.py` (including
 `test_investment_rows_keep_only_what_is_printed`, G17, and `test_a_statement_records_holdings_and_activity_that_follow_its_review`),
 `tests/test_investment_confirmations.py`, `tests/test_statement_assets.py`, `tests/test_tax_lots.py`, `tests/test_traces.py`,
-`tests/test_provenance.py` (including `test_holdings_can_be_corrected_and_stay_corrected`), `tests/test_document_split.py`,
-`tests/test_tax_engines.py`, `tests/test_table_engine*.py`, `tests/test_statement_*.py`, `tests/test_paystub_*.py`,
+`tests/test_provenance.py` (including `test_holdings_can_be_corrected_and_stay_corrected`), `tests/test_document_split.py`
+(except below), `tests/test_tax_engines.py`, `tests/test_table_engine*.py`, `tests/test_statement_*.py`,
+`tests/test_paystub_*.py` (except below),
 `tests/test_bill_*.py` (except below), `tests/test_receipt_*.py` (except below), `tests/test_invoice_*.py`,
 `tests/test_dining_*.py` (except below), `tests/test_vision_indent.py` (except below), `tests/test_engine_worksheets.py`,
 `tests/test_pdf_layout.py`, `tests/test_extraction.py`, `tests/test_layout_consumers.py` (see below), and the statement, pay
@@ -619,6 +620,11 @@ stub, bill and receipt generators.
   `tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added` (`:732–736`). Each keeps asserting the
   listing 001 to 084 exactly as today (names and order) and accepts exactly one later file,
   `085_investment_printed_price.sql`, and nothing else after it; every other assertion stands.
+- The two library rewinds that re-run later migration steps (FR-188, OD-4, R-B2):
+  `tests/test_document_split.py::merged_library` (`:326–338`, the rewind to `SPLIT_STEP - 1`) and
+  `tests/test_paystub_split.py::library_at_076` (`:88–94`). Each also drops `investment_valuations.price_text` (085's only
+  addition), exactly as it already drops 081's and 083's columns, so re-running 085 does not fail with `duplicate column
+  name: price_text`; no other line of either file changes, and every assertion stands.
 - None other is known at `618d31c`. Any other test whose expected value changes is a defect against this contract; the
   handoff names it with the requirement before it is edited.
 Evidence: the suites above.
