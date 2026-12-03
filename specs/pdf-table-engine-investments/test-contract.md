@@ -591,7 +591,7 @@ Each passes unchanged: `tests/test_investments.py` (including
 `test_investment_rows_keep_only_what_is_printed`, G17, and `test_a_statement_records_holdings_and_activity_that_follow_its_review`),
 `tests/test_investment_confirmations.py`, `tests/test_statement_assets.py`, `tests/test_tax_lots.py`, `tests/test_traces.py`,
 `tests/test_provenance.py` (including `test_holdings_can_be_corrected_and_stay_corrected`), `tests/test_document_split.py`
-(except below), `tests/test_tax_engines.py`, `tests/test_table_engine*.py`, `tests/test_statement_*.py`,
+(except below), `tests/test_tax_engines.py`, `tests/test_table_engine*.py`, `tests/test_statement_*.py` (except below),
 `tests/test_paystub_*.py` (except below),
 `tests/test_bill_*.py` (except below), `tests/test_receipt_*.py` (except below), `tests/test_invoice_*.py`,
 `tests/test_dining_*.py` (except below), `tests/test_vision_indent.py` (except below), `tests/test_engine_worksheets.py`,
@@ -629,6 +629,10 @@ stub, bill and receipt generators.
   `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, the trailing `NULL` (085's `price_text`) on
   `INSERT INTO "investment_valuations"` lines, exactly as it treats 081's and 083's; its docstring or comment may mention 085;
   nothing else changes, and every assertion stands.
+- The last library rewind of that kind (FR-188, OD-4, R-B3): `tests/test_statement_accounts.py::Old.take_back` (`:318–344`,
+  the rewind to version 72 that SC-07's upgrade test re-runs). It also drops `investment_valuations.price_text` (085's only
+  addition), exactly as it already drops 081's and 083's columns, so re-running 085 does not fail with `duplicate column name:
+  price_text`; no other line of the file changes, and every assertion stands.
 - None other is known at `618d31c`. Any other test whose expected value changes is a defect against this contract; the
   handoff names it with the requirement before it is edited.
 Evidence: the suites above.

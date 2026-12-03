@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: pdf-table-engine-investments
-plan_sha256: b993601a37c85d3cd076570e5cdc22f849a55901886cc6777de2f3a9b2bf292d  # re-approved 2026-12-03 after R-B2 (SC-13 helper)
-session_plan_hash: b993601a37c85d3cd076570e5cdc22f849a55901886cc6777de2f3a9b2bf292d
-spec_sha256: d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c  # re-approved 2026-12-03 after R-B2 (SC-13 helper)
+plan_sha256: 004616610a911bc67b1902583b1be0ec792099b1ac93da4768b119da62182928  # re-approved 2026-12-03 after R-B3
+session_plan_hash: 004616610a911bc67b1902583b1be0ec792099b1ac93da4768b119da62182928
+spec_sha256: 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10  # re-approved 2026-12-03 after R-B3
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 1f72532
 start_head: e63ea3e
