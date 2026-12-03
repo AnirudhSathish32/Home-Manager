@@ -1,18 +1,18 @@
 {
   "feature": "pdf-table-engine-investments",
   "spec": {
-    "sha256": "62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48",
+    "sha256": "9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-02T16:24:54-05:00",
+    "approved_at": "2026-12-03T03:28:45-05:00",
     "approved_via": "agent",
-    "permission": "Amend contract (Recommended): Add both tests to SC-184's edit list: they keep checking 001\u2013084 and accept 085 after. The spec bundle hash changes, so I re-approve the spec on your behalf, the plan records the new hash, and it's ready for your plan approval."
+    "permission": "Amend contract (Recommended): Add both rewind helpers to SC-184's edit list: each also drops price_text, exactly as they already do for 081 and 083. Spec bundle hash changes, so I re-approve the spec and the plan on your behalf; one small fix worker edits only those lines."
   },
   "plan": {
-    "sha256": "a750dd82fac1a2430be1d05614d16c2a6a75dddd3e1432285993342ced3a628d",
+    "sha256": "59c2f7436147216e562e9d61579d86d4c6daa644392624bc212f1a3315743942",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-02T16:28:16-05:00",
+    "approved_at": "2026-12-03T03:29:37-05:00",
     "approved_via": "agent",
-    "permission": "approve the plan and spec and start implementation",
-    "spec_sha256": "62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48"
+    "permission": "Amend contract (Recommended): Add both rewind helpers to SC-184's edit list: each also drops price_text, exactly as they already do for 081 and 083. Spec bundle hash changes, so I re-approve the spec and the plan on your behalf; one small fix worker edits only those lines.",
+    "spec_sha256": "9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602"
   }
 }

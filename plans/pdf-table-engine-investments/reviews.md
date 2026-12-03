@@ -64,3 +64,15 @@ records the new hash and SL-03 edits and runs the two pins. Pass verdicts above 
 review pass was run.
 
 Plan status: **READY for human approval** (no open BLOCKER/MAJOR, no open route-back). Review-Risk: HIGH. Slices: 9.
+
+## R-B2 closed (human decision, during implementation after SL-06)
+Migration 085 (SL-03) broke 19 tests in `tests/test_document_split.py` and `tests/test_paystub_split.py`: the library rewinds
+`merged_library` (to `SPLIT_STEP - 1`) and `library_at_076` re-run later migration steps without dropping 085's `price_text`. The
+human chose to amend the contract: SC-184 now lists both helpers as edited tests (each also drops `investment_valuations.price_text`
+exactly as it drops 081's and 083's columns; nothing else changes). The spec bundle was re-approved:
+9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602 (was 62b85580…), HEAD 8523bf5. The plan records the new hash, a
+tests-edited row and an R-B2 risk paragraph: a fix worker after SL-06 makes the edit and runs
+`.venv/bin/python -m pytest tests/test_document_split.py tests/test_paystub_split.py -q`. No slice row changed and slice scope is
+unchanged, so no new review pass was run.
+
+Plan status: **READY for human re-approval** (plan hash changed; no open BLOCKER/MAJOR, no open route-back). Review-Risk: HIGH. Slices: 9.
