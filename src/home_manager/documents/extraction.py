@@ -2059,6 +2059,7 @@ def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
 # Investment statements read from their printed columns (specs/pdf-table-engine-investments; plan P5, P6, P7) ---------------------------------
 
 HOLDINGS_FAILED = object()  # What `run` passes `read` when the holding engine raised: every part is read like a scanned statement with HOLDINGS_FAILED_NOTE (FR-191).
+INVESTMENT_SPLIT_NOTE = "This file holds {count} accounts, so each was read as its own statement."  # A record note of every part of a split investment file (FR-193).
 HOLDINGS_FAILED_NOTE = "The holdings couldn't be read from the printed columns, so the reading's amounts were used; check them."
 NO_HOLDING_TABLE = "Page {page}: no holdings table was found in the printed columns, so its amounts are the reading's; check them."
 
@@ -2310,6 +2311,7 @@ def summary_checks(record, holdings, issues, currency, total, flags):
 
     def money_of(amount):
         return format_minor(int(Decimal(amount).scaleb(exponent)), currency)
+    record["cross_checks"] += flags.get("household", 0)  # FR-193: the household summary's value for this account matches its ending value.
     block = flags.get("block")
     if block is not None:
         flows = sum(block["flows"], Decimal(0))
@@ -3474,6 +3476,15 @@ def unprinted_amounts(record, line_text, issues, money, currency, off):
 
 
 PAGE_ID = re.compile(r"page-(\d+)-")
+
+
+def with_printed_account(header, key, lines):
+    """The summary with `account_reference` replaced by the part's own first printed account key (FR-193, plan D-P2): the last four it prints, citing its line."""
+    text = next((line.text for line in lines if line.id == key.line_id), None)
+    if text is None:
+        return header
+    quote = key.last_four if key.last_four in text else text
+    return header.model_copy(update={"account_reference": Value(value=key.last_four, status="proposed", evidence=[EvidenceQuote(line_id=key.line_id, quote=quote)])})
 
 
 def split_reason(issue):
@@ -5657,17 +5668,23 @@ class ExtractionService:
                         holdings = HOLDINGS_FAILED
                 # A file holding several receipts or pay stubs is read one at a time; anything else stays one document.
                 parts, split_notes, pay_notes, changed, reasons, invoice_keys = [(0, len(lines))], [], [], False, {}, False
+                split_reason_text = None  # FR-193: why a file that may hold several accounts was read as one.
                 if classification.document_type == "receipt":
                     parts = self.segments(config, work, run, parse, evidence, lines, split_notes)
                 elif classification.document_type == "paystub":
                     parts, changed = self.pay_parts(run, parse, lines, split_notes, pay_notes)
                 elif classification.document_type == "bill":
                     parts, changed, reasons, invoice_keys = self.bill_parts(run, parse, lines, split_notes, bills, items)
+                elif classification.document_type == "investment_statement":
+                    parts, split_reason_text = self.investment_parts(run, parse, lines, split_notes, holdings)
                 while True:  # A second pass only when invoice keys split a file in which no part reads as an invoice (FR-169, D-P9).
                     # Every part is classified before any is read, so a file that is not all of one kind costs no further questions.
                     kinds, noun = [], {"paystub": "pay stub", "bill": "bill"}.get(classification.document_type, "receipt")
                     for first, last in parts if len(parts) > 1 else []:
                         part_notes = []
+                        if classification.document_type == "investment_statement":  # No per-part classification: the file's is the part's (plan P6.1, C-model-calls).
+                            kinds.append((classification, part_notes))
+                            continue
                         kind = ask(config, work, Classification, CLASSIFY, whole(lines[first:last], part_notes), 1024, notes=part_notes)
                         if kind.document_type != classification.document_type:
                             split_notes.append(f"A part of this file is not a {noun}, so the file was read as one document.")
@@ -5677,7 +5694,7 @@ class ExtractionService:
                     requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
                                                      [part_notes for _, part_notes in kinds] or [notes])
                     readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
-                                           items=items, holdings=holdings, home_currency=home_currency)
+                                           items=items, holdings=holdings, home_currency=home_currency, split=len(parts) > 1)
                                 for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
                     if not readings:
                         readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
@@ -5713,10 +5730,13 @@ class ExtractionService:
             if classification.document_type == "bill" and not confirmed:  # FR-129's reasons: a split you made or confirmed raises none.
                 for ordinal, reading in enumerate(readings):
                     reading["notes"] += [reason for reason in reasons.get(ordinal, []) if reason not in reading["notes"]]
+            if split_reason_text and len(parts) == 1 and not confirmed and split_reason_text not in readings[0]["notes"]:
+                readings[0]["notes"].append(split_reason_text)  # FR-193: an uncertain split is read as one statement, with this review issue.
             # Every part's publication, the retirement of parts the file no longer has, where the parts sit and the run's success are one transaction (FR-130,
             # FR-132): a failure anywhere in them leaves the ledger, the split and the evidence as they were, and the run says nothing was published.
             with self.store.transaction():
-                outcomes = [self.record(run, parse, reading, lines[first:last], home_currency, segment=ordinal, split=len(parts) > 1 and not confirmed)
+                outcomes = [self.record(run, parse, reading, lines[first:last], home_currency, segment=ordinal, split=len(parts) > 1 and not confirmed,
+                                       parts=len(parts))
                             for ordinal, ((first, last), reading) in enumerate(zip(parts, readings))]
                 result, publication = outcomes[0]
                 if len(parts) > 1:
@@ -5767,14 +5787,15 @@ class ExtractionService:
         return found
 
     def read(self, config, work, run_id, evidence, lines, decision, notes, classification=None, requested_kind=None, *, pay=None, bill=None, items=None,
-             holdings=None, home_currency=None):
+             holdings=None, home_currency=None, split=False):
         """Every model question for one document, or one receipt of a file holding several; nothing is published here.
         requested_kind: the receipt kind this reading must use (a kind change). pay: for a pay stub, what the pay engine read from the whole file
         (paystub_tables.read), or PAY_FAILED; this reading takes the part of it that lies in `lines`. None for any other document.
         bill: the same for a bill (bill_tables.read, or BILL_FAILED), which is None for a bill with no text page (a scan or a photo).
         items: the same for a receipt (receipt_tables.read, or ITEMS_FAILED), which is None for a receipt with no text page; this reading takes the part of it
         that lies in `lines`, its whole-number columns judged by the part's printed currency, else home_currency (OD-9). holdings: the same for an investment
-        statement (investment_tables.read, or HOLDINGS_FAILED), which is None for a statement with no text page."""
+        statement (investment_tables.read, or HOLDINGS_FAILED), which is None for a statement with no text page. split: this reading is one account of a file split
+        into several (FR-193): its account is the last four of the part's own first printed account key, not the model's reference (plan D-P2)."""
         # Incomplete or ambiguous native source coverage requires review even when
         # the typed extractor can resolve individual cells.
         engine = pay if pay is not None and pay is not PAY_FAILED else None
@@ -5865,6 +5886,8 @@ class ExtractionService:
             # FR-183: of the tables that add up and have no quantity x price column, the one the model's holdings cite is the holdings (no guess); the choice is made again here.
             holding_part = investment_tables.choose(holding_part, {cite.line_id for row in rows if row.row_type == "holding" for cite in row.evidence})
             from_holdings = bool(holding_part.engine_pages)
+        if split and holding_part is not None and classification.document_type == "investment_statement" and header is not None and holding_part.reading.keys:
+            header = with_printed_account(header, holding_part.reading.keys[0], lines)
         # A bank or card statement PDF has its rows rebuilt from the printed columns (FR-16). The pages that get rows are not asked
         # about again (missed_rows) or anchored; any other page keeps the model's reading (FR-23).
         rebuilt, rebuild_failed = set(), False
@@ -5919,6 +5942,8 @@ class ExtractionService:
             engine_lines = item_lines if invoice_read else None  # An invoice's lines are a bill's: `bill_lines` reads what the printed row decided (P7.3).
         elif from_holdings and classification.document_type == "investment_statement" and header is not None:
             header, rows, cell_references, summary_references, holding_flags, holding_notes, holding_guesses = anchor_holdings(header, rows, holding_part, evidence, lines)
+            if split and reading_holdings is not None and holding_part.reading.keys:  # FR-193: a household row that prints this account's last four and its ending value is one more check.
+                holding_flags["household"] = len(investment_tables.household_matches(reading_holdings, holding_part.reading.keys[0].last_four, holding_part.summary.ending_value))
             record_notes += [note for note in holding_notes if note not in record_notes]
             guesses = holding_guesses
         elif tables and header is not None and classification.document_type != "investment_statement":  # FR-190, OD-1: never the reader's printed grid for holdings.
@@ -6019,11 +6044,12 @@ class ExtractionService:
                 "item_engine": classification.document_type == "receipt" and (failed or item_part is not None), "holding_flags": holding_flags,
                 "evidence": evidence if statement_pdf and not rebuild_failed else None}
 
-    def record(self, run, parse, reading, lines, home_currency, segment=0, split=False):
-        """(result, publication) for one reading: its saved result, and the record published from it."""
+    def record(self, run, parse, reading, lines, home_currency, segment=0, split=False, parts=1):
+        """(result, publication) for one reading: its saved result, and the record published from it. parts: how many readings the file was split into."""
         classification, header, rows, identity = reading["classification"], reading["header"], reading["rows"], reading["identity"]
         paystub, bill = classification.document_type == "paystub", classification.document_type == "bill"
-        notes = reading["notes"] + ([SPLIT_NOTE] if split and not paystub and not bill else [])  # A split pay stub or bill carries its note as a record note (FR-82, FR-131).
+        investment = classification.document_type == "investment_statement"
+        notes = reading["notes"] + ([SPLIT_NOTE] if split and not paystub and not bill and not investment else [])  # A split pay stub or bill carries its note as a record note (FR-82, FR-131).
         item_categories, cell_references = reading["item_categories"], reading.get("cell_references")
         item_lines = None
         if classification.document_type == "receipt":
@@ -6037,7 +6063,8 @@ class ExtractionService:
             if summary_references and (dining.total_changed or dining.tip_changed):  # A table cell cites the amount the model took, not the decided one.
                 summary_references = {name: found for name, found in summary_references.items()
                                       if not (name == "total" and dining.total_changed or name == "tip" and dining.tip_changed)}
-        engine_notes = (reading.get("record_notes") or []) + ([PAY_SPLIT_NOTE] if split and paystub else [BILL_SPLIT_NOTE] if split and bill else [])
+        engine_notes = (reading.get("record_notes") or []) + ([PAY_SPLIT_NOTE] if split and paystub else [BILL_SPLIT_NOTE] if split and bill
+                                                              else [INVESTMENT_SPLIT_NOTE.format(count=parts)] if split and investment else [])
         result = {"classification": classification.model_dump(), "header": header.model_dump() if header else None,
                   "rows": [row.model_dump() for row in rows], "description": reading["description"], "category": reading["category"],
                   "recurrence": reading["recurrence"], "item_categories": item_categories, "rewards": reading["rewards"],
@@ -6114,6 +6141,32 @@ class ExtractionService:
             record_notes.append(PAY_SPLIT_FAILED)
             return [(0, len(lines))], False
 
+    def investment_parts(self, run, parse, lines, split_notes, holdings):
+        """([(first, last)], reason) for an investment statement file, as `bill_parts` for bills (FR-193, plan P9): the user's own split wins and raises no issue; else a
+        certain split by the account keys the holding engine read (`investment_tables.account_parts`); an uncertain one is one part with `reason`, the review issue "This
+        statement may hold more than one account (...)". A statement with no text page (holdings None) is one part as before; an engine that failed is never split by
+        the rule (FR-191: every part is read like a scan), though a split the user made is still theirs and is kept."""
+        one = [(0, len(lines))]
+        if holdings is None or not lines:
+            return one, None
+        ranges, _, stale = self.user_split(run, parse, lines)
+        if ranges:
+            return ranges, None
+        if stale:
+            split_notes.append("How you split this file no longer matches its text, so it was split again.")
+        if holdings is HOLDINGS_FAILED:
+            return one, None
+        try:
+            found = investment_tables.account_parts(holdings, lines)
+            index = {line.id: number for number, line in enumerate(lines)}
+            parts = [(index[part.first_line_id], index[part.last_line_id] + 1) for part in found.parts]
+            if len(parts) > 1 and (parts[0][0] != 0 or any(before[1] != after[0] for before, after in zip(parts, parts[1:])) or parts[-1][1] != len(lines)):
+                raise ValueError("the accounts' parts do not cover the file in order")
+        except Exception as exc:  # The rule failed: the file is one statement, with no issue of its own (the engine's note is not an issue, OD-8).
+            log_failure(log, "account split", exc, run=run["id"])
+            return one, None
+        return (parts, None) if len(parts) > 1 else (one, found.reason)
+
     def user_split(self, run, parse, lines):
         """(ranges, changed, stale) of the user's own split of a file: its index ranges when its lines still exist and cover the text in order, whether it
         replaced the rule's split (changed), and whether one was saved that no longer matches (stale; ranges is then None)."""
@@ -6181,7 +6234,14 @@ class ExtractionService:
                 "LEFT JOIN merchants m ON m.id=r.merchant_id LEFT JOIN income_records i ON i.blob_hash=s.blob_hash AND i.segment=s.ordinal "
                 "LEFT JOIN merchants p ON p.id=i.payer_merchant_id WHERE s.document_id=? AND s.blob_hash=? ORDER BY s.ordinal",
                 (document_id, doc["current_hash"]))]
+            latest = db.execute("SELECT e.document_type FROM extraction_runs e JOIN parse_runs p ON p.id=e.parse_run_id WHERE e.document_id=? AND p.blob_hash=? "
+                                "AND e.status='succeeded' ORDER BY e.created_at DESC, e.rowid DESC LIMIT 1", (document_id, doc["current_hash"])).fetchone() if rows else None
+        investment = latest is not None and latest["document_type"] == "investment_statement"
         for row in rows:
+            if investment:  # An investment file's parts are accounts: each is labelled as the statement it is, with no receipt or pay stub joined (FR-193, plan P9).
+                row["kind"], row["display"] = "investment_statement", {}
+                del row["is_paystub"]
+                continue
             row["kind"] = ("paystub" if row["income_record_id"] is not None and (row["receipt_id"] is None or row["is_paystub"])
                            else "bill" if row["document_kind"] == "bill" else "receipt")
             if row["kind"] == "paystub":
