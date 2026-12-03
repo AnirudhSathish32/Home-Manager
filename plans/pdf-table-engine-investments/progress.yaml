@@ -12,7 +12,11 @@ baseline_run:
     Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between f757b56 and START_HEAD e63ea3e
     (git diff --stat empty). pdf-table-engine-receipts final_verification at f757b56 on 2026-12-02: exit 1, 54 failed, 5944 passed,
     262 skipped, 20 errors; 67 failing ids, identical to its baseline-failures.txt, copied here.
-  browser: pending  # run on START_HEAD in a detached worktree by the orchestrator
+  browser: >-
+    START_HEAD in detached worktree /tmp/hm-baseline-investments (PYTHONPATH=src:., main .venv): RUN_BROWSER_TESTS=1
+    test_investments_v2_browser + test_document_v2_browser + test_receipt_engine_browser + test_bill_engine_browser -> exit 1,
+    21 passed, 1 failed: test_document_v2_browser::test_document_page_states_find_correct_and_decide (the known date-dependent
+    failure, see pdf-table-engine-receipts final_verification). test_investment_engine_browser.py does not exist yet.
 open_route_backs: []
 resolved_route_backs:
   - id: R-B1
@@ -20,7 +24,20 @@ resolved_route_backs:
     resolution: "human decision: contract amended; each test keeps asserting 001-084 exactly and accepts exactly one later file, 085_investment_printed_price.sql; bundle re-approved (spec_sha256 above). SL-03 edits both."
 slices:
   SL-01:
-    status: todo
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 3530935
+    end_head: 120f77f  # code 3c49a00, handoff 120f77f
+    verification: >-
+      Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 217 passed; test_receipt_engine, test_bill_engine,
+      test_table_engine 773 passed; plan hash a750dd82 matches; only holding_tables.py, the fixtures module, the test file and
+      the handoff changed.
+    notes: >-
+      First run hit a rate limit; T3 resumed the same worker, which finished. Passed to SL-02: IN-BROK-UNIT drops the heading
+      line and Gain/Loss values to avoid the contract's overlapping r 460, but FR-182 (c) (SC-170 d) needs a heading or gain column
+      for cost basis, so SC-170 (c)'s EXP-BROK cost basis would fail; SL-02 restores both and moves positions only. Also check the
+      untested DB c_* helpers' SQL columns. Worker additions: IN-BROK-NOTES fixture, read(preamble_pages=), kind/title fields.
   SL-02:
     status: todo
   SL-03:
