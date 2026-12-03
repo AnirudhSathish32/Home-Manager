@@ -4256,6 +4256,19 @@ def printed_in(text, evidence):
     return bool(digits) and any(digits in re.sub(r"[^\d.]", "", cite.quote) for cite in evidence)
 
 
+def investment_price(text, money, label, currency):
+    """A holding's printed price as (minor units, printed text). The price is judged by its value, as a bill's printed rate is (specs/pdf-table-engine-investments FR-188): a price with more decimals
+    than the currency prints (23.4567) is rounded half up to the minor unit and keeps its printed text; one that is a whole number of minor units (10.1200) is exact
+    and keeps none; it never raises a precision issue. A text that is no number takes the money path, with its issue."""
+    if text is not None and currency in EXPONENTS:
+        try:
+            rate = bill_tables.printed_rate(text.replace("$", ""), currency)
+        except ValueError:
+            return money(text, label, magnitude=True), None
+        return abs(rate.minor), re.sub(r"[-+()\s]", "", rate.text) if rate.text else None
+    return money(text, label, magnitude=True), None
+
+
 def investment_rows(record, rows, money, issues, currency, total):
     """An investment statement's holdings and activity. Money was checked against its citations; quantities and rates are
     kept only when printed in theirs. When every holding has a value, together they must reach the ending value."""
@@ -4274,8 +4287,9 @@ def investment_rows(record, rows, money, issues, currency, total):
                 issues.append(f"Holding {index} ({name}) has a negative value and was not recorded.")
                 continue
             rate = row.rate if row.rate and printed_in(row.rate, row.evidence) else None
+            price, price_text = investment_price(row.price, money, f"Holding {index} price", currency)
             holdings.append({"name": name, "identifier": identifier, "instrument_class": row.instrument_class or "other", "quantity": quantity,
-                             "value_minor": value, "price_minor": money(row.price, f"Holding {index} price", magnitude=True),
+                             "value_minor": value, "price_minor": price, "price_text": price_text,
                              "cost_basis_minor": money(row.cost_basis, f"Holding {index} cost basis", magnitude=True),
                              "rate_bp": percent_bp(rate, f"Holding {index} rate", issues), "maturity_date": iso_date(row.maturity_date),
                              "locator": locator(row.evidence)})
@@ -5260,6 +5274,8 @@ class ExtractionService:
             # Statement values always wait for the user, whatever the checks found.
             published = (Investments(self.ledger.store).publish_statement(record, source) if kind == "investment_statement"
                          else self.ledger.publish_asset(record, source))
+            if published.get("held"):  # Corrections this reading couldn't place are issues of the saved result too (FR-194 b).
+                record["issues"] = [*record["issues"], *published["held"]]
             return record, {**published, "review_status": "proposed"}
         # A statement's new account waits for the user's Confirm (origin "record"; docs/money.md "New statements wait for you").
         statement = partial(self.ledger.publish_statement, origin="record")

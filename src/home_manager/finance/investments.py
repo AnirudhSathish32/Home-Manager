@@ -619,7 +619,7 @@ class Investments:
         latest = self.latest_holdings_date(db, account_id)
         views, rates = [], self.ibond_rates(db)
         if latest is not None:
-            rows = db.execute("SELECT h.*,v.value_minor,v.quantity,v.price_minor,v.cost_basis_minor,v.review_status,v.source AS value_source FROM holdings h "
+            rows = db.execute("SELECT h.*,v.value_minor,v.quantity,v.price_minor,v.price_text,v.cost_basis_minor,v.review_status,v.source AS value_source FROM holdings h "
                               "JOIN investment_valuations v ON v.holding_id=h.id AND v.as_of=? AND v.review_status<>'rejected' "
                               "WHERE h.account_id=? AND h.archived_at IS NULL ORDER BY v.value_minor DESC,h.name", (latest, account_id)).fetchall()
             for row in rows:
@@ -666,7 +666,7 @@ class Investments:
                 "rate_percent": percent_text(row["rate_bp"]), "value_minor": value, "estimated": estimated,
                 "value": figure(value, currency, ref("investments.holding", holding_id=row["id"]) if estimated else None),
                 "review_status": status or row.get("review_status"), "matured": matured, "rollover": bool(row["rollover"]),
-                "price": show(row.get("price_minor")), "cost_basis": show(row.get("cost_basis_minor")), "gain": show(gain),
+                "price": show(row.get("price_minor")), "price_text": row.get("price_text"), "cost_basis": show(row.get("cost_basis_minor")), "gain": show(gain),
                 "principal": show(row["principal_minor"]), "face": show(row["face_minor"]), "at_maturity": show(at_maturity),
                 "lots": [], "lots_missing": [], "lot_gain": None}
 
@@ -1116,7 +1116,7 @@ class Investments:
         institution and account; each statement date adds a value, older statements fill in history. A value the user already
         decided on for that date and document is kept, with what that statement listed."""
         values = {"value_minor": record["value_minor"], "blob_hash": source["blob_hash"], "document_id": source["document_id"],
-                  "extraction_run_id": source["run_id"], "validation_json": json.dumps(record["issues"]), "updated_at": now()}
+                  "extraction_run_id": source["run_id"], "updated_at": now()}
         with self.store.connection() as db:
             account_id = self.account_for(db, record)
             existing = db.execute("SELECT * FROM investment_valuations WHERE account_id=? AND holding_id IS NULL AND as_of=?",
@@ -1140,38 +1140,89 @@ class Investments:
                 columns = {**values, "account_id": account_id, "as_of": record["period_end"], "source": "statement", "review_status": "proposed", "created_at": now()}
                 valuation_id = db.execute(f"INSERT INTO investment_valuations({','.join(columns)}) VALUES({','.join('?' * len(columns))})", tuple(columns.values())).lastrowid
                 status = "history" if newer else "published"
-            self.write_holdings(db, account_id, record, source, current=status != "history")
+            held = self.write_holdings(db, account_id, record, source, current=status != "history")
+            # The value's issues are the reading's and the corrections this reading couldn't place (FR-194 b); the reading's own are kept as they were.
+            db.execute("UPDATE investment_valuations SET validation_json=? WHERE id=?", (json.dumps([*record["issues"], *held]), valuation_id))
             events = self.write_events(db, account_id, record, source)
             self.link_payroll(db)  # Its name or contributions may say whose pay stub lines it holds.
-        return {**result, "id": valuation_id, "status": status, "holdings": len(record.get("holdings") or []), "activity": events}
+        return {**result, "id": valuation_id, "status": status, "holdings": len(record.get("holdings") or []), "activity": events, "held": held}
+
+    @staticmethod
+    def key_moves(db, account_id, holdings, exact):
+        """FR-194 (a): {index in `holdings`: holding id} for each reading holding that matched no holding by its key but is, by the other key, one stored statement
+        holding. Only a holding read from a statement and not archived can move; one you entered by hand or a confirmation made never does. The reading's
+        holding takes the one stored holding with the same normalized name and no identifier (it now has one), or with an identifier (it has none now). Nothing moves
+        when that isn't exactly one holding, when another holding of this reading matched it by its key, or when another holding of this reading is as good a match for it
+        (a correction would land on the wrong holding)."""
+        taken = {found for found in exact if found is not None}
+        open_by = {}  # (normalized name, has an identifier) -> reading holdings with no match, which compete for the same stored holdings.
+        for index, holding in enumerate(holdings):
+            if exact[index] is None:
+                open_by.setdefault((normalize_name(holding["name"]), bool(holding_key(holding).startswith("id:"))), []).append(index)
+        stored = [dict(row) for row in db.execute(
+            "SELECT id,name,identifier FROM holdings WHERE account_id=? AND source='statement' AND archived_at IS NULL "
+            "AND (holding_key LIKE 'id:%' OR holding_key LIKE 'name:%') ORDER BY id", (account_id,))]
+        moves = {}
+        for (name, has_identifier), indexes in sorted(open_by.items(), key=lambda item: item[1][0]):
+            candidates = [row["id"] for row in stored if row["id"] not in taken and normalize_name(row["name"]) == name and (row["identifier"] is None) == has_identifier]
+            if len(indexes) == 1 and len(candidates) == 1:
+                moves[indexes[0]] = candidates[0]
+        return moves
 
     @staticmethod
     def write_holdings(db, account_id, record, source, current):
-        """The statement's holdings as of its date, replacing what an earlier reading of that date listed. Terms (rate,
-        maturity) are updated only from the newest statement."""
-        db.execute("DELETE FROM investment_valuations WHERE account_id=? AND as_of=? AND holding_id IS NOT NULL AND source IN ('statement','quote')",
-                   (account_id, record["period_end"]))
-        written = []
-        for holding in record.get("holdings") or []:
+        """The statement's holdings as of its date, replacing what an earlier reading of that date listed (docs/money.md "Corrections"). Each reading holding is
+        matched by its key; failing that by the other key (key_moves), so a holding keeps its id, corrections and lots when a later reading prints its ticker (or stops
+        printing it). Value rows are updated in place, so Extract again keeps their ids. Terms (rate, maturity) are updated only from the newest statement. Returns the
+        issues for corrections this reading couldn't place: a value you corrected on a holding the reading no longer lists is kept, not applied, and applies again
+        when a later reading lists it (FR-194 b)."""
+        holdings = record.get("holdings") or []
+        exact = [row["id"] if (row := db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, holding_key(holding))).fetchone()) else None
+                 for holding in holdings]
+        moves = Investments.key_moves(db, account_id, holdings, exact)
+        written, valued = [], []
+        for index, holding in enumerate(holdings):
+            key = holding_key(holding)
             terms = {"instrument_class": holding["instrument_class"], "name": holding["name"][:200], "identifier": holding.get("identifier"),
                      "rate_bp": holding.get("rate_bp"), "maturity_date": holding.get("maturity_date"), "updated_at": now()}
-            found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, holding_key(holding))).fetchone()
-            if found is None:
-                holding_id = db.execute(f"INSERT INTO holdings(account_id,holding_key,created_at,{','.join(terms)}) VALUES(?,?,?,{','.join('?' * len(terms))})",
-                                        (account_id, holding_key(holding), now(), *terms.values())).lastrowid
-            else:
-                holding_id = found["id"]
-                if current:
+            holding_id = exact[index] or moves.get(index)
+            if index in moves:  # The same holding under the other key, on every reading date; its terms follow the newest statement only.
+                db.execute("UPDATE holdings SET holding_key=?,identifier=?,updated_at=? WHERE id=?", (key, holding.get("identifier"), now(), holding_id))
+            if holding_id is None:  # A holding listed twice in one reading is one holding: the first insert is found by its key.
+                found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, key)).fetchone()
+                holding_id = found["id"] if found else db.execute(
+                    f"INSERT INTO holdings(account_id,holding_key,created_at,{','.join(terms)}) VALUES(?,?,?,{','.join('?' * len(terms))})",
+                    (account_id, key, now(), *terms.values())).lastrowid
+                if found and current:
                     db.execute(f"UPDATE holdings SET {','.join(f'{column}=?' for column in terms)} WHERE id=?", (*terms.values(), holding_id))
+            elif current:
+                db.execute(f"UPDATE holdings SET {','.join(f'{column}=?' for column in terms)} WHERE id=?", (*terms.values(), holding_id))
+            holding["holding_id"] = holding_id  # The saved result names the holding it wrote (its evidence is looked up by this id).
             written.append(holding_id)
             if holding.get("value_minor") is None:
                 continue  # Listed without a value: the holding is known, but has no value to record.
-            db.execute("INSERT OR REPLACE INTO investment_valuations(account_id,holding_id,as_of,value_minor,quantity,price_minor,cost_basis_minor,source,"
-                       "document_id,blob_hash,extraction_run_id,review_status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'statement',?,?,?,'proposed',?,?)",
-                       (account_id, holding_id, record["period_end"], holding["value_minor"], holding.get("quantity"), holding.get("price_minor"),
-                        holding.get("cost_basis_minor"), source["document_id"], source["blob_hash"], source["run_id"], now(), now()))
+            valued.append(holding_id)
+            numbers = (holding["value_minor"], holding.get("quantity"), holding.get("price_minor"), holding.get("price_text"), holding.get("cost_basis_minor"))
+            point = db.execute("SELECT id FROM investment_valuations WHERE account_id=? AND holding_id=? AND as_of=?", (account_id, holding_id, record["period_end"])).fetchone()
+            if point:  # In place: the row keeps its id and created_at (FR-197).
+                db.execute("UPDATE investment_valuations SET value_minor=?,quantity=?,price_minor=?,price_text=?,cost_basis_minor=?,source='statement',document_id=?,blob_hash=?,"
+                           "extraction_run_id=?,review_status='proposed',updated_at=? WHERE id=?",
+                           (*numbers, source["document_id"], source["blob_hash"], source["run_id"], now(), point["id"]))
+            else:
+                db.execute("INSERT INTO investment_valuations(account_id,holding_id,as_of,value_minor,quantity,price_minor,price_text,cost_basis_minor,source,document_id,"
+                           "blob_hash,extraction_run_id,review_status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'statement',?,?,?,'proposed',?,?)",
+                           (account_id, holding_id, record["period_end"], *numbers, source["document_id"], source["blob_hash"], source["run_id"], now(), now()))
+        # What an earlier reading of that date listed and this one didn't (or listed without a value) goes.
+        db.execute(f"DELETE FROM investment_valuations WHERE account_id=? AND as_of=? AND holding_id IS NOT NULL AND source IN ('statement','quote') "
+                   f"AND holding_id NOT IN ({','.join('?' * len(valued))})", (account_id, record["period_end"], *valued))
         for holding_id in written:
             Investments.reapply_holding(db, holding_id)
+        held = []
+        for row in db.execute("SELECT id,name FROM holdings WHERE account_id=? AND source<>'manual' ORDER BY id", (account_id,)).fetchall():
+            if row["id"] not in written and f"value {record['period_end']}" in Investments.latest_corrections(db, "holding", row["id"]):
+                held.append(f"Your change to {row['name']} (value on {record['period_end']}) wasn't applied: this reading doesn't list that holding. "
+                            "Check the holdings and make the change again.")
+        return held
 
     @staticmethod
     def write_events(db, account_id, record, source):

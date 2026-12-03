@@ -452,10 +452,10 @@ def amount_edges(rows_of_words, near):
 # --- The C-checks against a record's rows (SL-03 and later) -----------------------------------------------------------------------------------------------
 
 def c_money(connection):
-    """C-money: every value written is an integer (or null) and quantity is text (or null)."""
+    """C-money: every value written is an integer (or null); quantity and the printed price text are text (or null)."""
     bad = connection.execute(
         "SELECT id FROM investment_valuations WHERE typeof(value_minor) != 'integer' OR typeof(price_minor) NOT IN ('integer','null') "
-        "OR typeof(cost_basis_minor) NOT IN ('integer','null') OR typeof(quantity) NOT IN ('text','null')").fetchall()
+        "OR typeof(cost_basis_minor) NOT IN ('integer','null') OR typeof(quantity) NOT IN ('text','null') OR typeof(price_text) NOT IN ('text','null')").fetchall()
     assert bad == [], bad
 
 
@@ -470,11 +470,12 @@ def c_account(connection, tail, value, as_of="2026-10-31"):
 
 
 def c_holdings(connection, account_id, expected, as_of="2026-10-31"):
-    """C-holdings: the account's statement holding values for the date equal the expected set exactly (name, class, identifier, value, quantity, price)."""
+    """C-holdings: the account's statement holding values for the date equal the expected set exactly: (name, class, identifier, value, quantity, price, price text, cost
+    basis), the EXP_* tuples. The price text is what is stored beside `price_minor` (None when the printed price was whole minor units)."""
     rows = connection.execute(
-        "SELECT h.name, h.instrument_class, h.identifier, v.value_minor, v.quantity, v.price_minor FROM investment_valuations v JOIN holdings h ON h.id = v.holding_id "
-        "WHERE v.account_id = ? AND v.as_of = ? AND v.source = 'statement' ORDER BY h.name", (account_id, as_of)).fetchall()
-    assert sorted(tuple(row) for row in rows) == sorted((name, kind, identifier, value, quantity, price) for name, kind, identifier, value, quantity, price, _, _ in expected)
+        "SELECT h.name, h.instrument_class, h.identifier, v.value_minor, v.quantity, v.price_minor, v.price_text, v.cost_basis_minor FROM investment_valuations v "
+        "JOIN holdings h ON h.id = v.holding_id WHERE v.account_id = ? AND v.as_of = ? AND v.source = 'statement'", (account_id, as_of)).fetchall()
+    assert sorted((tuple(row) for row in rows), key=repr) == sorted((tuple(row) for row in expected), key=repr)
 
 
 def c_issues(issues, expected):

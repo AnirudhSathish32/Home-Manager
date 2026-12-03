@@ -1027,3 +1027,38 @@ def test_083_the_migration_file_holds_only_columns_and_two_indexes():
     assert [line for line in code if not line.upper().startswith(("ALTER TABLE", "CREATE UNIQUE INDEX", "PRAGMA USER_VERSION"))] == []
     assert sum(line.upper().startswith("ALTER TABLE") for line in code) == 3 and all(" ADD COLUMN " in line.upper() for line in code if line.upper().startswith("ALTER"))
     assert sum(line.upper().startswith("CREATE UNIQUE INDEX") for line in code) == 2
+
+
+def test_085_investment_printed_price_adds_one_nullable_column_and_leaves_every_row_as_it_was():
+    """specs/pdf-table-engine-investments OD-4: `price_text` on investment_valuations, NULL on every existing row; every other column and row, and the table's STRICT
+    shape, stay; a holding's printed price can be stored and read back."""
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        for number, script in MIGRATIONS:
+            if number < 85:
+                db.executescript(script.read_text())
+        db.execute("INSERT INTO investment_accounts(kind,name,institution,currency,account_key,source,created_at,updated_at) VALUES('brokerage','B','SYNTH','USD','k','statement','t','t')")
+        db.execute("INSERT INTO holdings(account_id,instrument_class,name,holding_key,created_at,updated_at) VALUES(1,'stock','SYNTH GROWTH CO','id:SYGC','t','t')")
+        insert = ("INSERT INTO investment_valuations(account_id,holding_id,as_of,value_minor,quantity,price_minor,cost_basis_minor,source,review_status,created_at,updated_at) "
+                  "VALUES(1,?,?,?,?,?,?,'statement','proposed','t','t')")
+        db.execute(insert, (None, "2026-10-31", 1800000, None, None, None))
+        db.execute(insert, (1, "2026-10-31", 300250, "25", 12010, 250000))
+        db.commit()
+        before = [dict(row) for row in db.execute("SELECT * FROM investment_valuations ORDER BY id")]
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(investment_valuations)")]
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 84 and "price_text" not in columns
+        storage.apply_migrations(db, 84)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 85
+        after = [row["name"] for row in db.execute("PRAGMA table_info(investment_valuations)")]
+        assert after == [*columns, "price_text"]  # Added last; nothing else changed.
+        assert [{key: value for key, value in dict(row).items() if key != "price_text"} for row in db.execute("SELECT * FROM investment_valuations ORDER BY id")] == before
+        assert [row["price_text"] for row in db.execute("SELECT price_text FROM investment_valuations ORDER BY id")] == [None, None]
+        assert db.execute("SELECT strict FROM pragma_table_list WHERE name='investment_valuations'").fetchone()[0] == 1
+        info = {row["name"]: row for row in db.execute("PRAGMA table_info(investment_valuations)")}["price_text"]
+        assert (info["type"], info["notnull"], info["dflt_value"]) == ("TEXT", 0, None)
+        db.execute("UPDATE investment_valuations SET price_text='23.4567' WHERE id=2")
+        assert db.execute("SELECT typeof(price_text),price_text FROM investment_valuations WHERE id=2").fetchone()[:] == ("text", "23.4567")
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        db.close()
