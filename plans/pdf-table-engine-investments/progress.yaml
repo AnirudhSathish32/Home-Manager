@@ -39,9 +39,24 @@ slices:
       for cost basis, so SC-170 (c)'s EXP-BROK cost basis would fail; SL-02 restores both and moves positions only. Also check the
       untested DB c_* helpers' SQL columns. Worker additions: IN-BROK-NOTES fixture, read(preamble_pages=), kind/title fields.
   SL-02:
-    status: todo
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: bee8acd
+    end_head: 453d110  # code ccfad60, handoff 453d110
+    verification: >-
+      Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 301 passed; no shared engine code touched (diff: investment_tables.py
+      new, the fixtures module, the test file, the handoff); plan hash a750dd82 matches.
+    notes: >-
+      SL-01's IN-BROK-UNIT finding fixed: heading (with Unit Cost), Gain/Loss and summary block restored; right edges r 265/312/380/430/488/543/610
+      against the contract's 265/320/380/430/460/515/585, summary Year to Date at r 515 (positions-only deviation, accepted by the orchestrator:
+      the contract's positions overlap). SC-170 (c) asserts value/other/cost_basis/gain as the contract states. c_* helpers' SQL checked on a
+      migrated store but still unexercised: c_holdings must also check cost basis and stored price text when SL-03/SL-04 first use it.
   SL-03:
-    status: todo
+    status: in_progress
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: PENDING
   SL-04:
     status: todo
   SL-05:
