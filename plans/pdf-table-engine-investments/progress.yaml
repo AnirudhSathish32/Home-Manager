@@ -131,12 +131,26 @@ slices:
       For review: provenance on investment_valuation with field=None now means 'value' (cited nothing before). Printed price shown on the
       Investments page only; no CSS added; no money computed in JS.
   SL-08:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: add5718
+    end_head: 8dafdc4  # code fcfe821, handoff 8dafdc4
+    verification: >-
+      Orchestrator rerun 2026-12-03: tests/test_investment_engine_generator.py 253 passed (120 seeded files through reader and Record,
+      diagnose mode as an -I subprocess with the banned-string check); no engine change; plan hash b993601a matches.
+    notes: >-
+      PRE-EXISTING bug confirmed by the orchestrator (finance/investments.py holding_key, since 64f5b9e, 2026-09-29): normalize_name strips
+      digits, so ticker-less holdings whose names differ only in digits share a key ('Target Date 2045 Fund' and 'Target Date 2050 Fund' are
+      both name:TARGET DATE FUND) and collapse into one holding. Outside FR-178 - FR-201; changing keys touches stored data, so it needs its
+      own spec. SL-09 records it in docs/open-work.md; reported to the human. Avoided layouts for open-work: small JPY flows without a
+      separator dropped from the summary block (false C3 issue); summary headings under 15 pt apart merge; a block column within 14 pt of a
+      table cell merges.
+  SL-09:
     status: in_progress
     provider: claude
     model: claude-sonnet-5-5
     start_head: PENDING
-  SL-09:
-    status: todo
 fix_R_B2:
   status: done
   provider: claude
