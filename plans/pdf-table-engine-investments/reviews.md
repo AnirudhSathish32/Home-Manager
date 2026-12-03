@@ -74,5 +74,6 @@ exactly as it drops 081's and 083's columns; nothing else changes). The spec bun
 tests-edited row and an R-B2 risk paragraph: a fix worker after SL-06 makes the edit and runs
 `.venv/bin/python -m pytest tests/test_document_split.py tests/test_paystub_split.py -q`. No slice row changed and slice scope is
 unchanged, so no new review pass was run.
+Extended (human decision): SC-184 also lets `tests/test_document_split.py::without_081_columns` strip `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, 085's trailing `NULL` on `INSERT INTO "investment_valuations"` lines, as it treats 081/083; spec hash now d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c (was 9176c184…); slice scope unchanged, no new review pass.
 
 Plan status: **READY for human re-approval** (plan hash changed; no open BLOCKER/MAJOR, no open route-back). Review-Risk: HIGH. Slices: 9.

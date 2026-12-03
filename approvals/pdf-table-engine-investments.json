@@ -1,18 +1,18 @@
 {
   "feature": "pdf-table-engine-investments",
   "spec": {
-    "sha256": "9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602",
+    "sha256": "d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-03T03:28:45-05:00",
+    "approved_at": "2026-12-03T03:32:51-05:00",
     "approved_via": "agent",
-    "permission": "Amend contract (Recommended): Add both rewind helpers to SC-184's edit list: each also drops price_text, exactly as they already do for 081 and 083. Spec bundle hash changes, so I re-approve the spec and the plan on your behalf; one small fix worker edits only those lines."
+    "permission": "Yes, amend (Recommended): Same pattern as 081/083 in that helper; contract + plan get one more line, re-approved on your behalf; one small fix worker; then continue with SL-07."
   },
   "plan": {
-    "sha256": "59c2f7436147216e562e9d61579d86d4c6daa644392624bc212f1a3315743942",
+    "sha256": "b993601a37c85d3cd076570e5cdc22f849a55901886cc6777de2f3a9b2bf292d",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-03T03:29:37-05:00",
+    "approved_at": "2026-12-03T03:32:51-05:00",
     "approved_via": "agent",
-    "permission": "Amend contract (Recommended): Add both rewind helpers to SC-184's edit list: each also drops price_text, exactly as they already do for 081 and 083. Spec bundle hash changes, so I re-approve the spec and the plan on your behalf; one small fix worker edits only those lines.",
-    "spec_sha256": "9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602"
+    "permission": "Yes, amend (Recommended): Same pattern as 081/083 in that helper; contract + plan get one more line, re-approved on your behalf; one small fix worker; then continue with SL-07.",
+    "spec_sha256": "d2ea5c6f80f75eb167a20e7a8645e53575afadaa9048a7763c04af0ce93cd07c"
   }
 }

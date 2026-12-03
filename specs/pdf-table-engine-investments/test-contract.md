@@ -624,7 +624,11 @@ stub, bill and receipt generators.
   `tests/test_document_split.py::merged_library` (`:326–338`, the rewind to `SPLIT_STEP - 1`) and
   `tests/test_paystub_split.py::library_at_076` (`:88–94`). Each also drops `investment_valuations.price_text` (085's only
   addition), exactly as it already drops 081's and 083's columns, so re-running 085 does not fail with `duplicate column
-  name: price_text`; no other line of either file changes, and every assertion stands.
+  name: price_text`; no other line of either file changes, and every assertion stands. Also (R-B2):
+  `tests/test_document_split.py::without_081_columns` (`:756–765`, SC-13's dump compare) may also strip lines starting
+  `CREATE TABLE "investment_valuations"` and, for the upgraded dump only, the trailing `NULL` (085's `price_text`) on
+  `INSERT INTO "investment_valuations"` lines, exactly as it treats 081's and 083's; its docstring or comment may mention 085;
+  nothing else changes, and every assertion stands.
 - None other is known at `618d31c`. Any other test whose expected value changes is a defect against this contract; the
   handoff names it with the requirement before it is edited.
 Evidence: the suites above.
