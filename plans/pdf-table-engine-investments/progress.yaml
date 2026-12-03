@@ -118,12 +118,23 @@ slices:
       engine failure (each part read like a scan with the failure note); one part would make save_segments delete the user's segments.
       FR-191 'the file is not split' read as the rule split. Split note keeps the plan's wording. For review.
   SL-07:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 364fd24
+    end_head: ee0860e  # code d7b870c, handoff ee0860e
+    verification: >-
+      Orchestrator rerun 2026-12-03: test_investment_engine_record -k 'sc181 or sc176_step5' 5 passed; provenance, investments, corrections,
+      statement assets, confirmations, ui parity 79 passed, 9 skipped; RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2
+      browser 16 passed (the date-dependent document test passed today); plan hash b993601a matches. First run hit a rate limit; T3 resumed it.
+    notes: >-
+      For review: provenance on investment_valuation with field=None now means 'value' (cited nothing before). Printed price shown on the
+      Investments page only; no CSS added; no money computed in JS.
+  SL-08:
     status: in_progress
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 821bc16
-  SL-08:
-    status: todo
+    start_head: PENDING
   SL-09:
     status: todo
 fix_R_B2:
