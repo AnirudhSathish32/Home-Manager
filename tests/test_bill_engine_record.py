@@ -870,9 +870,12 @@ def test_sc121_no_migration_is_added_by_this_feature():
     """The `library/migrations/` listing is this feature's START_HEAD's, 001 to 080, then 081_dining_receipts (specs/dining-receipt-indent),
     082_donation_from_review (specs/donate-from-viewer) and 083_added_lines (specs/add-missed-line): the bill engine itself added none."""
     names = sorted(path.name for path in (Path(home_manager.library.__file__).parent / "migrations").iterdir() if path.suffix == ".sql")
-    assert len(names) == 84 and names[0].startswith("001_") and names[79] == "080_split_merged_documents.sql" and names[80] == "081_dining_receipts.sql" \
-        and names[81] == "082_donation_from_review.sql" and names[82] == "083_added_lines.sql" and names[-1] == "084_donation_screenshot.sql"
-    assert [int(name[:3]) for name in names] == list(range(1, 85))
+    # pdf-table-engine-investments adds exactly one later file, 085_investment_printed_price.sql (OD-4, FR-188); 001 to 084 stay as they were, and nothing else follows.
+    assert names[84:] in ([], ["085_investment_printed_price.sql"])
+    first = names[:84]
+    assert len(first) == 84 and first[0].startswith("001_") and first[79] == "080_split_merged_documents.sql" and first[80] == "081_dining_receipts.sql" \
+        and first[81] == "082_donation_from_review.sql" and first[82] == "083_added_lines.sql" and first[-1] == "084_donation_screenshot.sql"
+    assert [int(name[:3]) for name in first] == list(range(1, 85))
 
 
 # === SC-112: matching model lines to engine rows ============================================================================
