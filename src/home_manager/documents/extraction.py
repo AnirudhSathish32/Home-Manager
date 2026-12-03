@@ -10,7 +10,7 @@ Stage D (finance.Ledger) publishes only validated values, never after cancellati
 
 from dataclasses import asdict
 from datetime import date, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from functools import partial
 import json
 import logging
@@ -39,7 +39,7 @@ from ..core.money import (
     printed_decimal,
     to_minor,
 )
-from ..finance import bill_tables, document_checks, paystub_tables, receipt_tables, statement_tables
+from ..finance import bill_tables, document_checks, investment_tables, paystub_tables, receipt_tables, statement_tables
 from ..finance.investments import ACTIVITY_TYPES, CONTRIBUTION_SOURCES, INSTRUMENT_CLASSES, TAX_FORMS, TERM_CLASSES, Investments, add_months, printed_kind
 from ..finance.ledger import Ledger, normalize_name, says_return, statement_types
 from ..finance.reconcile import Reconciler, due_after
@@ -63,7 +63,7 @@ from .table_engine import value_of
 
 log = logging.getLogger(__name__)
 
-EXTRACTION_VERSION = "typed-extraction-v59-receipt-engine"
+EXTRACTION_VERSION = "typed-extraction-v60-investment-engine"
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "bill", "paystub", "employment_document", "investment_statement",
                   "investment_confirmation", "investment_tax_form", "loan_document", "insurance_document", "housing_document", "tax_document", "unknown")
 LINES_PER_CALL, BYTES_PER_CALL = 80, 24 * 1024
@@ -1234,14 +1234,16 @@ def paystub_table_context(tables, part):
         rows = [row for row in table.rows if row.line_id in ids]
         if rows:
             # The pay engine's cells are the printed page's own: the model is told so, as for a printed table's.
-            context.append({"table_id": table.id, "source": {"pay_engine": "pdf_text", "bill_engine": "pdf_text", "item_engine": "pdf_text"}.get(
+            context.append({"table_id": table.id, "source": {"pay_engine": "pdf_text", "bill_engine": "pdf_text", "item_engine": "pdf_text", "holding_engine": "pdf_text"}.get(
                                 getattr(table, "source", None), getattr(table, "source", "transcription")),
                             "header_rows": [{"row_id": row.id, "cells": [{"cell_id": cell.id, "text": cell.quote} for cell in row.cells]}
                                             for row in table.header_rows],
                             "rows": [{"row_id": row.id, "line_id": row.line_id,
                                       "cells": [{"cell_id": cell.id, "text": cell.quote} for cell in row.cells]} for row in rows],
-                            # The bill and item engines say what each column is (cell 0 is the label): charge or line_total, quantity, unit_price or other (FR-105, FR-156).
-                            **({"roles": {str(number): role for number, role in table.roles.items()}} if getattr(table, "source", None) in ("bill_engine", "item_engine") else {})})
+                            # The bill, item and holding engines say what each column is (cell 0 is the label): charge or line_total, quantity, unit_price or other (FR-105, FR-156);
+                            # for holdings quantity, price, value, cost_basis, gain or other (FR-182).
+                            **({"roles": {str(number): role for number, role in table.roles.items()}}
+                               if getattr(table, "source", None) in ("bill_engine", "item_engine", "holding_engine") else {})})
     return context
 
 
@@ -2054,6 +2056,265 @@ def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
             [line for _, _, line in out], notes, guesses, summary_items)
 
 
+# Investment statements read from their printed columns (specs/pdf-table-engine-investments; plan P5, P6, P7) ---------------------------------
+
+HOLDINGS_FAILED = object()  # What `run` passes `read` when the holding engine raised: every part is read like a scanned statement with HOLDINGS_FAILED_NOTE (FR-191).
+HOLDINGS_FAILED_NOTE = "The holdings couldn't be read from the printed columns, so the reading's amounts were used; check them."
+NO_HOLDING_TABLE = "Page {page}: no holdings table was found in the printed columns, so its amounts are the reading's; check them."
+
+
+def holdings_tables_of(tables, part, line_ids):
+    """The tables of one part of an investment statement PDF, as `pay_tables_of` makes them: every printed table of the reader is dropped (OD-1), the holding engine's
+    tables stand in for them, and the vision tables of scanned pages keep only the part's rows."""
+    return pay_tables_of(tables, None, part, line_ids)
+
+
+def printed_number(text):
+    """A printed quantity, price or amount as an exact Decimal magnitude (commas, a dollar sign, a sign and parentheses ignored); None when it is no number."""
+    cleaned = re.sub(r"[,$\s()+-]", "", text or "")
+    try:
+        return Decimal(cleaned) if re.fullmatch(r"\d+(?:\.\d+)?|\.\d+", cleaned) else None
+    except ArithmeticError:
+        return None
+
+
+def anchor_holdings(header, rows, part, evidence, lines):
+    """What an investment statement's engine-read part decides, over the model's classes (plan P5): (header, rows, cell_references, summary_references, holding_flags,
+    notes, guesses). Each printed holding row is one holding: its value, quantity, price and cost basis are copied from its cells (a blank cell stays blank), its evidence is
+    all its lines (the row's own and its joined ones). A model holding takes the first row it cites, preferring one it cites by the row's own lines; a second holding on
+    the row, one citing a printed total, and one citing nothing printed are left out with a note (FR-186). A printed row no holding took is added with its printed name, class
+    `other` and a guess; a cash line printed apart that the ending value needs is added last (FR-187). The ending value is the part's ending anchor's printed amount.
+    holding_flags is what `investment_rows` checks beside each row (C1 - C4, FR-189)."""
+    from .native_values import reference
+    texts = {line.id: line.text for line in lines}
+    position = {line.id: place for place, line in enumerate(lines)}
+    maps = {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    summary = part.summary
+    periods = summary.periods
+    notes, guesses, claimed = [], [], set()
+    owner = {}  # An evidence line to (table, row, whether it is the row's own line and not a joined one).
+    for table in part.adapted:
+        for row in table.rows:
+            joined = {item.line_id for item in row.joined}
+            for line_id in row.line_ids:
+                owner.setdefault(line_id, (table, row, line_id not in joined))
+
+    def anchor_lines(anchor):
+        mapping = maps.get(anchor.page)
+        words = [*anchor.word_ids, *(word for token in anchor.tokens.values() for word in token.word_ids)]
+        return mapping.lines(words) if mapping is not None else [part.lines_of.get(anchor.line_id, anchor.line_id)]
+
+    totals = {}  # The evidence lines of a printed total, subtotal, summary amount or cash line: never a holding.
+    for anchor in part.reading.anchors:
+        for line_id in anchor_lines(anchor):
+            totals.setdefault(line_id, anchor)
+
+    def printed(model):
+        """Whether every amount the model gave is printed in its cited lines."""
+        return all(amount_supported(value, model.evidence) for value in (model.amount, model.price, model.cost_basis) if value is not None)
+
+    def cites_of(model):
+        return [cite.line_id for cite in model.evidence]
+
+    claims, activity = [], []
+    for model in rows:
+        if model.row_type != "holding":
+            if model.amount is not None and not amount_supported(model.amount, model.evidence):
+                notes.append(f"The activity \"{collapsed(model.description)}\" isn't printed with its amount in the line it cites, so it was left out.")
+            else:
+                activity.append(model)
+            continue
+        cites = cites_of(model)
+        own = next((owner[line_id] for line_id in cites if line_id in owner and owner[line_id][2]), None)
+        found = own or next((owner[line_id] for line_id in cites if line_id in owner), None)
+        claims.append((model, found[:2] if found else None, found is not None and own is None))
+    taken, engine_kept, loose, cash_model = {}, [], [], None
+    for first in (False, True):  # A holding citing a row's own lines claims it before one citing only its joined lines.
+        for model, found, side_only in claims:
+            if found is None or side_only != first:
+                continue
+            table, row = found
+            if row.id in taken:
+                if side_only:
+                    notes.append(f"\"{collapsed(model.description)}\" is printed under \"{collapsed(row.label)}\", so it was kept with that holding, not as a holding.")
+                else:
+                    notes.append(f"Two holdings were read from the printed line \"{collapsed(row.label)}\"; the first was kept.")
+                continue
+            taken[row.id] = model
+            engine_kept.append((model, table, row))
+    cash = part.cash_apart
+    for model, found, _ in claims:
+        if found is not None:
+            continue
+        cites = cites_of(model)
+        anchor = next((totals[line_id] for line_id in cites if line_id in totals), None)
+        if anchor is not None:
+            if cash is not None and anchor.order == cash.order and cash_model is None:
+                cash_model = model  # The model's holding for the cash line printed apart: it names it (FR-187).
+            else:
+                notes.append(f"\"{collapsed(model.description)}\" is a printed total, not a holding; it was left out.")
+        elif model.amount is not None and printed(model):
+            loose.append(model)
+            claimed.update(cites)
+            if any(line_page(line_id) in part.engine_pages for line_id in cites):
+                notes.append(f"\"{collapsed(model.description)}\" isn't in the printed holding columns, so its amounts are the reading's.")
+        else:
+            notes.append(f"The holding \"{collapsed(model.description)}\" isn't printed with its value in the line it cites, so it was left out.")
+
+    def copy(table, row):
+        """(the values the printed row decides, its cell references, the evidence lines) for an engine row."""
+        roles = {role: number for number, role in table.roles.items() if role != "other"}
+
+        def cell(role):
+            return row.cells[roles[role]] if role in roles else None
+        text = {role: (cell(role).quote.strip() or None) if cell(role) is not None else None for role in ("value", "quantity", "price", "cost_basis")}
+        cites = [EvidenceQuote(line_id=line_id, quote=texts[line_id]) for line_id in dict.fromkeys(row.line_ids) if line_id in texts][:10]
+        refs = {role: reference(cell(role)) for role in text if cell(role) is not None and cell(role).word_ids}
+        return {"amount": text["value"], "quantity": text["quantity"], "price": text["price"], "cost_basis": text["cost_basis"], "evidence": cites}, refs
+
+    out = []  # (model holding or activity, cell references, flags)
+    for model, table, row in engine_kept:
+        values, refs = copy(table, row)
+        out.append((model.model_copy(update=values), refs, {"engine": True, "per_100": bool(row.per_100), "cash_apart": False, "row": row.id}))
+    for model in loose:
+        out.append((model, {}, {"engine": False, "per_100": False, "cash_apart": False, "row": None}))
+    for table in part.adapted:
+        for row in table.rows:
+            if row.id in taken:
+                continue
+            values, refs = copy(table, row)
+            label = collapsed(" ".join([row.label, *(item.text for item in row.joined if not re.search(r"\d", item.text))]))[:200] or "Unlabeled holding"
+            model = InvestmentLine(row_type="holding", description=label, identifier=row.symbol, instrument_class="other", activity_type=None, contribution_source=None,
+                                   date=None, rate=None, maturity_date=None, **values)
+            out.append((model, refs, {"engine": True, "per_100": bool(row.per_100), "cash_apart": False, "row": row.id}))
+            text = f"Page {row.page}: the printed holding line \"{label}\" wasn't classified, so it was recorded with its printed name."
+            notes.append(text)
+            guesses.append(asdict(investment_tables.Guess(investment_tables.UNCLASSIFIED_ROW, row.page, table.id, text)))
+    for model in activity:
+        out.append((model, {}, {"engine": False, "per_100": False, "cash_apart": False, "row": None, "activity": True}))
+    out.sort(key=lambda entry: position.get(entry[0].evidence[0].line_id, len(position)))
+
+    def cited(anchor, name):
+        """(the amount's own line, its quote, the cell reference or None) for a summary anchor, or None when its line isn't in the part."""
+        token = investment_tables.token_of(anchor, periods)
+        mapping = maps.get(anchor.page)
+        if token is None:
+            return None
+        line_id = mapping.line_of.get(token.word_ids[0]) if mapping is not None and token.word_ids else part.lines_of.get(anchor.line_id)
+        if line_id not in texts:
+            return None
+        found = reference(paystub_tables.cell_of(f"{anchor.line_id}-{name}", line_id, token.text, token.word_ids, mapping, mapping.lines(token.word_ids), native=True)) \
+            if mapping is not None else None
+        return line_id, token, found
+
+    def quotes_of(anchor, line_id):
+        """The anchor's label lines then the amount's line, each cited with its whole text."""
+        return [EvidenceQuote(line_id=found, quote=texts[found]) for found in dict.fromkeys([*anchor_lines(anchor), line_id]) if found in texts][:5]
+
+    if cash is not None:  # A cash line printed apart that the ending value needs is a holding of its own, last (FR-187, OD-9).
+        found = cited(cash, "cash")
+        if found is not None:
+            line_id, token, ref = found
+            mapping = maps.get(cash.page)
+            amounts = {word for each in cash.tokens.values() for word in each.word_ids}  # The label is the words before the amount: `anchor.word_ids` holds the line's.
+            label = (collapsed(" ".join(mapping.words[word] for word in cash.word_ids if word in mapping.words and word not in amounts)).rstrip(" :$")
+                     if mapping is not None else "")
+            values = {"amount": token.text, "quantity": None, "price": None, "cost_basis": None, "instrument_class": "cash", "evidence": quotes_of(cash, line_id)}
+            model = (cash_model.model_copy(update=values) if cash_model is not None else
+                     InvestmentLine(row_type="holding", description=(label or collapsed(cash.label) or "Cash")[:200], identifier=None, activity_type=None,
+                                    contribution_source=None, date=None, rate=None, maturity_date=None, **values))
+            out.append((model, {"value": ref} if ref is not None else {}, {"engine": False, "per_100": False, "cash_apart": True, "row": None}))
+    updates, references = {}, {}
+    if summary.ending is not None and hasattr(header, "ending_value"):  # FR-187: the part's ending value is the printed one.
+        found = cited(summary.ending, "ending_value")
+        if found is not None:
+            line_id, token, ref = found
+            updates["ending_value"] = Value(value=token.text, status="proposed", evidence=quotes_of(summary.ending, line_id))
+            if ref is not None:
+                references["ending_value"] = ref
+    amounts = investment_tables.block_amounts(summary)
+    block = ({"beginning": amounts.beginning, "flows": amounts.flows, "change": amounts.change, "ending": amounts.ending}
+             if amounts is not None and None not in (amounts.beginning, amounts.change, amounts.ending) else None)
+    sections = []
+    for section in summary.sections:
+        token = investment_tables.token_of(section.total, periods) if section.total is not None else None
+        if token is not None and (token.kind == "integer" or token.value[0] is not None):
+            sections.append({"title": section.title, "total": investment_tables.signed(token), "text": token.text, "rows": list(section.row_ids)})
+    total = summary.holdings_total
+    flags = {"rows": [flag for _, _, flag in out], "holdings_total": investment_tables.value_of(total, periods) if total is not None else None,
+             "accrued_interest": summary.accrued_value, "block": block, "sections": sections, "claimed": sorted(claimed)}
+    return (header.model_copy(update=updates) if updates else header, [model for model, _, _ in out], [refs for _, refs, _ in out], references, flags, notes, guesses)
+
+
+def holding_range(quantity, price, places, minor, per_100):
+    """FR-182 (a)'s range for a value, rounded outward to the minor unit: (low, high), `minor` the currency's minor unit (G16)."""
+    half = Decimal(1).scaleb(-places) / 2
+    scale = Decimal(100) if per_100 else Decimal(1)
+    low, high = quantity * (price - half) / scale - minor / 2, quantity * (price + half) / scale + minor / 2
+    return min(low, high).quantize(minor, rounding=ROUND_FLOOR), max(low, high).quantize(minor, rounding=ROUND_CEILING)
+
+
+def holding_checks(record, holdings, issues, currency, total, flags):
+    """FR-189's checks on an engine-read statement's copied holdings (plan P7.2): C1 per holding printing quantity, price and value (quantity x price lies within what
+    the printed price's rounding allows, per share, or per 100 for a row priced that way or a bond, CD or Treasury) and C2 against the printed holdings total (cash printed
+    apart left out). `holdings` is (index among the model's rows, the stored holding, its flags, the model's row) per holding. Each check that holds adds one to
+    `cross_checks`; one that fails is an issue."""
+    exponent = EXPONENTS.get(currency, 2) if currency else 2
+    minor = investment_tables.minor_of(currency)
+    for index, holding, flag, row in holdings:
+        if not flag["engine"]:
+            continue
+        quantity, price, value = (printed_number(text) for text in (row.quantity, row.price, row.amount))
+        if None in (quantity, price, value):
+            continue
+        places = len(re.search(r"\.(\d+)", row.price).group(1)) if re.search(r"\.(\d+)", row.price) else 0
+        per_100 = flag["per_100"] or holding["instrument_class"] in TERM_CLASSES
+        if investment_tables.within(quantity, price, places, value, minor, per_100) or (per_100 and investment_tables.within(quantity, price, places, value, minor, flag["per_100"])):
+            record["cross_checks"] += 1
+            continue
+        low, high = holding_range(quantity, price, places, minor, per_100)
+        issues.append(f"Holding {index} ({holding['name']}): quantity × price makes {low:,.{exponent}f} – {format_minor(int(high.scaleb(exponent)), currency)}, "
+                      f"but its value is {format_minor(int(value.scaleb(exponent)), currency)}.")
+    printed_total = flags.get("holdings_total")
+    held = [holding["value_minor"] for _, holding, flag, _ in holdings if not flag["cash_apart"]]
+    if printed_total is not None and held:
+        sums = total(held)
+        if sums is not None:
+            if Decimal(sums).scaleb(-exponent) == printed_total:
+                record["cross_checks"] += 1
+            else:
+                issues.append(f"Holdings add up to {format_minor(sums, currency)}, but the printed holdings total is {format_minor(int(printed_total.scaleb(exponent)), currency)}; "
+                              "a holding may be missing or misread.")
+
+
+def summary_checks(record, holdings, issues, currency, total, flags):
+    """C3: the account summary block's beginning value, money in and out and change in value make its ending value; C4: each section's holdings add up to its printed total,
+    a note when they don't, never an issue (plan P7.2)."""
+    exponent = EXPONENTS.get(currency, 2) if currency else 2
+
+    def money_of(amount):
+        return format_minor(int(Decimal(amount).scaleb(exponent)), currency)
+    block = flags.get("block")
+    if block is not None:
+        flows = sum(block["flows"], Decimal(0))
+        made = block["beginning"] + flows + block["change"]
+        if made == block["ending"]:
+            record["cross_checks"] += 1
+        else:
+            issues.append(f"The account summary doesn't add up: beginning value {money_of(block['beginning'])}, money in and out {money_of(flows)} and change in value "
+                          f"{money_of(block['change'])} make {money_of(made)}, but the ending value is {money_of(block['ending'])}.")
+    values = {flag["row"]: holding["value_minor"] for _, holding, flag, _ in holdings if flag["row"] is not None}
+    for section in flags.get("sections", []):
+        found = total([values.get(row) for row in section["rows"]]) if section["rows"] else None
+        if found is None:
+            continue
+        if Decimal(found).scaleb(-exponent) == section["total"]:
+            record["cross_checks"] += 1
+        else:
+            record.setdefault("notes", []).append(f"Total {section['title']} is printed as {section['text']}, "
+                                                  f"but its holdings add up to {Decimal(found).scaleb(-exponent):,.{exponent}f}.")
+
+
 # A pay stub's printed totals row, which may be lettered: "Total Earnings (A)", "Net Payment (A-B)".
 LETTERED = r"(?:\s*\([A-Z](?:\s*-\s*[A-Z])?\))?"
 TOTAL_LABEL = re.compile(r"(?:gross pay|net pay(?:ment)?|total (?:earnings|gross(?: pay)?|pay|taxes|deductions|employee deductions|employer contributions))"
@@ -2687,10 +2948,11 @@ def name_supported(name, evidence):
     return any(token in words or (len(token) >= 4 and token in joined) for token in normalize_name(name).split())
 
 
-def problems_in(output, lines, amount_field=None, side_lines=frozenset()):
+def problems_in(output, lines, amount_field=None, side_lines=frozenset(), trusted=frozenset()):
     """Deterministic checks as (field, message): citations exist verbatim, amounts are printed
     (or exactly summed) in their evidence, and names appear in theirs. side_lines: the ids of a receipt's lines printed indented
-    with no price (side_line_ids); a row of 0.00 citing only those prints no amount there and passes, for attach_side_lines to drop (FR-23)."""
+    with no price (side_line_ids); a row of 0.00 citing only those prints no amount there and passes, for attach_side_lines to drop (FR-23). trusted: summary amount
+    fields whose value the application replaces with the printed one (an investment statement's ending value, FR-187), so the model's isn't checked against its citation."""
     problems = []
 
     def check(path, evidence, amount=None, name=None, item_row=False):
@@ -2712,7 +2974,7 @@ def problems_in(output, lines, amount_field=None, side_lines=frozenset()):
     for name in type(output).model_fields:
         item = getattr(output, name)
         if isinstance(item, Value) and item.status == "proposed":
-            check(name, item.evidence, item.value if name in AMOUNTS else None, item.value if name in NAMES else None)
+            check(name, item.evidence, item.value if name in AMOUNTS and name not in trusted else None, item.value if name in NAMES else None)
             if name in ("invoice_marker", "invoice_number", "bill_to", "payment_status", "order_number") and not any(
                     item.value.strip().casefold() in cite.quote.casefold() for cite in item.evidence):
                 problems.append((name, "the invoice value is not printed in its cited evidence"))
@@ -2740,8 +3002,8 @@ def side_line_ids(lines):
     return frozenset(line.id for line in lines if (line.indent or 0) >= 1 and line_amount(line.text) is None)
 
 
-def verify(output, lines, amount_field=None, side_lines=frozenset()):
-    problems = problems_in(output, lines, amount_field, side_lines)
+def verify(output, lines, amount_field=None, side_lines=frozenset(), trusted=frozenset()):
+    problems = problems_in(output, lines, amount_field, side_lines, trusted)
     if problems:
         raise ValueError("Extraction failed validation: " + "; ".join(f"{path}: {message}" for path, message in problems[:8]) + ".")
     return output
@@ -2756,7 +3018,7 @@ def describe(exc):
     return "Extraction output failed validation: " + "; ".join(issues) + "."
 
 
-def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None, notes=None, table_context=None, receipt=False):
+def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None, notes=None, table_context=None, receipt=False, trusted=frozenset()):
     """One bounded call; one correction of this call only if validation fails.
 
     If the correction still fails only on identifying fields (DROPPABLE: names, dates, currency, account
@@ -2777,7 +3039,7 @@ def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None,
         output = None
         try:
             output = repair_quotes(schema.model_validate_json(raw), line_map, cell_lines)
-            problems = problems_in(output, line_map, amount_field, side_lines)
+            problems = problems_in(output, line_map, amount_field, side_lines, trusted)
             if problems and attempt and schema is PayLines and notes is not None and all(
                     path.startswith("lines.") and message == "the amount is not printed in its cited evidence" for path, message in problems):
                 repaired = []
@@ -2790,16 +3052,16 @@ def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None,
                             notes.append(f"Pay line {index} {label} amount was not supported by its cited text; correct it from the original stub.")
                     repaired.append(row.model_copy(update=changes) if changes else row)
                 output = output.model_copy(update={"lines": repaired})
-                return verify(output, line_map, amount_field, side_lines)
+                return verify(output, line_map, amount_field, side_lines, trusted)
             if problems and attempt and notes is not None and all(path in DROPPABLE for path, _ in problems):
                 for path, message in problems:
                     notes.append(f"{path.replace('_', ' ').capitalize()} was not used: {message}. Check it against the document.")
                 return output.model_copy(update={path: Value(value=None, status="missing", evidence=[]) for path, _ in problems})
-            return verify(output, line_map, amount_field, side_lines)
+            return verify(output, line_map, amount_field, side_lines, trusted)
         except (ValidationError, ValueError) as exc:
             message = describe(exc)
             if attempt and notes is not None and isinstance(exc, ValidationError):
-                dropped = without_invalid(schema, raw, exc, line_map, cell_lines, amount_field, side_lines)
+                dropped = without_invalid(schema, raw, exc, line_map, cell_lines, amount_field, side_lines, trusted)
                 if dropped is not None:
                     output, names = dropped
                     notes.extend(f"{name.replace('_', ' ').capitalize()} was not used: the reading of it was not valid. "
@@ -2807,7 +3069,7 @@ def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None,
                     return output
             if attempt or len(raw.encode()) > 128 * 1024:
                 # Only the fields document forms added failed: the answer without them, and a note (FR-14).
-                base = base_answer(schema, raw, line_map, amount_field, side_lines) if attempt and notes is not None else None
+                base = base_answer(schema, raw, line_map, amount_field, side_lines, trusted) if attempt and notes is not None else None
                 if base is not None:
                     if DETAILS_FAILED not in notes:
                         notes.append(DETAILS_FAILED)
@@ -2824,7 +3086,7 @@ def ask(config, work, schema, instruction, lines, max_tokens, amount_field=None,
                 "Keep every row, cite exact quotes, and use ambiguous or missing with null values instead of guessing."}])
 
 
-def without_invalid(schema, raw, exc, lines, cell_lines, amount_field, side_lines):
+def without_invalid(schema, raw, exc, lines, cell_lines, amount_field, side_lines, trusted=frozenset()):
     """(the answer with its invalid identifying fields made missing, their names) when only DROPPABLE summary fields
     broke the schema and the rest passes every check; otherwise None. Amounts and rows still fail."""
     names = {error["loc"][0] for error in exc.errors(include_input=False, include_url=False) if error["loc"]}
@@ -2837,7 +3099,7 @@ def without_invalid(schema, raw, exc, lines, cell_lines, amount_field, side_line
                                                                  for name in names}}), lines, cell_lines)
     except (ValidationError, ValueError, TypeError):
         return None
-    return None if problems_in(output, lines, amount_field, side_lines) else (output, sorted(names))
+    return None if problems_in(output, lines, amount_field, side_lines, trusted) else (output, sorted(names))
 
 
 def without(data, names):
@@ -2849,7 +3111,7 @@ def without(data, names):
     return data
 
 
-def base_answer(schema, raw, lines, amount_field, side_lines=frozenset()):
+def base_answer(schema, raw, lines, amount_field, side_lines=frozenset(), trusted=frozenset()):
     """The same answer with only the fields document forms added left out (NEW_FIELDS), when that passes every check;
     otherwise None, and the answer fails as before (FR-14)."""
     names = NEW_FIELDS.get(schema.__name__)
@@ -2859,7 +3121,7 @@ def base_answer(schema, raw, lines, amount_field, side_lines=frozenset()):
         output = repair_quotes(schema.model_validate(without(json.loads(raw), names)), lines)
     except (ValidationError, ValueError):
         return None
-    return None if problems_in(output, lines, amount_field, side_lines) else output
+    return None if problems_in(output, lines, amount_field, side_lines, trusted) else output
 
 
 def scrubbed(result):
@@ -3213,7 +3475,7 @@ def line_page(line_id):
 
 
 def normalize(kind, header, rows, currency, lines=None, details=True, receipt_kind=None, printed_columns=False, bill_kind=None, rebuild=None, engine_lines=None,
-              bill_fields=None, worked_out=None, due_now=None):
+              bill_fields=None, worked_out=None, due_now=None, holding_flags=None):
     """Deterministic Stage C. Returns (record, issues); amounts are exact integers in currency. lines: the transcription
     lines read, for checks of values cited outside the generic citation check (a pay amount's labels). details: False
     when the reading's new fields could not be read (FR-14), so none is stored. receipt_kind: the form a receipt was read with.
@@ -3222,7 +3484,8 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
     printed columns (finance/statement_tables.py), which replace the model's rows on their pages (specs/statement-accounts FR-20).
     engine_lines, bill_fields, worked_out: for a bill read from its printed columns, what anchor_bill decided beside each row, the summary fields the bill's
     form lacks, and the new charges it worked out when none are printed (specs/pdf-table-engine-bills); None for any other bill. due_now: the engine's
-    due-now line (anchor_bill), else None; a bill not read from its columns gets it from the lines its amounts cite (due_now_cited; FR-145)."""
+    due-now line (anchor_bill), else None; a bill not read from its columns gets it from the lines its amounts cite (due_now_cited; FR-145). holding_flags: for an
+    investment statement read from its printed columns, what anchor_holdings decided beside each row and the part's printed totals (FR-189); None for any other."""
     issues, record = [], {"document_type": kind, "currency": currency, "cross_checks": 0}
     line_text = {line.id: line.text for line in lines or []}
     fields = {name: getattr(header, name) for name in HEADERS[kind]}
@@ -3471,7 +3734,7 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
         if record["value_minor"] is not None and record["value_minor"] < 0:
             issues.append("The ending value is negative; an investment account's value can't be below zero.")
             record["value_minor"] = None
-        investment_rows(record, rows, money, issues, currency, total)
+        investment_rows(record, rows, money, issues, currency, total, holding_flags)
     elif kind == "investment_confirmation":
         record["investment_kind"] = printed_kind(f"{record.get('account_name') or ''} {record.get('institution') or ''}")
         confirmation_rows(record, rows, money, issues, currency)
@@ -4269,10 +4532,12 @@ def investment_price(text, money, label, currency):
     return money(text, label, magnitude=True), None
 
 
-def investment_rows(record, rows, money, issues, currency, total):
+def investment_rows(record, rows, money, issues, currency, total, holding_flags=None):
     """An investment statement's holdings and activity. Money was checked against its citations; quantities and rates are
-    kept only when printed in theirs. When every holding has a value, together they must reach the ending value."""
-    holdings, activity = [], []
+    kept only when printed in theirs. When every holding has a value, together they must reach the ending value (the engine's flags, when a statement was read from its
+    printed columns, add FR-189's other checks: `holding_checks`, `summary_checks`)."""
+    holdings, activity, kept = [], [], []
+    flags = holding_flags["rows"] if holding_flags else None
     for index, row in enumerate(rows, 1):
         name = " ".join(row.description.split())[:200]
         identifier = re.sub(r"\s", "", row.identifier or "").upper()[:20] or None
@@ -4293,6 +4558,8 @@ def investment_rows(record, rows, money, issues, currency, total):
                              "cost_basis_minor": money(row.cost_basis, f"Holding {index} cost basis", magnitude=True),
                              "rate_bp": percent_bp(rate, f"Holding {index} rate", issues), "maturity_date": iso_date(row.maturity_date),
                              "locator": locator(row.evidence)})
+            if flags is not None and index <= len(flags):
+                kept.append((index, holdings[-1], flags[index - 1], row))
             continue
         posted, amount = iso_date(row.date), money(row.amount, f"Activity {index} amount", magnitude=True)
         if posted is None or amount is None:
@@ -4303,13 +4570,25 @@ def investment_rows(record, rows, money, issues, currency, total):
                          "contribution_source": row.contribution_source if activity_type == "contribution" else None, "quantity": quantity,
                          "locator": locator(row.evidence)})
     record["holdings"], record["activity"] = holdings, activity
+    if holding_flags:
+        holding_checks(record, kept, issues, currency, total, holding_flags)
     held = total([holding["value_minor"] for holding in holdings]) if holdings else None
     if held is not None and record.get("value_minor") is not None:
+        terms = ["Holdings"]
+        accrued = holding_flags.get("accrued_interest") if holding_flags else None
+        if holding_flags and any(flag["cash_apart"] for _, _, flag, _ in kept):
+            terms.append("cash")
+        if accrued is not None:
+            terms.append("accrued interest")
+            held += int(accrued.scaleb(EXPONENTS.get(currency, 2) if currency else 2))
         if held == record["value_minor"]:
             record["cross_checks"] += 1
         else:
-            issues.append(f"Holdings add up to {format_minor(held, currency)}, but the ending value is {format_minor(record['value_minor'], currency)}; "
+            subject = terms[0] if len(terms) == 1 else f"{', '.join(terms[:-1])} and {terms[-1]}"
+            issues.append(f"{subject} add up to {format_minor(held, currency)}, but the ending value is {format_minor(record['value_minor'], currency)}; "
                           "a holding may be missing or misread.")
+    if holding_flags:
+        summary_checks(record, kept, issues, currency, total, holding_flags)
 
 
 def confirmation_rows(record, rows, money, issues, currency):
@@ -4801,13 +5080,14 @@ class ExtractionService:
         with self.store.connection() as db:
             return [dict(row) for row in db.execute("SELECT id,status,document_type,created_at,error FROM extraction_runs WHERE parse_run_id=? ORDER BY created_at DESC", (parse_run_id,))]
 
-    def extract(self, config, work, lines, notes, classification=None, tables=(), requested_kind=None, suppressed=False, on_invoice=None):
+    def extract(self, config, work, lines, notes, classification=None, tables=(), requested_kind=None, suppressed=False, on_invoice=None, trusted=frozenset()):
         """Classify and read summary fields from the whole document (its start and end if it is too long), then rows chunk by chunk.
         classification: already asked of these same lines. A receipt is read with its kind's form (receipt_kind; requested_kind:
         the kind this reading must use). A bill is read with its bill kind's form (bill_kind), and a rent bill whose form fails
         is read again with the general form (specs/bill-kinds "Errors"). suppressed: the bill engine took the reader's printed tables away from this
         reading, whether or not it found a charge table. on_invoice: called when the bill's summary reads as an invoice, it returns the tables the invoice's rows
-        are read with, from the item engine (FR-168, P7.1); with none, an invoice raises InvoiceBill (a bill part with no text page can't be suppressed). Returns (classification, header, rows, identity,
+        are read with, from the item engine (FR-168, P7.1); with none, an invoice raises InvoiceBill (a bill part with no text page can't be suppressed). trusted: summary
+        amount fields the application replaces with the printed ones, which `ask` doesn't check against their citations (FR-187). Returns (classification, header, rows, identity,
         receipt or bill kind, or None)."""
         summary_lines, summary_context = table_summary(lines, tables, notes) if tables else (whole(lines, notes), None)
         classification = classification or ask(config, work, Classification, CLASSIFY, summary_lines, 1024, notes=notes,
@@ -4821,15 +5101,16 @@ class ExtractionService:
         if chosen == "rent":
             before = len(notes)
             try:
-                return (classification, *self.read_form(config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed, on_invoice), chosen)
+                return (classification, *self.read_form(config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed, on_invoice, trusted),
+                        chosen)
             except ValueError as exc:
                 # The rent form failed after its correction: never lost, read as a general bill with a note (review).
                 del notes[before:]
                 notes.append("Read as a general bill: " + str(exc).removesuffix(" Nothing from this document was published."))
                 chosen = "general"
-        return (classification, *self.read_form(config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed, on_invoice), chosen)
+        return (classification, *self.read_form(config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed, on_invoice, trusted), chosen)
 
-    def read_form(self, config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed=False, on_invoice=None):
+    def read_form(self, config, work, lines, notes, tables, kind, chosen, summary_lines, summary_context, suppressed=False, on_invoice=None, trusted=frozenset()):
         """(header, rows, identity) of one document read with the form for its kind (chosen: its receipt or bill kind). on_invoice: see `extract`."""
         known = ""
         if kind in ("paystub", "employment_document"):
@@ -4845,12 +5126,12 @@ class ExtractionService:
         forms, labels = (BILL_FORMS, BILL_KIND_LABELS) if kind == "bill" else (RECEIPT_FORMS, KIND_LABELS)
         header = ask(config, work, forms.get(chosen) or HEADER_MODELS[kind], f"Extract the {LABELS[kind]} summary fields in the schema. "
                      f"The lines are {scope}; rows are extracted separately.{labels.get(chosen, '')} " + known, summary_lines,
-                     4096 if kind == "bill" else 2048, notes=notes, table_context=summary_context)
+                     4096 if kind == "bill" else 2048, notes=notes, table_context=summary_context, trusted=trusted)
         if kind == "bill" and suppressed and invoice_header(header):
             if on_invoice is None:
                 raise InvoiceBill()  # A bill part with no item engine to hand: the part is read again with the printed tables.
             tables = on_invoice()  # FR-168: the invoice's rows are read from the item engine's tables; the summary was asked once and is not asked again.
-        engine_tables = {table.id for table in tables if getattr(table, "source", None) in ("bill_engine", "item_engine")}
+        engine_tables = {table.id for table in tables if getattr(table, "source", None) in ("bill_engine", "item_engine", "holding_engine")}
         identity = None
         if kind == "receipt":
             identity = self.identify(config, work, summary_lines)
@@ -4914,7 +5195,10 @@ class ExtractionService:
                 direction += (" For invoices, include goods and service lines, shipping, tax and discounts once each. "
                               "amount is the extended line total, never the unit price. Copy quantity and unit_price when printed. "
                               "Exclude invoice totals, subtotals, payments, deposits and balance due from charge rows.")
-            for part in (paystub_chunks(lines, tables, split_covered=kind == "paystub" or bool(engine_tables)) if tables else chunks(lines)):
+            # An investment statement's rows are asked in one question per size limit, not one per run of covered lines (C-model-calls); what the engine's cells decide is
+            # copied by `anchor_holdings`, which also checks every amount of a row the cells don't decide.
+            split = kind == "paystub" or bool(engine_tables) and kind != "investment_statement"
+            for part in (paystub_chunks(lines, tables, split_covered=split) if tables else chunks(lines)):
                 work.check()
                 context = paystub_table_context(tables, part)
                 classified_cells = kind == "paystub" and bool(context)
@@ -4928,8 +5212,11 @@ class ExtractionService:
                                  "category. Never list totals such as gross pay, net pay, total deductions or total taxes. "
                                  "Do not return money values; the application copies them from the cited reported table cells. "
                                  "hours and rate: an earning row's printed hours and hourly rate, or null. "
-                                 if classified_cells else direction + (" The application copies each amount, quantity and unit price from the cited reported "
-                                                                       "table cells; cite the row's first line; classify it. " if copied_cells else ""))
+                                 if classified_cells else direction + (
+                                     " The application copies each holding's value, quantity, price and cost basis from the cited reported table cells; cite the "
+                                     "holding's row (its first line); classify it. " if copied_cells and kind == "investment_statement" else
+                                     " The application copies each amount, quantity and unit price from the cited reported "
+                                     "table cells; cite the row's first line; classify it. " if copied_cells else ""))
                 answer = ask(config, work, answer_schema, f"List every {row_label} printed in these lines of a {LABELS[kind]}, in order, "
                                         f"one entry per printed row; repeated identical rows are separate entries. Do not skip rows.{row_direction} "
                                         + ("The reported_tables include stable row and cell IDs and repeat their headings; "
@@ -5128,7 +5415,7 @@ class ExtractionService:
     def publish(self, run, parse, kind, header, rows, lines, home_currency, notes, classification, description=None, decision=None, identity=None,
                 category=None, recurrence=None, item_categories=None, rewards=None, segment=0, cell_references=None, summary_references=None,
                 receipt_kind=None, kind_change=False, printed_columns=False, evidence=None, engine_notes=None, guesses=None, engine_lines=None,
-                bill_fields=None, worked_out=None, due_now=None, dining=None, item_engine=False):
+                bill_fields=None, worked_out=None, due_now=None, dining=None, item_engine=False, holding_flags=None):
         record_notes = []
         if DETAILS_FAILED in notes:  # One of its new fields failed: none of them is kept, in the summary or the rows (FR-14).
             header, rows = plain(header), [plain(row) for row in rows]
@@ -5169,7 +5456,8 @@ class ExtractionService:
                 notes.append(REBUILD_FAILED)
         record, issues = normalize(kind, header, rows, currency, lines, details=DETAILS_FAILED not in notes,
                                    receipt_kind=receipt_kind if kind == "receipt" else None, printed_columns=printed_columns,
-                                   bill_kind=receipt_kind if kind == "bill" else None, rebuild=rebuild, engine_lines=engine_lines, bill_fields=bill_fields, worked_out=worked_out, due_now=due_now)
+                                   bill_kind=receipt_kind if kind == "bill" else None, rebuild=rebuild, engine_lines=engine_lines, bill_fields=bill_fields, worked_out=worked_out, due_now=due_now,
+                                   holding_flags=holding_flags)
         record_notes += record.pop("notes", [])
         record_notes += [note for note in engine_notes or [] if note not in record_notes]  # The pay or bill engine's guesses and page notes.
         if kind == "bill" and engine_notes and record.get("details") is not None:  # A bill keeps them with its own details, after its lines' notes (plan P7.6).
@@ -5248,9 +5536,9 @@ class ExtractionService:
         if record_notes:
             record["notes"] = record_notes
             # Kept with the record, which stores its details but not its notes (P19). A receipt read by the item engine keeps them in its kind's details (G6).
-            if kind in ("bank_statement", "credit_card_statement", "paystub") or kind == "receipt" and item_engine:
+            if kind in ("bank_statement", "credit_card_statement", "paystub", "investment_statement") or kind == "receipt" and item_engine:
                 record.setdefault("details", {})["notes"] = record_notes
-        if guesses and (kind == "paystub" or kind == "bill" and record.get("details") is not None or kind == "receipt" and item_engine):  # FR-74: every guess, by kind.
+        if guesses and (kind in ("paystub", "investment_statement") or kind == "bill" and record.get("details") is not None or kind == "receipt" and item_engine):  # FR-74: every guess, by kind.
             record.setdefault("details", {})["guesses"] = guesses
         # Exception-based review: a record counts on its own only when every automatic check passed.
         status = "needs_review" if issues else "verified"
@@ -5338,6 +5626,14 @@ class ExtractionService:
                     except Exception as exc:
                         log_failure(log, "item table read", exc, run=run_id)
                         items = ITEMS_FAILED
+                holdings = None
+                if classification.document_type == "investment_statement" and hasattr(evidence, "pages") and any(page.method == "embedded_text" and page.layout is not None
+                                                                                                                  for page in evidence.pages):
+                    try:  # The holding engine reads the whole file once; any failure reads every part like a scanned statement with a note (FR-191).
+                        holdings = investment_tables.read(evidence, item_currency(lines, home_currency))
+                    except Exception as exc:
+                        log_failure(log, "holding table read", exc, run=run_id)
+                        holdings = HOLDINGS_FAILED
                 # A file holding several receipts or pay stubs is read one at a time; anything else stays one document.
                 parts, split_notes, pay_notes, changed, reasons, invoice_keys = [(0, len(lines))], [], [], False, {}, False
                 if classification.document_type == "receipt":
@@ -5360,11 +5656,11 @@ class ExtractionService:
                     requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
                                                      [part_notes for _, part_notes in kinds] or [notes])
                     readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
-                                           items=items, home_currency=home_currency)
+                                           items=items, holdings=holdings, home_currency=home_currency)
                                 for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
                     if not readings:
                         readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
-                                       items=items, home_currency=home_currency)]
+                                       items=items, holdings=holdings, home_currency=home_currency)]
                     elif classification.document_type == "bill" and len(readings) > 1:
                         invoices = [invoice_header(reading["header"]) for reading in readings]
                         if any(invoices) and not all(invoices):
@@ -5450,13 +5746,14 @@ class ExtractionService:
         return found
 
     def read(self, config, work, run_id, evidence, lines, decision, notes, classification=None, requested_kind=None, *, pay=None, bill=None, items=None,
-             home_currency=None):
+             holdings=None, home_currency=None):
         """Every model question for one document, or one receipt of a file holding several; nothing is published here.
         requested_kind: the receipt kind this reading must use (a kind change). pay: for a pay stub, what the pay engine read from the whole file
         (paystub_tables.read), or PAY_FAILED; this reading takes the part of it that lies in `lines`. None for any other document.
         bill: the same for a bill (bill_tables.read, or BILL_FAILED), which is None for a bill with no text page (a scan or a photo).
         items: the same for a receipt (receipt_tables.read, or ITEMS_FAILED), which is None for a receipt with no text page; this reading takes the part of it
-        that lies in `lines`, its whole-number columns judged by the part's printed currency, else home_currency (OD-9)."""
+        that lies in `lines`, its whole-number columns judged by the part's printed currency, else home_currency (OD-9). holdings: the same for an investment
+        statement (investment_tables.read, or HOLDINGS_FAILED), which is None for a statement with no text page."""
         # Incomplete or ambiguous native source coverage requires review even when
         # the typed extractor can resolve individual cells.
         engine = pay if pay is not None and pay is not PAY_FAILED else None
@@ -5470,8 +5767,13 @@ class ExtractionService:
         layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if items is not None else set()
         text_part = bool(layout_pages & {line_page(line_id) for line_id in ids})
         failed = items is ITEMS_FAILED and text_part
+        # P6.1: the holding engine's path for this part of an investment statement: a part with a holdings table is read from its columns; one with text pages and none is
+        # read with the model's values and a note per page; one with no text page (a scan, a photo) is read as before; a failed engine reads every part like a scan.
+        holding_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if holdings is not None else set()
+        holding_text = bool(holding_pages & {line_page(line_id) for line_id in ids})
+        holdings_failed = holdings is HOLDINGS_FAILED and holding_text
         record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else [ITEMS_FAILED_NOTE] if failed
-                                 else []), []
+                                 else [HOLDINGS_FAILED_NOTE] if holdings_failed else []), []
         reading_bill = bill if bill is not None and bill is not BILL_FAILED else None
         # P7.1: the bill engine's path for this part. A part with a charge table is read from its columns; one with text pages and none is read like a
         # photographed bill; one with no text page (a scan, a photo) is read as before.
@@ -5481,20 +5783,25 @@ class ExtractionService:
         reading_items = items if items is not None and items is not ITEMS_FAILED else None
         item_part = receipt_tables.for_lines(reading_items, ids, item_currency(lines, home_currency)) if reading_items is not None and text_part else None
         from_items = item_part is not None and bool(item_part.engine_pages)
+        reading_holdings = holdings if holdings is not None and holdings is not HOLDINGS_FAILED else None
+        holding_part = investment_tables.for_lines(reading_holdings, ids) if reading_holdings is not None and holding_text else None
+        from_holdings = holding_part is not None and bool(holding_part.engine_pages)
         layout_notes = (pay_layout_notes(evidence, engine or reading_bill, lines, None if engine else text_pages) if engine or bill_part is not None
                         else pay_layout_notes(evidence, item_part, lines, layout_pages) if item_part is not None
+                        else pay_layout_notes(evidence, holding_part, lines, holding_pages) if holding_part is not None
+                        else pay_layout_notes(evidence, SimpleNamespace(engine_pages=set(), line_pages=holding_pages), lines, holding_pages) if holdings_failed
                         else [issue.message for issue in evidence.issues if issue.code == "pdf_layout_review"])
         notes.extend(message for message in layout_notes if message not in notes)
         tables = reported_tables(evidence)
         part = None
         # The reader's printed tables are taken away, whether or not the engine found a charge or item table.
-        suppressed = bill is BILL_FAILED or bill_part is not None or failed or item_part is not None
+        suppressed = bill is BILL_FAILED or bill_part is not None or failed or item_part is not None or holdings_failed or holding_part is not None
         if engine:
             part = paystub_tables.for_lines(engine, ids)
             tables = pay_tables_of(tables, engine, part, ids)
         elif pay is PAY_FAILED or suppressed:
             tables = (bill_tables_of(tables, bill_part, ids) if from_columns else items_tables_of(tables, item_part, ids) if from_items
-                      else without_printed_tables(tables))
+                      else holdings_tables_of(tables, holding_part, ids) if from_holdings else without_printed_tables(tables))
         invoice_read = False  # The summary read as an invoice and the item engine's part took the lines (P7.1).
 
         def on_invoice():
@@ -5522,14 +5829,20 @@ class ExtractionService:
             return tables
 
         try:
+            # FR-187: the ending value an engine-read statement records is the printed one, so the model's isn't checked against its citation.
+            trusted = frozenset({"ending_value"}) if holding_part is not None and holding_part.summary.ending is not None else frozenset()
             classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, tables, requested_kind, suppressed,
-                                                                         on_invoice if invoice_items is not None else None)
+                                                                         on_invoice if invoice_items is not None else None, trusted)
         except InvoiceBill:  # D5: a bill part with no text page; the engine's work is thrown away, and the part is read again as today (one more summary question).
             bill_part = from_columns = None
             record_notes = [note for note in record_notes if note != BILL_FAILED_NOTE]
             notes.extend(issue.message for issue in evidence.issues if issue.code == "pdf_layout_review" and issue.message not in notes)
             classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, reported_tables(evidence), requested_kind)
             tables = reported_tables(evidence)
+        if holding_part is not None and classification.document_type == "investment_statement" and header is not None:
+            # FR-183: of the tables that add up and have no quantity x price column, the one the model's holdings cite is the holdings (no guess); the choice is made again here.
+            holding_part = investment_tables.choose(holding_part, {cite.line_id for row in rows if row.row_type == "holding" for cite in row.evidence})
+            from_holdings = bool(holding_part.engine_pages)
         # A bank or card statement PDF has its rows rebuilt from the printed columns (FR-16). The pages that get rows are not asked
         # about again (missed_rows) or anchored; any other page keeps the model's reading (FR-23).
         rebuilt, rebuild_failed = set(), False
@@ -5542,6 +5855,7 @@ class ExtractionService:
                 rebuild_failed = True
                 notes.append(REBUILD_FAILED)
         cell_references, summary_references, bill_fields, engine_lines, worked_out, due_now, item_lines = [], {}, {}, None, None, None, []
+        holding_flags = None
         # A pay stub with no validated table (a photo, a scan, a text PDF with no rebuilt table) is read like flat text:
         # the column checks run instead of cell anchoring (docs/money.md "Money in and paystubs").
         printed_columns = classification.document_type == "paystub" and not tables
@@ -5581,7 +5895,11 @@ class ExtractionService:
             record_notes += [note for note in item_notes if note not in record_notes]
             guesses = item_guesses
             engine_lines = item_lines if invoice_read else None  # An invoice's lines are a bill's: `bill_lines` reads what the printed row decided (P7.3).
-        elif tables and header is not None:
+        elif from_holdings and classification.document_type == "investment_statement" and header is not None:
+            header, rows, cell_references, summary_references, holding_flags, holding_notes, holding_guesses = anchor_holdings(header, rows, holding_part, evidence, lines)
+            record_notes += [note for note in holding_notes if note not in record_notes]
+            guesses = holding_guesses
+        elif tables and header is not None and classification.document_type != "investment_statement":  # FR-190, OD-1: never the reader's printed grid for holdings.
             from .native_values import anchor_rows, anchor_summary
             header, summary_references = anchor_summary(header, tables, notes)
             if rebuilt:  # The model's rows on a rebuilt page decide nothing (FR-20), so nothing is anchored or counted there.
@@ -5658,12 +5976,18 @@ class ExtractionService:
             record_notes += [note for note in (*item_part.notes, *bill_unplaced_notes(item_part),
                                                *[NO_ITEM_TABLE.format(page=page) for page in item_part.reading.pages_without_tables]) if note not in record_notes]
             guesses = [*(asdict(guess) for guess in item_part.guesses), *guesses]
+        if holding_part is not None and classification.document_type == "investment_statement":  # What the holding engine says beside the cells (plan P6.4).
+            claimed = set((holding_flags or {}).get("claimed", ()))  # A line a kept holding cites because its value is printed there is no unplaced line.
+            unplaced = [line for line in holding_part.reading.unplaced if holding_part.lines_of.get(line.line_id, line.line_id) not in claimed]
+            record_notes += [note for note in (*holding_part.notes, *bill_unplaced_notes(SimpleNamespace(reading=SimpleNamespace(unplaced=unplaced))),
+                                               *[NO_HOLDING_TABLE.format(page=page) for page in holding_part.reading.pages_without_tables]) if note not in record_notes]
+            guesses = [*(asdict(guess) for guess in holding_part.guesses), *guesses]
         return {"classification": classification, "header": header, "rows": rows, "identity": identity, "receipt_kind": kind, "description": description,
                 "record_notes": record_notes, "guesses": guesses, "bill_fields": bill_fields, "engine_lines": engine_lines, "worked_out": worked_out,
                 "due_now": due_now, "category": category, "recurrence": recurrence, "item_categories": item_categories, "rewards": rewards,
                 "terms": terms, "term_notes": term_notes, "decision": checks, "notes": notes,
                 "cell_references": cell_references, "summary_references": summary_references, "printed_columns": printed_columns, "item_lines": item_lines,
-                "item_engine": classification.document_type == "receipt" and (failed or item_part is not None),
+                "item_engine": classification.document_type == "receipt" and (failed or item_part is not None), "holding_flags": holding_flags,
                 "evidence": evidence if statement_pdf and not rebuild_failed else None}
 
     def record(self, run, parse, reading, lines, home_currency, segment=0, split=False):
@@ -5714,7 +6038,7 @@ class ExtractionService:
                                                              reading.get("receipt_kind"), reading.get("kind_change", False),
                                                              reading.get("printed_columns", False), reading.get("evidence"),
                                                              engine_notes, reading.get("guesses"), item_lines if classification.document_type == "receipt" else reading.get("engine_lines"), reading.get("bill_fields"), reading.get("worked_out"),
-                                                             reading.get("due_now"), dining, reading.get("item_engine", False))
+                                                             reading.get("due_now"), dining, reading.get("item_engine", False), reading.get("holding_flags"))
         return scrubbed(result), publication
 
     # Several receipts in one file ------------------------------------------------

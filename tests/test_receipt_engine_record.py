@@ -327,7 +327,7 @@ def expect_groc(run, shares=True):
 def test_sc146_every_amount_is_its_printed_cell_although_the_model_was_wrong_everywhere(pdf_store, local_model):
     run, before = groc(pdf_store, local_model)
     expect_groc(run)
-    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v59-receipt-engine" != V58
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v60-investment-engine" != V58
     assert run.guesses == []
     no_grid(run)
     planned_questions(run, "GroceryItems")
@@ -733,9 +733,9 @@ def test_sc164_step3_no_migration_file_was_added():
     from pathlib import Path
     folder = Path(extraction.__file__).resolve().parent.parent / "library" / "migrations"
     names = sorted(path.name for path in folder.iterdir() if path.suffix == ".sql")
-    # The listing at START_HEAD, 001 to 084 exactly (names and order), then at most the one file pdf-table-engine-investments adds (OD-4, FR-188): nothing else.
+    # The listing at START_HEAD, 001 to 084 exactly (names and order), then exactly the one file pdf-table-engine-investments adds (OD-4, FR-188, SC-184): nothing else.
     assert (len(names[:84]), names[83]) == (84, "084_donation_screenshot.sql") and [int(name[:3]) for name in names[:84]] == list(range(1, 85))
-    assert names[84:] in ([], ["085_investment_printed_price.sql"])
+    assert names[84:] == ["085_investment_printed_price.sql"]
 
 
 # === SC-165: determinism =====================================================================================================
