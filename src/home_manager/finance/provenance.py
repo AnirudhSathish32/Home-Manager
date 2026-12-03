@@ -46,6 +46,41 @@ def verification_of(row):
     return "confirmed"
 
 
+# An investment statement's evidence fields: a holding's four copied numbers and the account's ending value ("value"; docs/documents.md).
+HOLDING_FIELDS = ("value", "quantity", "price", "cost_basis")
+
+
+def investment_part(run, value):
+    """(result part, its holding entries by holding id) of the run that read an investment value: for a file split into accounts, the part whose
+    publication entry is this value (an account's value row) or this value's account (a holding's), else the whole result (FR-192, plan P8)."""
+    result = json.loads(run["result_json"]) if run is not None and run["result_json"] else {}
+    segments = result.get("segments")
+    if segments:
+        entries = (json.loads(run["publication_json"] or "null") or {}).get("segments") or []
+        for entry, part in zip(entries, segments):
+            if (entry.get("id") == value["id"]) if value["holding_id"] is None else (entry.get("account_id") == value["account_id"]):
+                result = part
+                break
+    holdings = ((result.get("normalized") or {}).get("holdings")) or []
+    return result, {entry["holding_id"]: entry for entry in holdings if entry.get("holding_id") is not None}
+
+
+def statement_value_of(db, holding_id):
+    """The newest statement value row of a holding that a reading wrote: where its evidence is (never a hand-entered or quoted value)."""
+    return db.execute("SELECT * FROM investment_valuations WHERE holding_id=? AND source='statement' AND extraction_run_id IS NOT NULL "
+                      "ORDER BY as_of DESC,id DESC LIMIT 1", (holding_id,)).fetchone()
+
+
+def _holding_evidence(entry, field, found):
+    """A holding's cited lines (its row and joined lines, in order) and the printed cell of one of its numbers."""
+    locator = entry.get("locator") or {}
+    lines = list(locator.get("line_ids") or [])
+    found["document"].update(lines=lines, quote=next((quote for quote in locator.get("quotes") or [] if quote), None), page=page_of(lines[0]) if lines else None)
+    cell = (locator.get("cells") or {}).get(field) if field in HOLDING_FIELDS else None
+    if cell:
+        found["document"]["cells"] = [cell]
+
+
 def _extraction(db, row, record_type, record_id, field):
     """The model, run, cited lines, quote and the independent check's view of one extracted value."""
     run_id = row["extraction_run_id"] if "extraction_run_id" in row.keys() else None
@@ -55,7 +90,11 @@ def _extraction(db, row, record_type, record_id, field):
         model = db.execute("SELECT model_id FROM model_identities WHERE fingerprint=?", (run["model_identity"],)).fetchone() if run["model_identity"] else None
         found["model"] = {"id": model["model_id"] if model else None, "run": run["id"], "at": run["updated_at"]}
     result = json.loads(run["result_json"]) if run is not None and run["result_json"] else {}
-    header = (result.get("header") or {}).get(field) if field else None
+    holdings, ending = {}, record_type == "investment_valuation" and row["holding_id"] is None
+    if record_type == "investment_valuation":  # The part of a split file this value came from; an account's field "value" is that part's ending value (plan P8).
+        result, holdings = investment_part(run, row)
+        field = field or "value"
+    header = (result.get("header") or {}).get("ending_value" if ending and field == "value" else field) if field else None
     cites = header.get("evidence", []) if isinstance(header, dict) else []
     locator, link_document = {}, None
     if not cites:  # The record's own citations (its evidence link), when the field has none of its own.
@@ -70,9 +109,13 @@ def _extraction(db, row, record_type, record_id, field):
     found["document"] = {"id": document_id, "lines": lines, "quote": next((cite["quote"] for cite in cites if cite.get("quote")), None),
                          "page": page_of(lines[0]) if lines else None}
     cells = result.get("summary_cell_evidence", {})
-    cell = cells.get(field) or cells.get({"total": "invoice_total", "amount_due": "balance_due"}.get(field))
+    cell = cells.get(field) or cells.get({"total": "invoice_total", "amount_due": "balance_due", "value": "ending_value"}.get(field))
     if cell:
         found["document"]["cells"] = [cell]
+    if record_type == "investment_valuation" and not ending:  # A holding's value row cites its entry in the part's holdings, never the account's ending value.
+        found["document"].pop("cells", None)
+        if row["holding_id"] in holdings:
+            _holding_evidence(holdings[row["holding_id"]], field, found)
     if locator.get("rebuilt"):  # A row rebuilt from a statement's printed columns: its page, and the words (or table cells) to highlight (docs/documents.md "Statement rows from the printed columns").
         found["document"]["page"] = locator.get("page") or found["document"]["page"]
         found["document"]["cells"] = locator.get("word_ids") or locator.get("cell_ids") or []
@@ -116,7 +159,12 @@ def provenance_for(db, record_type, record_id, field=None):
     elif source == "quote":  # A market price times the units held (finance/prices.py).
         found.update(kind="rate")
     else:
-        found.update(kind="extracted", **_extraction(db, row, record_type, record_id, field))
+        source_row, source_type, source_id = row, record_type, record_id
+        if record_type == "holding":  # A holding's evidence is its newest statement value's (the run that wrote it); a quote or a hand entry has none.
+            value = statement_value_of(db, record_id)
+            if value is not None:
+                source_row, source_type, source_id = value, "investment_valuation", value["id"]
+        found.update(kind="extracted", **_extraction(db, source_row, source_type, source_id, field))
     corrections = db.execute("SELECT * FROM record_corrections WHERE record_type=? AND record_id=? AND (? IS NULL OR field=?) ORDER BY id",
                              ("tax_form_box" if record_type == "tax_form" else record_type, record_id, field, field)).fetchall()
     if corrections:

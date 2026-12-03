@@ -1032,19 +1032,30 @@ function doc2Links(record, type) {
 // Statement values, purchases and tax forms: receipt.js's record with this page's decision.
 async function doc2Other(state, target, publication) {
   let record, path, render;
+  // Find on an investment statement's ending value or one of its holdings: the provenance's cited words (and, for a holding, its printed lines), lit in the source (FR-192).
+  const findSource = async (url, label, withLines = false) => {
+    try {
+      const cited = (await api(url)).provenance.document || {};
+      const cells = (cited.cells || []).filter(cell => cell.source === "pdf_text");
+      const words = cells.flatMap(cell => citedTargets(cell, cell.word_ids?.length ? cell.word_ids : [cell.cell_id]));
+      const ids = withLines ? [...new Set([...(cited.lines || []), ...words])] : words.length ? words : cited.lines || [];
+      if (ids.length) state.viewer.highlight(ids);
+      else $("doc2-status").textContent = `No source line is cited for ${label}.`;
+    } catch (error) { notice(error, true); }
+  };
   if (publication.record_type === "asset") {
     const asset = (await api("/api/assets?include_archived=true")).find(row => row.id === publication.id);
     if (asset) { record = asset; path = `/api/assets/${asset.id}/review`; render = () => renderAssetRecord(target, publication); }
     else {
       record = await api(`/api/investments/valuations/by-asset/${publication.id}`).catch(() => null);
       path = record && `/api/investments/valuations/${record.id}/review`;
-      render = () => renderInvestmentRecord(target, publication, `/api/investments/valuations/by-asset/${publication.id}`);
+      render = () => renderInvestmentRecord(target, publication, `/api/investments/valuations/by-asset/${publication.id}`, findSource);
     }
   } else {
     const base = {investment_valuation: "/api/investments/valuations", investment_confirmation: "/api/investments/confirmations", tax_form: "/api/investments/tax-forms"}[publication.record_type];
     record = await api(`${base}/${publication.id}`).catch(() => null);
     path = `${base}/${publication.id}/review`;
-    render = {investment_valuation: () => renderInvestmentRecord(target, publication, `${base}/${publication.id}`),
+    render = {investment_valuation: () => renderInvestmentRecord(target, publication, `${base}/${publication.id}`, findSource),
               investment_confirmation: () => renderConfirmationRecord(target, publication), tax_form: () => renderTaxFormRecord(target, publication)}[publication.record_type];
   }
   if (doc2 !== state) return;
