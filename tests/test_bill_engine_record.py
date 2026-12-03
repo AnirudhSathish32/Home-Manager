@@ -246,7 +246,7 @@ def test_sc110_every_amount_quantity_and_rate_is_its_printed_cell_although_the_m
     run.stub_bill(bf.STUB_UTIL_WRONG, {**UTIL_FIELDS, **UTIL_WRONG_AMOUNTS})
     run.extract()
     expect_util(run)
-    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v59-receipt-engine" != V39
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v60-investment-engine" != V39
     no_grid(run)
     planned_questions(run)
     finished(run, before)
@@ -871,7 +871,7 @@ def test_sc121_no_migration_is_added_by_this_feature():
     082_donation_from_review (specs/donate-from-viewer) and 083_added_lines (specs/add-missed-line): the bill engine itself added none."""
     names = sorted(path.name for path in (Path(home_manager.library.__file__).parent / "migrations").iterdir() if path.suffix == ".sql")
     # pdf-table-engine-investments adds exactly one later file, 085_investment_printed_price.sql (OD-4, FR-188); 001 to 084 stay as they were, and nothing else follows.
-    assert names[84:] in ([], ["085_investment_printed_price.sql"])
+    assert names[84:] == ["085_investment_printed_price.sql"]
     first = names[:84]
     assert len(first) == 84 and first[0].startswith("001_") and first[79] == "080_split_merged_documents.sql" and first[80] == "081_dining_receipts.sql" \
         and first[81] == "082_donation_from_review.sql" and first[82] == "083_added_lines.sql" and first[-1] == "084_donation_screenshot.sql"
