@@ -327,7 +327,8 @@ isn't recognized becomes `other` (or a brokerage account), and you can rename or
   maturity dates, principal. The ticker or CUSIP is in `identifier`.
 - **`investment_valuations`:** **append-only values over time**. A row with no holding is the whole account. There is
   one row per account, holding and date. Each row records its source (manual, statement or quote), its document, and
-  its review status.
+  its review status. A statement holding's value row also keeps the price as printed (`price_text`, migration 085) when
+  it has more than two decimals; its stored price is that rounded half up. Rows written before it have none.
 - **`investment_events`:** append-only activity: contributions (employee, employer or personal), withdrawals,
   dividends, interest, fees, buys, sells, maturities and rollovers. Each can link to the bank transaction or pay stub
   line it came from.
@@ -353,8 +354,27 @@ What is kept, and how it's checked:
 - When every holding has a value, the holdings must add up to the ending value. This is the statement's cross-check,
   and any difference is listed on the value in Review.
 
+**A text PDF's holdings come from its printed columns.** When the statement has a text page, the holding engine reads the holdings table, and every holding's
+value, quantity, price and cost basis is copied from its cell, never the model's number
+([documents](documents.md#investment-holdings-from-the-printed-columns)); the model still names each holding (description, ticker, class, rate, maturity) and
+answers the activity rows and the account summary. The printed ending value replaces the model's when the page prints one. A price printed with more than two decimals is kept
+as printed (`price_text`) and its stored price is that rounded half up, whichever way the statement was read. What is checked, counted as `cross_checks` and shown with the value:
+- **C1**, each holding that prints quantity, price and value: quantity × price lies within the price's rounding (per 100 for a bond, a Treasury or a CD), else the issue
+  "Holding N (name): quantity × price makes X – Y, but its value is V.".
+- **C2**, the holdings add up to a printed holdings total and, with cash printed apart and accrued interest, to the ending value, else the issue "Holdings add up to X, but
+  the ending value is Y; a holding may be missing or misread." (and its total-line twin).
+- **C3**, a printed account summary: beginning value plus money in and out plus the change in value is the ending value, else the issue "The account summary doesn't add up: …".
+- **C4**, a section's printed total equals its holdings (a record note, never an issue), and, for a file of several accounts, each account's value on the household page
+  matches (one more check each).
+Cash printed only in the summary (a sweep balance with no row) is recorded as a cash holding when it is what makes the ending value. Printed lines that no column took,
+and holdings the model named that no printed row holds, are notes, not issues. A file that prints two or more account numbers is split into one statement per account
+([documents](documents.md#investment-holdings-from-the-printed-columns), "Several accounts in one file"). A scanned or photographed statement, a text page with no holdings table
+and a failed engine read as before, with a note. Eval answers for investment statements exist for synthetic files only ([evals](evals.md#the-two-table-readers)).
+
 On publishing:
-- Holdings are matched from one statement to the next by ticker or CUSIP, otherwise by name.
+- Holdings are matched from one statement to the next by ticker or CUSIP, otherwise by name. When a later reading prints or drops the ticker of a holding a
+  statement already listed under its name (or the reverse), the holding keeps its id, corrections, lots and history and only its key moves; a hand-entered holding, a
+  confirmation's and a name shared by two candidates never move ([money](money.md#corrections), "Holdings").
 - Each holding gets a value for the statement date.
 - Activity entries become events. An entry that another statement already recorded (overlapping periods) is not added
   twice.

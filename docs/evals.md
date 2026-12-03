@@ -110,7 +110,7 @@ in `tests/test_layout_consumers.py`. No configured-model or private-corpus accur
   retries, so first-try validity is measured.
 - **Two suites** (`evals/`, flat layout):
   - **Documents suite** (`python -m evals.run`): whole documents end to end through the real pipeline. It runs on the
-    64-case synthetic corpus (`evals/synthetic.py`) or on the private corpus. Its `return` cases (a return and an
+    68-case synthetic corpus (`evals/synthetic.py`) or on the private corpus. Its `return` cases (a return and an
     exchange printed without minus signs) have negative answers, so they measure `return_marker`, `returned` and the
     sign rules ([money](money.md#returns)). Task-suite cases built from printed amounts leave them out. Its two bills (a
     family phone plan read per line with a past-due balance, and rent with water and trash) measure the provider, dates,
@@ -173,7 +173,7 @@ The report names a winner, or says that no model passes the gate.
 
 ## The two table readers
 
-Text-PDF bank and card statements, pay stubs, bills, receipts and invoices are read from their printed columns. For statements the app has two readers: the **old
+Text-PDF bank and card statements, pay stubs, bills, receipts, invoices and investment statements are read from their printed columns. For statements the app has two readers: the **old
 reader** (the heading-first `finance/statement_rows.py rebuild`, built on `pdf_import.analyze_legacy`) and the **table
 engine** (`documents/table_engine.py` with `finance/statement_tables.py`, [documents](documents.md#statement-rows-from-the-printed-columns)).
 The documents suite compares them (`evals/run.py table_readers`, `evals/graders.py table_reader`), so the old one can be
@@ -333,6 +333,44 @@ Record uses ([documents](documents.md#receipt-and-invoice-lines-from-the-printed
   the guesses by kind, and `N invoices: pages …` for an invoice file, never text, amounts, dates or digits. The `bill` mode does the same for a bill, the `paystub` mode for
   a pay stub and the default for a statement. Read `exact_share`, `checks_share`, `files_split`, `split_right`, `to_review` and the `guesses` counts to see which receipts
   read badly ([open work](open-work.md#pdf-table-engine)). Real-receipt accuracy is not measured yet, and the diagnose output also says how many of your receipts are text PDFs.
+
+**Investment statements.** Text-PDF investment statements have one reader too, the holding **engine** (`finance/investment_tables.read`,
+[documents](documents.md#investment-holdings-from-the-printed-columns)), so the investment counts (`evals/run.py investment_table_readers`,
+`evals/graders.py investment_table_reader`; no model, no network) measure it alone. Unlike the other kinds this one is **synthetic only**: the answers format accepts
+the type `investment_statement` (`core/answers.py`), but a donation offers no investment statement (`documents/donations.py RECORD_DOCUMENT_TYPES` is unchanged), so the
+donated corpus holds none and real-statement accuracy stays unmeasured ([open work](open-work.md#pdf-table-engine)).
+
+- **What is counted.** Every native-PDF investment statement file that has a text page and whose holdings the answers confirm complete. Photographed and scanned
+  statements are not counted. The engine reads the saved reading as Record does: `read` on the file, `account_parts` to split it, `for_lines` on each part's own lines.
+  What it placed of each account is each holding row's value (minor units as printed), its printed quantity text, whether quantity × price agrees with the value within the
+  price's rounding, and any cash printed apart as one more holding. An answer holding is matched to the first placed holding with the same value and, when the answer gives
+  a quantity, the same printed quantity, because the answer's description is the model's, not the printed label.
+- **Counts**, in `results.jsonl` and `summary.json` as `investment_tables: {engine}` (the only key): `documents` (statement files), `holdings` (the answers' holdings),
+  `exact` (placed with the right value and, where answered, quantity), `left_out` (answer holdings the engine placed nowhere right), `checkable` and `checks_held` (accounts
+  whose answers give an ending value, and of those the ones whose every holding was placed and whose placed values plus the engine's accrued interest equal it: C2),
+  `products_held` (exact holdings whose printed quantity, price and value agree: C1), `with_issues` (files the records put in To check; the pipeline's own review status),
+  `unplaced` (printed lines the engine found no column for), `failed` (the engine raised), and the split: `files_split` (files that hold several accounts, by the answers, or
+  that the rule cut into several) and `split_right` (of those, files cut into exactly the answer's accounts, each part's ending value the account's), with `exact_share` and
+  `checks_share`. Fewer than 3 files are suppressed like any other cell. **report.md** shows the engine's row in a table of its own.
+- **Split files.** A file holding several accounts is graded per account, in order, against the case's `stubs` (one answer file per account in `stubs.json`); a count of
+  records that differs from the answer's is a split miss.
+- **Guess counts.** The holding engine's guesses (`value_column`, `cost_column`, `holdings_table` and `unclassified_row`, [documents](documents.md#investment-holdings-from-the-printed-columns))
+  are counted by kind in the same `guesses: {kind: {made, right}}` as the others, from the records' `details.guesses`, and appear in `summary.json` only when the run read
+  text-PDF investment statements. A guess is right when the record's holdings and money fields equal the answers. On the synthetic corpus every guess is right.
+- **Graded rows.** The normalized holding keeps its `name`; `evals/graders.py ROW_ALIASES` reads an answer row's description from it, so no record shape changed.
+- **The aligned investment statements.** The synthetic corpus has four text-PDF files, tag `aligned`, drawn by the investment generator (`evals/investment_pdf_layouts.py`)
+  from fixed choices (`random.Random(SEED + 5)`, `evals/synthetic.py INVESTMENT_FILES`), so their answers come from the generator's inputs: a brokerage statement (IN-BROK: a symbol
+  column, cost basis and gain, cash as a row and a two-column summary block); a retirement plan (IN-401K: no symbols, a balance by source); Treasuries and CDs priced per 100 with
+  accrued interest (IN-BOND); and a household file of two accounts (IN-MULTI: one answer per account in `stubs.json`; the case is one eval document with `files_split` and
+  `split_right`). They come after the other 64 documents, whose ids and answers are unchanged (a test pins them). Each page's footer prints the currency code as well, as the
+  other aligned files' footers do. On this corpus the engine places every holding exactly, every check holds, IN-MULTI is split into its two accounts, and every guess is right.
+- **The generator.** `evals/investment_pdf_layouts.py make(seed, index)` draws one statement file's pages and its expected holdings, ending values, checks, guesses and split
+  from its inputs alone (the variations are in [documents](documents.md#investment-holdings-from-the-printed-columns)). `tests/test_investment_engine_generator.py` records
+  120 files of the fixed seed through the real services (`local_model` stubs); it takes about three minutes.
+- **Reading the counts on your corpus.** There are none to read yet: a donation offers no investment statement. When one does (open work), run `python -m evals.run` on the
+  donated corpus in your own terminal and read `exact_share`, `checks_share`, `files_split`, `split_right`, `with_issues` and the `guesses` counts. Today, run
+  `scripts/statement_diagnose.py <pdf> investment` on a statement that reads badly: it prints the holding tables' columns and roles, counts of rows, joined lines, sections,
+  anchors, other tables and unplaced lines, the checks C1 – C3 as yes, no or not printed, the guesses by kind and `N accounts: pages …`, never text, amounts, dates or digits.
 
 ## Reading formats
 
@@ -514,7 +552,9 @@ holds `manifest.json` and, for each document, a folder `cases/<case id>/` with:
 - `original.<png|jpg|pdf>`: the preserved original, or the copy with the blacked-out areas burned in;
 - `answers.json`: a versioned schema with each field's value and state (`correct`, `fixed` or `unchecked`), plus the rows
   and `rows_complete`. Format `home-manager-answers/2` added the receipt's kind; a `/1` file (a saved check or an older
-  donation file) is read as `/2` with the kind `unchecked`, so it is never scored;
+  donation file) is read as `/2` with the kind `unchecked`, so it is never scored. The format also accepts the type
+  `investment_statement` (critical fields institution, period end, currency and ending value; rows `holdings` with description, quantity and value), still `/2`,
+  for the synthetic corpus only: a donation offers no investment statement ([below](#the-two-table-readers), [open work](open-work.md#pdf-table-engine));
 - `proposal.json`: what the model read before the check.
 
 The manifest has the bundle's `format`, `bundle_id`, `donor` (the pseudonym) and `created_at`, and per case: `case_id`,

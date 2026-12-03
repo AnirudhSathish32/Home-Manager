@@ -11,7 +11,7 @@ from decimal import Decimal
 import re
 
 from home_manager.core.answers import CRITICAL, ROWS, kind_of
-from home_manager.finance import bill_tables, document_checks, paystub_tables, receipt_tables
+from home_manager.finance import bill_tables, document_checks, investment_tables, paystub_tables, receipt_tables
 
 # The kinds of guess the pay engine and Record record on a pay stub (FR-74), the only names the summary may hold for them.
 GUESS_KINDS = (paystub_tables.HEADINGS_OVERRULED, paystub_tables.COLUMNS_GUESSED, paystub_tables.GROUP_GUESSED, paystub_tables.BOX_COLUMNS_GUESSED,
@@ -20,6 +20,10 @@ GUESS_KINDS = (paystub_tables.HEADINGS_OVERRULED, paystub_tables.COLUMNS_GUESSED
 BILL_GUESS_KINDS = (bill_tables.CHARGE_COLUMN, bill_tables.UNCLASSIFIED_ROW, bill_tables.AMOUNT_DUE, bill_tables.SPLIT_CHANGED)
 # The kinds of guess the item engine and Record record on a text-PDF receipt or invoice (specs/pdf-table-engine-receipts FR-175); unclassified_row is the bill engine's too.
 RECEIPT_GUESS_KINDS = receipt_tables.GUESS_KINDS
+# The kinds of guess the holding engine and Record record on a text-PDF investment statement (specs/pdf-table-engine-investments FR-199); unclassified_row is the bill engine's too.
+INVESTMENT_GUESS_KINDS = investment_tables.GUESS_KINDS
+# A row column that the normalized record names otherwise: a holding's description is its `name` (core/answers.py ROWS).
+ROW_ALIASES = {"investment_statement": {"description": "name"}}
 FIELD_ERRORS = ("missing", "invented", "sign", "scale", "digit", "date_swap", "year", "wrong_value")
 ROW_ERRORS = ("missing_row", "extra_row", "duplicate_row")
 # Why a document was not read or extracted: the model's JSON did not parse, broke the schema, or failed the app's
@@ -424,6 +428,54 @@ def receipt_table_reader(documents, rows, charges, parts=None, unplaced=None, fa
     return out
 
 
+def investment_table_reader(documents, parts, failed=False):
+    """How the holding engine did on a text-PDF investment statement file (specs/pdf-table-engine-investments FR-199). `documents` is the answers of each account of the file in
+    file order (Case.stubs); `parts` is what the engine read of each part (`finance/investment_tables.account_parts`, each read again on its own lines), in file order: a dict
+    with `rows` (each holding it placed, as (value, quantity text, product held), the value in minor units as printed and the quantity as printed, None where the table prints
+    none; cash printed apart is one more, with no quantity), `accrued` and `ending` (minor units, None when not printed) and `unplaced` (a count). Counts only, no values.
+
+    documents    1 per file (the file the engine read)
+    holdings     the answers' holdings
+    exact        holdings the engine placed with exactly the right value and, where the answers give a quantity, the right quantity
+    left_out     holdings the engine placed nowhere right
+    checkable    accounts whose answers give an ending value
+    checks_held  checkable accounts whose every holding was placed and whose placed values and accrued interest add up to the answers' ending value (C2)
+    products_held  exact holdings whose printed quantity, price and value agree within the price's rounding (C1)
+    with_issues  1 when the run's record put the file in review (added by the run, from the publication)
+    unplaced     printed lines the engine found no column for and listed
+    failed       the engine raised, so it placed nothing
+    files_split  1 when the file holds several accounts or the rule cut it into several
+    split_right  1 when files_split and the rule made as many parts as the file has accounts, each with its account's ending value
+    """
+    parts = [] if failed else parts
+    out = {"holdings": 0, "exact": 0, "left_out": 0, "checkable": 0, "checks_held": 0, "products_held": 0, "unplaced": None if failed else sum(part["unplaced"] for part in parts),
+           "files_split": int(len(documents) > 1 or len(parts) > 1), "split_right": 0, "failed": failed}
+    paired = len(parts) == len(documents)
+    pool = [list(row) for part in parts for row in part["rows"]]  # A file split wrong still has every placed holding counted once.
+    for number, answers in enumerate(documents):
+        mine = [list(row) for row in parts[number]["rows"]] if paired else pool
+        complete, total = True, 0
+        for row in answers.rows or []:
+            out["holdings"] += 1
+            found = next((placed for placed in mine if placed[0] == row["value_minor"] and (row["quantity"] is None or placed[1] == row["quantity"])), None)
+            if found is None:
+                out["left_out"] += 1
+                complete = False
+                continue
+            mine.remove(found)
+            out["exact"] += 1
+            out["products_held"] += bool(found[2])
+            total += found[0]
+        wanted = answers.fields["ending_value_minor"].value if answers.fields["ending_value_minor"].state != "unchecked" else None
+        if isinstance(wanted, int):
+            out["checkable"] += 1
+            accrued = parts[number]["accrued"] if paired and parts[number]["accrued"] is not None else 0
+            out["checks_held"] += paired and complete and total + accrued == wanted
+    ends = [answers.fields["ending_value_minor"].value if answers.fields["ending_value_minor"].state != "unchecked" else None for answers in documents]
+    out["split_right"] = int(bool(out["files_split"]) and not failed and paired and all(end is None or end == part["ending"] for end, part in zip(ends, parts)))
+    return out
+
+
 def invoice_split_is_right(invoices, parts):
     """Whether the split rule's parts are the file's invoices: as many parts as invoices, and part k's printed amounts include invoice k's total. `parts` is the list of
     each part's amounts as minor units (sets)."""
@@ -494,7 +546,8 @@ def guess_counts(records, each):
         if right is None:
             continue
         for guess in ((record or {}).get("details") or {}).get("guesses") or []:
-            if guess.get("kind") in GUESS_KINDS or guess.get("kind") in BILL_GUESS_KINDS or guess.get("kind") in RECEIPT_GUESS_KINDS:
+            if (guess.get("kind") in GUESS_KINDS or guess.get("kind") in BILL_GUESS_KINDS or guess.get("kind") in RECEIPT_GUESS_KINDS
+                    or guess.get("kind") in INVESTMENT_GUESS_KINDS):
                 entry = counts.setdefault(guess["kind"], {"made": 0, "right": 0})
                 entry["made"] += 1
                 entry["right"] += right
@@ -530,7 +583,8 @@ def grade(answers, record):
     key, columns = ROWS[kind]
     rows = {"scored": False}
     if answers.rows_complete and answers.rows is not None:
-        predicted = [{name: row.get(name) for name in columns} for row in record.get(key) or []]
+        alias = ROW_ALIASES.get(kind, {})
+        predicted = [{name: row.get(alias.get(name, name)) for name in columns} for row in record.get(key) or []]
         pairs, missing, extra, duplicate = match_rows(kind, answers.rows, predicted)
         description_errors = sum(1 for want, got in pairs if not same_name(want["description"], got.get("description") or ""))
         rows = {"scored": True, "expected": len(answers.rows), "predicted": len(predicted), "matched": len(pairs), "missing": missing,

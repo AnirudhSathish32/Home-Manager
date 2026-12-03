@@ -1472,7 +1472,7 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   receipt or invoice with a text page read by this engine.
 - **Evidence.** Every copied amount cites its printed words (a coded tax line cites its own amount, not the taxable amount in its label), and a row with a joined
   side, wrapped, count, weight or reference line cites every line. Find on an item, on a tax line and on the total lights the printed amount.
-- **Reading again.** `EXTRACTION_VERSION` is `typed-extraction-v59-receipt-engine`: a receipt or invoice read by an older version is read again on **Extract again**;
+- **Reading again.** `EXTRACTION_VERSION` is `typed-extraction-v60-investment-engine` (v59 was this engine's): a receipt or invoice read by an older version is read again on **Extract again**;
   one you confirmed or rejected is never rewritten. The same reading gives the same items, amounts, anchors, guesses, notes, evidence and split.
 - **Checking it on a real receipt.** `python scripts/statement_diagnose.py "<receipt or invoice PDF>" receipt` prints the engine's shapes and counts only (no model).
   Its first line names the temporary folder it read into, which is deleted at the end. Per page it lists the item tables (each column's edges and zone as a
@@ -1493,6 +1493,149 @@ notes and evidence. What a receipt or invoice counts and how it is checked: [mon
   - A quantity-and-price table with no line total column whose printed amounts and products both fail to add up to the subtotal is read with the printed amount as
     the line total, and the item-sum check sends it to review.
   - Accuracy on real receipts is unmeasured: [open work](open-work.md#pdf-table-engine).
+
+### Investment holdings from the printed columns
+
+Code: `documents/holding_tables.py` (rows, columns, sections, joined lines, anchors, other tables, key lines, unplaced lines; every word list below),
+`finance/investment_tables.py` (which column of a holding table is the quantity, price, value, cost basis and gain, which candidate is the holdings table, the summary
+block's column, cash printed apart, the guesses, the account split and the cells Record reads), `documents/extraction.py` (`anchor_holdings`, `investment_rows`,
+`investment_parts`, `holdings_tables_of`), `finance/investments.py` (the store), `finance/provenance.py` (Find). Spec: `specs/pdf-table-engine-investments` (phase 6). Like the
+other engines it reads the saved reading's words and their positions, with no model and no network; the same input gives the same tables, roles, guesses, notes and
+evidence. What the holdings are for and how they are matched and corrected: [planning](planning.md#reading-statements) and [money](money.md#corrections), "Holdings".
+
+- **Which pages (one path).** Every `embedded_text` page with layout of an `investment_statement` takes its holdings, summary amounts and ending value from the engine. After
+  the model classifies the document it is shown the engine's holding tables as cells instead of the reader's printed tables (every `pdf_text` table is dropped, so the
+  reader's grid never reaches it), and for each holding names it (description, identifier, instrument class, rate and maturity) citing the row. The quantity, price,
+  value and cost basis of every holding are copied from the row's cells in their role columns (a blank cell stays blank; the quantity is kept as printed text), and the model's
+  numbers decide nothing there. The ending value is the printed ending-value amount, cited. Activity rows (dated lines, contributions, dividends, fees) stay the model's,
+  with today's citation checks; a holding the model names that cites no engine row is kept only when its value is printed in the line it cites. Every other page, a reading
+  saved with no layout, a photographed or scanned statement and a file combined from several images are read as before, with the model's values and the citation checks.
+  A text page with no holdings table adds the note "Page N: no holdings table was found in the printed columns, so its amounts are the reading's; check them."
+- **Rows.** A row starts at a visual line whose first run is text (the label) and that holds an amount token in a later run; no date, symbol or heading is needed. A line whose
+  first token is a date is **activity**, never a holding. A percentage (`14.7%`), a date, a ticker, a CUSIP, a rate (`4.25%`) and a maturity date are never money, and
+  a number followed in its own run by `shares`, `share`, `sh` or `units` is label text. A footnote mark joined to an amount (`1,423.94*`, `†`, `‡`, or one letter `a` – `e`
+  after a digit) is split from the amount and kept as the row's mark. Columns are amounts that line up by right edge, left edge or centre (the statement engine's
+  tolerance), with the support of two tokens or of one under a heading, or of an anchor's amount directly under a one-row table in the same column; a whole number
+  column is an `integer` column. A text column right of the label whose every cell is one to six capital letters or a nine-character CUSIP is the **symbol column** (its
+  heading `Symbol` or `Ticker`, or none); its cells are the row's identifier and are not in the label. Headings (one or two text-only lines directly above the first row, or one
+  run over several columns) only label the columns, and their wording is never required. A table continues on the next page when the rows fit the same columns, with or
+  without a repeated heading.
+- **Lines under a row.** A text-only line directly under a row (within two and a half font sizes) joins that row's label and citations: a wrapped name (`ADMIRAL SHARES`)
+  or a line of bond terms (`4.25% 08/15/2030 CUSIP 912828XY1`, a rate, a maturity date and a CUSIP that the model then reads). A cash-word line **inside** the table (between
+  its first row and its closing anchor, with an amount in the value column: `Cash & Sweep`, `Money Market Sweep`) is a row, never a cash anchor.
+- **Sections.** A text-only line directly above a group of rows inside a table, or directly above its first row, is a **section title** (`Equities`, `Fixed Income`); the next
+  `Total <title>` line closes the section (its amount is a section total, checked as C4 below). A table runs from its first row to the
+  first holdings-total or ending-value anchor in a value column; a section total does not close it.
+- **Summary lines.** A line whose whole label is one of these phrases and that prints an amount is an **anchor**, never a holding, wherever it is printed (`ANCHOR_WORDS` in
+  `documents/holding_tables.py`; whole labels, case ignored, `&` as `and`, with `$`, a colon, dot leaders and percentages taken out; the longest phrase wins, so
+  `accrued interest` is not `interest` and `total account value` is not `account value`; two or more phrases joined by `and`, `,` or `/` are one label, `Dividends &
+  Interest`). A `Total <title>` whose title is the open section's is a section total. A bare `Total` directly under a holding table's last row or section total is the
+  holdings total, else an unclassified total. The kinds and words:
+  - **ending value:** ending value, ending account value, total account value, account value, total value, ending balance, closing value, net account value, total
+    portfolio value;
+  - **holdings total:** total holdings, total securities, total investments, total portfolio, total market value (and a bare `Total` as above);
+  - **cash** (only outside every table): cash, cash and cash equivalents, cash and sweep, sweep, core position, money market, cash balance;
+  - **accrued interest:** accrued interest;
+  - **beginning value:** beginning value, beginning balance, beginning account value, opening value, starting value, prior value;
+  - **flow:** deposits, contributions, withdrawals, distributions, transfers in, transfers out, dividends, interest, income, fees, charges (out: withdrawals,
+    distributions, transfers out, fees, charges; the rest in);
+  - **change in value:** change in value, change in market value, market change, investment gain/loss, gain/loss;
+  - **information** (kept for the checks, never a value): vested balance, vested value, total cost basis, unrealized gain/loss, estimated annual income, yield, loan balance.
+- **Other tables.** A run of rows under a text-only title is a **titled run**: `balance by source`, `by source`, `source` (a balance by source); `asset allocation`, `allocation`,
+  `by asset class` (an allocation); `income summary`; `realized gain`, `realized gains`; `activity`, `transactions` (the title matches whole or at the end of a longer title). A run of
+  dated rows is always an **activity** table; when the file prints two or more account key lines, the pages before the first (the **preamble**) hold one **household** table of
+  their rows. Activity and household tables are never holdings. Every other run of rows, titled or not, is a **candidate**: a titled run still competes for the holdings table, and
+  the title only names a candidate that loses.
+- **Which column is what** (`finance/investment_tables.py`; the printed numbers decide, the model decides nothing). In order, per candidate table: **(a)** three columns
+  q, p, v where, on every row printing all three, `v` is within `q × (p ∓ ½ unit) ∓ ½ minor`, with `unit` one in the price's last printed place and `minor` the currency's
+  minor unit (the **rounding range**, exact decimals; a price of `152.347` allows value from `q × 152.3465` up), or the same with the product divided by 100, decided **per
+  row** (per share first; per 100 only when per share fails, so a table of shares and bonds is read); at least one row prints all three. Which of the pair is the
+  quantity: a heading in `QUANTITY_HEADS` (quantity, qty, shares, units, par, face) or `PRICE_HEADS` (price, unit price, share price, nav) decides; else the column
+  whose every value prints two or more decimals is the price when the other has a value with fewer; else the left one is the quantity. When several triples hold, the
+  one whose value adds up (b) wins, else the one whose value is the minuend of a cost and gain pair; the other's middle column is a unit cost, `other`. **(b)** the column whose
+  amounts add up exactly to a target: the printed holdings total, the ending value less accrued interest, and that less each cash amount printed outside every table.
+  **(c)** two other columns where `value − first = second` on every row printing all three are the cost basis and the gain: the one holding a negative amount is the
+  gain, else the headings (`COST_HEADS`: cost basis, cost, total cost, basis, adjusted cost; `GAIN_HEADS`: gain/loss, gain, loss, unrealized gain/loss), else the left is the
+  cost basis and a `cost_column` guess says so; with no gain column a column is the cost basis only under a cost heading; a column that times the quantity is the cost basis
+  is a unit cost, `other`. **(d)** headings break a tie and are the only guide when (a) – (c) decide nothing (`VALUE_HEADS`: market value, value, current value, ending
+  value, balance, total value, amount). **(e)** one amount column is the value. Two columns that both add up with no heading to separate them: the right-most is the value,
+  and a `value_column` guess says so. Every other column (prior value, `% of account`, yield, estimated income, unit cost) is **other** and never money. A candidate with no
+  value column is an other table.
+- **Which table is the holdings.** The candidates whose value column adds up to a target (any candidate, when only one exists) compete: the one with a quantity × price
+  column wins, else the one the model's holding rows cite, else the first in reading order with a `holdings_table` guess. A balance by source beside a funds table
+  that prints units and a price loses to it; two tables that both add up with no units are the model's choice. Losers are other tables, named by their title. A part may hold
+  several holding tables (sections over pages count as one).
+- **Per 100.** A bond, Treasury or CD priced per 100 (`10,000 × 99.875 ÷ 100`) is read per row from the same range, so it needs no word, and its printed price
+  (`99.875`) is kept as printed text: a price with more than two decimals is stored with its `price_text` as printed and its price is that rounded half up, whichever way the
+  statement was read ([money](money.md#corrections)).
+- **The summary block.** Consecutive anchor lines of the kinds beginning value, flow, change in value and ending value form a block. With two amount columns the
+  **this-period** column is the one headed `this period`, `current period`, `this statement`, `month` or `quarter`, else the left-most; the other column is never read. Each
+  flow is signed (a printed minus or parentheses; an unsigned withdrawal, distribution, transfer out, fee or charge is money out). A block printing beginning, change and
+  ending values adds one check (C3). A whole-number currency's flow under 1,000 prints without a separator and is read as an integer, not an amount, so the block drops it
+  ([open work](open-work.md#pdf-table-engine)).
+- **Ending value and cash printed apart.** The ending value is the part's ending-value anchors in reading order, the first on its first page (else the first in reading order,
+  for a part with none there); another with a different value is kept with the note "The ending value is printed as A and B; A, the first on page N, was used." A cash anchor
+  printed outside every table is **cash printed apart** when the table holdings do not make the ending value less accrued interest and they do with that cash: it is recorded as a
+  holding of class cash with its printed label and amount (one more holding). Otherwise a cash anchor is information. Accrued interest is no holding.
+- **Checks** (`cross_checks`, [planning](planning.md#reading-statements)). C1 per holding printing quantity, price and value (the rounding range, per 100 for a bond,
+  Treasury or CD); C2 the holdings (less cash printed apart) to a printed holdings total, and all the holdings, cash printed apart and accrued interest to the ending value;
+  C3 the summary block; C4 each section total (a note when it fails, never an issue) and each household row that prints the account's last four and its ending value. A
+  failing C1 – C3 is an issue on the value, so the statement waits in Review; nothing else the engine finds is an issue. C1's bounds are rounded outward to the minor unit.
+- **Nothing dropped silently.** Every label-and-amount line on a text page is a row, a joined line, an anchor, a row of an other table or an **unplaced line**: a line with an
+  amount outside every column of a page that holds a holding table (a lone stray amount) is listed in the note "Page N: a printed line wasn't placed in any column, so it
+  wasn't recorded: "…"". A page with a layout and no holding table lists none. A row the model did not name is still recorded with its printed label (the symbol column's cell
+  as its identifier, class `other`) and the note "Page N: the printed holding line "X" wasn't classified, so it was recorded with its printed name." (an `unclassified_row`
+  guess). A model holding that cites a total or an anchor is left out with a note; two model holdings on one row keep the first; one citing only a joined line is kept with its
+  holding. A model holding citing no engine row and no printed value is left out with a note (no holding is made without a value). The guesses are notes, never issues.
+- **Failure.** If the engine raises, the whole statement is read like a scanned one with the note "The holdings couldn't be read from the printed columns, so the reading's
+  amounts were used; check them." (logged by class and run id, never with document text); the rule never splits the file, though a split you made yourself still holds,
+  each part read that way. On those pages `unresolved_columns` is not raised (the printed grids are dropped anyway). A page with no holdings table adds its own note (above).
+- **The ending value is checked after the question.** The model is asked for the summary first. Its ending value skips the citation check only when the printed ending
+  amount is certain to replace it (the part has a holdings table and an ending anchor). Once the holdings are chosen with the model's citations the table choice can move; a
+  run whose final ending value is still the model's and not printed fails without a retry ("Extraction failed validation: ending_value: …"). The model's ending value is
+  never stored unchecked.
+- **Several accounts in one file.** A file that prints two or more account key lines (`account number`, `account no.`, `account no`, `account #`, whole words anywhere on the
+  line, followed by an optional `:`, `#` or dot leaders and a value of digits, hyphens and masking characters with at least four digits; a bare `Account XXXX-1111`, or the
+  household page's own lines, is none) is split **by the rule**: the pages before the first key line are the preamble, a key line opens a block at its page and a page without
+  one continues it; consecutive blocks of one last four merge when at most one has an ending-value anchor or their ending values are equal; two or more blocks left with
+  none uncertain make a certain split. **Uncertain** (a page printing two different last fours, non-adjacent blocks of one account, a block with no holding table or no
+  ending value) is one statement with the review issue "This statement may hold more than one account (accounts ending A and B on pages P); its holdings were read as one
+  account. Check them." Part 0 starts at the file's first line (so it holds the preamble and may cite its household page); a part's account is its first key line's last four,
+  not the model's reference. Each part is classified once for the file (one classification, then a summary and a rows question per part), read on its own lines (its tables,
+  anchors, checks and guesses are its own, so one account's total never closes another's table) and recorded as its own statement, with the record note "This file holds N
+  accounts, so each was read as its own statement." A split you made or confirmed wins and adds none. A split read again as one file keeps each account's value by account and date.
+- **Pages the user sees.** The investment record on the document page lists the statement's holdings (name, value) with Find on each and Find on the ending value, and the notes
+  under "Notes from the reading"; Find lights the row's lines and the cited cell's word (account 2222's Find cites its own ending value, never the first account's). Notes,
+  guesses and checks are in the run's result (`details.notes`, `details.guesses`, `cross_checks`) and in `GET /api/investments/valuations/{id}`
+  (`notes`, `holdings`). The Investments page shows a price printed with more than two decimals as printed (`23.4567`).
+- **What the engine adds and does not add.** No model or network call, and one additive column (`investment_valuations.price_text`, migration 085, no data change; rows from
+  before have none). No review reason of its own: a statement goes to review only when C1 – C3 fail, an uncertain split, a held correction ([money](money.md#corrections)) or the
+  checks of today. Purchase confirmations and tax forms are not read by it ([open work](open-work.md#pdf-table-engine)).
+- **Evidence.** Every copied amount cites its printed words; a holding cites its row line and every joined line, and its locator names the cells of its value, quantity,
+  price and cost basis. No evidence-link rows are written; Find reads the run's result.
+- **Reading again.** `EXTRACTION_VERSION` is `typed-extraction-v60-investment-engine`: a statement read by an older version is read again on **Extract again**; one you
+  confirmed or rejected is never rewritten. The same reading gives the same holdings, amounts, guesses, notes, evidence and split; a second reading updates a holding's
+  value row in place (same id and creation time) and a held correction waits for the reading that lists the holding again ([money](money.md#corrections)).
+- **Checking it on a real statement.** `python scripts/statement_diagnose.py "<statement PDF>" investment` prints the engine's shapes and counts only (no model). Its first
+  line names the temporary folder it read into, which is deleted at the end. Per page it lists the holding tables (each column's kind, alignment, edges and zone as whole percents
+  of the page width, its role and how it was decided: product, sum, arithmetic, heading, single or guess), counts of rows, joined lines, sections, anchors by kind, other tables by
+  kind and unplaced lines; C1, C2 and C3 as `yes`, `no` or `not printed`; the guesses by kind; and `N accounts: pages …`. It never prints a label, heading word, amount, quantity,
+  date or account digit, so its output can be pasted anywhere. It answers how many of your statements are text PDFs, and of which shape.
+- **The generator.** `evals/investment_pdf_layouts.py make(seed, index)` draws one statement file's pages and its expected holdings, ending values, checks, guesses and split from its
+  own inputs, varying the kind (brokerage, retirement plan, HSA), headings (known, unknown or none, one or two lines), column order, a symbol column or the ticker in the label or
+  none, quantities with 0 – 4 decimals and prices with 2 – 4 decimals (some only within the range), value-only rows, bonds and CDs per 100, cost and gain, a unit cost, a prior value and
+  `% of account`, sections with totals, cash as a row or printed apart, accrued interest, a summary block of one or two columns or none, a balance by source, an activity table, wrapped
+  names, two pages, one to three accounts a file and a whole-number currency. `tests/test_investment_engine_generator.py` records 120 files of the fixed seed through the real services
+  (`local_model` stubs, half with wrong model numbers) and reads each with the engine alone; it takes about three minutes ([evals](evals.md#the-two-table-readers) describes the
+  four of them in the eval corpus).
+- **Known limits.**
+  - Photographed and scanned statements, combined images, decimal-comma amounts and a text page with no holdings table are read as before.
+  - A table with no heading that prints price left of quantity with every quantity at two or more decimals reads quantity and price swapped (both orders hold the range, so the
+    value is right): the generator keeps clear of it.
+  - The words above are a fixed list; a summary line the list does not name is an unplaced line or a row, and a heading it does not know only ties the roles.
+  - A whole-number currency's summary flows or change under 1,000 are dropped from the block, a summary heading pair less than 15 pt apart reads as one, and a block column within
+    14 pt of a table cell's edge merges with it: the generator keeps clear of these layouts (`AVOIDED` in `evals/investment_pdf_layouts.py`).
+  - Accuracy on real statements is unmeasured: [open work](open-work.md#pdf-table-engine).
 
 ### Model runs, queues and cancellation
 
