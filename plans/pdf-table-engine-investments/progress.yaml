@@ -53,12 +53,27 @@ slices:
       the contract's positions overlap). SC-170 (c) asserts value/other/cost_basis/gain as the contract states. c_* helpers' SQL checked on a
       migrated store but still unexercised: c_holdings must also check cost basis and stored price text when SL-03/SL-04 first use it.
   SL-03:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 1822b32
+    end_head: bd40252  # code 3cf48d4, handoff bd40252
+    verification: >-
+      Orchestrator rerun 2026-12-02: test_investment_corrections -k 'unit or two_candidates' 14 passed; test_investment_engine_record
+      -k 'sc176_b or sc176_c_unit or sc185_step3' 3 passed; the investments/provenance/assets/tax lots/traces/confirmations/migrations
+      command plus both pins: 101 passed, 3 failed, all three test_traces.py ids in baseline-failures.txt; the three investment test
+      files 318 passed. Plan hash a750dd82 matches. Migration 085 is the only schema change; pins edited as SC-184 allows.
+    notes: >-
+      Accepted: a key move is refused when two unmatched reading holdings of the same name compete for one stored holding (stricter
+      than the plan's first-wins; fails safe, in line with 'two candidates means no move'). Carried to SL-04: both pins accept
+      names[84:] in ([], [085...]); the contract says exactly one later file, so tighten to == ['085_investment_printed_price.sql'].
+      For review: a holding listed without a value gets no held issue (FR-194 (b) read literally). SC-185 step 3 was tested on a
+      synthetic v84 library; the v59 seed comes with SL-04's version double.
+  SL-04:
     status: in_progress
     provider: claude
     model: claude-sonnet-5-5
     start_head: PENDING
-  SL-04:
-    status: todo
   SL-05:
     status: todo
   SL-06:
