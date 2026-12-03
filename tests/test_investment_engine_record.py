@@ -973,3 +973,535 @@ def test_duplicate_brok_dropped_twice_is_one_file_one_account_and_one_value(pdf_
     with store.connection() as db:
         assert db.execute("SELECT count(*) FROM blobs").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM investment_accounts").fetchone()[0] == 1
         assert db.execute("SELECT count(*) FROM investment_valuations WHERE holding_id IS NULL").fetchone()[0] == 1
+
+
+# === SL-06: several accounts in one file ==========================================================================================
+#
+# SC-182 (1 – 5), SC-180 (b), SC-186 for IN-MULTI and the contract's retry, duplicate-capture, restart, concurrent and split-then-read-as-one variants, each through the real
+# services with the contract's doubles (`local_model` by schema: one answer per part, in file order). Every expected value is a literal of `investment_engine_fixtures`.
+
+SPLIT_ISSUE_START = "This statement may hold more than one account ("
+SPLIT_ISSUE_END = "its holdings were read as one account. Check them."
+
+
+def on_page(run, page, text, quote=None):
+    """Evidence citing the line of `page` that starts with (or holds) `text`: a part's model answers cite only its own pages."""
+    line = next(line for line in run.lines if line.id.startswith(f"page-{page}-") and (line.text.startswith(text) or text in line.text))
+    return [{"line_id": line.id, "quote": quote or line.text}]
+
+
+def part_summary(run, page, name, reference, ending, cites="Total Account Value"):
+    """One part's investment summary answer, every field citing a line of its own page."""
+    field = lambda value, label, quote=None: {"value": value, "status": "proposed", "evidence": on_page(run, page, label, quote or value)}  # noqa: E731
+    return {"institution": field("SYNTH BROKERAGE", "SYNTH BROKERAGE"), "account_name": field(name, "Account Number", name),
+            "account_reference": field(reference, "Account Number", reference), "period_end": field("2026-10-31", "Statement Period", "10/31/2026"),
+            "ending_value": field(ending, cites), "currency": field("USD", "SYNTH BROKERAGE", "SYNTH BROKERAGE")}
+
+
+def part_entries(run, page, holdings):
+    """One part's holding rows answer, each citing its row's line on `page`."""
+    empty = {"activity_type": None, "contribution_source": None, "date": None}
+    return {"entries": [{"row_type": "holding", "description": description, "identifier": identifier, "instrument_class": kind, **empty, "quantity": numbers[0], "price": numbers[1],
+                         "amount": numbers[2], "cost_basis": numbers[3], "rate": rate, "maturity_date": maturity, "evidence": on_page(run, page, cites)}
+                        for description, identifier, kind, rate, maturity, numbers, cites in holdings]}
+
+
+def classified(run, summary):
+    return {"document_type": "investment_statement", "evidence": on_page(run, 1, "SYNTH BROKERAGE"), "issuer": summary["institution"], "document_date": summary["period_end"]}
+
+
+PRINTED_SYSP = [("SYNTH S&P 500 INDEX", "SYSP", "etf", None, None, ("10", "525.00", "5,250.00", None), "SYNTH S&P 500 INDEX")]
+
+
+def multi_stub(run, second=None, first=None, second_holdings=None):
+    """STUB-MULTI: one classification; part 0 is STUB-BROK (account name Individual, citing page 2), part 1 the Roth IRA's one holding with its numbers wrong, citing page 3."""
+    one = part_summary(run, 2, "Individual", "1111", "18,000.00")
+    two = second or part_summary(run, 3, "Roth IRA", "2222", fx.STUB_MULTI_SECOND["ending"])
+    run.local_model["by_schema"] = {"Classification": [classified(run, one)], "InvestmentStatementSummary": [one, two],
+                                    "InvestmentLines": [part_entries(run, 2, first or fx.STUB_BROK), part_entries(run, 3, second_holdings or fx.STUB_MULTI_SECOND["holdings"])]}
+    run.before = len(run.local_model["requests"])
+
+
+def one_account_stub(run, page=2):
+    """IN-MULTI-UNSURE's stub, and the failed engine's: one summary (reference 1111, ending 18,000.00) and the five holdings, each citing its own page. SYSP's numbers are the
+    printed ones: a failed engine's reading keeps the model's, each of which must be printed where it cites."""
+    one = part_summary(run, page, "Individual", "1111", "18,000.00")
+    entries = part_entries(run, 2, fx.STUB_BROK)["entries"] + part_entries(run, 3, PRINTED_SYSP)["entries"]
+    run.local_model["by_schema"] = {"Classification": [classified(run, one)], "InvestmentStatementSummary": [one], "InvestmentLines": [{"entries": entries}]}
+    run.before = len(run.local_model["requests"])
+
+
+def segments_in(run):
+    with run.store.connection() as db:
+        return [tuple(row) for row in db.execute("SELECT ordinal,first_line_id,last_line_id,status,source FROM document_segments WHERE document_id=? ORDER BY ordinal", (run.doc["id"],))]
+
+
+def part_of(run, ordinal):
+    """The saved result (normalized record) and publication of the file's `ordinal`-th statement."""
+    return run.run["result"]["segments"][ordinal], run.run["publication"]["segments"][ordinal]
+
+
+def expect_part(run, ordinal, exp, issues=(), checks=None):
+    """C-account, C-holdings, C-issues, C-checks and C-money for one statement of a split file."""
+    result, published = part_of(run, ordinal)
+    with run.store.connection() as db:
+        account_id = fx.c_account(db, exp["tail"], exp["value"])
+        fx.c_holdings(db, account_id, exp["holdings"])
+        fx.c_money(db)
+    assert published["account_id"] == account_id
+    fx.c_issues(Investments(run.store).valuation(published["id"])["issues"], list(issues))
+    fx.c_checks(result["normalized"], exp["checks"] if checks is None else checks)
+    return account_id
+
+
+def counts(run):
+    with run.store.connection() as db:
+        return {name: db.execute(f"SELECT count(*) FROM {name}").fetchone()[0] for name in ("investment_accounts", "holdings", "investment_valuations", "document_segments", "blobs")}
+
+
+def multi(pdf_store, local_model, name="IN-MULTI", stub=True):
+    run = fixture(pdf_store, local_model, name)
+    if stub:
+        multi_stub(run)
+    return run
+
+
+def starts_of(run):
+    """The first line of each page: the user's split starts for IN-MULTI's three pages (page 1 belongs to part 0 here, as in the engine's split)."""
+    return [next(line.id for line in run.lines if line.id.startswith(f"page-{page}-") and line.text.strip()) for page in (1, 2, 3)]
+
+
+# --- SC-182 step 1: IN-MULTI is two statements -----------------------------------------------------------------------------------------------------------------
+
+def test_sc182_step1_engine_level_two_account_parts_on_pages_2_and_3_and_page_1_is_the_households_other_table(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    lines = [line for line in run.lines if line.text.strip()]
+    found = investment_tables.account_parts(investment_tables.read(run.evidence), lines)
+    assert found.certain and found.reason is None
+    assert [(part.last_four, part.pages) for part in found.parts] == [("1111", [2]), ("2222", [3])]  # The accounts' pages are 2 and 3 ...
+    assert found.parts[0].first_line_id == lines[0].id and found.parts[1].first_line_id.startswith("page-3-")  # ... and page 1 (the preamble) lies in part 0's lines (G10).
+    whole = investment_tables.read(run.evidence)
+    assert [(table.kind, table.pages) for table in whole.reading.other_tables if table.kind == "household"] == [("household", [1])]
+    assert {row.page for table in whole.reading.tables for row in table.rows} == {2, 3}  # No holding row from page 1.
+    for part in found.parts:  # Each part is read on its own lines: its tables, rows, anchors and keys lie only on its own pages (part 0 also holds page 1's lines).
+        own = investment_tables.for_lines(whole, investment_tables.part_line_ids(lines, part))
+        pages = {1, *part.pages} if part is found.parts[0] else set(part.pages)  # The preamble's lines are part 0's own.
+        assert {row.page for table in own.reading.tables for row in table.rows} <= set(part.pages)  # The household's rows are no holdings.
+        assert {anchor.page for anchor in own.reading.anchors} <= pages
+        assert {(anchor.page, anchor.kind) for anchor in own.reading.anchors if anchor.page == 1} <= {(1, "other_total")}  # Page 1's `Total` is information only.
+        assert {key.page for key in own.reading.keys} <= pages
+        assert [key.last_four for key in own.reading.keys] == [part.last_four]
+    assert {anchor.page for anchor in investment_tables.for_lines(whole, investment_tables.part_line_ids(lines, found.parts[1])).reading.anchors} == {3}
+
+
+def test_sc182_step1_in_multi_is_two_statements_each_read_on_its_own_lines_with_its_own_checks_and_the_split_note(pdf_store, local_model, anchoring):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    assert run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines", "InvestmentStatementSummary", "InvestmentLines"]  # C-model-calls: no per-part one.
+    assert anchoring == []
+    first, second = (part_of(run, ordinal)[0]["normalized"] for ordinal in (0, 1))
+    expect_part(run, 0, fx.EXP_MULTI[0])  # Account 1111: ending 18,000.00, the four holdings; C1 3 + C2 1 + the household's 18,000.00 match.
+    expect_part(run, 1, fx.EXP_MULTI[1])  # Account 2222: SYSP from its own cells, 5,250.00; C1 1 + C2 1 + the household's 5,250.00 match.
+    for normalized in (first, second):
+        # C-note: it was split into two accounts. The plan's wording (P9) says so as "holds 2 accounts, so each was read as its own statement"; the fixtures' literal word
+        # `split` (SPLIT_NOTE_FACTS) isn't in it, so the facts are checked as that wording.
+        assert any("2 accounts" in note and "each was read as its own statement" in note for note in normalized.get("notes", [])), normalized.get("notes", [])
+        assert not [issue for issue in normalized["issues"] if "split" in issue or "account" in issue.lower()]
+        assert extraction.SPLIT_NOTE not in [*normalized.get("notes", []), *normalized["issues"]]  # The receipt split note is not this kind's.
+    assert extraction.INVESTMENT_SPLIT_NOTE.format(count=2) == "This file holds 2 accounts, so each was read as its own statement."
+    # Each statement's values, the printed ones: account 2222's SYSP is its printed 5,250.00, never the model's 5,720.00, and part 0 has no holding of page 3.
+    assert [holding["name"] for holding in first["holdings"]] == [row[0] for row in fx.EXP_BROK["holdings"]]
+    assert [holding["name"] for holding in second["holdings"]] == ["SYNTH S&P 500 INDEX"]
+    # C-segments(2): ordinals 0, 1, every line of the account pages in exactly one range, page 1 in segment 0 (G10); the split is not confirmed.
+    segments = segments_in(run)
+    assert [(ordinal, status, source) for ordinal, _, _, status, source in segments] == [(0, "proposed", "model"), (1, "proposed", "model")]
+    ids = [line.id for line in run.lines if line.text.strip()]
+    assert [ids.index(segment[1]) for segment in segments][0] == 0 and ids[ids.index(segments[1][1]) - 1] == segments[0][2] and segments[1][2] == ids[-1]
+    assert segments[1][1].startswith("page-3-") and segments[0][2].startswith("page-2-")
+    shown = run.extraction.split(run.doc["id"])
+    assert shown["confirmed"] is False and [(row["ordinal"], row["kind"]) for row in shown["segments"]] == [(0, "investment_statement"), (1, "investment_statement")]
+    assert counts(run)["investment_accounts"] == 2 and counts(run)["document_segments"] == 2
+    assert_ledger_healthy(run.store)
+
+
+def test_sc182_step1_each_part_is_published_from_its_own_pages_the_second_never_cites_page_2_and_the_first_never_cites_page_3(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    for ordinal, pages in ((0, {1, 2}), (1, {3})):
+        result, _ = part_of(run, ordinal)
+        cited = {extraction.line_page(line_id) for holding in result["normalized"]["holdings"] for line_id in holding["locator"]["line_ids"]}
+        cited |= {extraction.line_page(reference["line_id"]) for reference in result["summary_cell_evidence"].values()}
+        assert cited and cited <= pages, (ordinal, cited)
+        assert result["summary_cell_evidence"]["ending_value"]["line_id"].startswith(f"page-{2 if ordinal == 0 else 3}-")
+        assert result["normalized"]["ending_value_minor"] == (1800000, 525000)[ordinal]  # Part 1's ending value is never page 2's 18,000.00.
+
+
+def test_sc182_step1_a_split_part_is_the_account_its_own_printed_key_names_whatever_the_models_reference_says(pdf_store, local_model):
+    """D-P2: the part's account is the last four of its own first printed key line; a reference the model left out (or got wrong) changes nothing."""
+    run = multi(pdf_store, local_model)
+    one, two = part_summary(run, 2, "Individual", "1111", "18,000.00"), part_summary(run, 3, "Roth IRA", "2222", "5,250.00")
+    for summary in (one, two):  # Neither part's reference is read: the account names come from the printed keys alone.
+        summary["account_reference"] = {"value": None, "status": "missing", "evidence": []}
+    multi_stub(run, second=two)
+    run.local_model["by_schema"]["InvestmentStatementSummary"][0] = one
+    run.extract()
+    expect_part(run, 0, fx.EXP_MULTI[0])
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    assert counts(run)["investment_accounts"] == 2
+    assert [part_of(run, ordinal)[0]["normalized"]["last_four"] for ordinal in (0, 1)] == ["1111", "2222"]
+
+
+# --- SC-182 step 2: the uncertain split reads as one statement with the issue ---------------------------------------------------------------------------------------
+
+def uncertain_issue(issues):
+    found = [issue for issue in issues if issue.startswith(SPLIT_ISSUE_START)]
+    assert len(found) == 1 and found[0].endswith(SPLIT_ISSUE_END), issues
+    return found[0]
+
+
+def test_sc182_step2_in_multi_unsure_is_one_statement_with_the_issue_and_five_holdings_never_merged_silently(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI-UNSURE")
+    one_account_stub(run)
+    run.extract()
+    assert run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines"]
+    assert segments_in(run) == [] and "segments" not in run.run["result"]  # C-segments(1): one statement, no segment row.
+    issue = uncertain_issue(run.normalized["issues"])
+    assert "1111" in issue and "2222" in issue and "pages" in issue
+    with run.store.connection() as db:
+        accounts = db.execute("SELECT account_key FROM investment_accounts").fetchall()
+        assert len(accounts) == 1 and accounts[0][0].endswith("|1111|USD")  # No second investment account.
+        names = sorted(row[0] for row in db.execute("SELECT h.name FROM holdings h"))
+    assert names == sorted(["SYNTH TOTAL MARKET ETF", "SYNTH BOND INDEX FUND", "SYNTH GROWTH CO", "Cash & Sweep", "SYNTH S&P 500 INDEX"])
+    assert issue in Investments(run.store).valuation(run.run["publication"]["id"])["issues"]
+    assert not [note for note in run.notes if "accounts, so each was read" in note]  # Not split, so no split note.
+    assert run.extraction.split(run.doc["id"])["segments"] == []
+    assert_ledger_healthy(run.store)
+
+
+# --- SC-182 step 3: your split wins ---------------------------------------------------------------------------------------------------------------------------
+
+def test_sc182_step3_your_split_wins_raises_no_issue_and_extract_again_keeps_it(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI-UNSURE")
+    one_account_stub(run)
+    run.extract()
+    uncertain_issue(run.normalized["issues"])
+    start = next(line.id for line in run.lines if line.id.startswith("page-3-") and line.text.strip())
+    parse_id = run.extraction.set_split(run.doc["id"], [start])  # PUT /api/documents/{id}/segments with a start at page 3's first line.
+    assert parse_id == run.parse_id
+    multi_stub(run)
+    run.extract(force=True)
+    assert run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines", "InvestmentStatementSummary", "InvestmentLines"]
+    expect_part(run, 0, fx.EXP_MULTI[0])  # Accounts |1111| and |2222|: page 3's part is 2222 (its first key), not the `Linked ... 1111` printed below it.
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    for ordinal in (0, 1):
+        normalized = part_of(run, ordinal)[0]["normalized"]
+        assert not [issue for issue in normalized["issues"] if issue.startswith(SPLIT_ISSUE_START)]
+        assert not [note for note in normalized.get("notes", []) if "accounts, so each was read" in note]  # A split you made carries no note about the split.
+    assert [(ordinal, status, source) for ordinal, _, _, status, source in segments_in(run)] == [(0, "confirmed", "user"), (1, "confirmed", "user")]
+    first = segments_in(run)
+    # Extract again keeps your split: the same ranges, the same accounts, no second pair of accounts.
+    multi_stub(run)
+    run.extract(force=True)
+    assert segments_in(run) == first and run.run["publication"]["split_confirmed"] is True
+    assert counts(run)["investment_accounts"] == 2
+    expect_part(run, 0, fx.EXP_MULTI[0])
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    assert_ledger_healthy(run.store)
+
+
+# --- SC-182 step 4: variants of uncertainty --------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["MULTI-NO-TOTAL", "MULTI-SAME-KEY"])
+def test_sc182_step4_a_part_with_no_ending_value_or_two_parts_with_the_same_key_read_as_one_statement_with_the_issue(pdf_store, local_model, name):
+    run = fixture(pdf_store, local_model, name)
+    one_account_stub(run)
+    run.extract()
+    uncertain_issue(run.normalized["issues"])
+    assert segments_in(run) == [] and run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines"]
+    with run.store.connection() as db:
+        assert [row[0][-9:] for row in db.execute("SELECT account_key FROM investment_accounts")] == ["|1111|USD"]  # Never merged silently into two, never a second account.
+    assert not [note for note in run.notes if "accounts, so each was read" in note]
+    assert_ledger_healthy(run.store)
+
+
+def test_sc182_step4_an_uncertain_split_is_the_same_whenever_it_is_read_again(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI-UNSURE")
+    one_account_stub(run)
+    run.extract()
+    before = (run.normalized["issues"], counts(run))
+    one_account_stub(run)
+    run.extract(force=True)
+    assert (run.normalized["issues"], counts(run)) == before and len([i for i in run.normalized["issues"] if i.startswith(SPLIT_ISSUE_START)]) == 1
+
+
+# --- SC-182 step 5: the key words ----------------------------------------------------------------------------------------------------------------------------------
+
+def test_sc182_step5_the_account_key_words_are_the_same_key_and_a_bare_account_line_is_none():
+    from home_manager.documents import holding_tables
+    assert [holding_tables.key_of_line(text) for text in ("Account Number XXXX-1111", "Account No. XXXX-1111", "Account # XXXX-1111")] == ["1111"] * 3
+    assert holding_tables.key_of_line("Account XXXX-1111 Individual") is None  # G10: page 1's household lines are no key.
+
+
+def test_sc182_step5_a_file_whose_only_account_lines_are_bare_is_one_statement_with_no_issue_and_no_split(pdf_store, local_model):
+    """IN-MULTI's page 1 prints `Account XXXX-1111 ...` lines: were they keys, the file would print four; with two real keys it still splits in two, not four."""
+    run = multi(pdf_store, local_model)
+    lines = [line for line in run.lines if line.text.strip()]
+    assert len(investment_tables.read(run.evidence).raw.keys) == 2 and len(investment_tables.account_parts(investment_tables.read(run.evidence), lines).parts) == 2
+
+
+# --- SC-180 (b): an engine failure reads every part like a scan and the file is not split ------------------------------------------------------------------
+
+def test_sc180_b_a_failed_engine_reads_in_multi_as_one_statement_with_the_failure_note_and_no_split(pdf_store, local_model, monkeypatch, caplog, anchoring):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    one_account_stub(run)
+    fault(monkeypatch)
+    caplog.set_level(logging.WARNING)
+    run.extract()
+    assert run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines"]  # One statement: one summary and one rows question.
+    assert segments_in(run) == [] and "segments" not in run.run["result"] and run.extraction.split(run.doc["id"])["segments"] == []
+    assert FAILED in run.notes and FAILED not in run.normalized["issues"]  # The failure note, as a record note.
+    assert not [note for note in run.notes if "accounts, so each was read" in note] and not [i for i in run.normalized["issues"] if i.startswith(SPLIT_ISSUE_START)]
+    with run.store.connection() as db:
+        assert [row[0][-9:] for row in db.execute("SELECT account_key FROM investment_accounts")] == ["|1111|USD"]  # One account (the values are not asserted: G12).
+    assert anchoring == []
+    no_grid(run)
+    found = [record for record in caplog.records if "holding table read" in record.getMessage()]
+    assert len(found) == 1 and "RuntimeError" in found[0].getMessage()  # One `log_failure` record for the file.
+    assert not [record for record in caplog.records if any(word in record.getMessage() for word in ("SYNTH", "SYMX", "18,000.00", "5,250.00"))]
+    assert_ledger_healthy(run.store)
+
+
+def test_sc180_b_the_split_rule_is_not_asked_of_a_failed_engine_even_when_the_rule_alone_could_split(pdf_store, local_model, monkeypatch):
+    """The rule's split needs the engine's keys; with the engine failed the parts are never decided, so a spy on `account_parts` is never called."""
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    one_account_stub(run)
+    fault(monkeypatch)
+    calls = []
+    monkeypatch.setattr(investment_tables, "account_parts", lambda *args, **kwargs: calls.append(args))
+    run.extract()
+    assert calls == [] and segments_in(run) == []
+
+
+def test_sc180_b_your_own_split_is_kept_when_the_engine_fails_and_each_part_is_read_like_a_scan_with_the_failure_note(pdf_store, local_model, monkeypatch):
+    """A split you made is yours and is never deleted by a failure; the engine's failure only means each part is read from the reading's values, with the note."""
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    multi_stub(run)
+    run.extract()
+    start = next(line.id for line in run.lines if line.id.startswith("page-3-") and line.text.strip())
+    run.extraction.set_split(run.doc["id"], [start])
+    fault(monkeypatch)
+    multi_stub(run, second_holdings=PRINTED_SYSP)  # A failed engine keeps the model's numbers, each of which must be printed where it cites.
+    run.extract(force=True)
+    assert [(ordinal, source) for ordinal, _, _, _, source in segments_in(run)] == [(0, "user"), (1, "user")]
+    for ordinal in (0, 1):
+        assert FAILED in part_of(run, ordinal)[0]["normalized"]["notes"]
+    assert_ledger_healthy(run.store)
+
+
+# --- SC-186 for IN-MULTI: determinism ---------------------------------------------------------------------------------------------------------------------------
+
+def multi_state(run):
+    """The stored rows of the file's statements (ids included; the run and `updated_at` they were written by excepted) and each part's notes, issues, guesses and evidence."""
+    with run.store.connection() as db:
+        rows = {name: table_rows(db, name, ("updated_at", "extraction_run_id", "created_at"))
+                for name in ("investment_accounts", "holdings", "investment_valuations", "record_corrections", "financial_evidence_links", "document_segments", "investment_events")}
+        rows["created_at"] = [row[0] for row in db.execute("SELECT created_at FROM investment_valuations ORDER BY id")]
+    parts = []
+    for ordinal in (0, 1):
+        result, _ = part_of(run, ordinal)
+        normalized = result["normalized"]
+        parts.append((normalized.get("notes", []), normalized["issues"], (normalized.get("details") or {}).get("guesses", []), result["rows"], result.get("summary_cell_evidence"),
+                      [holding["locator"] for holding in normalized["holdings"]], normalized["cross_checks"]))
+    return rows, parts, run.run["result"]["split_notes"], run.run["publication"]["split_confirmed"]
+
+
+def test_sc186_multi_a_second_run_on_the_same_reading_is_identical_and_the_engine_adds_no_model_call(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    first, asked = multi_state(run), run.asked()
+    assert first[0]["document_segments"] and len(first[0]["investment_accounts"]) == 2
+    def engine(): return (lambda found: (found.reading, found.roles, found.guesses, found.notes, found.summary, found.cash_apart))(investment_tables.read(run.evidence))  # noqa: E704
+    assert engine() == engine()  # Engine-level reads run twice are equal.
+    lines = [line for line in run.lines if line.text.strip()]
+    assert investment_tables.account_parts(investment_tables.read(run.evidence), lines) == investment_tables.account_parts(investment_tables.read(run.evidence), lines)
+    multi_stub(run)
+    run.extract(force=True)
+    assert run.asked() == asked  # The same schemas and count (C-model-calls).
+    assert multi_state(run) == first
+    assert_ledger_healthy(run.store)
+
+
+# --- The contract's variants across scenarios ----------------------------------------------------------------------------------------------------------------------
+
+def failing_second_summary(run):
+    """STUB-MULTI whose part 1 summary is a model error: two answers that are no summary (the question, then its one correction)."""
+    multi_stub(run)
+    run.local_model["by_schema"]["InvestmentStatementSummary"] = [run.local_model["by_schema"]["InvestmentStatementSummary"][0], {"unusable": True}, {"unusable": True}]
+
+
+def test_multi_retry_a_failed_run_publishes_nothing_and_extract_again_is_exactly_the_clean_end_state(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    failing_second_summary(run)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    run.extraction.run(run_id, Work.detached())
+    failed = run.extraction.get(run_id)
+    assert failed["status"] == "failed" and "Nothing from this document was published" in failed["error"]
+    assert counts(run) == {"investment_accounts": 0, "holdings": 0, "investment_valuations": 0, "document_segments": 0, "blobs": 1}
+    multi_stub(run)
+    run.extract()  # Extract again with working stubs.
+    expect_part(run, 0, fx.EXP_MULTI[0])
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    assert counts(run)["investment_accounts"] == 2 and counts(run)["document_segments"] == 2  # No duplicate segment or account.
+    assert [(ordinal, status, source) for ordinal, _, _, status, source in segments_in(run)] == [(0, "proposed", "model"), (1, "proposed", "model")]
+    assert run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines", "InvestmentStatementSummary", "InvestmentLines"]
+    assert_ledger_healthy(run.store)
+
+
+def test_multi_duplicate_capture_in_multi_dropped_twice_is_one_file_two_accounts_and_two_values(pdf_store, local_model):
+    inbox, store = pdf_store
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    make_pdf(inbox / "copy.pdf", fx.FIXTURES["IN-MULTI"]())
+    assert store.job(scan_inbox(store))["counts"] == {"duplicate": 1, "unchanged": 1}  # The same bytes: a duplicate link, as today.
+    multi_stub(run)
+    run.extract()
+    expect_part(run, 0, fx.EXP_MULTI[0])
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    with store.connection() as db:
+        assert db.execute("SELECT count(*) FROM blobs").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM investment_accounts").fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM investment_valuations WHERE holding_id IS NULL").fetchone()[0] == 2
+    assert_ledger_healthy(store)
+
+
+def test_multi_restart_a_run_stopped_after_reading_and_before_publishing_is_recovered_and_read_again_to_the_clean_end_state(pdf_store, local_model, monkeypatch):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    multi_stub(run)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt  # The process stops: nothing catches it, so the run stays "running".
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ExtractionService, "record", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            run.extraction.run(run_id, Work.detached())
+    assert run.extraction.get(run_id)["status"] == "running"
+    assert counts(run) == {"investment_accounts": 0, "holdings": 0, "investment_valuations": 0, "document_segments": 0, "blobs": 1}
+    run.extraction.recover()  # On restart.
+    assert run.extraction.get(run_id)["status"] == "interrupted"
+    multi_stub(run)
+    run.extract()
+    expect_part(run, 0, fx.EXP_MULTI[0])  # The end state equals SC-182 step 1.
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    assert counts(run)["investment_accounts"] == 2 and counts(run)["document_segments"] == 2
+    assert_ledger_healthy(run.store)
+
+
+def test_multi_concurrent_two_extract_requests_in_a_row_are_one_run_and_two_statements(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    multi_stub(run)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    first, created = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    second, again = run.extraction.enqueue(run.doc["id"], run.parse_id, config)  # The existing queue's dedupe.
+    assert created and first == second and not again
+    run.extraction.run(first, Work.detached())
+    run.run = run.extraction.get(first)
+    assert run.run["status"] == "succeeded", run.run["error"]
+    expect_part(run, 0, fx.EXP_MULTI[0])
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM extraction_runs").fetchone()[0] == 1
+
+
+def test_split_then_one_your_one_part_split_keeps_each_accounts_value_by_account_and_date_and_moves_nothing_between_them(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    expect_part(run, 1, fx.EXP_MULTI[1])
+    with run.store.connection() as db:
+        second = db.execute("SELECT id FROM investment_accounts WHERE account_key LIKE '%|2222|USD'").fetchone()[0]
+        before = {name: [row for row in table_rows(db, name, ("updated_at", "extraction_run_id")) if row.get("account_id", row.get("id")) == second or name == "investment_accounts"]
+                  for name in ("holdings", "investment_valuations")}
+        before["investment_accounts"] = [row for row in table_rows(db, "investment_accounts", ("updated_at",)) if row["id"] == second]
+    first_line = next(line.id for line in run.lines if line.text.strip())
+    run.extraction.set_split(run.doc["id"], [first_line])  # PUT .../segments with one part.
+    assert [(ordinal, source) for ordinal, _, _, _, source in segments_in(run)] == [(0, "user")]
+    one_account_stub(run)
+    run.extract(force=True)
+    assert "segments" not in run.run["result"] and not [issue for issue in run.normalized["issues"] if issue.startswith(SPLIT_ISSUE_START)]  # Your choice: no issue.
+    with run.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM investment_accounts").fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM investment_valuations WHERE holding_id IS NULL AND as_of='2026-10-31'").fetchone()[0] == 2  # Each account keeps its value.
+        after = {name: [row for row in table_rows(db, name, ("updated_at", "extraction_run_id")) if row.get("account_id", row.get("id")) == second or name == "investment_accounts"]
+                 for name in ("holdings", "investment_valuations")}
+        after["investment_accounts"] = [row for row in table_rows(db, "investment_accounts", ("updated_at",)) if row["id"] == second]
+        assert after == before  # Account 2222's holdings, values and account are as they were: no value moved.
+        assert db.execute("SELECT value_minor FROM investment_valuations WHERE account_id=? AND holding_id IS NULL", (second,)).fetchone()[0] == 525000
+    assert_ledger_healthy(run.store)
+
+
+def holding_of(store, tail, name):
+    with store.connection() as db:
+        return db.execute("SELECT h.id FROM holdings h JOIN investment_accounts a ON a.id=h.account_id WHERE a.account_key LIKE ? AND h.name=?", (f"%{tail}", name)).fetchone()
+
+
+def holding_value(store, holding_id):
+    with store.connection() as db:
+        found = db.execute("SELECT value_minor FROM investment_valuations WHERE holding_id=? AND as_of='2026-10-31' AND source='statement'", (holding_id,)).fetchone()
+    return found[0] if found else None
+
+
+def account_issues(run, tail):
+    with run.store.connection() as db:
+        return json.loads(db.execute("SELECT v.validation_json FROM investment_valuations v JOIN investment_accounts a ON a.id=v.account_id "
+                                     "WHERE a.account_key LIKE ? AND v.holding_id IS NULL AND v.as_of='2026-10-31'", (f"%{tail}",)).fetchone()[0])
+
+
+def test_split_correction_a_correction_on_account_2222s_sysp_stays_on_it_after_extract_again_a_re_split_and_never_reaches_account_1111(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    sysp = holding_of(run.store, "|2222|USD", "SYNTH S&P 500 INDEX")[0]
+    assert holding_of(run.store, "|1111|USD", "SYNTH S&P 500 INDEX") is None
+    Investments(run.store).correct_holding(sysp, "value", "5000.00", as_of="2026-10-31")
+    assert holding_value(run.store, sysp) == 500000
+    with run.store.connection() as db:
+        saved = [tuple(row) for row in db.execute("SELECT record_id,field,value,previous FROM record_corrections WHERE record_type='holding'")]
+        first_values = [tuple(row) for row in db.execute("SELECT h.name,v.value_minor FROM investment_valuations v JOIN holdings h ON h.id=v.holding_id JOIN investment_accounts a "
+                                                         "ON a.id=v.account_id WHERE a.account_key LIKE '%|1111|USD' ORDER BY h.name")]
+    assert len(saved) == 1 and saved[0][0] == sysp
+
+    def stays(as_one=False):
+        assert holding_of(run.store, "|2222|USD", "SYNTH S&P 500 INDEX")[0] == sysp and holding_value(run.store, sysp) == 500000  # Still on 2222, still the correction.
+        with run.store.connection() as db:
+            assert [tuple(row) for row in db.execute("SELECT record_id,field,value,previous FROM record_corrections WHERE record_type='holding'")] == saved
+            others = db.execute("SELECT v.value_minor FROM investment_valuations v JOIN holdings h ON h.id=v.holding_id JOIN investment_accounts a ON a.id=v.account_id "
+                                "WHERE a.account_key LIKE '%|1111|USD' AND v.value_minor=500000").fetchall()
+        assert others == []  # It never reaches account 1111.
+        assert account_issues(run, "|2222|USD") == []
+        issues = account_issues(run, "|1111|USD")
+        assert not [issue for issue in issues if "Your change" in issue]  # No correction is held on 1111: it was never its own.
+        if not as_one:  # A file read as one account: the values are not asserted (G12).
+            assert issues == []
+
+    # Extract again (the rule's split): the same holding, the same correction.
+    multi_stub(run)
+    run.extract(force=True)
+    stays()
+    with run.store.connection() as db:
+        assert [tuple(row) for row in db.execute("SELECT h.name,v.value_minor FROM investment_valuations v JOIN holdings h ON h.id=v.holding_id JOIN investment_accounts a "
+                                                 "ON a.id=v.account_id WHERE a.account_key LIKE '%|1111|USD' ORDER BY h.name")] == first_values
+    # Re-split as one (your choice): account 2222 isn't read again, so its holding and correction stay; account 1111 reads SYSP as a holding of its own, a different one.
+    run.extraction.set_split(run.doc["id"], [next(line.id for line in run.lines if line.text.strip())])
+    one_account_stub(run)
+    run.extract(force=True)
+    stays(as_one=True)
+    as_one = holding_of(run.store, "|1111|USD", "SYNTH S&P 500 INDEX")
+    assert as_one is not None and as_one[0] != sysp and holding_value(run.store, as_one[0]) == 525000
+    # Re-split by your split at page 3: each account is read on its own again; 2222 lists SYSP, so the correction applies to the same holding.
+    run.extraction.set_split(run.doc["id"], [next(line.id for line in run.lines if line.id.startswith("page-3-") and line.text.strip())])
+    multi_stub(run)
+    run.extract(force=True)
+    stays()
+    assert holding_value(run.store, as_one[0]) is None  # Account 1111 no longer lists the holding it read as one: its value for the date goes, as for any reading.
+    assert holding_of(run.store, "|2222|USD", "SYNTH S&P 500 INDEX")[0] == sysp
+    assert_ledger_healthy(run.store)

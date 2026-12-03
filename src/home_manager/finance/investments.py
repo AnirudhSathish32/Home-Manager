@@ -1174,8 +1174,8 @@ class Investments:
         """The statement's holdings as of its date, replacing what an earlier reading of that date listed (docs/money.md "Corrections"). Each reading holding is
         matched by its key; failing that by the other key (key_moves), so a holding keeps its id, corrections and lots when a later reading prints its ticker (or stops
         printing it). Value rows are updated in place, so Extract again keeps their ids. Terms (rate, maturity) are updated only from the newest statement. Returns the
-        issues for corrections this reading couldn't place: a value you corrected on a holding the reading no longer lists is kept, not applied, and applies again
-        when a later reading lists it (FR-194 b)."""
+        issues for corrections this reading couldn't place: a value you corrected on a holding the reading no longer lists, or lists without a value, is kept, not
+        applied, and applies again when a later reading prints its value (FR-194 b)."""
         holdings = record.get("holdings") or []
         exact = [row["id"] if (row := db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, holding_key(holding))).fetchone()) else None
                  for holding in holdings]
@@ -1219,7 +1219,8 @@ class Investments:
             Investments.reapply_holding(db, holding_id)
         held = []
         for row in db.execute("SELECT id,name FROM holdings WHERE account_id=? AND source<>'manual' ORDER BY id", (account_id,)).fetchall():
-            if row["id"] not in written and f"value {record['period_end']}" in Investments.latest_corrections(db, "holding", row["id"]):
+            # Not valued by this reading: unlisted, or listed with no value (its value row is gone, so the correction has nothing to apply to): held either way (FR-194 b).
+            if row["id"] not in valued and f"value {record['period_end']}" in Investments.latest_corrections(db, "holding", row["id"]):
                 held.append(f"Your change to {row['name']} (value on {record['period_end']}) wasn't applied: this reading doesn't list that holding. "
                             "Check the holdings and make the change again.")
         return held

@@ -507,13 +507,25 @@ def test_sc183_variant_a_correction_on_a_listed_holding_wins_over_the_printed_va
 
 # --- The open question, pinned as it is today ---------------------------------------------------------------------------------
 
-def test_open_question_a_holding_listed_without_a_value_gets_no_held_issue_today(books):
-    """FR-194 (b) says the held issue is for a holding a reading "no longer lists". A holding the reading lists but gives no value for loses its value row and its
-    correction doesn't apply (the row is gone), yet there is no issue: SL-03 reads "not written by this reading" as "not listed". Pinned as built; SL-05 reports it."""
+HELD_TEXT = ("Your change to SYNTH GROWTH CO (value on 2026-10-31) wasn't applied: this reading doesn't list that holding. "
+             "Check the holdings and make the change again.")
+
+
+def test_open_question_a_holding_listed_without_a_value_is_held_with_the_issue_and_applies_again_when_a_later_reading_prints_a_value(books):
+    """FR-194 (b), the invariant "a correction a new reading can't place is held, never lost" (spec Goals): a holding the reading lists but gives no value for loses its
+    value row, so its value correction has nothing to apply to; it is held with the same issue, kept in the history, and applies again when a later reading prints a value."""
     store, investments, _ = books
     brok = [holding("SYNTH GROWTH CO", "SYGC", 300250), holding("Cash & Sweep", None, 142394, instrument_class="cash")]
     account_id = publish(books, 0, brok)["account_id"]
     growth = id_of(store, account_id, "id:SYGC")
     correct(investments, growth, "3000.00")
+    saved = corrections(store, growth)
+    assert len(saved) == 1 and value_of(store, growth) == 300000
     result = publish(books, 1, [holding("SYNTH GROWTH CO", "SYGC", None), brok[1]])
-    assert value_of(store, growth) is None and result["held"] == [] and issues_of(store, account_id) == []
+    assert value_of(store, growth) is None and result["held"] == [HELD_TEXT] and issues_of(store, account_id) == [HELD_TEXT]
+    assert corrections(store, growth) == saved and id_of(store, account_id, "id:SYGC") == growth  # Kept in the history; the holding is the same one.
+    assert rows(store, "SELECT count(*) FROM holdings WHERE account_id=?", account_id) == [(2,)]
+    # A later reading prints a value again: the correction applies, and the issue goes.
+    result = publish(books, 2, [holding("SYNTH GROWTH CO", "SYGC", 300250), brok[1]])
+    assert value_of(store, growth) == 300000 and result["held"] == [] and issues_of(store, account_id) == []
+    assert corrections(store, growth) == saved
