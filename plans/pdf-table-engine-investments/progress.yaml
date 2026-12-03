@@ -147,10 +147,16 @@ slices:
       separator dropped from the summary block (false C3 issue); summary headings under 15 pt apart merge; a block column within 14 pt of a
       table cell merges.
   SL-09:
-    status: in_progress
+    status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: PENDING
+    start_head: 2f91268
+    end_head: d12a896  # code+docs b941000, handoff d12a896
+    verification: >-
+      Orchestrator rerun 2026-12-03: tests/test_evals.py 59 passed; plan hash b993601a matches; the user's uncommitted 'Web search
+      providers' hunk in docs/open-work.md is still in the working tree and not in b941000. Worker also ran donations/answers suites
+      (213 passed) and checked doc citations (19 unresolved, all already unresolved at its START_HEAD). evals/corpus.py edited outside
+      the row (document-type list), accepted. First run hit a rate limit; T3 resumed it.
 fix_R_B2:
   status: done
   provider: claude
