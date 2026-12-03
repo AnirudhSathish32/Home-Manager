@@ -166,3 +166,16 @@ fix_R_B2:
   verification: >-
     Orchestrator rerun 2026-12-03: test_document_split + test_paystub_split + test_migrations 89 passed, 0 failed (19 failed before);
     diff limited to the two rewind helpers and without_081_columns as SC-184's R-B2 bullet allows.
+final_verification:
+  status: failed  # one new failure; fix pending the human's decision (R-B3)
+  head: ef387a6
+  date: 2026-12-03
+  full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 55 failed, 6607 passed, 265 skipped, 1 deselected, 20 errors in 1h10m"
+  compared_to_baseline: >-
+    69 failing ids against 67 in baseline-failures.txt: 0 fixed, 1 new test
+    (tests/test_statement_accounts.py::test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing; the other
+    extra line was a captured log line). Cause: the same as R-B2, its rewind to user_version 72 (~:323-341) drops each later migration's
+    columns but not 085's price_text, so re-running 085 hits 'duplicate column name: price_text'. Rerun after the VM reboot: same
+    (1 failed, 26 passed). It is the only remaining rewind file (grep for 083's DROP COLUMN finds only the two R-B2 files and this one).
+  browser: "RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2, receipt engine, bill engine browser -> exit 0, 25 passed"
+  note: "The VM rebooted unexpectedly after the run (2026-12-03 ~17:16); /tmp logs were lost; figures recorded from the orchestrator's read before the reboot."
