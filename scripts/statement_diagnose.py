@@ -4,6 +4,7 @@ Usage:  python scripts/statement_diagnose.py "<path to a statement PDF>" [year] 
         python scripts/statement_diagnose.py "<path to a pay stub PDF>" paystub
         python scripts/statement_diagnose.py "<path to a bill PDF>" bill
         python scripts/statement_diagnose.py "<path to a receipt or invoice PDF>" receipt
+        python scripts/statement_diagnose.py "<path to an investment statement PDF>" investment
 
 The rebuild places year-less dates in the statement's period; the script uses the whole of `year` (default this year).
 `card` runs the table engine as a credit-card statement (positive amounts are charges); the default is a bank statement.
@@ -39,6 +40,13 @@ documents/bill_split.py, specs/pdf-table-engine-receipts FR-177, plan P11): per 
 width, its role and how it was decided), counts of rows, joined lines (by kind), summary anchors by kind, other tables, lines after a total and unplaced lines; the guesses
 by kind; for a file with invoice keys, how many invoices it splits into and the pages of each. The first line names the temporary folder the script reads into (deleted at
 the end). It needs no model and prints no label, heading word, merchant, amount, date, code or card digit; only words of its own and numbers that count or place things.
+
+With `investment` the file is read as an investment statement and only the holding engine's section is printed (documents/holding_tables.py and
+finance/investment_tables.py, specs/pdf-table-engine-investments FR-201, plan P11): the temporary folder the script reads into (named inside the block that deletes it),
+then per page the holding tables found (each column's edges and zone as whole percents of the page width, its role and how it was decided), counts of rows, joined
+lines, sections, anchors by kind, other tables by kind and unplaced lines; per account whether the checks held (C1 the quantity times price of each row, C2 the printed
+holdings total and the ending value, C3 the summary block) as yes, no or not printed, never an amount; the guesses by kind; and how many accounts the file splits into
+and their pages. It needs no model and prints no label, heading word, institution, ticker, account digit, amount, quantity or date: only words of its own and counts.
 """
 from datetime import date
 import json
@@ -52,11 +60,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from home_manager.documents import bill_split  # noqa: E402
 from home_manager.documents.charge_tables import account_holder_of  # noqa: E402
-from home_manager.documents.extraction import MAX_BILLS  # noqa: E402
+from home_manager.documents.extraction import MAX_BILLS, item_currency  # noqa: E402
 from home_manager.documents.layout_context import evidence_lines, native_page, viewer_context  # noqa: E402
 from home_manager.documents.paystub_split import stub_parts  # noqa: E402
 from home_manager.documents.pdf_reader import complete_pdf, read_result, worker  # noqa: E402
-from home_manager.finance import bill_tables, paystub_tables, receipt_tables, statement_rows, statement_tables  # noqa: E402
+from home_manager.finance import bill_tables, investment_tables, paystub_tables, receipt_tables, statement_rows, statement_tables  # noqa: E402
 from home_manager.finance.pdf_import import PageView, assign, is_heading, native_spec  # noqa: E402
 from home_manager.library.storage import digest_file  # noqa: E402
 from home_manager.models import vision  # noqa: E402
@@ -336,6 +344,128 @@ def receipt_section(result):
     print(f"\n{len(found)} invoice{'s' if len(found) != 1 else ''}: pages {', '.join(found)}")
 
 
+KIND_WORDS = {"flow": "flows"}  # An anchor kind as the contract names it (SC-189: `flows 4`).
+
+
+def whole_percent(value, width):
+    """A position as a whole percent of the page width (never a decimal: nothing a statement prints can be read back from it); `edge` for the page's own edge."""
+    return "edge" if math.isinf(value) else f"{round(100 * value / width)}%"
+
+
+def whole_span(pair, width):
+    return f"{whole_percent(pair[0], width)}–{whole_percent(pair[1], width)}"
+
+
+def checks_of(part):
+    """C1, C2 and C3 of one part (FR-189), each yes, no or not printed, from the engine's own values (no model): C1 the quantity times the price of every row printing both
+    with its value (per 100 where the row's price is), C2 the printed holdings total and the ending value against what the holdings add up to, C3 the summary block."""
+    summary = part.summary
+    periods = summary.periods
+    minor = investment_tables.minor_of(part.currency)
+    held, rows_seen, ones = 0, 0, []
+    for table, roles in zip(part.reading.tables, part.roles):
+        by_role = {role: column for column, role in roles.roles.items() if role in ("quantity", "price", "value")}
+        for row in table.rows:
+            value = row.cells.get(by_role.get("value"))
+            if value is not None:
+                held += investment_tables.signed(value)
+            if len(by_role) == 3 and all(column in row.cells for column in by_role.values()):
+                quantity, price = (investment_tables.signed(row.cells[by_role[role]]) for role in ("quantity", "price"))
+                places = investment_tables.places_of(row.cells[by_role["price"]])
+                ones.append(investment_tables.row_kind(quantity, price, places, investment_tables.signed(row.cells[by_role["value"]]), minor) is not None)
+            rows_seen += 1
+    cash = investment_tables.value_of(part.cash_apart, periods) if part.cash_apart is not None else 0
+    twos = []
+    if summary.holdings_total is not None and (printed := investment_tables.value_of(summary.holdings_total, periods)) is not None:
+        twos.append(held == printed)
+    if summary.ending_value is not None and rows_seen:
+        twos.append(held + (cash or 0) + (summary.accrued_value or 0) == summary.ending_value)
+    block = investment_tables.block_amounts(summary)
+    three = []
+    if block is not None and None not in (block.beginning, block.change, block.ending):
+        three.append(block.beginning + sum(block.flows) + block.change == block.ending)
+
+    def word(found):
+        return "not printed" if not found else "yes" if all(found) else "no"
+    return word(ones), word(twos), word(three)
+
+
+def investment_section(result):
+    """The holding engine's reading of an investment statement PDF (FR-201, plan P11): counts, roles, shapes and positions only, never a word of the statement."""
+    print(f"pages: {len(result.pages)}")
+    lines = [line for line in evidence_lines(result) if line.text.strip()]
+    try:
+        whole = investment_tables.read(result, item_currency(lines, None))
+    except Exception as exc:  # The type only: an exception's text may quote the document.
+        print(f"the holding engine raised {type(exc).__name__}")
+        return
+    try:
+        found = investment_tables.account_parts(whole, lines)
+        parts = [(part, investment_tables.for_lines(whole, investment_tables.part_line_ids(lines, part))) for part in found.parts]
+    except Exception as exc:
+        print(f"the account split raised {type(exc).__name__}")
+        return
+    readings = [reading for _, reading in parts]
+    tables = [table for reading in readings for table in reading.reading.tables]
+    roles = {entry.table_id: entry for reading in readings for entry in reading.roles}
+    others = [table for reading in readings for table in reading.reading.other_tables]
+    anchors = [anchor for reading in readings for anchor in reading.reading.anchors]
+    unplaced = [line for reading in readings for line in reading.reading.unplaced]
+    guesses = {}
+    for reading in readings:
+        for guess in reading.guesses:
+            guesses[guess.kind] = guesses.get(guess.kind, 0) + 1
+    print(f"holding tables: {len(tables)}   other tables: {len(others)}   unplaced lines: {len(unplaced)}"
+          f"   pages without a holding table: {sorted({page for reading in readings for page in reading.reading.pages_without_tables})}")
+    print(f"guesses by kind: {guesses or 'none'}")
+    for page in result.pages:
+        layout = page.layout
+        print(f"\n=== Page {page.number} === method: {page.method}")
+        if layout is None:
+            print("no layout saved")
+            continue
+        width = layout.preview_width
+        here = [table for table in tables if page.number in table.pages]
+        rows = [row for table in here for row in table.rows if row.page == page.number]
+        sections = sum(1 for reading in readings for table in reading.reading.tables for section in table.sections
+                       if reading.reading.line_pages.get(section.title_line_id) == page.number)
+        kinds = {}
+        for anchor in anchors:
+            if anchor.page == page.number:
+                name = KIND_WORDS.get(anchor.kind, anchor.kind.replace("_", " "))
+                kinds[name] = kinds.get(name, 0) + 1
+        other_kinds = {}
+        for table in others:
+            if page.number in table.pages:
+                other_kinds[table.kind.replace("_", " ")] = other_kinds.get(table.kind.replace("_", " "), 0) + 1
+        other_rows = sum(1 for table in others for row in table.rows if row.page == page.number)
+        print(f"holding tables: {len(here)}   rows: {len(rows)}   joined lines: {sum(len(row.joined) for row in rows)}   sections: {sections}   unplaced lines: "
+              f"{sum(1 for line in unplaced if line.page == page.number)}")
+        print(f"anchors by kind: {', '.join(f'{kind} {count}' for kind, count in kinds.items()) or 'none'}   other tables by kind: "
+              f"{', '.join(f'{kind} {count}' for kind, count in other_kinds.items()) or 'none'} ({other_rows} rows)")
+        for table in here:
+            decided = roles[table.id]
+            print(f"  {table.id}: {len(table.columns)} columns   rows here: {len([row for row in table.rows if row.page == page.number])}   heading lines: {len(table.headings)}"
+                  f"   pages: {table.pages}")
+            for column in table.columns:
+                print(f"    {column.kind:<7} {column.align:<6} edge {whole_percent(column.edge, width)}  extent {whole_span(column.extent, width)}  zone {whole_span(column.zone, width)}"
+                      f"  role {decided.roles.get(column.id, 'other')}  decided by: {decided.decided_by.get(column.id, 'none')}  heading words: {len(column.labels)}")
+        if not here:
+            print("  no holding table on this page")
+    print()
+    pages = []
+    for part, _ in parts:
+        numbers = sorted(part.pages)
+        pages.append(f"{numbers[0]}" if len(numbers) == 1 else f"{numbers[0]}-{numbers[-1]}")
+    for number, (_, reading) in enumerate(parts, 1):
+        c1, c2, c3 = checks_of(reading)
+        print(f"account {number} (pages {pages[number - 1]}): C1 {c1}   C2 {c2}   C3 {c3}")
+    if len(parts) > 1:
+        print(f"{len(parts)} accounts: pages {', '.join(pages)}")
+    else:
+        print(f"1 account: pages {pages[0]}" + ("" if found.certain else "   (the file prints more account keys than it can split by)"))
+
+
 ARGUMENTS = sys.argv[1:]
 source = Path(ARGUMENTS[0]).resolve()
 with tempfile.TemporaryDirectory() as folder:
@@ -343,6 +473,8 @@ with tempfile.TemporaryDirectory() as folder:
     worker(str(source), folder)
     complete_pdf(folder, config=None, digest=digest_file(source))
     result = read_result(json.loads((folder / "result.json").read_text(encoding="utf-8")))
+    if "investment" in ARGUMENTS[1:]:
+        print(f"temporary folder: {folder}")  # Named inside the block that deletes it (plan P11); the `receipt` mode names it after.
 vision_pages = [page.number for page in result.pages if page.method == "vision_model"]
 if vision_pages:
     print(f"pages the vision model would transcribe (not read here; the table engine reads no rows from them): {vision_pages}")
@@ -353,6 +485,10 @@ if "paystub" in ARGUMENTS[1:]:
 
 if "bill" in ARGUMENTS[1:]:
     bill_section(result)
+    raise SystemExit(0)
+
+if "investment" in ARGUMENTS[1:]:
+    investment_section(result)
     raise SystemExit(0)
 
 if "receipt" in ARGUMENTS[1:]:
