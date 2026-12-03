@@ -70,12 +70,28 @@ slices:
       For review: a holding listed without a value gets no held issue (FR-194 (b) read literally). SC-185 step 3 was tested on a
       synthetic v84 library; the v59 seed comes with SL-04's version double.
   SL-04:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 68b0eb5
+    end_head: 38e7637  # round 2 code daf3646, handoff 38e7637
+    round_1: >-
+      code cd46bef, handoff acb4f08. Orchestrator rerun 2026-12-03: SL-04 command 49 passed; the 14-file regression command 979 passed;
+      corrections+engine+migrations 347 passed; plan hash matches. Read-only check (general-purpose subagent), confirmed by the orchestrator
+      in the code: D1 trusted ending_value skips the citation check even when the printed value never replaces it (no-table part, or cited()
+      None), against FR-187/P5; D2 activity rows lose today's citation check in a question with a holdings table and are dropped with a note,
+      against FR-190/OD-3/P5. Accepted as a decision: unresolved_columns waived on a failed part's text pages. Fix worker dispatched.
+    round_2: >-
+      Fix worker (claude-sonnet-5-5): D1 printed_ending()/cited_amount: trusted only when the printed ending is sure to replace the
+      model's; a post-ask guard fails the run without retry if choose() re-decides the table (record in docs, SL-09). D2 activity rows
+      keep today's check beside a holdings table; drop-with-note removed (SL-04's own test replaced). Orchestrator rerun 2026-12-03:
+      investment record/corrections/engine 369 passed; extraction, receipt, bill, paystub record and investments 247 passed; plan hash
+      matches. For SL-09 docs: unresolved_columns waiver on a failed part; the post-ask ending guard.
+  SL-05:
     status: in_progress
     provider: claude
     model: claude-sonnet-5-5
     start_head: PENDING
-  SL-05:
-    status: todo
   SL-06:
     status: todo
   SL-07:
