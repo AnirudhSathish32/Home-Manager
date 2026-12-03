@@ -88,12 +88,24 @@ slices:
       investment record/corrections/engine 369 passed; extraction, receipt, bill, paystub record and investments 247 passed; plan hash
       matches. For SL-09 docs: unresolved_columns waiver on a failed part; the post-ask ending guard.
   SL-05:
+    status: done
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 50d039f
+    end_head: b7e8b26  # tests 335c4f7, handoff b7e8b26
+    verification: >-
+      Orchestrator rerun 2026-12-03: test_investment_corrections 21 passed; investments, provenance, tax lots 51 passed; tests only, no
+      source change; plan hash matches.
+    notes: >-
+      Journeys call Investments.correct_holding/review directly (what the routes call), not HTTP; Journey B step 4 re-seeds. Accepted.
+      Open question decided by the orchestrator from the spec's invariant (spec :44, 'A holding correction that a new reading can't
+      place is held, never lost'): a holding listed without a value must get the held issue for its value correction; carried to
+      SL-06 (one line in write_holdings, flip test_open_question_...).
+  SL-06:
     status: in_progress
     provider: claude
     model: claude-sonnet-5-5
     start_head: PENDING
-  SL-06:
-    status: todo
   SL-07:
     status: todo
   SL-08:
