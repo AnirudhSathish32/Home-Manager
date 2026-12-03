@@ -670,6 +670,56 @@ item cites it, the next printed line. A line holding only a count and a price ea
 line total within a cent; the line is added to the item's citation and it counts as a cross check. Otherwise nothing
 changes, and the table shows Qty 1 as before. Bills are not read this way.
 
+### Repeated item lines
+
+Code: `documents/extraction.py` (`repeated_rows`, called in `extract` after the item rows, before the purchase description).
+
+A receipt can print the same item twice, each its own line with its own price (two `POWER CLIPS W/GRIP 3PK` at 1.25).
+The instructions say repeated identical rows are separate entries, but a model can still list such a row once,
+especially when a scan reads each printed cell on a line of its own. The receipt then lacks an item, and its total
+shows up under "Not matched to an item". On a receipt the item engine didn't read (a scan, or a PDF that holds only an
+image), each row's block is its lines from the first it cites to the last. Another block printing the same text line for
+line is the row again, and is added as its own item, citing that block, in printed order, when:
+- the row is a priced item: its line total, other than zero, is printed in its lines, and its first line names it
+  (`names_item`). The name is read as the item engine reads a label: the words before the line's last amount
+  (`line_label`), as tax marks and units print after the price, so `3 MUSKETEERS 2.00` and `1.5L WATER 2.00` keep
+  their numbers. The line names the item when the description's words printed in that label hold more than half the
+  description's letters. A description word is printed there when it is a label word (`TEA 2.00` for Tea), is inside
+  one of four letters or more (`MILKGAL` for Milk), is shortened to one of three letters or more with the same first
+  letter and its letters in order (`WHL` for Whole, `MLK` for Milk, `BNLS` for Boneless), or is one of several words
+  whose initials are one (`GV` for Great Value). As any short word could be a tax mark the receipt doesn't declare, a
+  shortened word or initials count only beside a description word printed as it is, or a second supporting word:
+  `GV MLK 3.49` names Great Value Milk and `GV EGGS 2.99` Great Value Eggs, while `MLK 3.49`, `BEF 4.29` and `BF NT
+  4.29` alone name nothing. A line whose words aren't the description's names nothing either: `QTY 1 PRICE 1.25` or
+  `GROCERY 1.25` for Apple, or `GV WHL MILK 3.49` for a row the model called "Dairy". Letters are counted, never
+  digits, and a size or pack count (digits and a unit or pack word: `1000ML`, `12OZ`, `3PK`) is no part of the
+  name, so `1000ML 3.49` doesn't name Milk 1000ML, while a name joining digits to other letters (`7UP`) is one.
+
+  A line that only prints a price names nothing: `1.25 T`, `1.25 ea`, `€1.25 each`, a whole-number price (`601 each`
+  in yen) or a mark before the price (`BF 4.29` is 2 of RUFFLES BF's 9 letters, and doesn't name Beef). A
+  one-letter word (the T of T-SHIRT) never counts.
+  - The receipt's marks (`receipt_marks`) are only the sure ones: its tax lines' and legend's codes, its rows' codes,
+    and a mark after a decimal amount (`1.25T`). A word printed before a price is never taken for a mark, as it may
+    end a name (`GREEN TEA 4.00`). A product code of four or more digits opening a line is part of the label.
+  - A line the item engine reads as a summary amount, payment or reference price names no item (`anchor_kind`,
+    `reference_line` in `documents/item_tables.py`): `SUBTOTAL 1.25`, `GST 5% 0.35`, `SALES 7.75% TAX 0.35`, `T = GA TAX
+    7.75000 on $12.99 1.01`, `VISA ****4821`, `Regular Price 1.25`, while `TOTAL GREENS 3.00` is a product. A fee or money off (`BAG FEE
+    0.10`) is a summary line only below the subtotal, so above it, it is an item like any other.
+  - An unpriced side line ("No Allergies") is never copied;
+- none of the block's lines is cited by another row or by a summary field, and each citation's quote is printed in its
+  new line (spacing aside);
+- it is printed above the first line citing the subtotal, tax, tip or total, and above the first printed subtotal, tax,
+  tip or total line, cited or not (its amount on the line, or alone on the next line, as a scan splits it; a TOTAL
+  column heading over the items is neither). A receipt with no cited summary amount has no boundary, so nothing is
+  added there (a customer copy printed below the total is never read as more items).
+
+The record gets the note "“POWER CLIPS W/GRIP 3PK” is printed again with the same amount, and the reading listed it
+once; it was added as a second item. Check it." Two rows citing the very same lines, where the block is printed again
+and nothing cites the copy, are split the same way: the second row cites the copy. That changes no item or amount, so it
+adds no note. A receipt the item engine read
+needs none of this, because the engine adds a printed row that no row took ([Receipt and invoice lines from the printed
+columns](#receipt-and-invoice-lines-from-the-printed-columns)).
+
 ### Merchant from the file name
 
 Code: `documents/extraction.py` (`file_seller`, `ExtractionService.seller_from_file`, called from `publish`).
@@ -687,7 +737,7 @@ it with Edit details." A merchant found in the text always wins over the file na
 
 ### Tax codes on receipts
 
-Code: `documents/extraction.py` (`Item.tax_code`, `TaxLine`, `TaxCodeMeaning`, `TAXED_RULE`, `tax_codes`),
+Code: `documents/extraction.py` (`Item.tax_code`, `TaxLine`, `TaxCodeMeaning`, `TAXED_RULE`, `tax_codes`, `unmarked_item`),
 `finance/ledger.py` (`publish_receipt`). Spec: `specs/receipt-tax-codes`. What is done with them is in
 [money](money.md#tax-codes-and-tax-lines).
 
@@ -707,6 +757,11 @@ Code: `documents/extraction.py` (`Item.tax_code`, `TaxLine`, `TaxCodeMeaning`, `
     "MILK 3.49 X", `code_beside_price`). It must hold one of the codes the receipt's tax lines or legend print, the item's
     lines must agree on it, and units (LB, EA, OZ…) and count lines ("10 @ $4.19 ea") are never read as codes. Otherwise
     the issue is "Item n tax code was not printed where it was cited and was left out.";
+  - an item amount copied with its mark joined or beside it ("1.25T", "4.29 BF", which the instructions ask to copy as
+    printed) is read as the amount alone, and the mark is the item's code when the model gave none (`without_mark`,
+    `unmarked_item`). The code is then checked as above. A currency code ("25.00 USD"), a unit ("3.49 EA") or a credit or
+    debit mark ("12.00CR") is never taken off. Before this, such an amount failed to read, so the item had no line total
+    and all of the receipt went under "Not matched to an item";
   - a tax line needs a code printed in its citation, else "Tax line n code was not printed where it was cited, so the tax
     lines were not used." and none are kept. Its rate, taxable amount and amount are each kept only when printed in a
     citation, else "Tax line n amount was not printed where it was cited and was left out." (an amount left out leaves the
