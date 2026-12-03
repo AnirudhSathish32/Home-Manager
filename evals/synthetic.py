@@ -1,4 +1,4 @@
-"""A synthetic corpus: 64 invented receipts, bank and card statements, pay stubs and bills with known answers.
+"""A synthetic corpus: 68 invented receipts, bank and card statements, pay stubs, bills and investment statements with known answers.
 
   python -m evals.synthetic OUT_FOLDER
 
@@ -21,6 +21,10 @@ account-name line and a due-now line where the amount due would be, so the amoun
 Five more text-PDF files in aligned columns follow (tag aligned), drawn by evals/receipt_pdf_layouts.py: a grocery slip with tax codes, a count line, a weight line
 and a reference line; an online order with quantity, unit price and line total columns; a dining order with a tip and a priced side line; an
 invoice with a discount, a handling charge and tax; and a file of three invoices (specs/pdf-table-engine-receipts).
+Four text-PDF investment statement files close the corpus (tag aligned, specs/pdf-table-engine-investments), drawn by evals/investment_pdf_layouts.py: a brokerage
+statement with a two-column summary block, a retirement plan with no symbols and a balance by source, a statement of bonds and CDs priced per 100 with accrued
+interest, and a household file of two accounts (its case carries stubs.json, one answer file per account in file order). They are the only synthetic cases of the
+investment_statement answers type, which a donation does not offer.
 Every answer is consistent with the printed text: items add up to the subtotal, subtotal, tax and tip to the total,
 transactions to the closing balance, pay lines to gross and net pay, and bill lines to the new charges.
 """
@@ -36,7 +40,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from home_manager.core.answers import CRITICAL, ROWS, Answers, FieldAnswer
 
-from . import bill_layouts, paystub_layouts, receipt_pdf_layouts, statement_layouts
+from . import bill_layouts, investment_pdf_layouts, paystub_layouts, receipt_pdf_layouts, statement_layouts
 from .corpus import CaseInfo, Corpus, write_json
 
 SEED = 20261003
@@ -44,6 +48,7 @@ LAYOUT_SEED = SEED + 1  # The aligned-column statements' own seed: drawing them 
 PAYSTUB_SEED = SEED + 2  # The aligned-column pay stubs' own seed (evals/paystub_layouts.py), for the same reason.
 BILL_SEED = SEED + 3  # The aligned-column bills' own seed (evals/bill_layouts.py), for the same reason.
 RECEIPT_SEED = SEED + 4  # The aligned-column receipts' and invoices' own seed (evals/receipt_pdf_layouts.py), for the same reason.
+INVESTMENT_SEED = SEED + 5  # The aligned-column investment statements' own seed (evals/investment_pdf_layouts.py), for the same reason.
 PDF_LINES_PER_PAGE = 50
 # The five aligned-column pay stub files, as (index, the generator's fixed choices): one table with Hours, Rate, Current and YTD; stacked sections with
 # no headings; side-by-side blocks with a summary box; two-line headings with a year-to-date-only row; a file of three stubs. Each prints only a pay
@@ -89,6 +94,19 @@ RECEIPT_FILES = (
     (2, {**RECEIPT_BASE, "kind": "dining", "sides": "both", "tip": "tip", "tenders": "card"}),
     (3, {**RECEIPT_BASE, "kind": "invoice", "discount": True, "charge": True}),
     (4, {**RECEIPT_BASE, "kind": "invoice", "invoices": 3}),
+)
+# The four aligned-column investment statement files (specs/pdf-table-engine-investments FR-199), as (index, the generator's fixed choices): IN-BROK, a brokerage
+# statement with headed columns, cost and gain, cash as a row and a two-column summary block; IN-401K, a retirement plan with no symbols and a balance by source;
+# IN-BOND, Treasuries and CDs priced per 100 with accrued interest; IN-MULTI, a household page and two accounts. Every dimension the generator draws is fixed here (its
+# own `settle` rules still apply); the index only picks which drawn names, tickers and amounts print.
+INVESTMENT_BASE = dict(kind="brokerage", heading="known1", order="qpv", symbol="column", qdec=2, pdec=2, rounded=False, cost="cost_gain", gains="mixed", prior=False,
+                       pct=False, sections=False, cash="row", total=True, accrued=False, bonds=0, block="two", source="none", activity=False, wrap=False, pages=1,
+                       accounts=1, qp=True, flows="minus", repeat=True, currency="USD", rows=4, unit=False)
+INVESTMENT_FILES = (
+    (0, {**INVESTMENT_BASE}),
+    (1, {**INVESTMENT_BASE, "kind": "plan", "symbol": "none", "source": "after", "qdec": 3, "block": "none", "rows": 3}),
+    (2, {**INVESTMENT_BASE, "bonds": 2, "accrued": True, "block": "none", "rows": 3}),
+    (3, {**INVESTMENT_BASE, "accounts": 2, "block": "none"}),
 )
 SHOPS = [  # Printed name, the name a person would type, the kind of things it sells.
     ("CORNER COFFEE", "Corner Coffee", "cafe"), ("HILLSIDE HARDWARE", "Hillside Hardware", "hardware"),
@@ -356,6 +374,28 @@ def aligned_receipt(index, **choices):
                 stubs=answers if len(answers) > 1 else None, charges=charges)
 
 
+def aligned_investment(index, **choices):
+    """A text-PDF investment statement file printed in aligned columns, drawn by the layout generator (evals/investment_pdf_layouts.py): its holdings, quantities, values and
+    ending values are the generator's own inputs, never a reader's output. `choices` fix what the generator would draw (see its `draw`); every one of its rules still applies. A
+    holding's description is its printed label and its quantity the text as printed (none for a holding with no quantity); cash printed apart is one more holding. A file of
+    several accounts keeps one set of answers per account (`stubs`), the first account's being the case's own."""
+    layout = investment_pdf_layouts.make(INVESTMENT_SEED, index, **choices)
+    # Every page's footer names the currency by its code too, so the answers' currency is printed as the other documents' is.
+    pages = [{"items": [(x, y, text.replace("US dollars.", "US dollars (USD).").replace("Japanese yen.", "Japanese yen (JPY).")) for x, y, text in page["items"]]}
+             for page in layout.pages]
+    lines = [text for page in pages for _, _, text in page["items"]]
+    answers = []
+    for account in layout.accounts:
+        rows = [{"description": row["description"], "quantity": row["quantity"], "value_minor": row["value"]} for row in account["printed"]]
+        if account["cash_apart"] is not None:
+            rows.append({"description": account["cash_apart"]["label"], "quantity": None, "value_minor": account["cash_apart"]["value"]})
+        fields = {"institution": account["institution"].title(), "period_end": investment_pdf_layouts.PERIOD_END, "currency": account["currency"],
+                  "ending_value_minor": account["ending"]}
+        answers.append({"fields": fields, "rows": rows})
+    first = answers[0]
+    return case("investment_statement", lines, first["fields"], first["rows"], ("aligned",), "pdf", layout=pages, stubs=answers if len(answers) > 1 else None)
+
+
 def documents():
     """Every synthetic document, in a fixed order, from the fixed seed."""
     rng = random.Random(SEED)
@@ -423,6 +463,8 @@ def documents():
     out += [aligned_bill(index, **choices) for index, choices in TOTAL_BILL_FILES]
     # Text-PDF receipts and invoices in aligned columns (RECEIPT_FILES), after everything above so that no other document changes: a test pins the first 59.
     out += [aligned_receipt(index, **choices) for index, choices in RECEIPT_FILES]
+    # Text-PDF investment statements in aligned columns (INVESTMENT_FILES), after everything above so that no other document changes: a test pins the first 64.
+    out += [aligned_investment(index, **choices) for index, choices in INVESTMENT_FILES]
     for document in out:
         assert all(set(row) == set(ROWS[document["document_type"]][1]) for row in document["rows"])
     return out

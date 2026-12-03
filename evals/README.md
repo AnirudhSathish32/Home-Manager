@@ -10,14 +10,14 @@ Tests of how well Home Manager's local models do their jobs, for choosing betwee
 ## Try it on synthetic documents first
 
 ```powershell
-python -m evals.synthetic .runtime\synthetic-corpus            # 64 made-up documents with known answers
+python -m evals.synthetic .runtime\synthetic-corpus            # 68 made-up documents with known answers
 python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --dry-run
 python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml
 ```
 
 Edit `evals\models.toml` to list your LM Studio model IDs. Each candidate pairs a vision model with a reasoning model.
 
-The synthetic corpus is the same every time (a fixed seed): 27 receipts, 9 bank statements, 6 card statements, 12 pay stubs and 10 bills (two of them invoice files). 38 are images read by the vision model, and 26 are PDFs with a text layer, up to 7 pages long. Each case's tags name the edge it tests, and the report shows results by tag:
+The synthetic corpus is the same every time (a fixed seed): 27 receipts, 9 bank statements, 6 card statements, 12 pay stubs, 10 bills (two of them invoice files) and 4 investment statements. 38 are images read by the vision model, and 30 are PDFs with a text layer, up to 7 pages long. Each case's tags name the edge it tests, and the report shows results by tag:
 
 | Tag | What it tests |
 |---|---|
@@ -32,7 +32,7 @@ The synthetic corpus is the same every time (a fixed seed): 27 receipts, 9 bank 
 | `faded` | Grey, speckled, slightly tilted print |
 | `ytd` | Pay stubs with a year-to-date column |
 | `return` | A return and an exchange printed without minus signs: the answers are negative (money back) |
-| `aligned` | Text-PDF bank and card statements printed in aligned columns (a Wells Fargo-style two-line heading, DD/MM/YYYY dates, wrapped descriptions, a card statement with sections), five pay stub files and five bill files (a utility bill with Usage, Rate and Charge, a phone bill with holder sections, a rent bill, a two-page bill with a remittance stub, a file of three bills), and five receipt and invoice files (a grocery slip with tax codes, count, weight and reference lines; an online order with quantity, unit price and total columns; a dining order with a tip and a priced side line; an invoice with a discount, a handling charge and tax; a file of three invoices). They also measure the table readers ([below](#the-two-table-readers)) |
+| `aligned` | Text-PDF bank and card statements printed in aligned columns (a Wells Fargo-style two-line heading, DD/MM/YYYY dates, wrapped descriptions, a card statement with sections), five pay stub files and five bill files (a utility bill with Usage, Rate and Charge, a phone bill with holder sections, a rent bill, a two-page bill with a remittance stub, a file of three bills), and five receipt and invoice files (a grocery slip with tax codes, count, weight and reference lines; an online order with quantity, unit price and total columns; a dining order with a tip and a priced side line; an invoice with a discount, a handling charge and tax; a file of three invoices), and four investment statement files (a brokerage statement with a two-column summary block, a retirement plan with no symbols and a balance by source, Treasuries and CDs priced per 100 with accrued interest, and a household file of two accounts). They also measure the table readers ([below](#the-two-table-readers)) |
 
 Generate it into an empty folder: `evals.synthetic` adds to a folder and never deletes.
 
@@ -99,6 +99,8 @@ For every native-PDF bank or card statement with a confirmed-complete row list, 
 For every native-PDF pay stub file or bill file with a text page and a confirmed-complete row list, a run likewise reads the saved reading with the pay engine or the bill engine, with no model. `summary.json` then has `pay_readers: {engine}` (`documents`, `stubs`, `values`, `exact`, `left_out`, `checkable`, `checks_held`, `to_review`, `split_right`, `unplaced`, `failed`, `exact_share`, `checks_share`) or `bill_readers: {engine}` (`documents`, `lines`, `exact`, `left_out`, `checkable`, `checks_held`, `to_review`, `unplaced`, `failed`, `files_split`, `split_right`, `split_review`, `exact_share`, `checks_share`), and `guesses: {kind: {made, right}}` for the guesses the engines' records carry. Counts and shares only; fewer than 3 files are suppressed. Photographed bills are not counted.
 
 For every native-PDF receipt or invoice file with a text page and a confirmed-complete row list, a run likewise reads the saved reading with the item engine (`finance/receipt_tables.py`), with no model; an invoice file is a bill file that prints an invoice number, and the bill engine does not count it. `summary.json` then has `receipt_tables: {engine}` (`documents`, `lines`, `exact`, `left_out`, `checkable`, `checks_held`, `to_review`, `unplaced`, `failed`, `files_split`, `split_right`, `exact_share`, `checks_share`), and the item engine's guesses (`item_column`, `unclassified_row`, `line_total_worked_out`) join `guesses`. A receipt's lines are compared with their sign; an invoice's by magnitude, as bill lines are. `split_right` is the invoice split only: a receipt file is split by the model. Counts and shares only; fewer than 3 files are suppressed. Photographed receipts and invoices are not counted. The existing `receipt_rows` count is unchanged.
+
+For every native-PDF investment statement file with a text page and a confirmed-complete holdings list (a synthetic case: a donation offers no investment statement, so the answers format's `investment_statement` type is for the suite's own files), a run likewise reads the saved reading with the holding engine (`finance/investment_tables.py`), with no model, each account of the file read on its own lines as Record reads it. `summary.json` then has `investment_tables: {engine}` (`documents`, `holdings`, `exact`, `left_out`, `checkable`, `checks_held`, `products_held`, `with_issues`, `unplaced`, `failed`, `files_split`, `split_right`, `exact_share`, `checks_share`), and the engine's guesses (`value_column`, `cost_column`, `holdings_table`, `unclassified_row`) join `guesses`. A holding is exact when its value and, where the answers give a quantity, its printed quantity are right; cash printed apart is one more holding. `checks_held` is the C2 check (the placed values and accrued interest make the answers' ending value), `products_held` the C1 check (quantity times price within the price's rounding). `split_right` is the account split: the rule made as many parts as the file has accounts, each with its account's ending value. A household file keeps one answer file per account in `stubs.json`. Counts and shares only; fewer than 3 files are suppressed. Photographed and scanned statements are not counted.
 
 ### Receipt items on their printed row
 

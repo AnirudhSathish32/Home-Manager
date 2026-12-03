@@ -512,6 +512,21 @@ reading the document again.
 - **Holdings:** `POST /api/investments/holdings/{id}/correction` with `field` (`rate`, `maturity_date` or `value` with
   `as_of`). Statements rewrite a holding's terms and values each time, so the correction is kept by the holding and put
   back after each statement or confirmation. A holding you entered is changed by editing it.
+  - **A correction is held, never lost.** When a statement is read again (**Extract again**) and the reading doesn't list a
+    holding that has your correction on the value for its date, the statement gets the issue "Your change to NAME (value on
+    YYYY-MM-DD) wasn't applied: this reading doesn't list that holding. Check the holdings and make the change again." (NAME is
+    the stored name). That includes a holding the reading lists with no value. The correction stays in the holding's history,
+    applies again, and the issue goes, when a later reading of that date lists the holding. A correction is applied only by the
+    holding's id, never to another holding. A holding you entered is never held (it isn't read from statements). There is no undo
+    for a holding's correction ([open work](open-work.md#pdf-table-engine)).
+  - **A holding keeps its id when its key moves.** A holding a statement listed under its name, and a later reading of the
+    same account that prints its ticker or CUSIP (or the reverse), is that holding when exactly one holding the statements wrote
+    (not archived, no hand-entered or confirmation holding) has the same normalized name: its id, corrections, lots and history
+    are kept and its key and identifier follow the reading (the key follows every reading, so readings that print the ticker on
+    some dates only make it move back and forth). With no candidate or with two or more, the reading's holding is a new one and
+    an old correction is held as above, so a correction is never applied to a holding it wasn't made on. A decided statement
+    (confirmed or rejected) is never rewritten. A holding's value rows for a date are updated in place by a second reading, so
+    their ids and creation times stay.
 
 The redesigned document page corrects receipts, bills, pay stubs, statements and a statement's rows
 ([ui](ui.md#the-document-page)). Investment values wait for the Wealth screens. Three endpoints support it:

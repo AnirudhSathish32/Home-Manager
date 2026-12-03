@@ -224,7 +224,10 @@ and text-PDF receipts and invoices, with a file of several invoices split into t
 new reading moves it (phase 5, FR-42, `specs/pdf-table-engine-receipts`; built:
 [documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns), [documents](documents.md#several-bills-in-one-file),
 [money](money.md#item-categories-and-splits), [money](money.md#bills-and-their-lines),
-[money](money.md#reading-a-statement-or-receipt-again), [evals](evals.md#the-two-table-readers)).
+[money](money.md#reading-a-statement-or-receipt-again), [evals](evals.md#the-two-table-readers)),
+and text-PDF investment statements, with a file of several accounts split into one statement per account and a holding's correction held when a new reading
+moves it (phase 6, FR-43, `specs/pdf-table-engine-investments`; built: [documents](documents.md#investment-holdings-from-the-printed-columns),
+[planning](planning.md#reading-statements), [money](money.md#corrections), [evals](evals.md#the-two-table-readers)).
 What is not built:
 - **Remove the old statement path** (spec D4). The old reader (`pdf_import.analyze_legacy`, `finance/statement_rows.py`
   with its `Reading`, `heading_row`, `cut_at` and `rebuilt_pages`) stays only so the evals can compare it with the engine.
@@ -237,11 +240,11 @@ What is not built:
 - **Accuracy on real statements is unmeasured.** The engine is proved on synthetic statements (the layout generator's
   200 seeded cases, the four `aligned` eval cases). `scripts/statement_diagnose.py` prints a statement's shapes and counts, never
   its text, for you to run on your own PDFs.
-- **The next document kinds** (phase 1 spec FR-41 – FR-44; FR-40, pay stubs, is built as phase 2, FR-41, bills, as phase 4 and FR-42, text-PDF receipts, as phase 5; each needs its own approved spec and test contract first, OD-5):
-  - **FR-43 investment statements:** holdings from the engine; shares × price = value, and holdings sum to the account
-    total.
+- **The next document kinds** (phase 1 spec FR-41 – FR-44; FR-40, pay stubs, is built as phase 2, FR-41, bills, as phase 4, FR-42, text-PDF receipts, as phase 5 and FR-43, investment statements, as phase 6; each needs its own approved spec and test contract first, OD-5):
   - **FR-44 the reader's own table finder:** `pdf_layout.table_grid`, which needs a heading, is replaced by the engine for
     every consumer (layout context, native anchoring, the document page's cell highlights) once every kind has switched.
+    Purchase confirmations and tax forms still read through it (phase 6 OD-11 left them on today's path), so they must move to
+    the engine first; each needs its own spec and test contract.
 - **Pay stubs (phases 2 and 3, `specs/pdf-table-engine-paystubs`, `specs/pdf-table-engine-paystubs-cleanup`): what is left.** The
   text-PDF path is the engine alone; the old path, the eval comparison with it, the grid fallback and the avoided layouts a, b, d, e
   and f are gone ([documents](documents.md#pay-stub-rows-from-the-printed-columns), [evals](evals.md#the-two-table-readers)).
@@ -279,6 +282,55 @@ What is not built:
     place among lines printing the same description and amount ([money](money.md#reading-a-statement-or-receipt-again)). The amount is
     always the printed one, but the description is the stored one, so if you renamed one of two same-named lines, a correction on the other
     can stay held when the receipt prints them again. It never lands on the wrong line; making the change again applies it.
+- **Investment statements (phase 6, `specs/pdf-table-engine-investments`): what is left.** A text-PDF investment statement's holdings, quantities,
+  prices, values, cost bases and ending value come from the engine alone, and a file of several accounts is split by the rule
+  ([documents](documents.md#investment-holdings-from-the-printed-columns), [planning](planning.md#reading-statements),
+  [money](money.md#corrections)). Scans, photographs and a text page with no holdings table read as before, with a note.
+  - **How many of your statements are text PDFs, and of which shapes, is unknown (U1, U2).** `scripts/statement_diagnose.py <pdf> investment`
+    prints a statement's shapes and counts, never text, amounts, quantities, dates or account digits; run it on a few of your statements to
+    see, and whether your files hold several accounts.
+  - **Accuracy on real statements is unmeasured (OD-6, U3).** It is proved on the generator's 120 seeded files
+    (`tests/test_investment_engine_generator.py`), the hand-built pages of the unit tests and the four `aligned` eval files, all synthetic. The answers
+    format accepts `investment_statement` for synthetic cases only: a donation offers none (`documents/donations.py RECORD_DOCUMENT_TYPES` is
+    unchanged), so the donated corpus holds no investment statement and `python -m evals.run` on it cannot measure the `investment_tables` and
+    `guesses` counts ([evals](evals.md#the-two-table-readers)). Measuring it needs a donation type for investment statements (record type,
+    prefill, check form, export) and its own spec.
+  - **Activity stays the model's (OD-3).** Contributions, withdrawals, dividends, fees and the other dated lines are an `activity` other
+    table; the engine gives no activity rows, so each keeps the model's values with today's citation checks (an amount not printed in its cited
+    line is retried, then fails the run).
+  - **Purchase confirmations and tax forms are not on the engine (OD-11).** They read as before, through `pdf_layout.table_grid`; FR-44
+    needs them moved first (above).
+  - **Holding corrections have no undo (G7).** A correction of a holding's rate, maturity date or value is kept and put back after each
+    reading, and held (with an issue on the statement) when a reading doesn't list the holding; nothing removes a correction, as a pay stub's
+    line or a receipt's item has Undo for.
+  - **Key moves flip back and forth when a ticker prints on one date only (R4).** A holding's key follows every reading: a statement that
+    prints the ticker one month and omits it the next moves the key `id:…` → `name:…` → `id:…`. Its id, corrections, lots and history stay. A move
+    happens only with exactly one statement holding of the same normalized name; any doubt makes a new holding and holds the old correction.
+  - **Investment notes show on the document page only (R5).** The notes (guesses, unplaced lines, unclassified rows, the ending value printed
+    twice, failed section totals, the split note) are in the run's result and `GET /api/investments/valuations/{id}`, shown on the document page under
+    "Notes from the reading". The Investments page and Review show none.
+  - **A headless table printing price left of quantity reads them swapped (R2, G1).** With no heading, price left of quantity and every
+    quantity at two or more decimals, both orders hold the rounding range, so the value is right but quantity and price swap; a heading, one
+    quantity with fewer decimals, or a quantity left of the price avoids it. The generator keeps clear of it.
+  - **A user's own split survives an engine failure.** If the engine fails on a file you split yourself, your split is kept and each part is
+    read like a scanned statement with the failure note; the rule never splits a file on failure (one part would delete your segments).
+  - **`unresolved_columns` is waived on a text page of a part whose engine failed.** The printed grids are dropped for the part anyway, so the
+    layout note that says columns could not be read would only repeat the failure note.
+  - **A run can fail without a retry on the ending value.** The model is asked for the summary before the holdings table is chosen; when
+    the model's ending value is the one kept and `choose` then moves the table so the printed value no longer replaces it, the final check fails
+    the run ("Extraction failed validation: ending_value: …") with no correction turn left. The model's value is never stored unchecked; Extract
+    again retries.
+  - **Layouts the generator keeps clear of** (found by it; the suite does not cover them): a whole-number currency's summary flow or change
+    under 1,000 (it prints without a separator, so the block drops it and C3 says the summary doesn't add up); summary column headings less than 15 pt
+    apart (read as one run: the left column is taken and a false C2 or C3 issue follows); a summary block column whose edges lie within 14 pt of a table
+    cell's (the two merge); a cost basis column with no gain column and no cost heading (read as `other`); more than six amount columns; a rate
+    printed with more than two decimals (Record rounds it, with an issue); sections split over two pages; continuation pages in a file of several
+    accounts; and a bond, accrued interest or a rounded price in a whole-number currency (`AVOIDED` in `evals/investment_pdf_layouts.py`).
+  - **Two ticker-less holdings whose names differ only in digits become one holding (pre-existing, not this feature's).** `holding_key`
+    (`finance/investments.py`) takes `ledger.normalize_name`, which strips digits, so `Target Date 2045 Fund` and `Target Date 2050 Fund`
+    with no ticker share the key `name:TARGET DATE FUND`, and the second value row replaces the first for a date. This has been so since `64f5b9e`.
+    The generator found it (a statement of six holdings stored five); it keeps one such name per statement. Fixing it changes stored keys, so it needs
+    its own spec (a key that keeps digits, and a migration of the keys already stored).
 - **Bills (phase 4, `specs/pdf-table-engine-bills`): what is left.** A text-PDF bill's amounts come from the engine alone; the lines add
   up to the new charges (printed, or worked out), not the amount due as the phase 1 spec said
   ([documents](documents.md#bill-lines-from-the-printed-columns), [money](money.md#bills-and-their-lines)).

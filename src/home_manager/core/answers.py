@@ -17,7 +17,9 @@ from .money import EXPONENTS
 ANSWERS_FORMAT = "home-manager-answers/2"
 # /2 added a receipt's kind (receipt_kind). A /1 file is read as /2 with the kind not checked (Answers.upgrade).
 FORMATS = ("home-manager-answers/1", ANSWERS_FORMAT)
-DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "paystub", "bill")
+# investment_statement is for the eval suite's synthetic cases only (docs/evals.md "The two table readers"): a donation offers no investment statement
+# (documents/donations.py RECORD_DOCUMENT_TYPES), so no donated answers file holds one.
+DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "paystub", "bill", "investment_statement")
 STATES = ("correct", "fixed", "unchecked")
 PAY_GROUPS = ("earnings", "pre_tax", "tax", "post_tax", "employer_paid")
 # The kinds a receipt is read as (documents/extraction.py RECEIPT_KINDS; docs/documents.md "Receipt kinds"): which form the reading used.
@@ -34,6 +36,7 @@ CRITICAL = {
                 "taxes_minor", "deductions_minor", "gross_pay_ytd_minor", "net_pay_ytd_minor"),
     # total_minor is the bill's new charges, what counts; amount_due_minor includes any past-due balance.
     "bill": ("provider", "issue_date", "due_date", "currency", "amount_due_minor", "total_minor"),
+    "investment_statement": ("institution", "period_end", "currency", "ending_value_minor"),
 }
 # The record's row list and the columns checked in each row.
 ROWS = {
@@ -42,6 +45,8 @@ ROWS = {
     "credit_card_statement": ("transactions", ("posted_date", "description", "amount_minor")),
     "paystub": ("lines", ("description", "line_group", "current_minor", "ytd_minor")),
     "bill": ("items", ("description", "line_total_minor", "line_holder")),
+    # The normalized record's own names: a holding's description is its `name` (evals/graders.py ROW_ALIASES).
+    "investment_statement": ("holdings", ("description", "quantity", "value_minor")),
 }
 LABELS = {"receipt_kind": "Receipt kind", "merchant": "Merchant", "purchase_date": "Purchase date", "currency": "Currency", "subtotal_minor": "Subtotal", "tax_minor": "Tax",
           "tip_minor": "Tip", "total_minor": "Total", "institution": "Bank or card issuer", "period_start": "Period start",
@@ -51,7 +56,8 @@ LABELS = {"receipt_kind": "Receipt kind", "merchant": "Merchant", "purchase_date
           "taxes_minor": "Taxes", "deductions_minor": "Deductions", "gross_pay_ytd_minor": "Gross pay, year to date",
           "net_pay_ytd_minor": "Net pay, year to date", "description": "Description", "line_total_minor": "Amount", "posted_date": "Date",
           "amount_minor": "Amount", "line_group": "Group", "current_minor": "This period", "ytd_minor": "Year to date",
-          "provider": "Provider", "issue_date": "Issue date", "amount_due_minor": "Amount due", "line_holder": "For"}
+          "provider": "Provider", "issue_date": "Issue date", "amount_due_minor": "Amount due", "line_holder": "For",
+          "ending_value_minor": "Ending value", "quantity": "Quantity", "value_minor": "Value"}
 DATES = {"purchase_date", "period_start", "period_end", "due_date", "pay_date", "posted_date", "issue_date"}
 MAX_ROWS = 500
 MAX_MINOR = 10**15
@@ -116,7 +122,7 @@ class Answers(BaseModel):
     """answers.json for one case. rows is None until someone looks at the row list."""
     model_config = ConfigDict(extra="forbid")
     format: Literal["home-manager-answers/2"] = ANSWERS_FORMAT
-    document_type: Literal["receipt", "bank_statement", "credit_card_statement", "paystub", "bill"]
+    document_type: Literal["receipt", "bank_statement", "credit_card_statement", "paystub", "bill", "investment_statement"]
     fields: dict[str, FieldAnswer]
     rows: list[dict[str, int | str | None]] | None = Field(default=None, max_length=MAX_ROWS)
     rows_state: Literal["correct", "fixed", "unchecked"] = "unchecked"

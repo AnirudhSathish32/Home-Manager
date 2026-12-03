@@ -34,7 +34,7 @@ from home_manager.documents.layout_context import evidence_lines
 from home_manager.documents.paystub_split import stub_parts
 from home_manager.documents.pdf_reader import PDFResult, read_result
 from home_manager.documents.reasoning import ReasoningConfig
-from home_manager.finance import bill_tables, paystub_tables, receipt_tables, statement_rows, statement_tables
+from home_manager.finance import bill_tables, investment_tables, paystub_tables, receipt_tables, statement_rows, statement_tables
 from home_manager.finance.ledger import HouseholdConfig
 from home_manager.library.scanner import ScanLimits
 from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, model_identity, recording
@@ -43,7 +43,19 @@ from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_V
 
 from .corpus import Corpus, write_json
 from .decision import rules as decision_rules
-from .graders import bill_reader, failure_kind, grade, grade_stubs, guess_counts, pay_reader, receipt_reader, receipt_table_reader, split_is_right, table_reader
+from .graders import (
+    bill_reader,
+    failure_kind,
+    grade,
+    grade_stubs,
+    guess_counts,
+    investment_table_reader,
+    pay_reader,
+    receipt_reader,
+    receipt_table_reader,
+    split_is_right,
+    table_reader,
+)
 from .guard import GuardError, check_server, install_network_guard
 
 RUN_FORMAT = "home-manager-eval-run/1"
@@ -429,6 +441,50 @@ def receipt_table_readers(case, documents, evidence):
         return {"engine": receipt_table_reader(documents, [], [], failed=True, invoice=invoice)}
 
 
+def investment_part(held, currency):
+    """What the holding engine placed of one account of a text-PDF investment statement, in the shape `investment_table_reader` takes: each holding as (value in minor
+    units as printed, quantity as printed or None, whether quantity x price agrees with the value within the price's rounding), the cash printed apart as one more
+    holding, accrued interest and the ending value in minor units, and how many lines it left unplaced. Rows of a table with no value cell place nothing."""
+    exponent = investment_tables.minor_of(currency)
+    as_minor = lambda value: minor(format(value, "f"), currency)  # noqa: E731
+    rows = []
+    for table, roles in zip(held.reading.tables, held.roles):
+        column = {role: column for column, role in roles.roles.items() if role in ("quantity", "price", "value")}
+        for row in table.rows:
+            token = row.cells.get(column.get("value"))
+            if token is None or (value := as_minor(investment_tables.signed(token))) is None:
+                continue
+            quantity, price = row.cells.get(column.get("quantity")), row.cells.get(column.get("price"))
+            product = (quantity is not None and price is not None and investment_tables.row_kind(
+                investment_tables.signed(quantity), investment_tables.signed(price), investment_tables.places_of(price), investment_tables.signed(token), exponent) is not None)
+            rows.append((value, quantity.text if quantity is not None else None, product))
+    if held.cash_apart is not None and (cash := investment_tables.value_of(held.cash_apart, held.summary.periods)) is not None and (value := as_minor(cash)) is not None:
+        rows.append((value, None, False))
+    accrued, ending = held.summary.accrued_value, held.summary.ending_value
+    return {"rows": rows, "accrued": as_minor(accrued) if accrued is not None else None, "ending": as_minor(ending) if ending is not None else None,
+            "unplaced": len(held.reading.unplaced)}
+
+
+def investment_table_readers(case, statements, evidence):
+    """docs/evals.md "The two table readers": for a native-PDF investment statement with a text page whose holdings the donor confirmed complete (a synthetic case: a donation
+    offers no investment statement), the holding engine (`investment_tables.read`, whose columns are decided from the printed numbers; then `account_parts` and each part read
+    on its own lines, as Record does) reads the saved reading, with no model. None when the case is not such a file; scanned and photographed statements are not counted."""
+    if (case.info.document_type != "investment_statement" or case.info.source_kind != "native_pdf" or not isinstance(evidence, PDFResult)
+            or not any(page.method == "embedded_text" and page.layout is not None for page in evidence.pages)
+            or any(not answers.rows_complete or answers.rows is None for answers in statements)):
+        return None
+    first = statements[0].fields["currency"]
+    currency = (first.value if first.state != "unchecked" else None) or case.info.home_currency or "USD"
+    lines = [line for line in evidence_lines(evidence) if line.text.strip()]
+    try:
+        whole = investment_tables.read(evidence, currency)
+        found = investment_tables.account_parts(whole, lines)
+        parts = [investment_part(investment_tables.for_lines(whole, investment_tables.part_line_ids(lines, part)), currency) for part in found.parts]
+        return {"engine": investment_table_reader(statements, parts)}
+    except Exception:  # An engine that raises placed nothing; that is a result, not a stop.
+        return {"engine": investment_table_reader(statements, [], failed=True)}
+
+
 def receipt_readers(case, answers, evidence):
     """docs/evals.md "Receipt items on their printed row": for a receipt whose items the donor checked, whether the reading kept each item's name and
     amount on one line. It reads the saved reading's lines, with no model, so under --formats it compares the formats. None when the case is not such a
@@ -523,6 +579,9 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
             tabled = receipt_table_readers(case, case.stubs(), evidence)
             if tabled:
                 details["receipt_tables"] = tabled
+            invested = investment_table_readers(case, case.stubs(), evidence)
+            if invested:
+                details["investment_tables"] = invested
             items = receipt_readers(case, case.answers(), evidence)
             if items:
                 details["receipt_rows"] = items
@@ -536,10 +595,12 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
                 return failed("extract_failed", "extraction", extraction, details)
             result = extraction["result"] or {}
             details["predicted_type"] = (result.get("classification") or {}).get("document_type")
-            listed = case.info.document_type in ("paystub", "bill")
+            listed = case.info.document_type in ("paystub", "bill", "investment_statement")
             for readers in (pay, billed, tabled):
                 if readers:
                     readers["engine"]["to_review"] = review_count(extraction.get("publication"))
+            if invested:
+                invested["engine"]["with_issues"] = review_count(extraction.get("publication"))
             if result.get("segments"):  # A pay stub or bill file is graded one at a time (grade_case); any other split document by its first part.
                 records = [(segment or {}).get("normalized") for segment in result["segments"]]
                 return "split", records if listed else records[0], details

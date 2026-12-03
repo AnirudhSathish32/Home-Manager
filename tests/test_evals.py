@@ -17,6 +17,7 @@ from evals.graders import (
     BILL_GUESS_KINDS,
     FAILURE_KINDS,
     GUESS_KINDS,
+    INVESTMENT_GUESS_KINDS,
     RECEIPT_GUESS_KINDS,
     arithmetic,
     bill_reader,
@@ -39,12 +40,15 @@ from evals.run import load_config, receipt_readers, run
 from evals.synthetic import (
     BILL_FILES,
     BILL_SEED,
+    INVESTMENT_FILES,
+    INVESTMENT_SEED,
     PAYSTUB_FILES,
     PAYSTUB_SEED,
     RECEIPT_FILES,
     RECEIPT_SEED,
     TOTAL_BILL_FILES,
     aligned_bill,
+    aligned_investment,
     aligned_paystub,
     aligned_receipt,
     documents,
@@ -452,11 +456,11 @@ def test_a_dry_run_checks_everything_and_writes_nothing(tmp_path, local_model):
     create_synthetic(corpus.root)
     said = []
     assert run(corpus, config_for(local_model), repeat=3, network_guard=False, echo=said.append, dry_run=True) is None
-    assert said[0].startswith("Dry run: 64 test cases x 1 candidates x 3 repeats = 192 documents.")
+    assert said[0].startswith("Dry run: 68 test cases x 1 candidates x 3 repeats = 204 documents.")
     assert local_model["requests"] == [] and not (corpus.root / "results").exists()
     said.clear()
     run(corpus, config_for(local_model), network_guard=False, echo=said.append, dry_run=True, compare_schema=True)
-    assert said[0].startswith("Dry run: 64 test cases x 2 candidates") and said[2].startswith("  synthetic@no-schema:")
+    assert said[0].startswith("Dry run: 68 test cases x 2 candidates") and said[2].startswith("  synthetic@no-schema:")
 
 
 def test_a_model_that_cannot_load_is_one_load_failure_per_case(tmp_path, local_model, monkeypatch):
@@ -496,9 +500,9 @@ def test_the_synthetic_corpus_and_the_example_config_are_valid(tmp_path):
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
     cases = corpus.cases(split="test")
-    assert len(created) == len(set(created)) == len(cases) == 64
+    assert len(created) == len(set(created)) == len(cases) == 68
     assert {kind: sum(case.info.document_type == kind for case in cases) for kind in ROWS} == {
-        "receipt": 27, "bank_statement": 9, "credit_card_statement": 6, "paystub": 12, "bill": 10}
+        "receipt": 27, "bank_statement": 9, "credit_card_statement": 6, "paystub": 12, "bill": 10, "investment_statement": 4}
     assert {tag for case in cases for tag in case.info.tags} == set(TAGS)  # Every edge is tested at least once.
     assert all(case.answers().rows_complete for case in cases)
     assert {case.original.suffix for case in cases} == {".png", ".pdf"} and max(case.info.pages for case in cases) >= 6
@@ -519,6 +523,7 @@ EXISTING_DOCUMENTS = "cc95a4f955103f2e0e9ce6e4016a099a8c5056b20dcc2a2ae46aa63b81
 BEFORE_PAY_STUBS = "b7b7cfe67c724e2aded1987c5ace3c7158bdde0e3534b34156c2d8cee67cbfde"  # sha256 of the 48 documents before the aligned pay stubs.
 BEFORE_BILLS = "7116b272cdb8bb3e7837d0e7a8ef332d348d96f85d919282af736aeaa383bbf5"  # sha256 of the 53 documents before the aligned bills.
 BEFORE_RECEIPTS = "16734f8b822ba46aefa9758f43c23f37eb8b544888c04ccead1cf21f3d7c21d8"  # sha256 of the 59 documents before the aligned receipts and invoices.
+BEFORE_INVESTMENTS = "400a37b8ec891bbd7edf3cb0f5a3f8e375744b6fc81b214b6593daed67ff3b34"  # sha256 of the 64 documents before the aligned investment statements.
 
 
 def test_table_engine_aligned_statements_are_added_after_the_existing_documents_and_change_none_of_them(tmp_path):
@@ -536,7 +541,7 @@ def test_table_engine_aligned_statements_are_added_after_the_existing_documents_
     assert len(added[2]["layout"]) == 2 and max(len(row["description"].split()) for row in added[2]["rows"]) >= 5
     assert any(title in texts[3] for title in ("Payments and Credits", "Payments", "Credits and Refunds")) and any(title in texts[3] for title in ("Purchases", "Charges and Interest"))
     created = create_synthetic(tmp_path / "synthetic")
-    assert len(created) == 64 and all(len(identifier) == 16 for identifier in created)
+    assert len(created) == 68 and all(len(identifier) == 16 for identifier in created)
     corpus = Corpus(tmp_path / "synthetic")
     aligned = [case for case in corpus.cases() if "aligned" in case.info.tags and case.info.document_type in ("bank_statement", "credit_card_statement")]
     assert len(aligned) == 4 and all(case.info.source_kind == "native_pdf" and case.original.read_bytes().startswith(b"%PDF") for case in aligned)
@@ -550,7 +555,7 @@ def test_pay_stub_aligned_files_are_added_after_the_existing_documents_and_chang
     keys = ("document_type", "lines", "fields", "rows", "tags", "source", "faded")
     assert hashlib.sha256(json.dumps([{key: document[key] for key in keys} for document in everything[:48]], sort_keys=True).encode()).hexdigest() == BEFORE_PAY_STUBS
     added = everything[48:53]
-    assert len(everything) == 64 and [document["document_type"] for document in added] == ["paystub"] * 5
+    assert len(everything) == 68 and [document["document_type"] for document in added] == ["paystub"] * 5
     assert all(document["tags"] == ["aligned"] and document["source"] == "pdf" and document["layout"] for document in added)
     texts = ["\n".join(document["lines"]) for document in added]
     assert all(word in texts[0] for word in ("Hours", "Rate")) and re.search(r"YTD|Year to", texts[0]) and re.search(r"YTD|Year to", texts[3])
@@ -563,12 +568,12 @@ def test_pay_stub_aligned_files_are_added_after_the_existing_documents_and_chang
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
     stubs = [case for case in corpus.cases() if "aligned" in case.info.tags and case.info.document_type == "paystub"]
-    assert len(created) == 64 and len(stubs) == 5 and all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in stubs)
+    assert len(created) == 68 and len(stubs) == 5 and all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in stubs)
     assert sorted(len(case.stubs()) for case in stubs) == [1, 1, 1, 1, 3]
-    assert all(len(case.stubs()) == 1 for case in corpus.cases() if case not in stubs and case.info.document_type != "bill" or case.info.source_kind == "scan")  # Every other case, one-stub pay stubs included, is its own stub; the bill files have their own pin.
+    assert all(len(case.stubs()) == 1 for case in corpus.cases() if case not in stubs and case.info.document_type not in ("bill", "investment_statement") or case.info.source_kind == "scan")  # Every other case, one-stub pay stubs included, is its own stub; the bill and investment files have their own pins.
     three = next(case for case in stubs if len(case.stubs()) == 3)
     assert three.stubs()[0] == three.answers() and (three.folder / "stubs.json").is_file()
-    assert [(case.folder / "stubs.json").exists() for case in corpus.cases() if case.info.document_type != "bill"].count(True) == 1
+    assert [(case.folder / "stubs.json").exists() for case in corpus.cases() if case.info.document_type not in ("bill", "investment_statement")].count(True) == 1
 
 
 def test_bill_aligned_files_are_added_after_the_existing_documents_and_change_none_of_them(tmp_path):
@@ -578,7 +583,7 @@ def test_bill_aligned_files_are_added_after_the_existing_documents_and_change_no
     keys = ("document_type", "lines", "fields", "rows", "tags", "source", "faded")
     assert hashlib.sha256(json.dumps([{key: document[key] for key in keys} for document in everything[:53]], sort_keys=True).encode()).hexdigest() == BEFORE_BILLS
     added = everything[53:58]  # The sixth bill file (specs/bill-total-and-account-holder) follows them.
-    assert len(everything) == 64 and [document["document_type"] for document in added] == ["bill"] * 5
+    assert len(everything) == 68 and [document["document_type"] for document in added] == ["bill"] * 5
     assert all(document["tags"] == ["aligned"] and document["source"] == "pdf" and document["layout"] for document in added)
     texts = ["\n".join(document["lines"]) for document in added]
     assert all(word in texts[0] for word in ("Usage", "Rate", "Charge", "Account Summary")) and any(row["line_total_minor"] < 0 for row in added[1]["rows"])
@@ -591,10 +596,10 @@ def test_bill_aligned_files_are_added_after_the_existing_documents_and_change_no
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
     bills = [corpus.case(case_id) for case_id in created[53:59]]  # The bill generator's six; the two invoice files that close the corpus are bills too (FR-175).
-    assert len(created) == 64 and all(case.info.document_type == "bill" and "aligned" in case.info.tags for case in bills)
+    assert len(created) == 68 and all(case.info.document_type == "bill" and "aligned" in case.info.tags for case in bills)
     assert all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in bills)
     assert sorted(len(case.stubs()) for case in bills) == [1, 1, 1, 1, 1, 3]
-    assert [case.info.source_kind for case in corpus.cases() if case.info.document_type == "bill" and case not in bills and case.id not in created[59:]] == ["scan", "scan"]  # The image bills stay.
+    assert [case.info.source_kind for case in corpus.cases() if case.info.document_type == "bill" and case not in bills and case.id not in created[59:64]] == ["scan", "scan"]  # The image bills stay.
     assert [(case.folder / "stubs.json").exists() for case in bills].count(True) == 1
     assert [aligned_bill(index, **choices)["lines"] for index, choices in BILL_FILES] == [document["lines"] for document in added]  # The same seed makes the same files.
 
@@ -612,7 +617,7 @@ def test_every_synthetic_answer_is_printed_and_adds_up():
         assert document["fields"]["currency"] in text
         rows = [{**row, "details": {"summary_charge": {}}} if number in document["charges"] else row for number, row in enumerate(document["rows"])]  # The app marks a charge so.
         record = {**document["fields"], key: rows}
-        expected = None if "no_items" in document["tags"] else True
+        expected = None if "no_items" in document["tags"] or kind == "investment_statement" else True  # An investment statement's sums are tested with its own cases (accrued interest is no holding).
         assert arithmetic(kind, record) is expected, document["lines"][0]
         Answers(document_type=kind, fields={name: {"value": value, "state": "correct"} for name, value in document["fields"].items()},
                 rows=document["rows"], rows_state="correct", rows_complete=True)
@@ -965,8 +970,8 @@ def test_receipt_aligned_files_are_added_after_the_existing_documents_and_change
     everything = documents()
     keys = ("document_type", "lines", "fields", "rows", "tags", "source", "faded")
     assert hashlib.sha256(json.dumps([{key: document[key] for key in keys} for document in everything[:59]], sort_keys=True).encode()).hexdigest() == BEFORE_RECEIPTS
-    added = everything[59:]
-    assert len(everything) == 64 and [document["document_type"] for document in added] == ["receipt"] * 3 + ["bill"] * 2
+    added = everything[59:64]
+    assert len(everything) == 68 and [document["document_type"] for document in added] == ["receipt"] * 3 + ["bill"] * 2
     assert all(document["tags"] == ["aligned"] and document["source"] == "pdf" and document["layout"] for document in added)
     assert [document["fields"]["receipt_kind"] for document in added[:3]] == ["grocery", "general", "dining"]
     assert [len(document["stubs"] or []) for document in added] == [0, 0, 0, 0, 3] and len({invoice["fields"]["due_date"] for invoice in added[4]["stubs"]}) == 3
@@ -979,8 +984,8 @@ def test_receipt_aligned_files_are_added_after_the_existing_documents_and_change
     assert all(sum(row["line_total_minor"] for row in invoice["rows"]) == invoice["fields"]["total_minor"] for document in added[3:] for invoice in document["stubs"] or [document])
     created = create_synthetic(tmp_path / "synthetic")
     corpus = Corpus(tmp_path / "synthetic")
-    files = [corpus.case(case_id) for case_id in created[59:]]
-    assert len(created) == 64 and all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in files)
+    files = [corpus.case(case_id) for case_id in created[59:64]]
+    assert len(created) == 68 and all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in files)
     assert [len(case.stubs()) for case in files] == [1, 1, 1, 1, 3] and [(case.folder / "stubs.json").exists() for case in files] == [False] * 4 + [True]
     assert [aligned_receipt(index, **choices)["lines"] for index, choices in RECEIPT_FILES] == [document["lines"] for document in added]  # The same seed makes the same files.
 
@@ -1095,7 +1100,7 @@ def test_receipt_table_comparison_leaves_out_image_receipts_counts_a_failing_eng
     assert summary["receipt_tables"] == {"suppressed": True} and summary["guesses"] == {"suppressed": True}
     # The bill engine does not count an invoice file, and the item engine does not count a bill.
     assert "bill_readers" not in summary
-    assert len(created) == 64
+    assert len(created) == 68
 
     def broken(*args, **kwargs):
         raise RuntimeError("injected engine fault")
@@ -1330,15 +1335,15 @@ def test_a_documents_dry_run_with_formats_counts_vision_calls_without_native_pdf
     assert run(corpus, config_for(local_model), repeat=2, network_guard=False, echo=said.append, dry_run=True, formats=["v7-lines", "spans"]) is None
     cases = corpus.cases(("admitted",), "test")
     pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
-    assert pages == 38 and sum(case.info.pages for case in cases) == 80  # A text page is never sent to the vision model.
-    assert said[0].startswith("Dry run: 64 test cases x 2 candidates x 2 repeats = 256 documents.")
+    assert pages == 38 and sum(case.info.pages for case in cases) == 86  # A text page is never sent to the vision model.
+    assert said[0].startswith("Dry run: 68 test cases x 2 candidates x 2 repeats = 272 documents.")
     assert said[1:] == ["  synthetic@v7-lines: vision synthetic-vision, reasoning synthetic-reasoning",
                         "  synthetic@spans: vision synthetic-vision, reasoning synthetic-reasoning",
-                        "  v7-lines: 64 documents x 1 candidate x 2 repeats, about 76 vision calls",
-                        "  spans: 64 documents x 1 candidate x 2 repeats, about 76 vision calls"]
+                        "  v7-lines: 68 documents x 1 candidate x 2 repeats, about 76 vision calls",
+                        "  spans: 68 documents x 1 candidate x 2 repeats, about 76 vision calls"]
     said.clear()
     run(corpus, config_for(local_model), network_guard=False, echo=said.append, dry_run=True, formats=["spans"], compare_schema=True)
-    assert said[-1] == "  spans: 64 documents x 2 candidates x 1 repeat, about 76 vision calls" and "  synthetic@spans@no-schema: vision" in said[2]
+    assert said[-1] == "  spans: 68 documents x 2 candidates x 1 repeat, about 76 vision calls" and "  synthetic@spans@no-schema: vision" in said[2]
     assert local_model["requests"] == [] and not (corpus.root / "results").exists()
 
 
@@ -1426,3 +1431,237 @@ def rebuild_with_format(corpus, folder, manifest, value):
         rebuild(corpus, folder)
     finally:
         (folder / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+# Investment statements (specs/pdf-table-engine-investments FR-199, SC-188) ---------------------------------------------------
+
+def test_investment_aligned_files_are_added_after_the_existing_documents_and_change_none_of_them(tmp_path):
+    """FR-199 / SC-188: the existing 64 cases keep their ids and answers; four text-PDF investment statement files follow them, from the generator's inputs, and the
+    household file carries one answer file per account."""
+    from evals import investment_pdf_layouts
+
+    everything = documents()
+    keys = ("document_type", "lines", "fields", "rows", "tags", "source", "faded")
+    assert hashlib.sha256(json.dumps([{key: document[key] for key in keys} for document in everything[:64]], sort_keys=True).encode()).hexdigest() == BEFORE_INVESTMENTS
+    added = everything[64:]
+    assert len(everything) == 68 and [document["document_type"] for document in added] == ["investment_statement"] * 4
+    assert all(document["tags"] == ["aligned"] and document["source"] == "pdf" and document["layout"] for document in added)
+    assert [len(document["stubs"] or []) for document in added] == [0, 0, 0, 2]
+    assert added[3]["stubs"][0]["fields"] == added[3]["fields"] and added[3]["stubs"][0]["rows"] == added[3]["rows"]
+    assert len({stub["fields"]["ending_value_minor"] for stub in added[3]["stubs"]}) == 2
+    texts = ["\n".join(document["lines"]) for document in added]
+    assert "Account Summary" in texts[0] and "Balance by Source" in texts[1] and "Accrued Interest" in texts[2] and "Household Summary" in texts[3]
+    assert "XXXX-" in texts[3] and all(document["fields"]["currency"] in text for document, text in zip(added, texts))
+    for (index, choices), document in zip(INVESTMENT_FILES, added):
+        layout = investment_pdf_layouts.make(INVESTMENT_SEED, index, **choices)
+        for account, answers in zip(layout.accounts, document["stubs"] or [document]):  # The holdings and cash printed apart, with accrued interest, make the ending value.
+            assert sum(row["value_minor"] for row in answers["rows"]) + (account["accrued"] or 0) == answers["fields"]["ending_value_minor"]
+            assert [row["quantity"] is None for row in answers["rows"]].count(True) == (1 if account["cash_apart"] is not None or any(r["cash"] for r in account["holdings"]) else 0)
+    created = create_synthetic(tmp_path / "synthetic")
+    corpus = Corpus(tmp_path / "synthetic")
+    files = [corpus.case(case_id) for case_id in created[64:]]
+    assert len(created) == 68 and all(case.info.source_kind == "native_pdf" and case.answers().rows_complete for case in files)
+    assert all(case.info.document_type == "investment_statement" and case.answers().document_type == "investment_statement" for case in files)
+    assert [len(case.stubs()) for case in files] == [1, 1, 1, 2] and [(case.folder / "stubs.json").exists() for case in files] == [False] * 3 + [True]
+    assert [aligned_investment(index, **choices)["lines"] for index, choices in INVESTMENT_FILES] == [document["lines"] for document in added]  # The same seed makes the same files.
+
+
+def test_the_answers_format_accepts_investment_statements_and_a_donation_still_offers_none():
+    """FR-199: critical fields institution, period end, currency and ending value; holdings rows with description, quantity and value; the format stays /2 and an answers file
+    of another type reads as before; a donation offers no investment statement."""
+    from home_manager.core.answers import ANSWERS_FORMAT, DOCUMENT_TYPES, FORMATS, LABELS
+    from home_manager.documents.donations import RECORD_DOCUMENT_TYPES
+
+    assert CRITICAL_FIELDS["investment_statement"] == ("institution", "period_end", "currency", "ending_value_minor")
+    assert ROWS["investment_statement"] == ("holdings", ("description", "quantity", "value_minor")) and "investment_statement" in DOCUMENT_TYPES
+    assert ANSWERS_FORMAT == "home-manager-answers/2" and FORMATS == ("home-manager-answers/1", ANSWERS_FORMAT)
+    assert {LABELS[name] for name in ("ending_value_minor", "quantity", "value_minor")} == {"Ending value", "Quantity", "Value"}
+    fields = {"institution": "Synth Brokerage", "period_end": "2026-10-31", "currency": "USD", "ending_value_minor": 1000000}
+    rows = [{"description": "SYNTH MARKET ETF", "quantity": "10.5", "value_minor": 700000}, {"description": "Cash Sweep", "quantity": None, "value_minor": 300000}]
+    answers = Answers(document_type="investment_statement", fields={name: {"value": value, "state": "correct"} for name, value in fields.items()},
+                      rows=rows, rows_state="correct", rows_complete=True)
+    assert answers.checked_fields() == fields and Answers.model_validate_json(answers.model_dump_json()) == answers
+    with pytest.raises(ValueError):
+        Answers(document_type="investment_statement", fields={name: {"value": value, "state": "correct"} for name, value in fields.items()},
+                rows=[{"description": "X", "value_minor": 1}], rows_state="correct", rows_complete=True)
+    with pytest.raises(ValueError):
+        Answers(document_type="investment_statement", fields={name: {"value": value, "state": "correct"} for name, value in {**fields, "ending_value_minor": "10"}.items()})
+    old = Answers.model_validate({"format": "home-manager-answers/1", "document_type": "bill", "fields": {name: {"value": None, "state": "unchecked"} for name in CRITICAL_FIELDS["bill"]}})
+    assert old.format == ANSWERS_FORMAT and old.document_type == "bill"
+    assert "investment_statement" not in {kind for kinds in RECORD_DOCUMENT_TYPES.values() for kind in kinds}
+
+
+def test_an_investment_statement_is_graded_by_its_holdings_with_the_description_read_from_the_name():
+    """FR-199: the normalized holding keeps its `name`; a row's description is graded through it, its quantity and value exactly."""
+    fields = {"institution": "Synth Brokerage", "period_end": "2026-10-31", "currency": "USD", "ending_value_minor": 1000000}
+    answers = Answers(document_type="investment_statement", fields={name: {"value": value, "state": "correct"} for name, value in fields.items()},
+                      rows=[{"description": "SYNTH MARKET ETF", "quantity": "10.5", "value_minor": 700000}, {"description": "Cash Sweep", "quantity": None, "value_minor": 300000}],
+                      rows_state="correct", rows_complete=True)
+    record = {**fields, "holdings": [{"name": "SYNTH MARKET ETF", "quantity": "10.5", "value_minor": 700000, "identifier": "SYMX"},
+                                       {"name": "Cash Sweep", "quantity": None, "value_minor": 300000, "identifier": None}]}
+    assert grade(answers, record)["document"]["perfect"] is True
+    wrong = {**record, "holdings": [{**record["holdings"][0], "value_minor": 700001}, record["holdings"][1]]}
+    rows = grade(answers, wrong)["rows"]
+    assert (rows["matched"], rows["missing"], rows["extra"]) == (1, 1, 1)
+    renamed = {**record, "holdings": [{**record["holdings"][0], "name": "Something else"}, record["holdings"][1]]}
+    assert grade(answers, renamed)["rows"]["description_errors"] == 1
+
+
+def investment_answers(rows, ending, state="correct"):
+    fields = {"institution": "Synth Brokerage", "period_end": "2026-10-31", "currency": "USD", "ending_value_minor": ending}
+    return Answers(document_type="investment_statement", fields={name: {"value": value, "state": state} for name, value in fields.items()},
+                   rows=[{"description": "X", "quantity": quantity, "value_minor": value} for quantity, value in rows], rows_state="correct", rows_complete=True)
+
+
+def test_the_investment_reader_counts_exact_holdings_checks_products_and_the_split_without_values():
+    """FR-199: what the holding engine placed against the answers: exact holdings (a quantity where answered), left out, C2 checks, C1 products, files split and split right;
+    a raising engine placed nothing; a file split into the wrong number of parts has no checks and no split right."""
+    from evals.graders import investment_table_reader
+
+    one = investment_answers([("10", 700000), (None, 300000)], 1000000)
+    part = {"rows": [(700000, "10", True), (300000, None, False)], "accrued": None, "ending": 1000000, "unplaced": 1}
+    assert investment_table_reader([one], [part]) == {"holdings": 2, "exact": 2, "left_out": 0, "checkable": 1, "checks_held": 1, "products_held": 1, "unplaced": 1,
+                                                       "files_split": 0, "split_right": 0, "failed": False}
+    # Accrued interest is added; a quantity that differs, or a missing row, is left out and the checks no longer hold.
+    accrued = investment_answers([("10", 700000)], 712500)
+    assert investment_table_reader([accrued], [{**part, "rows": [(700000, "10", True)], "accrued": 12500, "ending": 712500, "unplaced": 0}])["checks_held"] == 1
+    assert investment_table_reader([accrued], [{**part, "rows": [(700000, "10.0", True)], "accrued": 12500, "unplaced": 0}]) | {} == {
+        "holdings": 1, "exact": 0, "left_out": 1, "checkable": 1, "checks_held": 0, "products_held": 0, "unplaced": 0, "files_split": 0, "split_right": 0, "failed": False}
+    # An answer that gives no quantity is exact on the value alone; an unchecked ending value is not checkable.
+    assert investment_table_reader([investment_answers([(None, 5)], 5, "unchecked")], [{**part, "rows": [(5, "3", True)], "unplaced": 0}])["checkable"] == 0
+    # Two accounts: split right when each part has its account's ending value.
+    first, second = investment_answers([("1", 100)], 100), investment_answers([("2", 200)], 200)
+    parts = [{"rows": [(100, "1", True)], "accrued": None, "ending": 100, "unplaced": 0}, {"rows": [(200, "2", True)], "accrued": None, "ending": 200, "unplaced": 0}]
+    both = investment_table_reader([first, second], parts)
+    assert (both["files_split"], both["split_right"], both["exact"], both["checks_held"], both["checkable"]) == (1, 1, 2, 2, 2)
+    swapped = investment_table_reader([first, second], parts[::-1])
+    assert (swapped["files_split"], swapped["split_right"], swapped["exact"]) == (1, 0, 0)
+    one_part = investment_table_reader([first, second], [{"rows": [*parts[0]["rows"], *parts[1]["rows"]], "accrued": None, "ending": 300, "unplaced": 0}])
+    assert (one_part["files_split"], one_part["split_right"], one_part["exact"], one_part["checks_held"]) == (1, 0, 2, 0)  # Every holding found, the file not split.
+    failed = investment_table_reader([first], [], failed=True)
+    assert failed == {"holdings": 1, "exact": 0, "left_out": 1, "checkable": 1, "checks_held": 0, "products_held": 0, "unplaced": None, "files_split": 0, "split_right": 0,
+                      "failed": True}
+
+
+def test_investment_guesses_are_counted_by_kind_and_right_when_the_values_chosen_equal_the_answers():
+    """FR-199: the holding engine's guess kinds are counted for a statement's record and judged against the answers like the others; a kind the engine does not have is not."""
+    from evals.run import grade_case
+
+    answers = investment_answers([("10", 700000), (None, 300000)], 1000000)
+
+    class Case:
+        def stubs(self):
+            return [answers]
+
+    record = {"institution": "Synth Brokerage", "period_end": "2026-10-31", "currency": "USD", "ending_value_minor": 1000000,
+              "holdings": [{"name": "X", "quantity": "10", "value_minor": 700000}, {"name": "X", "quantity": None, "value_minor": 300000}],
+              "details": {"guesses": [{"kind": "cost_column"}, {"kind": "holdings_table"}, {"kind": "nothing_known"}]}}
+    details = {}
+    assert grade_case(Case(), answers, record, details)["document"]["perfect"] is True
+    assert details["guesses"] == {"cost_column": {"made": 1, "right": 1}, "holdings_table": {"made": 1, "right": 1}}
+    assert set(INVESTMENT_GUESS_KINDS) == {"value_column", "cost_column", "holdings_table", "unclassified_row"}
+    details = {}
+    grade_case(Case(), answers, {**record, "ending_value_minor": 1000001}, details)
+    assert details["guesses"]["cost_column"] == {"made": 1, "right": 0}
+
+
+def scripted_investments(corpus, local_model, tmp_path, files=INVESTMENT_FILES):
+    """The model double for investment statement files (the four aligned ones unless `files`, a list of (index, choices), says otherwise) in the order a run reads them (case id
+    order): what test_investment_engine_generator answers for each file from the generator's inputs (the numbers right), one reply per schema and account."""
+    from evals import investment_pdf_layouts
+    from test_investment_engine_generator import Generated
+
+    made = {}
+    for index, choices in files:
+        made[hashlib.sha256(("synthetic:pdf:" + "|".join(aligned_investment(index, **choices)["lines"])).encode()).hexdigest()[:16]] = (index, choices)
+    replies = {}
+    for case_id in sorted(made):
+        index, choices = made[case_id]
+        layout = investment_pdf_layouts.make(INVESTMENT_SEED, index, **choices)
+        reader = object.__new__(Generated)
+        reader.evidence = read_original(corpus.case(case_id).original, tmp_path / ("read-" + case_id))
+        reader.lines = evidence_lines(reader.evidence)
+        reader.local_model = {"requests": []}
+        reader.answer(layout, 0)
+        for schema, found in reader.local_model["by_schema"].items():
+            replies.setdefault(schema, []).extend(found)
+    local_model["by_schema"] = replies
+    return sorted(made)
+
+
+def test_investment_tables_are_compared_and_the_holding_engine_reads_every_aligned_file_exactly(tmp_path, local_model):
+    """FR-199 / SC-188: `evals.run.run` over the four aligned investment statement files (the model double answers from the generator's inputs) shows the holding engine
+    alone; every holding is exact, its checks hold, the household file is split right, every guess is right and summary.json holds counts only."""
+    from evals import investment_pdf_layouts
+
+    corpus = Corpus(tmp_path / "synthetic")
+    create_synthetic(corpus.root)
+    chosen = scripted_investments(corpus, local_model, tmp_path)
+    folder = run(corpus, config_for(local_model), case_ids=chosen, network_guard=False, echo=lambda _: None)
+    lines = [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert sorted(line["case_id"] for line in lines) == chosen
+    products = 0
+    for line in lines:
+        accounts = len(corpus.case(line["case_id"]).stubs())
+        assert line["status"] == ("split" if accounts == 2 else "ok") and line["details"].get("split_miss", False) is False, line["details"]
+        assert line["grades"]["document"]["perfect"] is True and case_pass(line), line["case_id"]
+        engine = line["details"]["investment_tables"]["engine"]
+        assert (engine["exact"], engine["left_out"], engine["checks_held"], engine["checkable"], engine["unplaced"], engine["failed"]) == (
+            engine["holdings"], 0, accounts, accounts, 0, False), line["case_id"]
+        assert (engine["files_split"], engine["split_right"]) == ((1, 1) if accounts == 2 else (0, 0)), line["case_id"]
+        assert set(line["details"]["investment_tables"]) == {"engine"} and not {"bill_readers", "pay_readers", "receipt_tables"} & set(line["details"])
+        products += engine["products_held"]
+    # C1 products: the answers' holdings that print quantity, price and value, counted from the generator's inputs.
+    expected = 0
+    for index, choices in INVESTMENT_FILES:
+        for account in investment_pdf_layouts.make(INVESTMENT_SEED, index, **choices).accounts:
+            expected += sum(1 for row in account["printed"] if row["quantity"] is not None and row["price_text"] is not None)
+    assert products == expected > 0
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]
+    assert set(summary["investment_tables"]) == {"engine"} and "receipt_tables" not in summary and "bill_readers" not in summary
+    engine = summary["investment_tables"]["engine"]
+    assert set(engine) == {"documents", "holdings", "exact", "left_out", "checkable", "checks_held", "products_held", "with_issues", "unplaced", "failed", "files_split",
+                           "split_right", "exact_share", "checks_share"}
+    assert engine["documents"] == 4 and engine["holdings"] == engine["exact"] > 0 and engine["left_out"] == 0
+    assert engine["checks_held"] == engine["checkable"] == 5 and engine["exact_share"] == engine["checks_share"] == 1.0 and engine["products_held"] == products
+    assert (engine["files_split"], engine["split_right"], engine["unplaced"], engine["failed"]) == (1, 1, 0, 0)
+    assert engine["with_issues"] == sum(line["details"]["investment_tables"]["engine"]["with_issues"] for line in lines)
+    # Every guess is counted by kind (the holding engine's kinds are reported because the run read investment statements) and, on this corpus, right.
+    assert set(summary["guesses"]) == set(GUESS_KINDS) | set(INVESTMENT_GUESS_KINDS)
+    assert all(each["made"] == each["right"] for each in summary["guesses"].values())
+    assert summary["fields"]["investment_statement"]["ending_value_minor"]["wrong"] == 0 and summary["strata"]["document_type"]["investment_statement"]["passed"] == 4
+    # summary.json passes the allowlist and holds no description, ticker, amount, quantity or date of any file; report.md shows the engine's counts.
+    text = (folder / "summary.json").read_text(encoding="utf-8")
+    check_summary(json.loads(text))
+    for case_id in chosen:
+        for answers in corpus.case(case_id).stubs():
+            assert all(isinstance(value, str) is False or value not in text for name, value in ((name, field.value) for name, field in answers.fields.items())
+                       if name in ("institution", "period_end"))
+            assert all(row["description"] not in text and not (row["quantity"] and f'"{row["quantity"]}"' in text) for row in answers.rows)
+            assert str(answers.fields["ending_value_minor"].value) not in text
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "read by the holding engine (4 files" in report and "| Holding engine |" in report and "Guesses the engine made:" in report
+
+
+def test_investment_comparison_leaves_out_scans_counts_a_failing_engine_and_suppresses_few_files(tmp_path, local_model, monkeypatch):
+    """A photographed document has no investment tables; an engine that raises placed nothing and is counted; fewer than three files are suppressed in the summary."""
+    corpus = Corpus(tmp_path / "synthetic")
+    create_synthetic(corpus.root)
+    others = [case.id for case in corpus.cases() if case.info.document_type == "bill" and case.info.source_kind == "scan"][:1]
+    folder = run(corpus, config_for(local_model), case_ids=others, network_guard=False, echo=lambda _: None)
+    assert all("investment_tables" not in json.loads(text)["details"] for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines())
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]
+    assert "investment_tables" not in summary and "read by the holding engine" not in (folder / "report.md").read_text(encoding="utf-8")
+    chosen = scripted_investments(corpus, local_model, tmp_path)
+    folder = run(corpus, config_for(local_model), case_ids=chosen[:2], network_guard=False, echo=lambda _: None)
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]
+    assert summary["investment_tables"] == {"suppressed": True} and summary["guesses"] == {"suppressed": True}
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("injected engine fault")
+
+    monkeypatch.setattr("evals.run.investment_tables.read", broken)
+    folder = run(corpus, config_for(local_model), case_ids=chosen[:3], network_guard=False, echo=lambda _: None)
+    readers = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["candidates"]["synthetic"]["investment_tables"]
+    assert readers["engine"]["failed"] == 3 and readers["engine"]["exact"] == 0 and readers["engine"]["checks_held"] == 0
+    assert readers["engine"]["holdings"] > 0 and readers["engine"]["left_out"] == readers["engine"]["holdings"]
