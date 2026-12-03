@@ -321,3 +321,199 @@ def test_unit_c_holdings_checks_every_stored_number_including_cost_basis_and_the
             fx.c_holdings(db, account_id, wrong)  # A different printed price text is caught.
         with pytest.raises(AssertionError):
             fx.c_holdings(db, account_id, [(*row[:7], 1) if row[2] == "SYMX" else row for row in fx.EXP_BROK["holdings"]])  # So is a different cost basis.
+
+
+# === SL-05: the journeys (SC-183), through the real services ==================================================================
+#
+# Each test captures IN-BROK (and IN-BROK-SOLD) as PDFs, reads them with the real reader and extracts them with the contract's doubles (`local_model` by schema), the
+# previous version being the version patched to v59 with the engine fault double (the new code can't reproduce v59's reading). The correction is made through
+# `Investments.correct_holding` and the decision through `Investments.review`, the calls the two API routes make. Expected values are `investment_engine_fixtures`' literals
+# and the contract's hand-worked numbers; every stored fact is read from SQL.
+
+from home_manager.documents import extraction  # noqa: E402
+from home_manager.finance.provenance import provenance_for  # noqa: E402
+from test_investment_engine_record import PREVIOUS, expect, fault, fixture, no_network, started  # noqa: E402, F401  (no_network is autouse: C-net)
+from test_pdf import pdf_store  # noqa: E402, F401
+
+GROWTH = "SYNTH GROWTH CO"
+GROWTH_NO_TICKER = (GROWTH, None, "stock", None, None, ("25", "120.10", "3,002.50", "2,500.00"), GROWTH)  # The v59 stub: no identifier for SYGC.
+SEED_STUB = [fx.STUB_BROK[0], fx.STUB_BROK[1], GROWTH_NO_TICKER, fx.STUB_BROK[3]]
+SOLD_STUB = [fx.STUB_BROK[0], fx.STUB_BROK[1], ("Cash & Sweep", None, "cash", None, None, (None, None, "4,426.44", None), "Cash & Sweep")]  # IN-BROK-SOLD: no SYGC.
+SUM_ISSUE = ("14,997.50", "18,000.00")  # Today's sum issue when SYGC is left out: 10,000.00 + 3,573.56 + 1,423.94.
+SOLD_CASH = ("Cash & Sweep", "cash", None, 442644, None, None, None, None)
+GROWTH_CORRECTED = (GROWTH, "stock", "SYGC", 300000, "25", 12010, None, 250000)  # EXP_BROK's SYGC with the corrected value (the printed one is 300250).
+EXP_CORRECTED = {**fx.EXP_BROK, "holdings": [*fx.EXP_BROK["holdings"][:2], GROWTH_CORRECTED, fx.EXP_BROK["holdings"][3]]}
+
+
+def seeded(pdf_store, local_model, monkeypatch, engine=False):
+    """IN-BROK recorded with SYGC given no identifier (v59 and the fault double; `engine=True` reads it through the engine instead), SYGC's 2026-10-31 value corrected to
+    3,000.00. Returns (run, account id, SYGC's holding id H)."""
+    run = fixture(pdf_store, local_model, "IN-BROK")
+    with monkeypatch.context() as patch:
+        if not engine:
+            patch.setattr(extraction, "EXTRACTION_VERSION", PREVIOUS)
+            fault(patch)
+        run.stub(fx.STUB_BROK if engine else SEED_STUB, ending="18,000.00")
+        run.extract()
+    account_id = run.account_id
+    with run.store.connection() as db:
+        keys = {row[0] for row in db.execute("SELECT holding_key FROM holdings WHERE account_id=?", (account_id,))}
+        h = db.execute("SELECT id FROM holdings WHERE account_id=? AND name=?", (account_id, GROWTH)).fetchone()[0]
+    assert keys == ({"id:SYMX", "id:SYBX", "id:SYGC", key_of("Cash & Sweep")} if engine else {"id:SYMX", "id:SYBX", key_of(GROWTH), key_of("Cash & Sweep")})
+    Investments(run.store).correct_holding(h, "value", "3000.00", as_of=DATE)
+    return run, account_id, h
+
+
+def sygc(run, h):
+    """(key, identifier, 2026-10-31 statement value or None) of the holding, from SQL."""
+    with run.store.connection() as db:
+        key, identifier = db.execute("SELECT holding_key, identifier FROM holdings WHERE id=?", (h,)).fetchone()
+    return key, identifier, value_of(run.store, h)
+
+
+def account_issues(run):
+    return Investments(run.store).valuation(run.run["publication"]["id"])["issues"]
+
+
+def stored_correction(run, h):
+    return rows(run.store, "SELECT id,record_type,record_id,field,value FROM record_corrections WHERE record_type='holding' AND record_id=? ORDER BY id", h)
+
+
+def test_sc183_journey_a_the_same_holding_under_its_new_key_keeps_its_id_correction_and_history(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch)
+    # Step 1: the value row and exactly one correction row.
+    assert sygc(run, h) == (key_of(GROWTH), None, 300000)
+    saved = stored_correction(run, h)
+    assert [row[1:] for row in saved] == [("holding", h, f"value {DATE}", "3000.00")]
+    assert fx.EXP_BROK["holdings"][2][3] == 300250  # The printed value: the correction wins over it (today's rule).
+    seed_run = run.run["id"]
+    # Step 2: the new version with the engine reads STUB-BROK (SYGC's identifier printed).
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract()
+    assert run.run["id"] != seed_run and run.run["prompt_version"] == extraction.EXTRACTION_VERSION
+    assert [holding["value_minor"] for holding in run.normalized["holdings"]][2] == 300250  # The reading says 3,002.50 ...
+    expect(run, EXP_CORRECTED)  # ... the stored value is 300000: the account has the four holdings, C-issues([]), C2's 18,000.00 holds on the copied values.
+    assert sygc(run, h) == ("id:SYGC", "SYGC", 300000)
+    with run.store.connection() as db:
+        assert db.execute("SELECT COUNT(*) FROM holdings WHERE account_id=?", (account_id,)).fetchone()[0] == 4
+        assert db.execute("SELECT COUNT(*) FROM investment_accounts").fetchone()[0] == 1
+    # Step 3: the correction row is unchanged and the provenance shows the override once.
+    assert stored_correction(run, h) == saved
+    with run.store.connection() as db:
+        found = provenance_for(db, "holding", h)["provenance"]
+    assert found["kind"] == "override" and found["override"]["count"] == 1 and found["override"]["value"] == "3000.00"
+    # Step 4: Extract again on the unchanged reading (forced, so it really reads again): the same ids, key and value (FR-197).
+    keys = rows(run.store, "SELECT id,holding_key,identifier,name FROM holdings ORDER BY id")
+    values = rows(run.store, "SELECT id,holding_id,value_minor,created_at FROM investment_valuations WHERE holding_id IS NOT NULL ORDER BY id")
+    second = run.run["id"]
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract(force=True)
+    assert run.run["id"] != second
+    expect(run, EXP_CORRECTED)
+    assert sygc(run, h) == ("id:SYGC", "SYGC", 300000)
+    assert rows(run.store, "SELECT id,holding_key,identifier,name FROM holdings ORDER BY id") == keys
+    assert rows(run.store, "SELECT id,holding_id,value_minor,created_at FROM investment_valuations WHERE holding_id IS NOT NULL ORDER BY id") == values
+    assert stored_correction(run, h) == saved
+    assert_ledger_healthy(run.store)
+
+
+def sold(pdf_store, local_model):
+    """IN-BROK-SOLD captured and read in the same library: a different file (hash) for the same account and date."""
+    return started(pdf_store, local_model, fx.FIXTURES["IN-BROK-SOLD"](), name="sold.pdf")
+
+
+def test_sc183_journey_b_a_reissued_statement_without_the_holding_holds_the_correction_and_a_later_reading_applies_it_again(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch)
+    saved = stored_correction(run, h)
+    reissued = sold(pdf_store, local_model)
+    # Step 1: Extract IN-BROK-SOLD (STUB-BROK without SYGC).
+    reissued.stub(SOLD_STUB, ending="18,000.00")
+    reissued.extract()
+    assert reissued.account_id == account_id
+    expect(reissued, {"tail": fx.EXP_BROK["tail"], "value": 1800000, "checks": reissued.normalized["cross_checks"],
+                      "holdings": [*fx.EXP_BROK["holdings"][:2], SOLD_CASH]}, issues=[HELD.format(name=GROWTH)])
+    assert sygc(reissued, h)[2] is None  # No 2026-10-31 value row for H, and no holding's value is 300000.
+    assert rows(reissued.store, "SELECT COUNT(*) FROM investment_valuations WHERE holding_id=? AND as_of=?", h, DATE) == [(0,)]
+    assert 300000 not in [row[0] for row in rows(reissued.store, "SELECT value_minor FROM investment_valuations WHERE holding_id IS NOT NULL AND as_of=?", DATE)]
+    fx.c_issues(account_issues(reissued), [HELD.format(name=GROWTH)])
+    # Step 2: the correction row is unchanged and still the latest of its field; the holding stays (its history).
+    assert stored_correction(reissued, h) == saved
+    assert rows(reissued.store, "SELECT id FROM holdings WHERE id=?", h) == [(h,)]
+    assert sygc(reissued, h)[0] == key_of(GROWTH)
+    # Step 3: Extract again on IN-BROK (the original file, forced): SYGC is listed again, so H takes its correction back and the issue goes.
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract(force=True)
+    expect(run, EXP_CORRECTED)
+    assert sygc(run, h) == ("id:SYGC", "SYGC", 300000)
+    assert account_issues(run) == []
+    assert stored_correction(run, h) == saved
+    assert_ledger_healthy(run.store)
+
+
+def test_sc183_journey_b_step4_a_re_read_after_an_engine_failure_that_omits_the_holding_holds_the_correction_and_writes_nothing_onto_another(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch)
+    saved = stored_correction(run, h)
+    with monkeypatch.context() as patch:
+        fault(patch)
+        run.stub(SOLD_STUB[:2] + [fx.STUB_BROK[3]], ending="18,000.00")  # The model's reading: SYMX, SYBX, Cash & Sweep 1,423.94 (no SYGC).
+        run.extract()
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION
+    fx.c_issues(account_issues(run), [SUM_ISSUE, HELD.format(name=GROWTH)])  # Today's sum issue, then the held one (the reading's issues come first).
+    assert sygc(run, h)[2] is None
+    assert 300000 not in [row[0] for row in rows(run.store, "SELECT value_minor FROM investment_valuations WHERE holding_id IS NOT NULL AND as_of=?", DATE)]
+    assert stored_correction(run, h) == saved
+    with run.store.connection() as db:
+        assert db.execute("SELECT COUNT(*) FROM holdings WHERE account_id=?", (account_id,)).fetchone()[0] == 4  # H stays; no new holding.
+    assert_ledger_healthy(run.store)
+
+
+def test_sc183_variant_reverse_move_a_holding_that_lost_its_ticker_keeps_its_id_and_correction_under_the_name_key(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch, engine=True)  # Read through the engine: key id:SYGC.
+    saved = stored_correction(run, h)
+    assert sygc(run, h) == ("id:SYGC", "SYGC", 300000)
+    with monkeypatch.context() as patch:
+        fault(patch)
+        run.stub(SEED_STUB, ending="18,000.00")  # The model gives SYGC no identifier.
+        run.extract(force=True)
+    assert sygc(run, h)[0] == key_of(GROWTH) and sygc(run, h)[2] == 300000
+    with run.store.connection() as db:
+        assert db.execute("SELECT COUNT(*) FROM holdings WHERE account_id=?", (account_id,)).fetchone()[0] == 4
+    assert stored_correction(run, h) == saved
+    fx.c_issues(account_issues(run), [])
+    assert_ledger_healthy(run.store)
+
+
+def test_sc183_variant_a_decided_statement_is_never_rewritten(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch)
+    Investments(run.store).review(run.run["publication"]["id"], "verified")
+    tables = ("holdings", "investment_valuations", "record_corrections")
+    before = {name: rows(run.store, f"SELECT * FROM {name} ORDER BY id") for name in tables}
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract()
+    assert run.run["publication"]["status"] == "kept_reviewed"
+    assert {name: rows(run.store, f"SELECT * FROM {name} ORDER BY id") for name in tables} == before
+    assert sygc(run, h) == (key_of(GROWTH), None, 300000)  # Not moved: the statement was decided.
+    assert_ledger_healthy(run.store)
+
+
+def test_sc183_variant_a_correction_on_a_listed_holding_wins_over_the_printed_value(pdf_store, local_model, monkeypatch):
+    run, account_id, h = seeded(pdf_store, local_model, monkeypatch, engine=True)
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract(force=True)
+    assert run.normalized["holdings"][2]["value_minor"] == 300250  # Printed 3,002.50.
+    assert sygc(run, h) == ("id:SYGC", "SYGC", 300000)  # Stored: the correction, not the printed value.
+    assert_ledger_healthy(run.store)
+
+
+# --- The open question, pinned as it is today ---------------------------------------------------------------------------------
+
+def test_open_question_a_holding_listed_without_a_value_gets_no_held_issue_today(books):
+    """FR-194 (b) says the held issue is for a holding a reading "no longer lists". A holding the reading lists but gives no value for loses its value row and its
+    correction doesn't apply (the row is gone), yet there is no issue: SL-03 reads "not written by this reading" as "not listed". Pinned as built; SL-05 reports it."""
+    store, investments, _ = books
+    brok = [holding("SYNTH GROWTH CO", "SYGC", 300250), holding("Cash & Sweep", None, 142394, instrument_class="cash")]
+    account_id = publish(books, 0, brok)["account_id"]
+    growth = id_of(store, account_id, "id:SYGC")
+    correct(investments, growth, "3000.00")
+    result = publish(books, 1, [holding("SYNTH GROWTH CO", "SYGC", None), brok[1]])
+    assert value_of(store, growth) is None and result["held"] == [] and issues_of(store, account_id) == []
