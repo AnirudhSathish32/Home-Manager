@@ -102,10 +102,21 @@ slices:
       place is held, never lost'): a holding listed without a value must get the held issue for its value correction; carried to
       SL-06 (one line in write_holdings, flip test_open_question_...).
   SL-06:
-    status: in_progress
+    status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: PENDING
+    start_head: 1fee786
+    end_head: 3c5ee1e  # code 8d15b52, handoff 3c5ee1e
+    verification: >-
+      Orchestrator rerun 2026-12-03: test_investment_corrections + test_investment_engine_record 96 passed; plan hash matches.
+      test_document_split + test_paystub_split: 19 failed, 38 passed, also failing at SL-06's START_HEAD: SL-03's migration 085 is
+      not dropped by those files' rewind-to-79 helpers (they drop 081's and 083's columns), so re-running 085 hits 'duplicate column
+      name: price_text'. Not SL-06's. Human decision 2026-12-03 (R-B2): amend the contract so both rewind helpers also drop price_text;
+      spec and plan re-approved on the human's behalf; one fix worker.
+    notes: >-
+      Carried SL-05 finding fixed (held value correction for a holding listed without a value). Accepted: a user's own split survives an
+      engine failure (each part read like a scan with the failure note); one part would make save_segments delete the user's segments.
+      FR-191 'the file is not split' read as the rule split. Split note keeps the plan's wording. For review.
   SL-07:
     status: todo
   SL-08:
