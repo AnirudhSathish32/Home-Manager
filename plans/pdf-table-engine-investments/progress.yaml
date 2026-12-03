@@ -117,9 +117,12 @@ slices:
       Carried SL-05 finding fixed (held value correction for a holding listed without a value). Accepted: a user's own split survives an
       engine failure (each part read like a scan with the failure note); one part would make save_segments delete the user's segments.
       FR-191 'the file is not split' read as the rule split. Split note keeps the plan's wording. For review.
-  SL-07:
-    status: todo
-  SL-08:
-    status: todo
-  SL-09:
-    status: todo
+fix_R_B2:
+  status: done
+  provider: claude
+  model: claude-sonnet-5-5
+  start_head: 4052afa
+  end_head: b5cc009  # 9fad1aa rewinds, 219e8e5 SC-13 dump helper (after a second contract amendment, ac59346)
+  verification: >-
+    Orchestrator rerun 2026-12-03: test_document_split + test_paystub_split + test_migrations 89 passed, 0 failed (19 failed before);
+    diff limited to the two rewind helpers and without_081_columns as SC-184's R-B2 bullet allows.
