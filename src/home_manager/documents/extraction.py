@@ -53,7 +53,9 @@ from ..models.model_client import request_completion, resolve_identity
 from . import bill_split, dining_total
 from .charge_tables import DUE_NOW, ChargeTotal, account_holder_of, anchor_kind, clean_label, due_now_of, key_kind
 from .dining_total import decide as decide_dining
-from .item_tables import COUNT_LINE, NOT_CODES
+from .item_tables import CODE_DIGITS, COUNT_LINE, NEVER_MARKS, NOT_CODES, reference_line
+from .item_tables import POSITIONAL as ITEM_POSITIONAL
+from .item_tables import anchor_kind as item_anchor_kind
 from .layout_context import evidence_lines, evidence_tables, native_page, project_page
 from .paystub_split import stub_parts
 from .pdf_reader import read_result
@@ -3304,6 +3306,232 @@ CODE_BEFORE_PRICE = re.compile(r"(?:^|\s)([A-Z]{1,3})\s+-?\$?\s?-?\d[\d,]*\.\d{2
 CODE_AFTER_PRICE = re.compile(r"\d\.\d{2}-?\s+([A-Z]{1,3})\s*$")
 
 
+# An item amount copied with the tax-code mark printed beside it ("1.25T", "4.29 BF"; docs/documents.md "Tax codes on receipts").
+MARKED_AMOUNT = re.compile(r"(?P<amount>.*\d\)?-?)\s*(?P<mark>[A-Z]{1,3})")
+
+
+def without_mark(text):
+    """(the amount, the mark) of an item amount the reading copied with its tax-code mark ("1.25T" is 1.25 and T), else (text, None). A currency code,
+    a unit (EA, LB) or a credit or debit mark (CR, DR) is never a tax code, so "25.00 USD" and "12.00CR" stay as they were."""
+    found = MARKED_AMOUNT.fullmatch((text or "").strip())
+    if found is None or found.group("mark") in NEVER_MARKS:
+        return text, None
+    return found.group("amount").strip(), found.group("mark")
+
+
+def unmarked_item(row):
+    """A receipt row with its tax-code mark taken off its amounts, and kept as its tax code when it gave none (tax_codes still checks it is printed)."""
+    changes, marks = {}, []
+    for name in ("line_total", "unit_price", "discount"):
+        amount, mark = without_mark(getattr(row, name, None))
+        if mark:
+            changes[name] = amount
+            marks.append(mark)
+    if marks and "tax_code" in type(row).model_fields and not (row.tax_code or "").strip():
+        changes["tax_code"] = marks[0]
+    return row.model_copy(update=changes) if changes else row
+
+
+# A printed amount opening a word: "1.25", "$5.00", "€1.25", "(2.00)", "1.25T", "1.25/lb", "¥601". A whole number on its own ("601") is one too, unless
+# it is a product code (CODE_DIGITS or more, first on the line); one joined to letters ("3PK", "601T") is one only when the letters are a mark the receipt
+# prints (`receipt_marks`), so a pack count stays in its label.
+LINE_AMOUNT = re.compile(r"[-(]*[" + re.escape("".join(SYMBOLS)) + r"]?\s?\d[\d,]*\.\d+|[-(]*[" + re.escape("".join(SYMBOLS)) + r"]\s?\d")
+WHOLE_AMOUNT = re.compile(r"[-(]*\d[\d,]*\)?-?")
+# The summary lines that end a receipt's items (`repeated_rows`).
+SUMMARY_KINDS = frozenset({"subtotal", "tax", "tip", "gratuity", "total", "balance_due"})
+# Printed beside a price, never what names an item ("1.25 ea", "2 @ 1.50 each", "601 per").
+NOT_NAME_WORDS = NEVER_MARKS | {"EACH", "PER"}
+
+
+def receipt_marks(lines, header=None, rows=()):
+    """The tax-code marks a receipt prints for sure: its tax lines' and legend's codes, its rows' codes, and a mark joined to or printed after a decimal
+    amount ("1.25T", "4.29 BF"). A word printed before a price is never taken for one: it may end a name ("GREEN TEA 4.00"). Never a unit or currency
+    code."""
+    marks = {printed_code(entry.code) for entry in [*(getattr(header, "tax_lines", None) or []), *(getattr(header, "tax_legend", None) or [])]}
+    marks |= {" ".join((getattr(row, "tax_code", None) or "").split()).upper() for row in rows}
+    for line in lines:
+        text = " ".join(line.text.split())
+        for piece in [*text.split(), text]:
+            amount, mark = without_mark(piece)
+            if mark and re.search(r"\d\.\d+\)?-?$", amount):
+                marks.add(mark)
+    return frozenset(mark for mark in marks if mark and mark not in NOT_NAME_WORDS)
+
+
+def is_amount(word, place, marks):
+    """A printed word is an amount: a decimal number or one after a currency symbol, a whole number (not a product code: CODE_DIGITS or more digits
+    opening the line), or digits joined to one of the receipt's marks ("601T"; "3PK" is a pack count)."""
+    joined = re.fullmatch(r"\d+([A-Z]{1,3})", word)
+    code = place == 0 and re.fullmatch(rf"\d{{{CODE_DIGITS},}}", word)
+    return bool(LINE_AMOUNT.match(word) or WHOLE_AMOUNT.fullmatch(word) and not code or joined and joined.group(1) in marks)
+
+
+def line_label(text, marks=frozenset()):
+    """A line's label as the item engine reads it: every word before its last amount ("3 MUSKETEERS 2.00" is "3 MUSKETEERS", "SALES 7.75% TAX 0.35" is
+    "SALES 7.75% TAX", "1.25 T" is ""); the whole line when it prints no amount (a label the scan put on a line of its own)."""
+    words = (text or "").split()
+    last = max((place for place, word in enumerate(words) if is_amount(word, place, marks)), default=None)
+    return " ".join(words if last is None else words[:last])
+
+
+def summary_line(text, marks=frozenset()):
+    """The item engine reads the line as a summary amount, payment or reference price, not an item (`item_tables.anchor_kind`, `reference_line`, FR-153,
+    FR-154): "SUBTOTAL 1.25", "SALES 7.75% TAX 0.35", "T = GA TAX 7.75000 on $12.99 1.01", "VISA ****4821 5.35", "Regular Price 1.25". A fee or money off
+    ("BAG FEE 0.10") is one only below the subtotal; `repeated_rows` reads only above the summary, where it is an item."""
+    label = line_label(text, marks)
+    kind = item_anchor_kind(label)
+    return kind is not None and kind[0] not in ITEM_POSITIONAL or reference_line(label)
+
+
+def label_words(text, marks=frozenset()):
+    """The words a printed line names its item with: its label (`line_label`) as capitalised letter-and-digit runs, never a unit, currency code or one
+    of the receipt's tax marks (`EA`, `USD`, `T`). Marks and units print beside the price, so a line that only prints a price ("1.25 T", "1.25 ea",
+    "€1.25 each", "601 each") names nothing, while "TEA 2.00" names TEA and "3 MUSKETEERS 2.00" names 3 MUSKETEERS (docs/documents.md "Repeated item
+    lines"). A summary line (`summary_line`) names no item."""
+    if summary_line(text, marks):
+        return []
+    return [part for word in line_label(text, marks).split() for part in re.findall(r"[A-Z0-9]+", word.upper()) if part not in NOT_NAME_WORDS and part not in marks]
+
+
+# A size or pack count: digits and a unit or pack word (1000ML, 12OZ, 1.5L, 3PK, 24CT). A name joining digits to other letters (7UP, 5HOUR) isn't one.
+SIZE_UNITS = ("ML", "L", "LT", "LTR", "CL", "OZ", "FLOZ", "LB", "LBS", "KG", "G", "GR", "MG", "GAL", "QT", "PT", "CT", "PK", "PCK", "PC", "PCS", "EA", "CNT")
+SIZE_WORD = re.compile(r"\d+(?:\.\d+)?(?:" + "|".join(SIZE_UNITS) + ")")
+
+
+def abbreviates(short, word):
+    """A printed word is the description word shortened as receipts shorten names: three letters or more, the same first letter, then its letters in
+    order (WHL for WHOLE, MLK for MILK, BNLS for BONELESS). Two letters are too few to tell from a tax mark (BF is not BEEF); `names_item` wants a second
+    word beside a shortened one."""
+    if len(short) < 3 or len(short) > len(word) or short[0] != word[0] or not short.isalpha():
+        return False
+    rest = iter(word[1:])
+    return all(letter in rest for letter in short[1:])
+
+
+def names_item(description, text, marks=frozenset()):
+    """The line prints the item's name: the description's words printed in its label (`label_words`) hold more than half the description's letters. A
+    description word (two characters or more, with a letter, never a unit or mark) is printed there when it is a label word (`TEA 2.00` for Tea), is
+    inside one of four or more (`MILKGAL` for Milk), is shortened to one (`abbreviates`: WHL for Whole), or is one of several words whose initials are
+    one (GV for Great Value). A label word could be a tax mark the receipt doesn't declare, so a shortened word or initials count only when the label
+    also prints a word of the description as it is, or two of its words support the description (`GV MLK`, `WHL MLK`; a lone `BF`, `BF NT` or `BEF`
+    names nothing). A price line naming nothing or only a mark (`BF 4.29`: 2 of RUFFLES BF's 9 letters) doesn't name the item, nor does a line whose
+    words aren't the description's (`QTY 1 PRICE 1.25`, `GROCERY 1.25` for Apple; a model's "Dairy" for `GV WHL MILK` isn't recovered either). Letters
+    are counted, never digits, and a size or pack count (1000ML, 12OZ, 3PK) is no part of the name: `1000ML 3.49` doesn't name Milk 1000ML."""
+    label = label_words(text, marks)
+    # A size or pack count (1000ML, 12OZ, 3PK) is never part of the name to find; the name's letters are what is counted.
+    wanted = [word for word in re.findall(r"[A-Z0-9]+", (description or "").upper())
+              if len(word) >= 2 and re.search(r"[A-Z]", word) and word not in NOT_NAME_WORDS and word not in marks and not SIZE_WORD.fullmatch(word)]
+    if not wanted:
+        return False
+    support = [None] * len(wanted)  # Per description word: (label word index, as printed) of a label word that prints it.
+    for number, word in enumerate(wanted):
+        for place, part in enumerate(label):
+            if part == word or len(word) >= 4 and word in part:
+                support[number] = (place, True)
+                break
+            if support[number] is None and abbreviates(part, word):
+                support[number] = (place, False)
+    for place, part in enumerate(label):  # Initials: GV for GREAT VALUE.
+        for start in range(len(wanted) - len(part) + 1):
+            if 2 <= len(part) <= 4 and part.isalpha() and part == "".join(word[0] for word in wanted[start:start + len(part)]):
+                for number in range(start, start + len(part)):
+                    support[number] = support[number] or (place, False)
+    found = [entry for entry in support if entry]
+    if not (any(printed for _, printed in found) or len({place for place, _ in found}) >= 2):
+        return False
+    letters = [len(re.sub(r"[^A-Z]", "", word)) for word in wanted]
+    return sum(count for count, entry in zip(letters, support) if entry) * 2 > sum(letters)
+
+
+def repeated_rows(rows, lines, header):
+    """(rows, notes) of a receipt the item engine didn't read, with each identical printed row the reading listed once listed again (docs/documents.md
+    "Repeated item lines"). A row's block is its lines from the first it cites to the last; only a priced item's block is copied: its first line names it
+    before any amount and its line total, other than zero, is printed in its lines. Where another block prints the same text line for line, none of it cited by any row or
+    summary field, and above the first line citing the receipt's subtotal, tax, tip or total, that block is an item of its own: the row again, citing it.
+    A row citing the very lines an earlier row cites is moved to such a block first, so two rows on one printed line don't become three. A receipt with
+    no such summary line has no boundary, so nothing is added; the rows come back in printed order."""
+    position = {line.id: place for place, line in enumerate(lines)}
+    texts = [" ".join(line.text.split()) for line in lines]
+    summary = {cite.line_id for name in type(header).model_fields for item in summary_parts(getattr(header, name)) for cite in item.evidence}
+    amounts = [getattr(header, name, None) for name in ("subtotal", "tax", "tip", "total")]
+    cited_end = min((position[cite.line_id] for field in amounts if field is not None and field.status == "proposed" for cite in field.evidence
+                     if cite.line_id in position), default=None)
+    if cited_end is None:  # Nothing marks where the items end: a copy printed below the total (a customer copy) could be taken for more items.
+        return rows, []
+    taken = set(summary)
+    for row in rows:
+        taken.update(cite.line_id for cite in row.evidence)
+    marks = receipt_marks(lines, header, rows)
+    # The items end at the first printed subtotal, tax, tip or total too, cited or not, so a fee printed below an uncited subtotal stays a summary line. Its
+    # amount is on the line, or alone on the next one (a scan's split pair); a TOTAL column heading has neither.
+    printed_end = next((place for place, line in enumerate(lines[:cited_end]) if (kind := item_anchor_kind(line_label(line.text, marks))) is not None
+                        and kind[0] in SUMMARY_KINDS and (line_label(line.text, marks) != " ".join(line.text.split())
+                                                         or place + 1 < len(lines) and line_label(lines[place + 1].text, marks) == "")), None)
+    end = cited_end if printed_end is None else min(cited_end, printed_end)
+
+    def block(row):
+        """(first position, last position) of the lines a row cites, or None when one isn't a line of this reading."""
+        places = [position.get(cite.line_id) for cite in row.evidence]
+        return None if not places or None in places else (min(places), max(places))
+
+    def priced(row, span):
+        """The row is an item printed with its price: its first cited line names it before any amount (`names_item`; a price with its mark or unit,
+        `1.25 T`, names nothing), and its line total, other than zero, is printed in its lines."""
+        amount = without_mark(row.line_total)[0]
+        return (bool(amount) and printed_decimal(amount) not in (None, 0) and amount_supported(amount, row.evidence)
+                and names_item(row.description, texts[span[0]], marks))
+
+    def copied(row, first, start):
+        """The row's citations moved onto the block at `start`, each quoting its new line exactly; None when a quote isn't in its new line."""
+        cites = []
+        for cite in row.evidence:
+            target = lines[position[cite.line_id] - first + start]
+            quote = cite.quote if cite.quote in target.text else target.text if " ".join(cite.quote.split()) == texts[position[target.id]] else None
+            if quote is None:
+                return None
+            cites.append(EvidenceQuote(line_id=target.id, quote=quote))
+        return cites
+
+    def free_copy(row, span, after=0):
+        """(start, citations) of the first block from `after` printing the row's block line for line, above the summary, none of it taken."""
+        first, last = span
+        size = last - first
+        for start in range(after, end - size):
+            if (start != first and texts[start:start + size + 1] == texts[first:last + 1]
+                    and not any(lines[place].id in taken for place in range(start, start + size + 1))
+                    and (cites := copied(row, first, start)) is not None):
+                return start, cites
+        return None
+
+    def take(row, cites):
+        taken.update(cite.line_id for cite in cites)
+        return row.model_copy(update={"evidence": cites})
+
+    notes, found, used, moved = [], [], set(), False
+    for row in rows:  # A second row citing an earlier row's lines takes a free copy of them.
+        span, ids = block(row), {cite.line_id for cite in row.evidence}
+        if span is not None and ids & used and span[1] < end and priced(row, span) and (free := free_copy(row, span)) is not None:
+            row = take(row, free[1])  # No note: the item and its amount are the reading's; only its citation names its own printed line.
+            moved = True
+            ids = {cite.line_id for cite in row.evidence}
+        used |= ids
+        found.append(row)
+    added = []
+    for row in list(found):  # A block printed again that no row took: the row once more.
+        span = block(row)
+        if span is None or span[1] >= end or not priced(row, span):
+            continue
+        free = free_copy(row, span)
+        while free is not None:
+            added.append(take(row, free[1]))
+            notes.append(f"“{texts[span[0]]}” is printed again with the same amount, and the reading listed it once; it was added as a second item. Check it.")
+            free = free_copy(row, span, free[0] + 1)
+    if not notes and not moved:
+        return rows, []
+    # Printed order (a row moved to a later copy moves with it); a row citing no line of this reading keeps its place after the others.
+    return sorted([*found, *added], key=lambda row: block(row) or (len(lines), 0)), notes
+
+
 def code_beside_price(evidence, line_text, known):
     """The tax code an item's cited line prints beside its price, for an item the model gave no code for (or one it didn't
     quote) (docs/money.md "Item categories and splits"). Kept only when it holds one of the receipt's printed tax line or
@@ -3568,6 +3796,7 @@ def normalize(kind, header, rows, currency, lines=None, details=True, receipt_ki
         printed_return = any(says_return(text) for text in line_text.values())
         record["items"], read_rows = [], []
         for index, row in enumerate(rows, 1):
+            row = unmarked_item(row)  # "1.25T": the amount is 1.25, the T its tax code (docs/documents.md "Tax codes on receipts").
             if receipt_kind == "fuel" and pump_only(row, line_text):
                 issues.append(f"Item {index} is the pump number, not an item; it was left out.")
                 continue
@@ -5993,6 +6222,10 @@ class ExtractionService:
                        and not (classification.document_type == "paystub" and row.cells and TOTAL_LABEL.fullmatch(row.cells[0].quote.strip()))]
             if omitted:
                 notes.append(f"{len(omitted)} native table row(s) were not accounted for in the extracted fields; review the source tables.")
+        if classification.document_type == "receipt" and header is not None and rows and not from_items:
+            # The item engine adds a printed row no line took (anchor_items); without it, an identical row the reading listed once is found here.
+            rows, repeat_notes = repeated_rows(rows, lines, header)
+            notes += repeat_notes
         description = category = recurrence = item_categories = rewards = checks = None
         if classification.document_type == "receipt" and header is not None and rows:
             # The seller the record will carry: the seller answer or header, else the classifier's issuer.
