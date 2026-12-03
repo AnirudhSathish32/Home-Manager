@@ -754,13 +754,15 @@ def test_cr1_2_a_same_bytes_link_with_no_shared_file_left_is_dropped(tmp_path):
 # --- SC-13, SC-14: once, and the Inbox path ---------------------------------------------------------------------------------------
 
 def without_081_columns(lines, upgraded=False):
-    """The dump without the CREATE text 081 and 083 change (and 083's two indexes). upgraded: the dump of the library the later steps ran on, whose
-    receipt_items and income_lines rows also end in 083's added_key (NULL); the rewound library's don't, so only the upgraded one is stripped."""
+    """The dump without the CREATE text 081, 083 and 085 change (and 083's two indexes). upgraded: the dump of the library the later steps ran on, whose
+    receipt_items and income_lines rows also end in 083's added_key (NULL) and whose investment_valuations rows end in 085's price_text (NULL); the
+    rewound library's don't, so only the upgraded one is stripped."""
     found = [line for line in lines if not line.startswith(('CREATE TABLE "receipts"', 'CREATE TABLE "record_corrections"', 'CREATE TABLE "receipt_items"',
                                                             'CREATE TABLE "income_lines"', 'CREATE UNIQUE INDEX receipt_items_added',
-                                                            'CREATE UNIQUE INDEX income_lines_added'))]
+                                                            'CREATE UNIQUE INDEX income_lines_added', 'CREATE TABLE "investment_valuations"'))]
     if upgraded:
-        found = [line[:-len(",NULL);")] + ");" if line.startswith(('INSERT INTO "receipt_items"', 'INSERT INTO "income_lines"')) and line.endswith(",NULL);") else line
+        found = [line[:-len(",NULL);")] + ");" if line.startswith(('INSERT INTO "receipt_items"', 'INSERT INTO "income_lines"',
+                                                                                                    'INSERT INTO "investment_valuations"')) and line.endswith(",NULL);") else line
                  for line in found]
     return found
 
