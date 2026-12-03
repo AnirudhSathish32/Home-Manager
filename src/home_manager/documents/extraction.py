@@ -2078,6 +2078,35 @@ def printed_number(text):
         return None
 
 
+def holding_maps(evidence):
+    """The page maps of an investment statement's native text pages, by page number."""
+    return {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+
+
+def cited_amount(part, maps, texts, anchor, name):
+    """(the amount's own line, its token, the cell reference or None) for a summary anchor of an engine-read part, or None when it has no amount or its line isn't in the part."""
+    from .native_values import reference
+    token = investment_tables.token_of(anchor, part.summary.periods)
+    mapping = maps.get(anchor.page)
+    if token is None:
+        return None
+    line_id = mapping.line_of.get(token.word_ids[0]) if mapping is not None and token.word_ids else part.lines_of.get(anchor.line_id)
+    if line_id not in texts:
+        return None
+    found = reference(paystub_tables.cell_of(f"{anchor.line_id}-{name}", line_id, token.text, token.word_ids, mapping, mapping.lines(token.word_ids), native=True)) \
+        if mapping is not None else None
+    return line_id, token, found
+
+
+def printed_ending(part, evidence, lines):
+    """(line id, token, cell reference) of the part's printed ending value as `anchor_holdings` copies it (FR-187); None when the part has no holdings table to copy from, no
+    ending anchor, or the amount's line isn't in it. Only when this is found may the model's ending value skip its citation check in `ask`; with none the model's value is
+    stored, so today's checks apply to it."""
+    if part is None or not part.engine_pages or part.summary.ending is None:
+        return None
+    return cited_amount(part, holding_maps(evidence), {line.id: line.text for line in lines}, part.summary.ending, "ending_value")
+
+
 def anchor_holdings(header, rows, part, evidence, lines):
     """What an investment statement's engine-read part decides, over the model's classes (plan P5): (header, rows, cell_references, summary_references, holding_flags,
     notes, guesses). Each printed holding row is one holding: its value, quantity, price and cost basis are copied from its cells (a blank cell stays blank), its evidence is
@@ -2088,7 +2117,7 @@ def anchor_holdings(header, rows, part, evidence, lines):
     from .native_values import reference
     texts = {line.id: line.text for line in lines}
     position = {line.id: place for place, line in enumerate(lines)}
-    maps = {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = holding_maps(evidence)
     summary = part.summary
     periods = summary.periods
     notes, guesses, claimed = [], [], set()
@@ -2119,10 +2148,7 @@ def anchor_holdings(header, rows, part, evidence, lines):
     claims, activity = [], []
     for model in rows:
         if model.row_type != "holding":
-            if model.amount is not None and not amount_supported(model.amount, model.evidence):
-                notes.append(f"The activity \"{collapsed(model.description)}\" isn't printed with its amount in the line it cites, so it was left out.")
-            else:
-                activity.append(model)
+            activity.append(model)  # Its amount was checked against its citation when it was asked (OD-3, FR-190): never left out here.
             continue
         cites = cites_of(model)
         own = next((owner[line_id] for line_id in cites if line_id in owner and owner[line_id][2]), None)
@@ -2195,17 +2221,7 @@ def anchor_holdings(header, rows, part, evidence, lines):
     out.sort(key=lambda entry: position.get(entry[0].evidence[0].line_id, len(position)))
 
     def cited(anchor, name):
-        """(the amount's own line, its quote, the cell reference or None) for a summary anchor, or None when its line isn't in the part."""
-        token = investment_tables.token_of(anchor, periods)
-        mapping = maps.get(anchor.page)
-        if token is None:
-            return None
-        line_id = mapping.line_of.get(token.word_ids[0]) if mapping is not None and token.word_ids else part.lines_of.get(anchor.line_id)
-        if line_id not in texts:
-            return None
-        found = reference(paystub_tables.cell_of(f"{anchor.line_id}-{name}", line_id, token.text, token.word_ids, mapping, mapping.lines(token.word_ids), native=True)) \
-            if mapping is not None else None
-        return line_id, token, found
+        return cited_amount(part, maps, texts, anchor, name)
 
     def quotes_of(anchor, line_id):
         """The anchor's label lines then the amount's line, each cited with its whole text."""
@@ -2952,7 +2968,9 @@ def problems_in(output, lines, amount_field=None, side_lines=frozenset(), truste
     """Deterministic checks as (field, message): citations exist verbatim, amounts are printed
     (or exactly summed) in their evidence, and names appear in theirs. side_lines: the ids of a receipt's lines printed indented
     with no price (side_line_ids); a row of 0.00 citing only those prints no amount there and passes, for attach_side_lines to drop (FR-23). trusted: summary amount
-    fields whose value the application replaces with the printed one (an investment statement's ending value, FR-187), so the model's isn't checked against its citation."""
+    fields whose value the application replaces with the printed one (an investment statement's ending value, FR-187), so the model's isn't checked against its citation; also
+    "holding_rows" (an investment statement's holding rows when the engine's cells are asked with them, whose amounts `anchor_holdings` copies or checks, FR-186). An activity row
+    is always checked (FR-190, OD-3)."""
     problems = []
 
     def check(path, evidence, amount=None, name=None, item_row=False):
@@ -2989,7 +3007,7 @@ def problems_in(output, lines, amount_field=None, side_lines=frozenset(), truste
                     continue
                 # A row may print several amounts (a pay stub line's current and year-to-date); each must be in its evidence.
                 fields = amount_field if isinstance(amount_field, tuple) else (amount_field,) if amount_field else ()
-                amounts = [getattr(row, field, None) for field in fields]
+                amounts = [] if "holding_rows" in trusted and getattr(row, "row_type", None) == "holding" else [getattr(row, field, None) for field in fields]
                 before = len(problems)
                 for amount in [value for value in amounts if value is not None] or [None]:
                     if len(problems) == before:
@@ -5206,7 +5224,9 @@ class ExtractionService:
                 copied_cells = any(entry["table_id"] in engine_tables for entry in context)
                 # A receipt the item engine read: no row's amount is checked against its citation here, because `anchor_items` does it for every row the engine's
                 # cells don't decide, and leaves a line whose amount isn't printed where it cites out with a note (FR-160) rather than failing the document.
-                unchecked = copied_cells or kind in ("receipt", "bill") and any(getattr(table, "source", None) == "item_engine" for table in tables)
+                # An investment statement's holding rows are not checked either, but its activity rows cite lines in no engine table, so they keep today's check (FR-190, OD-3).
+                investment_cells = copied_cells and kind == "investment_statement"
+                unchecked = copied_cells and not investment_cells or kind in ("receipt", "bill") and any(getattr(table, "source", None) == "item_engine" for table in tables)
                 answer_schema = PayRowClasses if classified_cells else schema
                 row_direction = (" Classify each printed earning, deduction, tax and employer contribution row by group and "
                                  "category. Never list totals such as gross pay, net pay, total deductions or total taxes. "
@@ -5222,7 +5242,8 @@ class ExtractionService:
                                         + ("The reported_tables include stable row and cell IDs and repeat their headings; "
                                            "classify each earning, deduction, tax, or employer contribution row. "
                                            "The application copies money from the reported cells; cite the exact source line. " if classified_cells else ""),
-                                        part, 8192, None if classified_cells or unchecked else amount_field, notes, context, kind == "receipt")
+                                        part, 8192, None if classified_cells or unchecked else amount_field, notes, context, kind == "receipt",
+                            frozenset({"holding_rows"}) if investment_cells else frozenset())
                 if classified_cells:
                     rows.extend(PayLine(description=row.description, group=row.group, category=row.category,
                                         current=None, ytd=None, evidence=row.evidence, hours=row.hours, rate=row.rate) for row in answer.lines)
@@ -5829,8 +5850,9 @@ class ExtractionService:
             return tables
 
         try:
-            # FR-187: the ending value an engine-read statement records is the printed one, so the model's isn't checked against its citation.
-            trusted = frozenset({"ending_value"}) if holding_part is not None and holding_part.summary.ending is not None else frozenset()
+            # FR-187: the ending value an engine-read statement records is the printed one, so the model's isn't checked against its citation, but only when `anchor_holdings`
+            # is sure to copy it (a holdings table and the ending amount's line in the part); otherwise today's check applies to the model's.
+            trusted = frozenset({"ending_value"}) if printed_ending(holding_part, evidence, lines) is not None else frozenset()
             classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, tables, requested_kind, suppressed,
                                                                          on_invoice if invoice_items is not None else None, trusted)
         except InvoiceBill:  # D5: a bill part with no text page; the engine's work is thrown away, and the part is read again as today (one more summary question).
@@ -5912,6 +5934,13 @@ class ExtractionService:
                 rows = found
             else:
                 rows, cell_references = anchor_rows(classification.document_type, rows, tables, notes)
+        if "ending_value" in trusted and header is not None:
+            # The guarantee behind `trusted` (the printed ending value replaced the model's) can fail when the choice of table moved the holdings; the model's value then
+            # gets today's check, and a failure is today's (FR-187, plan P5).
+            line_map = {line.id: line.text for line in lines}
+            unchecked = [message for path, message in problems_in(header, line_map) if path == "ending_value"]
+            if unchecked:
+                raise ValueError(f"Extraction failed validation: ending_value: {unchecked[0]}. Nothing from this document was published.")
         asked = lines
         if rebuilt:
             tables = [table for table in tables if getattr(table, "page", None) not in rebuilt]

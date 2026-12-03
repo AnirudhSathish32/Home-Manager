@@ -736,15 +736,95 @@ def test_sc179_d_activity_keeps_the_models_values_and_the_holdings_are_the_print
     assert [holding["name"] for holding in run.normalized["holdings"]] == [row[0] for row in fx.EXP_BROK["holdings"]]
 
 
-def test_sc179_d_an_activity_amount_not_printed_where_it_is_cited_is_left_out_with_a_note(pdf_store, local_model):
-    run = fixture(pdf_store, local_model, "IN-BROK-ACTIVITY")
-    activity = [run.entry("Dividend SYBX", "SYBX", None, None, None, (None, None, "46.10", None), "10/15/2026 Dividend SYBX", row_type="activity", activity_type="dividend",
-                          date="2026-10-15")]
-    run.stub(fx.STUB_BROK, ending="18,000.00", extra=activity)
-    run.extract()
+def failed_run(run):
+    """The statement extracted once more with the stub's answers; the run fails and nothing is published (today's failure, never a stored unchecked value)."""
+    config = ReasoningConfig(base_url=run.local_model["config"].base_url, model="synthetic-reasoning")
+    run_id, _ = run.extraction.enqueue(run.doc["id"], run.parse_id, config)
+    run.extraction.run(run_id, Work.detached())
+    run.run = run.extraction.get(run_id)
+    assert run.run["status"] == "failed"
     with run.store.connection() as db:
-        assert db.execute("SELECT count(*) FROM investment_events").fetchone()[0] == 0
-    assert [note for note in run.notes if "Dividend SYBX" in note]
+        assert db.execute("SELECT count(*) FROM investment_events").fetchone()[0] == 0 and db.execute("SELECT count(*) FROM holdings").fetchone()[0] == 0
+    return run.run["error"]
+
+
+def activity_row(run, amount):
+    return run.entry("Dividend SYBX", "SYBX", None, None, None, (None, None, amount, None), "10/15/2026 Dividend SYBX", row_type="activity", activity_type="dividend",
+                     date="2026-10-15")
+
+
+def test_sc179_d_an_activity_amount_not_printed_where_it_is_cited_keeps_todays_check_beside_a_holdings_table_and_fails_after_the_retry(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-BROK-ACTIVITY")
+    run.stub(fx.STUB_BROK, ending="18,000.00", extra=[activity_row(run, "46.10")])
+    run.local_model["by_schema"]["InvestmentLines"] *= 2  # The correction is answered with the same wrong amount.
+    assert "amount is not printed in its cited evidence" in failed_run(run)
+    assert run.asked().count("InvestmentLines") == 2  # One question and its one correction: today's behaviour, no silent drop.
+
+
+def test_sc179_d_an_activity_amount_the_correction_makes_right_is_recorded_not_left_out(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-BROK-ACTIVITY")
+    run.stub(fx.STUB_BROK, ending="18,000.00", extra=[activity_row(run, "46.10")])
+    run.local_model["by_schema"]["InvestmentLines"].append({"entries": [*run.local_model["by_schema"]["InvestmentLines"][0]["entries"][:-1], activity_row(run, "45.10")]})
+    run.extract()
+    expect(run, fx.EXP_BROK)
+    with run.store.connection() as db:
+        assert [tuple(row) for row in db.execute("SELECT event_date, event_type, amount_minor FROM investment_events")] == [("2026-10-15", "dividend", 4510)]
+    assert run.asked().count("InvestmentLines") == 2 and not [note for note in run.notes if "Dividend SYBX" in note]
+
+
+# === SC-179 / FR-187: the model's ending value skips its citation check only when the printed one is sure to replace it ===================================
+
+def summary_only_pages():
+    """A text page with the account summary block (an ending anchor) and its holdings as prose: no holdings table."""
+    found = fx.header() + fx.summary_items() + fx.left(560, "You held 40 shares of SYNTH TOTAL MARKET ETF worth $10,000.00 at the end of the period.")
+    return [fx.page_of(found + fx.left(544, "You also held 100 shares of SYNTH GROWTH CO worth $2,500.00."))]
+
+
+def summary_only(pdf_store, local_model, ending):
+    run = started(pdf_store, local_model, summary_only_pages())
+    run.stub(fx.STUB_FLAT, {**fx.STUB_SUMMARY, "cites": "Ending Value"}, ending=ending)
+    return run
+
+
+def test_sc179_an_ending_anchor_with_no_holdings_table_keeps_todays_check_on_the_models_ending_value(pdf_store, local_model):
+    run = summary_only(pdf_store, local_model, "18,500.00")  # The cited line prints 18,000.00.
+    assert run.evidence is not None and not investment_tables.read(run.evidence).adapted
+    run.local_model["by_schema"]["InvestmentStatementSummary"] *= 2
+    assert "ending_value" in failed_run(run) and run.asked().count("InvestmentStatementSummary") == 2
+
+
+def test_sc179_an_ending_anchor_with_no_holdings_table_stores_the_models_ending_value_when_it_is_printed_where_it_cites(pdf_store, local_model):
+    run = summary_only(pdf_store, local_model, "18,000.00")
+    run.extract()
+    assert run.normalized["ending_value_minor"] == 1800000 and run.asked().count("InvestmentStatementSummary") == 1
+
+
+def printed_ending_lost(monkeypatch, after=None):
+    """`cited_amount` finds no amount for the ending value (after the given number of finds: the guarantee held when asked and failed when copied)."""
+    original, seen = extraction.cited_amount, []
+
+    def cited_amount(part, maps, texts, anchor, name):
+        if name == "ending_value":
+            seen.append(name)
+            if after is None or len(seen) > after:
+                return None
+        return original(part, maps, texts, anchor, name)
+    monkeypatch.setattr(extraction, "cited_amount", cited_amount)
+
+
+def test_sc170_an_ending_anchor_whose_printed_value_cannot_be_copied_keeps_todays_check_on_the_models_ending_value(pdf_store, local_model, monkeypatch):
+    run = fixture(pdf_store, local_model, "IN-BROK")
+    run.stub()  # The model's ending value 18,500.00 cites the Total Account Value line, which prints 18,000.00.
+    run.local_model["by_schema"]["InvestmentStatementSummary"] *= 2
+    printed_ending_lost(monkeypatch)
+    assert "ending_value" in failed_run(run) and run.asked().count("InvestmentStatementSummary") == 2
+
+
+def test_sc170_an_ending_value_the_copy_did_not_replace_after_it_was_trusted_is_checked_and_fails(pdf_store, local_model, monkeypatch):
+    run = fixture(pdf_store, local_model, "IN-BROK")
+    run.stub()
+    printed_ending_lost(monkeypatch, after=1)
+    assert "ending_value" in failed_run(run)
 
 
 # === SC-180: engine failure ======================================================================================================
