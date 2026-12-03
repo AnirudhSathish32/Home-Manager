@@ -163,7 +163,8 @@ function investmentHoldings(account) {
     const tr = body.insertRow(), name = cell(tr, holding.name);
     if (holding.identifier) name.append(element("small", holding.identifier, "muted block mono"));
     cell(tr, holding.class_label);
-    if (market) { cell(tr, holding.quantity || "—").className = "numeric"; moneyCell(tr, holding.price); }
+    // A price printed with more decimals than the currency has (FR-188) shows as printed, the server's text; no money work here.
+    if (market) { cell(tr, holding.quantity || "—").className = "numeric"; if (holding.price_text) cell(tr, holding.price_text).className = "numeric"; else moneyCell(tr, holding.price); }
     // An estimated holding's value is traced: its figure opens how the terms give it.
     if (holding.value?.trace) { const value = cell(tr, ""); value.className = "numeric"; value.append(figure(holding.value, {size: "sm", signed: false})); }
     else moneyCell(tr, holding.value);

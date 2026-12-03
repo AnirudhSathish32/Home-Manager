@@ -27,6 +27,7 @@ from ..core.money import currency_code, format_minor, money, percent_text, to_mi
 from ..core.trace import NULL, figure, ref
 from ..library.storage import now
 from .ledger import clean_reason, confirmed, name_tokens, normalize_name
+from .provenance import investment_part
 from .retirement import HAS_RMD, divisor, required, rmd_start_age
 from .tabular import parse_crypto_export
 from .tax_lots import account_lots, realized, shares
@@ -730,8 +731,25 @@ class Investments:
                 raise ValueError("Investment value not found.")
             account = self.rows(db, True, row["account_id"])[0]
             counts = self.statement_counts(db, row)
-        return {**self.valuation_view(row, account["currency"]), **counts,
+            holdings, notes = self.statement_holdings(db, row, account["currency"])
+        return {**self.valuation_view(row, account["currency"]), **counts, "holdings": holdings, "notes": notes,
                 "account": {key: account[key] for key in ("id", "name", "kind", "kind_label", "institution", "currency")}}
+
+    @staticmethod
+    def statement_holdings(db, valuation, currency):
+        """(holdings, notes) of one statement value for its page (FR-192, FR-185): each holding it listed for that date in the printed order, with its
+        value as the server's money and its printed price text, and the reading's notes (what it couldn't place or worked out), from the part of the run
+        that wrote this value (plan P8, P10)."""
+        run = db.execute("SELECT * FROM extraction_runs WHERE id=?", (valuation["extraction_run_id"],)).fetchone() if valuation["extraction_run_id"] else None
+        result, entries = investment_part(run, valuation) if run is not None else ({}, {})
+        rows = db.execute("SELECT v.id,v.holding_id,v.value_minor,v.price_text,h.name FROM investment_valuations v JOIN holdings h ON h.id=v.holding_id "
+                          "WHERE v.account_id=? AND v.as_of=? AND v.review_status<>'rejected' ORDER BY v.id", (valuation["account_id"], valuation["as_of"])).fetchall() \
+            if valuation["holding_id"] is None else []
+        order = list(entries)
+        rows = sorted(rows, key=lambda row: order.index(row["holding_id"]) if row["holding_id"] in order else len(order))
+        return ([{"holding_id": row["holding_id"], "value_id": row["id"], "name": row["name"], "value": money(row["value_minor"], currency),
+                  "price_text": row["price_text"]} for row in rows],
+                list((result.get("normalized") or {}).get("notes") or []) if valuation["holding_id"] is None else [])
 
     @staticmethod
     def statement_counts(db, valuation):

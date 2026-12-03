@@ -1,6 +1,8 @@
 """Record for investment statements (specs/pdf-table-engine-investments/test-contract.md), slice SL-03: SC-176 (b) SCAN-BROK and the reading-level unit test of (c), and
 SC-185 step 3 (the migration). SL-04 adds Record on one account below (SC-170 – SC-180, SC-185, SC-186 for one account); later slices add SL-06, SL-07.
 
+SL-07 adds SC-181 (evidence lights the printed words) and the server side of SC-176 step 5 (the printed price and the page's holdings and notes), below.
+
 SC-176 (b) goes through the real services: `make_pdf` of one image-only page into the Inbox, the vision stub transcribing `SCAN_LINES`, then `ExtractionService` with
 the contract's doubles (`local_model`, answers in the order the questions are asked). Expected values are `investment_engine_fixtures`'s literals, never what the code
 produced. No model or network call beyond the local stubs: `no_network` is autouse.
@@ -28,6 +30,7 @@ from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.finance import investment_tables
 from home_manager.finance.investments import Investments
+from home_manager.finance.provenance import provenance_for
 from home_manager.library import storage
 import investment_engine_fixtures as fx
 from model_server import vision_answer
@@ -1505,3 +1508,110 @@ def test_split_correction_a_correction_on_account_2222s_sysp_stays_on_it_after_e
     assert holding_value(run.store, as_one[0]) is None  # Account 1111 no longer lists the holding it read as one: its value for the date goes, as for any reading.
     assert holding_of(run.store, "|2222|USD", "SYNTH S&P 500 INDEX")[0] == sysp
     assert_ledger_healthy(run.store)
+
+
+# --- SL-07: SC-181 evidence, SC-176 step 5, the page's holdings and notes (FR-192, FR-188, FR-185, FR-186) -----------------------------------------------------------
+
+def words_of(run):
+    """Every printed word the reader saved, by id: its text and box (right edge = bbox[2])."""
+    pages = run.service.get(run.parse_id)["result"]["pages"]
+    return {word["id"]: word for page in pages for word in page["layout"]["words"]}
+
+
+def sybx_of(run):
+    with run.store.connection() as db:
+        holding = db.execute("SELECT id FROM holdings WHERE name='SYNTH BOND INDEX FUND'").fetchone()[0]
+        value = db.execute("SELECT id FROM investment_valuations WHERE holding_id=?", (holding,)).fetchone()[0]
+    return holding, value
+
+
+def wrapped(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-BROK-WRAP")
+    run.stub([*fx.STUB_BROK[:2], ADMIRAL, *fx.STUB_BROK[2:]], ending="18,000.00")
+    run.extract()
+    return run
+
+
+def test_sc181_step1_a_holdings_evidence_lists_its_lines_in_order_and_cites_each_printed_number(pdf_store, local_model):
+    run = wrapped(pdf_store, local_model)
+    holding, value_id = sybx_of(run)
+    words, texts = words_of(run), {line.id: line.text for line in run.lines}
+    with run.store.connection() as db:
+        by_holding = provenance_for(db, "holding", holding)
+        by_value = provenance_for(db, "investment_valuation", value_id, "value")
+        cited = {name: provenance_for(db, "holding", holding, name)["provenance"]["document"] for name in ("value", "quantity", "price", "cost_basis")}
+    assert by_holding["provenance"]["document"] == by_value["provenance"]["document"]  # The holding and its value row say the same.
+    document = by_holding["provenance"]["document"]
+    # y 480 (the row) then y 468 (its wrapped name), in order; the cited word is the value's.
+    assert [texts[line_id].split(" | ")[0] for line_id in document["lines"]] == ["SYNTH BOND INDEX FUND", "ADMIRAL SHARES"]
+    assert document["page"] == 1 and by_holding["provenance"]["kind"] == "extracted" and by_holding["provenance"]["model"]["run"] == run.run["id"]
+    for name, text in (("value", "3,573.56"), ("quantity", "152.347"), ("price", "23.4567"), ("cost_basis", "3,600.00")):
+        assert cited[name]["lines"] == document["lines"]
+        [cell] = cited[name]["cells"]
+        assert cell["quote"] == text and [words[word_id]["text"] for word_id in cell["word_ids"]] == [text], name
+    assert words[cited["value"]["cells"][0]["word_ids"][0]]["bbox"][1] < 490 and words[cited["value"]["cells"][0]["word_ids"][0]]["bbox"][1] > 470  # y 480, not y 468's line.
+
+
+def test_sc181_step2_the_ending_value_cites_its_anchor_word_never_the_year_to_date_one(pdf_store, local_model):
+    run = wrapped(pdf_store, local_model)
+    words = words_of(run)
+    with run.store.connection() as db:
+        found = provenance_for(db, "investment_valuation", run.run["publication"]["id"], "value")
+        default = provenance_for(db, "investment_valuation", run.run["publication"]["id"])
+    document = found["provenance"]["document"]
+    assert default["provenance"]["document"] == document  # The account's value cites its ending value by default.
+    [cell] = document["cells"]
+    [word] = [words[word_id] for word_id in cell["word_ids"]]
+    assert cell["quote"] == "18,000.00" and word["text"] == "18,000.00"
+    assert round(word["bbox"][2]) == 440  # The This Period column's right edge (r 440), not Year to Date's r 540.
+    assert [line for line in run.lines if line.id in document["lines"]][0].text.startswith("Ending Value")
+    assert run.lines and document["lines"] == [cell["line_id"]]
+
+
+def test_sc181_step2_a_split_files_second_account_cites_its_own_ending_value_and_holding(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    first, second = run.run["publication"]["segments"]
+    assert first["account_id"] != second["account_id"]
+    words = words_of(run)
+    with run.store.connection() as db:
+        ending = provenance_for(db, "investment_valuation", second["id"], "value")["provenance"]["document"]
+        first_ending = provenance_for(db, "investment_valuation", first["id"], "value")["provenance"]["document"]
+        sysp = db.execute("SELECT h.id FROM holdings h WHERE h.account_id=? AND h.name='SYNTH S&P 500 INDEX'", (second["account_id"],)).fetchone()[0]
+        held = provenance_for(db, "holding", sysp)["provenance"]["document"]
+        held_value = provenance_for(db, "holding", sysp, "value")["provenance"]["document"]
+    assert [words[word_id]["text"] for word_id in ending["cells"][0]["word_ids"]] == ["5,250.00"]  # Never part 0's 18,000.00.
+    assert [words[word_id]["text"] for word_id in first_ending["cells"][0]["word_ids"]] == ["18,000.00"]
+    assert ending["page"] == 3 and first_ending["page"] == 2 and held["page"] == 3
+    assert held_value["cells"][0]["quote"] == "5,250.00" and all(line_id.startswith("page-3-") for line_id in held["lines"])
+
+
+def test_sc181_a_holding_with_no_reading_value_or_a_quote_has_no_evidence_to_find(pdf_store, local_model):
+    run = wrapped(pdf_store, local_model)
+    with run.store.connection() as db:
+        db.execute("UPDATE investment_valuations SET extraction_run_id=NULL WHERE holding_id IS NOT NULL")
+        holding, _ = sybx_of(run)
+        found = provenance_for(db, "holding", holding)
+    assert found["provenance"]["document"]["lines"] == [] and "cells" not in found["provenance"]["document"]
+
+
+def test_sc176_step5_the_server_sends_the_printed_price_and_the_page_gets_the_holdings_and_notes(pdf_store, local_model):
+    run = wrapped(pdf_store, local_model)
+    account_id = run.account_id
+    assert {view["identifier"]: view["price_text"] for view in Investments(run.store).get(account_id)["holdings"] if view["identifier"]} == {"SYMX": None, "SYBX": "23.4567",
+                                                                                                                                     "SYGC": None}
+    page = Investments(run.store).valuation(run.run["publication"]["id"])
+    assert [(item["name"], item["value"]["display"], item["price_text"]) for item in page["holdings"]] == [
+        ("SYNTH TOTAL MARKET ETF", "10,000.00 USD", None), ("SYNTH GROWTH CO", "3,002.50 USD", None), ("SYNTH BOND INDEX FUND", "3,573.56 USD", "23.4567"),
+        ("Cash & Sweep", "1,423.94 USD", None)]  # In printed order, the server's money.
+    assert page["notes"] == run.notes and any("ADMIRAL SHARES" in note for note in page["notes"])
+    assert all(item["value_id"] and item["holding_id"] for item in page["holdings"])
+
+
+def test_the_pages_holdings_and_notes_of_a_split_file_are_its_own_accounts(pdf_store, local_model):
+    run = multi(pdf_store, local_model)
+    run.extract()
+    first, second = run.run["publication"]["segments"]
+    one, two = (Investments(run.store).valuation(entry["id"]) for entry in (first, second))
+    assert [item["name"] for item in two["holdings"]] == ["SYNTH S&P 500 INDEX"] and len(one["holdings"]) == 4
+    assert two["notes"] == run.run["result"]["segments"][1]["normalized"]["notes"] and one["notes"] == run.run["result"]["segments"][0]["normalized"]["notes"]

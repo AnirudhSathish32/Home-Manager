@@ -493,7 +493,7 @@ async function renderAssetRecord(target, publication) {
   const next = asset.review_status === "proposed" ? homeLink("Confirm it in Review", "#/review") : homeLink("See it in Forecast", "#/forecast");
   target.replaceChildren(heading, facts, ...notes, element("p", "Statement values count in your forecast once you confirm them.", "muted small"), next);
 }
-async function renderInvestmentRecord(target, publication, path) {
+async function renderInvestmentRecord(target, publication, path, findSource = null) {
   // An investment statement's value for its account (docs/planning.md "Investments"); it waits for review like other statement values.
   let valuation;
   try { valuation = await api(path); } catch { target.replaceChildren(element("p", "The value recorded from this statement was removed.", "muted")); return; }
@@ -503,15 +503,48 @@ async function renderInvestmentRecord(target, publication, path) {
   for (const [label, value] of [["Kind", valuation.account.kind_label], ["Value", valuation.value.display], ["As of", dateText(valuation.as_of)],
                                 ...(valuation.holding_count ? [["Holdings", String(valuation.holding_count)]] : []),
                                 ...(valuation.activity_count ? [["Activity entries", String(valuation.activity_count)]] : [])]) {
-    facts.append(element("dt", label), element("dd", value));
+    const shown = element("dd", value);
+    // Find lights the printed ending value (FR-192); the server says which words, this page only passes them on.
+    if (label === "Value" && findSource && valuation.id) {
+      const find = element("button", "Find", "link-button"); find.type = "button"; find.setAttribute("aria-label", "Find value in the source");
+      find.addEventListener("click", () => findSource(`/api/provenance/investment_valuation/${valuation.id}?field=value`, "the value"));
+      shown.append(" ", find);
+    }
+    facts.append(element("dt", label), shown);
   }
   const notes = [];
   if (publication.status === "history") notes.push(element("p", "A newer statement for this account is already recorded, so this one is kept as history.", "muted"));
   if (publication.status === "kept_newer") notes.push(element("p", "A newer statement for this account is already recorded, so this one didn't change it.", "muted"));
   if (publication.status === "kept_reviewed") notes.push(element("p", "You already reviewed this value, so the new extraction did not change it.", "muted"));
   for (const issue of valuation.issues) notes.push(element("p", issue, "item-warning"));
+  // What the reading couldn't place or worked out (FR-185, FR-186): notes, not issues, so they need no review.
+  if (valuation.notes?.length) {
+    const list = element("ul", "", "doc2-notes muted small"); list.setAttribute("aria-label", "Notes from the reading");
+    list.append(...valuation.notes.map(note => element("li", note)));
+    notes.push(list);
+  }
+  const holdings = valuation.holdings?.length ? investmentRecordHoldings(valuation.holdings, findSource) : null;
   const next = valuation.review_status === "proposed" ? homeLink("Confirm it in Review", "#/review") : homeLink("See it in Investments", `#/investments?account=${valuation.account.id}`);
-  target.replaceChildren(heading, facts, ...notes, element("p", "Statement values count once you confirm them.", "muted small"), next);
+  target.replaceChildren(heading, facts, ...(holdings ? [holdings] : []), ...notes, element("p", "Statement values count once you confirm them.", "muted small"), next);
+}
+function investmentRecordHoldings(holdings, findSource) {
+  // The statement's holdings as the server recorded them, each with Find for its printed line (or lines) and amount (FR-192). The printed price is not here (FR-188).
+  const wrap = element("div", "", "table-wrap"), table = element("table", "", "ledger-rows"), head = table.createTHead().insertRow();
+  for (const [title, numeric] of [["Holding"], ["Value", true], ["Source"]]) { const th = element("th", title, numeric ? "numeric" : ""); th.scope = "col"; head.append(th); }
+  const body = table.createTBody();
+  for (const holding of holdings) {
+    const tr = body.insertRow();
+    tr.appendChild(element("th", holding.name)).scope = "row";
+    tr.appendChild(element("td", "", "numeric")).appendChild(amount(holding.value, {signed: false}));
+    const source = tr.insertCell();
+    if (findSource) {
+      const find = element("button", "Find", "source-link"); find.type = "button"; find.setAttribute("aria-label", `Find ${holding.name} in the source`);
+      find.addEventListener("click", () => findSource(`/api/provenance/investment_valuation/${holding.value_id}?field=value`, holding.name, true));
+      source.appendChild(find);
+    }
+  }
+  wrap.appendChild(table);
+  return wrap;
 }
 async function renderConfirmationRecord(target, publication) {
   // A trade, CD or Treasury purchase confirmation (docs/planning.md "Purchase confirmations, estimates and maturities"); it waits for review like statement values.
