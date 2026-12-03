@@ -117,6 +117,15 @@ slices:
       Carried SL-05 finding fixed (held value correction for a holding listed without a value). Accepted: a user's own split survives an
       engine failure (each part read like a scan with the failure note); one part would make save_segments delete the user's segments.
       FR-191 'the file is not split' read as the rule split. Split note keeps the plan's wording. For review.
+  SL-07:
+    status: in_progress
+    provider: claude
+    model: claude-sonnet-5-5
+    start_head: 821bc16
+  SL-08:
+    status: todo
+  SL-09:
+    status: todo
 fix_R_B2:
   status: done
   provider: claude
