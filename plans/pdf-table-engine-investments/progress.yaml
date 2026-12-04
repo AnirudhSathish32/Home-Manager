@@ -192,3 +192,14 @@ review_code:
   risk: HIGH  # risk-gate --base 3530935: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
   route: codex/gpt-6.1-sol via t3, effort high, explorer x2, independence model-family
   implementer_families: [anthropic]
+  round_1:
+    reviewer: codex/gpt-6.1-sol (effort high, explorer x2, independence model-family)
+    head: 7ce5fd9
+    verdict: 4 MAJOR, 2 MINOR, no BLOCKER
+    findings:
+      - {id: CR1-1, severity: MAJOR, where: "finance/investment_tables.py summarise ~:372; documents/holding_tables.py ~:794", what: "household (part 0 preamble) page anchors stay eligible for the first account's ending value: a cover 'Total Account Value 23,250.00' became account 1111's ending (printed 18,000.00)", disposition: "confirmed (reviewer repro; code read); fix in SL-10"}
+      - {id: CR1-2, severity: MAJOR, where: "documents/holding_tables.py merge_units ~:326", what: "a number followed by shares/sh/units becomes label text even in an aligned quantity cell; FR-178 says it is a quantity", disposition: "confirmed against FR-178; fix in SL-10"}
+      - {id: CR1-3, severity: MAJOR, where: "documents/extraction.py ~:6058, ~:6116, ~:6393", what: "only the first engine read has the HOLDINGS_FAILED path; an exception in for_lines/choose fails the run, in account_parts it continues on engine amounts without the note (FR-191)", disposition: "confirmed (grep: HOLDINGS_FAILED set only at :5897); fix in SL-10, keeping the accepted user-split behaviour"}
+      - {id: CR1-4, severity: MAJOR, where: "documents/extraction.py ~:6058; finance/investment_tables.py for_lines ~:560", what: "for_lines is called without the part's currency, so every account uses the file's currency for rounding ranges (A4: one currency per account)", disposition: "confirmed (call passes no currency); fix in SL-10, also in the eval reader"}
+      - {id: CR1-5, severity: MINOR, where: "evals/graders.py ~:455", what: "eval C2 sums only matched rows; extra placed holdings still give checks_held", disposition: "confirmed; fix in SL-10"}
+      - {id: CR1-6, severity: MINOR, where: "evals/run.py ~:603", what: "with_issues counts split parts, not files", disposition: "confirmed; fix in SL-10"}
