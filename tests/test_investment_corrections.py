@@ -12,6 +12,7 @@ import pytest
 
 from conftest import assert_ledger_healthy, documents_by_name, inbox_scan
 from home_manager.finance.investments import HoldingInput, Investments, LotInput, holding_key
+from home_manager.finance.ledger import normalize_name
 from home_manager.library.storage import Store
 import investment_engine_fixtures as fx
 
@@ -195,6 +196,90 @@ def test_two_candidates_means_no_move_and_both_corrections_are_held(books):
     assert (value_of(store, sygc), value_of(store, sygx)) == (None, None)
     assert result["held"] == [HELD.format(name="SYNTH GROWTH CO")] * 2 and issues_of(store, account_id) == result["held"]
     assert corrections(store) == saved
+
+
+# === A holding's name keeps its numbers (docs/money.md "Corrections") ======================================================
+
+OLD_2045 = "name:TARGET DATE FUND"  # What a library written before names kept their numbers stored for "Target Date 2045 Fund" (ledger.normalize_name).
+
+
+def test_names_that_differ_only_in_digits_are_two_holdings_with_their_own_values(books):
+    store, _, _ = books
+    account_id = publish(books, 0, [holding("Target Date 2045 Fund", None, 700000, instrument_class="mutual_fund"),
+                                    holding("Target Date 2050 Fund", None, 450000, instrument_class="mutual_fund")])["account_id"]
+    found = holdings_of(store, account_id)
+    assert sorted(found.values()) == [("name:TARGET DATE 2045 FUND", "Target Date 2045 Fund", None, "statement"),
+                                      ("name:TARGET DATE 2050 FUND", "Target Date 2050 Fund", None, "statement")]
+    assert sorted(value_of(store, key) for key in found) == [450000, 700000]
+    assert key_of("Target Date 2045 Fund") != key_of("Target Date 2050 Fund")
+
+
+def test_key_moves_never_pairs_a_2045_reading_holding_with_a_stored_2050_holding(books):
+    """A reading that prints a ticker for the 2045 fund must not take the stored ticker-less 2050 holding because their names differ only in digits."""
+    store, _, _ = books
+    account_id = publish(books, 0, [holding("Target Date 2050 Fund", None, 450000, instrument_class="mutual_fund")])["account_id"]
+    stored = id_of(store, account_id, key_of("Target Date 2050 Fund"))
+    reading_holdings = [holding("Target Date 2045 Fund", "TDF45", 700000, instrument_class="mutual_fund")]
+    with store.connection() as db:
+        assert Investments.key_moves(db, account_id, reading_holdings, [None]) == {}
+    publish(books, 1, reading_holdings)
+    found = holdings_of(store, account_id)
+    assert found[stored] == (key_of("Target Date 2050 Fund"), "Target Date 2050 Fund", None, "statement") and len(found) == 2
+    # The same name with its ticker still moves, as before.
+    with store.connection() as db:
+        assert Investments.key_moves(db, account_id, [holding("Target Date 2050 Fund", "TDF50", 450000)], [None]) == {0: stored}
+
+
+def old_form_library(books):
+    """An account written by the earlier code: one holding "Target Date 2045 Fund" under `name:TARGET DATE FUND`, with an older value, a correction and a lot."""
+    store, investments, docs = books
+    older = {**reading([holding("Target Date 2045 Fund", None, 650000, instrument_class="mutual_fund")]), "period_end": "2026-09-30"}
+    doc = docs[NAMES[2]]
+    account_id = investments.publish_statement(older, {"document_id": doc["id"], "blob_hash": doc["current_hash"], "run_id": "older"})["account_id"]
+    publish(books, 0, [holding("Target Date 2045 Fund", None, 700000, instrument_class="mutual_fund")])
+    [fund] = holdings_of(store, account_id)
+    with store.connection() as db:
+        db.execute("UPDATE holdings SET holding_key=? WHERE id=?", (OLD_2045, fund))
+    assert OLD_2045 == "name:" + normalize_name("Target Date 2045 Fund")
+    correct(investments, fund, "7100.00")
+    investments.add_lot(fund, LotInput(acquired_date="2025-02-01", quantity="40", cost="6000.00"))
+    return account_id, fund
+
+
+def test_an_old_form_key_moves_to_the_new_form_on_the_next_reading_keeping_id_history_and_correction(books):
+    store, investments, _ = books
+    account_id, fund = old_form_library(books)
+    history = rows(store, "SELECT id,as_of,value_minor FROM investment_valuations WHERE holding_id=? ORDER BY as_of", fund)
+    saved = (corrections(store), rows(store, "SELECT id,holding_id,acquired_date,quantity,cost_minor FROM tax_lots"))
+    result = publish(books, 1, [holding("Target Date 2045 Fund", None, 700000, instrument_class="mutual_fund")])
+    assert result["held"] == []
+    assert holdings_of(store, account_id) == {fund: ("name:TARGET DATE 2045 FUND", "Target Date 2045 Fund", None, "statement")}  # The same row, the new key.
+    assert value_of(store, fund) == 710000  # The correction still applies.
+    assert [row[:2] for row in rows(store, "SELECT id,as_of,value_minor FROM investment_valuations WHERE holding_id=? ORDER BY as_of", fund)] == [row[:2] for row in history]
+    assert (corrections(store), rows(store, "SELECT id,holding_id,acquired_date,quantity,cost_minor FROM tax_lots")) == saved
+    [view] = [view for view in investments.get(account_id)["holdings"] if view["id"] == fund]
+    assert len(view["lots"]) == 1
+
+
+def test_an_old_form_holding_that_the_next_reading_shows_as_two_funds_does_not_move(books):
+    store, _, _ = books
+    account_id, old = old_form_library(books)
+    saved = corrections(store)
+    result = publish(books, 1, [holding("Target Date 2045 Fund", None, 700000, instrument_class="mutual_fund"),
+                                holding("Target Date 2050 Fund", None, 450000, instrument_class="mutual_fund")])
+    found = holdings_of(store, account_id)
+    assert len(found) == 3 and found[old] == (OLD_2045, "Target Date 2045 Fund", None, "statement")  # The merged one is left as it was.
+    new = {found[key][1]: key for key in found if key != old}
+    assert sorted(found[key][0] for key in new.values()) == ["name:TARGET DATE 2045 FUND", "name:TARGET DATE 2050 FUND"]
+    assert (value_of(store, new["Target Date 2045 Fund"]), value_of(store, new["Target Date 2050 Fund"])) == (700000, 450000)  # The printed values: no correction.
+    assert value_of(store, old) is None and corrections(store) == saved and corrections(store, old) and not corrections(store, new["Target Date 2045 Fund"])
+    assert result["held"] == [HELD.format(name="Target Date 2045 Fund")]
+
+
+def test_merchant_normalize_name_still_strips_store_numbers():
+    assert normalize_name("Synth Grocer #45 Inc") == "SYNTH GROCER"
+    assert normalize_name("SYNTH GROCER 0123") == normalize_name("Synth Grocer 77") == "SYNTH GROCER"
+    assert normalize_name("Target Date 2045 Fund") == "TARGET DATE FUND"
 
 
 # === FR-194 (b): held corrections ============================================================================================

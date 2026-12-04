@@ -18,6 +18,7 @@ from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 import hashlib
 import json
 import re
+import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -26,7 +27,7 @@ from ..core.formats import extension
 from ..core.money import currency_code, format_minor, money, percent_text, to_minor
 from ..core.trace import NULL, figure, ref
 from ..library.storage import now
-from .ledger import clean_reason, confirmed, name_tokens, normalize_name
+from .ledger import LEGAL_SUFFIX, clean_reason, confirmed, name_tokens, normalize_name
 from .provenance import investment_part
 from .retirement import HAS_RMD, divisor, required, rmd_start_age
 from .tabular import parse_crypto_export
@@ -110,10 +111,18 @@ def share_text(part, whole):
     return f"{(Decimal(part) * 100 / whole).quantize(Decimal('0.1'), ROUND_HALF_EVEN)}" if whole else "0.0"
 
 
+def holding_name(name):
+    """A holding's name for matching: `ledger.normalize_name` (case, punctuation and legal suffixes removed) but with its numbers kept, so
+    `Target Date 2045 Fund` and `Target Date 2050 Fund` are two holdings. A merchant's store numbers are noise; a fund's are part of its name."""
+    text = unicodedata.normalize("NFKC", name or "").upper()
+    return " ".join(LEGAL_SUFFIX.sub(" ", re.sub(r"[^\w\s&]", " ", text)).split())
+
+
 def holding_key(holding):
-    """A holding is the same from one statement to the next by its ticker or CUSIP, else by its printed name."""
+    """A holding is the same from one statement to the next by its ticker or CUSIP, else by its printed name with its numbers kept
+    (docs/money.md "Corrections"). Libraries written before that stored the name without its numbers; `Investments.key_moves` moves such a key."""
     identifier = re.sub(r"\s", "", (holding.get("identifier") or "").upper())
-    return f"id:{identifier}" if identifier else f"name:{normalize_name(holding['name'])}"
+    return f"id:{identifier}" if identifier else f"name:{holding_name(holding['name'])}"
 
 
 def add_months(day, months):
@@ -1169,21 +1178,34 @@ class Investments:
     def key_moves(db, account_id, holdings, exact):
         """FR-194 (a): {index in `holdings`: holding id} for each reading holding that matched no holding by its key but is, by the other key, one stored statement
         holding. Only a holding read from a statement and not archived can move; one you entered by hand or a confirmation made never does. The reading's
-        holding takes the one stored holding with the same normalized name and no identifier (it now has one), or with an identifier (it has none now). Nothing moves
-        when that isn't exactly one holding, when another holding of this reading matched it by its key, or when another holding of this reading is as good a match for it
-        (a correction would land on the wrong holding)."""
+        holding takes the one stored holding with the same holding_name (numbers kept) and no identifier (it now has one), or with an identifier (it has none now).
+        Nothing moves when that isn't exactly one holding, when another holding of this reading matched it by its key, or when another holding of this reading is as
+        good a match for it (a correction would land on the wrong holding).
+        A third move is the name key's own: a library written before names kept their numbers stores `name:` + normalize_name(name) (`name:TARGET DATE FUND`). A
+        name-keyed reading holding that matched nothing takes the stored holding with that old key and the same holding_name when it is the only unmatched holding of
+        this reading with that old key (two are two funds an earlier reading merged: nothing moves, each is its own holding and the merged one is left as it is)."""
         taken = {found for found in exact if found is not None}
-        open_by = {}  # (normalized name, has an identifier) -> reading holdings with no match, which compete for the same stored holdings.
+        open_by = {}  # (holding name, has an identifier) -> reading holdings with no match, which compete for the same stored holdings.
         for index, holding in enumerate(holdings):
             if exact[index] is None:
-                open_by.setdefault((normalize_name(holding["name"]), bool(holding_key(holding).startswith("id:"))), []).append(index)
+                open_by.setdefault((holding_name(holding["name"]), bool(holding_key(holding).startswith("id:"))), []).append(index)
         stored = [dict(row) for row in db.execute(
-            "SELECT id,name,identifier FROM holdings WHERE account_id=? AND source='statement' AND archived_at IS NULL "
+            "SELECT id,name,identifier,holding_key FROM holdings WHERE account_id=? AND source='statement' AND archived_at IS NULL "
             "AND (holding_key LIKE 'id:%' OR holding_key LIKE 'name:%') ORDER BY id", (account_id,))]
         moves = {}
         for (name, has_identifier), indexes in sorted(open_by.items(), key=lambda item: item[1][0]):
-            candidates = [row["id"] for row in stored if row["id"] not in taken and normalize_name(row["name"]) == name and (row["identifier"] is None) == has_identifier]
+            candidates = [row["id"] for row in stored if row["id"] not in taken and holding_name(row["name"]) == name and (row["identifier"] is None) == has_identifier]
             if len(indexes) == 1 and len(candidates) == 1:
+                moves[indexes[0]] = candidates[0]
+        old_form = {}  # old name key -> unmatched, unmoved reading holdings without an identifier that map to it.
+        for index, holding in enumerate(holdings):
+            if exact[index] is None and index not in moves and not holding_key(holding).startswith("id:"):
+                old_form.setdefault(f"name:{normalize_name(holding['name'])}", []).append(index)
+        for old_key, indexes in sorted(old_form.items(), key=lambda item: item[1][0]):
+            name = holding_name(holdings[indexes[0]]["name"])
+            candidates = [row["id"] for row in stored if row["holding_key"] == old_key and row["id"] not in taken and row["id"] not in moves.values()
+                          and holding_name(row["name"]) == name]
+            if len(indexes) == 1 and len(candidates) == 1 and old_key != holding_key(holdings[indexes[0]]):
                 moves[indexes[0]] = candidates[0]
         return moves
 

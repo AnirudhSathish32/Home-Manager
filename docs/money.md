@@ -519,9 +519,15 @@ reading the document again.
     applies again, and the issue goes, when a later reading of that date lists the holding. A correction is applied only by the
     holding's id, never to another holding. A holding you entered is never held (it isn't read from statements). There is no undo
     for a holding's correction ([open work](open-work.md#pdf-table-engine)).
+  - **A holding is matched by its ticker or CUSIP, else by its printed name with its numbers kept.** `Target Date 2045 Fund` and
+    `Target Date 2050 Fund` with no ticker are two holdings (`holding_name` in `finance/investments.py`; the merchant normalizer that
+    strips store numbers is not used for holdings). A library written before that stores the name without its numbers
+    (`name:TARGET DATE FUND`): that holding moves to the new key on the next reading when exactly one unmatched holding of the
+    reading maps to it and has its name, keeping its id, corrections and lots. When two or more do (two funds an earlier reading
+    merged), nothing moves: each is its own holding and the merged one is left as it is, with its corrections held as below.
   - **A holding keeps its id when its key moves.** A holding a statement listed under its name, and a later reading of the
     same account that prints its ticker or CUSIP (or the reverse), is that holding when exactly one holding the statements wrote
-    (not archived, no hand-entered or confirmation holding) has the same normalized name: its id, corrections, lots and history
+    (not archived, no hand-entered or confirmation holding) has the same name (numbers kept): its id, corrections, lots and history
     are kept and its key and identifier follow the reading (the key follows every reading, so readings that print the ticker on
     some dates only make it move back and forth). With no candidate or with two or more, the reading's holding is a new one and
     an old correction is held as above, so a correction is never applied to a holding it wasn't made on. A decided statement
