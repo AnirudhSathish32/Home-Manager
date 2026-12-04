@@ -6,7 +6,7 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: b6628f68391004fcbf0f291350df27737d7d185c
-end_head: COMMIT_PLACEHOLDER
+end_head: df1d7edf16b9817dd88dd660ba97847b99bb8138 (handoff-only commit after ee0be4535a285324746f70b793cd7af322c2c7ad)
 commit: ee0be4535a285324746f70b793cd7af322c2c7ad
 checks:
   - command: ".venv/bin/python -I tests/table_finder_baseline.py"
