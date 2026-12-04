@@ -46,3 +46,38 @@ Each of (a)-(d) failed before the fix (run with the code stashed: 4 failed, 22 p
 - `holding_key` is also used by `confirmed_holding` (l.~1325), `write_events` (identifier only) and the exchange import (identifier keys, unaffected). Effect on `confirmed_holding`: a confirmation holding written by older code under a ticker-less name with digits keeps its old key and is not moved ("never a confirmation holding"). A later trade or re-read of that same name now makes a new holding instead of finding the old one. I did not change this because the design says to leave such callers alone; it is noted in `docs/open-work.md`. If you want it, a fallback lookup by the old key plus an equal `holding_name` in `confirmed_holding` is small.
 - `evals/investment_pdf_layouts.py:88` (`AVOIDED`) still describes the digit-collision as a layout the generator keeps clear of. It is out of my permitted files, so I left it; the text is now stale.
 - No stored rows were rewritten except the key move. No migration was needed.
+
+## Part 2: a confirmation or trade finds a holding stored under its old name key
+
+```yaml
+slice: fix-holding-key-digits (part 2)
+result: ready_for_verification
+provider: claude
+model: claude-sonnet-5-5
+model_family: anthropic
+helper_subagents: 0
+start_head: b4f9f3592a5da1b0ce4d1f03090b3775e7faa662
+end_head: <handoff commit; the code commit is 061b14009ba691bb54912930070f66d9fce957d8>
+commit: 061b14009ba691bb54912930070f66d9fce957d8
+changed_files:
+  - src/home_manager/finance/investments.py
+  - tests/test_investment_corrections.py
+  - docs/money.md
+  - docs/open-work.md
+  - evals/investment_pdf_layouts.py
+checks:
+  - command: ".venv/bin/python -m pytest tests/test_investment_corrections.py tests/test_investments.py tests/test_investment_confirmations.py tests/test_tax_lots.py tests/test_investment_engine_generator.py -q"
+    exit_code: 0   # 320 passed (the shell's exit=0 was of `tail`; pytest's own summary line is "320 passed")
+  - command: "same test_investment_corrections.py -k confirmation with investments.py stashed (pre-fix code)"
+    exit_code: 1   # 1 failed (the first test below), 2 passed
+escalations: []
+```
+
+- `finance/investments.py`: new `find_holding(db, account_id, item)`. It looks up `holding_key(item)`. For a row with no identifier that finds nothing, it takes the one holding of the account whose `holding_key` is `name:` + `normalize_name(name)` and whose `holding_name` equals the row's, and updates only its `holding_key` to the new form (id, lots, values and corrections are kept). Zero or two or more matches find nothing. A `manual:` key can't match, because the lookup is by the `name:` form.
+- Used by `confirmed_holding`, the exchange import and `write_events`. The activity and crypto lookups always carry an identifier today (`id:` key), so the fallback never runs there. Only `confirmed_holding` can reach it now, but all three share the one helper as asked.
+- Tests (`tests/test_investment_corrections.py`, synthetic, through `publish_confirmation`):
+  - `test_a_confirmation_finds_a_holding_stored_under_its_old_name_key_and_moves_the_key`: **failed before** (the key stayed `name:TARGET DATE FUND` and a second holding was made). It passes now: same id, key `name:TARGET DATE 2045 FUND`, the buy event is on that holding, and its lot and correction are kept.
+  - `test_a_confirmation_of_a_fund_that_differs_in_digits_does_not_take_the_old_name_key_holding`: **passed before and after.** It is a guard. The old code never reused the old row, so it can't fail on the pre-fix code. It checks that a 2050 confirmation leaves the 2045 old-form row untouched and creates its own holding.
+- `evals/investment_pdf_layouts.py`: removed the digit-collision entry from `AVOIDED`. The fund pool and generated cases are unchanged.
+- `docs/open-work.md`: removed the confirmation caveat. `docs/money.md` "Corrections": a new bullet describing the fallback.
+- No migration, and no stored row is rewritten except the key move on the next confirmation or trade.
