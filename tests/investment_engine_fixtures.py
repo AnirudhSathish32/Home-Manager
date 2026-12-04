@@ -331,16 +331,22 @@ KWD_FRACTIONS = [("SYNTH FRACTION ONE", "SYF1", "0.125", "10.05", "1.26", "", ""
                  ("SYNTH FRACTION THREE", "SYF3", "0.625", "10.05", "6.28", "", "", "")]
 
 
-def multi_currency_pages():
+def multi_currency_pages(usd_first=False):
     """IN-MULTI-KWD (CR1-4, A4): IN-MULTI whose first account prints KWD and whose second prints USD with no holdings heading, its prices to the cent and its values rounded to the
-    cent (0.125 x 10.05 = 1.25625 prints as 1.26). Read in the home currency KWD (a thousandth), the second account's products would not agree; read in USD they do."""
+    cent (0.125 x 10.05 = 1.25625 prints as 1.26). Read in the home currency KWD (a thousandth), the second account's products would not agree; read in USD they do.
+    `usd_first` (IN-MULTI-KWD-FIRST, CR2-1): the USD account is the first part, and the cover prints `Household reporting currency KWD`, so the first part's own lines (cover
+    included) print two codes while the account's own pages print one."""
     first = [(40, 780, "SYNTH BROKERAGE"), (40, 768, PERIOD), (40, 740, "Household Summary")]
-    first += amounts_at(724, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(708, "Account XXXX-2222 Roth IRA", (520, "11.31")) + amounts_at(692, "Total", (520, "18,011.31"))
+    if usd_first:
+        first += [(40, 670, "Household reporting currency KWD")]
+        first += amounts_at(724, "Account XXXX-2222 Roth IRA", (520, "11.31")) + amounts_at(708, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(692, "Total", (520, "18,011.31"))
+    else:
+        first += amounts_at(724, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(708, "Account XXXX-2222 Roth IRA", (520, "11.31")) + amounts_at(692, "Total", (520, "18,011.31"))
     second = [(40, 780, "SYNTH BROKERAGE"), (40, 768, "Account Number XXXX-1111 Individual"), (40, 756, PERIOD), (40, 744, "All amounts in KWD")] + holdings_items(BROK_HOLDINGS, 712)
     second += amounts_at(640, "Total Account Value", (VALUE, "18,000.00"))
     third = [(40, 780, "SYNTH BROKERAGE"), (40, 768, "Account Number XXXX-2222 Roth IRA"), (40, 756, PERIOD), (40, 744, "All amounts in USD")]
     third += holdings_items(KWD_FRACTIONS, 712, head=None) + amounts_at(656, "Total Account Value", (VALUE, "11.31"))
-    return [page_of(first), page_of(second), page_of(third)]
+    return [page_of(first), page_of(third), page_of(second)] if usd_first else [page_of(first), page_of(second), page_of(third)]
 
 
 # --- IN-FLAT: holdings printed as prose; SCAN-BROK ------------------------------------------------------------------------------------------------------
@@ -369,7 +375,7 @@ FIXTURES = {
     "IN-BROK-STRAY": stray_pages, "IN-BROK-ACTIVITY": activity_pages, "IN-BROK-SOLD": sold_pages, "BOND-MIXED": mixed_pages, "IN-BROK-NOTES": note_pages,
     "IN-401K": k401_pages, "401K-4DP": lambda: k401_pages("1.0000"), "401K-SOURCE-FIRST": k401_source_first_pages, "401K-NOUNITS": k401_nounits_pages, "IN-TWIN": twin_pages,
     "IN-BOND": bond_pages, "IN-MULTI": multi_pages, "IN-MULTI-UNSURE": lambda: multi_pages(unsure=True), "MULTI-NO-TOTAL": lambda: multi_pages(no_second_total=True),
-    "MULTI-SAME-KEY": lambda: multi_pages(same_key=True), "IN-MULTI-COVER": lambda: multi_pages(cover_total=True), "IN-MULTI-KWD": multi_currency_pages, "IN-FLAT": flat_pages, "SCAN-BROK": scan_pages,
+    "MULTI-SAME-KEY": lambda: multi_pages(same_key=True), "IN-MULTI-COVER": lambda: multi_pages(cover_total=True), "IN-MULTI-KWD": multi_currency_pages, "IN-MULTI-KWD-FIRST": lambda: multi_currency_pages(usd_first=True), "IN-FLAT": flat_pages, "SCAN-BROK": scan_pages,
 }
 NOT_NATIVE = ("SCAN-BROK",)
 

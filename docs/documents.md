@@ -1568,7 +1568,7 @@ evidence. What the holdings are for and how they are matched and corrected: [pla
   A text page with no holdings table adds the note "Page N: no holdings table was found in the printed columns, so its amounts are the reading's; check them."
 - **Rows.** A row starts at a visual line whose first run is text (the label) and that holds an amount token in a later run; no date, symbol or heading is needed. A line whose
   first token is a date is **activity**, never a holding. A percentage (`14.7%`), a date, a ticker, a CUSIP, a rate (`4.25%`) and a maturity date are never money, and
-  a number followed in its own run by `shares`, `share`, `sh` or `units` is label text. A footnote mark joined to an amount (`1,423.94*`, `†`, `‡`, or one letter `a` – `e`
+  a number followed by `shares`, `share`, `sh` or `units` is label text inside the label's words, but one quantity (`40 shares`, the unit cited with the number) in a number column: when the run starts with it, it is printed apart from the words before it, or only numbers follow it (FR-178, CR1-2). A footnote mark joined to an amount (`1,423.94*`, `†`, `‡`, or one letter `a` – `e`
   after a digit) is split from the amount and kept as the row's mark. Columns are amounts that line up by right edge, left edge or centre (the statement engine's
   tolerance), with the support of two tokens or of one under a heading, or of an anchor's amount directly under a one-row table in the same column; a whole number
   column is an `integer` column. A text column right of the label whose every cell is one to six capital letters or a nine-character CUSIP is the **symbol column** (its
@@ -1632,6 +1632,8 @@ evidence. What the holdings are for and how they are matched and corrected: [pla
   for a part with none there); another with a different value is kept with the note "The ending value is printed as A and B; A, the first on page N, was used." A cash anchor
   printed outside every table is **cash printed apart** when the table holdings do not make the ending value less accrued interest and they do with that cash: it is recorded as a
   holding of class cash with its printed label and amount (one more holding). Otherwise a cash anchor is information. Accrued interest is no holding.
+  The household page never decides an account's ending value: its anchors and summary blocks are left out of every part's ending, holdings total, accrued interest and cash
+  (their rows keep their own cross-check, CR1-1).
 - **Checks** (`cross_checks`, [planning](planning.md#reading-statements)). C1 per holding printing quantity, price and value (the rounding range, per 100 for a bond,
   Treasury or CD); C2 the holdings (less cash printed apart) to a printed holdings total, and all the holdings, cash printed apart and accrued interest to the ending value;
   C3 the summary block; C4 each section total (a note when it fails, never an issue) and each household row that prints the account's last four and its ending value. A
@@ -1644,7 +1646,8 @@ evidence. What the holdings are for and how they are matched and corrected: [pla
   holding. A model holding citing no engine row and no printed value is left out with a note (no holding is made without a value). The guesses are notes, never issues.
 - **Failure.** If the engine raises, the whole statement is read like a scanned one with the note "The holdings couldn't be read from the printed columns, so the reading's
   amounts were used; check them." (logged by class and run id, never with document text); the rule never splits the file, though a split you made yourself still holds,
-  each part read that way. On those pages `unresolved_columns` is not raised (the printed grids are dropped anyway). A page with no holdings table adds its own note (above).
+  each part read that way. A failure at any engine step (a part's read, the table choice or the account split) does the same: the statement is read like a scan with the note,
+  and a split you made yourself is kept (FR-191, CR1-3). On those pages `unresolved_columns` is not raised (the printed grids are dropped anyway). A page with no holdings table adds its own note (above).
 - **The ending value is checked after the question.** The model is asked for the summary first. Its ending value skips the citation check only when the printed ending
   amount is certain to replace it (the part has a holdings table and an ending anchor). Once the holdings are chosen with the model's citations the table choice can move; a
   run whose final ending value is still the model's and not printed fails without a retry ("Extraction failed validation: ending_value: …"). The model's ending value is
@@ -1656,7 +1659,8 @@ evidence. What the holdings are for and how they are matched and corrected: [pla
   none uncertain make a certain split. **Uncertain** (a page printing two different last fours, non-adjacent blocks of one account, a block with no holding table or no
   ending value) is one statement with the review issue "This statement may hold more than one account (accounts ending A and B on pages P); its holdings were read as one
   account. Check them." Part 0 starts at the file's first line (so it holds the preamble and may cite its household page); a part's account is its first key line's last four,
-  not the model's reference. Each part is classified once for the file (one classification, then a summary and a rows question per part), read on its own lines (its tables,
+  not the model's reference. Each account is judged by its own currency (one code printed in its own lines, else the file's home currency; the household page's lines are left
+  out, so a cover naming another code is not the account's, FR-182, CR1-4, CR2-1). Each part is classified once for the file (one classification, then a summary and a rows question per part), read on its own lines (its tables,
   anchors, checks and guesses are its own, so one account's total never closes another's table) and recorded as its own statement, with the record note "This file holds N
   accounts, so each was read as its own statement." A split you made or confirmed wins and adds none. A split read again as one file keeps each account's value by account and date.
 - **Pages the user sees.** The investment record on the document page lists the statement's holdings (name, value) with Find on each and Find on the ending value, and the notes

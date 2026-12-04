@@ -29,7 +29,7 @@ from home_manager.core.jobs import Work
 from home_manager.core.money import MoneyError, to_minor
 from home_manager.documents import bill_split
 from home_manager.documents.charge_tables import DUE_NOW, account_holder_of
-from home_manager.documents.extraction import EXTRACTION_VERSION, cell_amount, item_currency, line_amounts, paystub_columns
+from home_manager.documents.extraction import EXTRACTION_VERSION, cell_amount, holding_currency, line_amounts, paystub_columns
 from home_manager.documents.layout_context import evidence_lines
 from home_manager.documents.paystub_split import stub_parts
 from home_manager.documents.pdf_reader import PDFResult, read_result
@@ -482,7 +482,7 @@ def investment_table_readers(case, statements, evidence):
         parts = []
         for part in found.parts:  # Each part is judged by its own currency, as Record reads it (A4: one currency per account, CR1-4).
             ids = investment_tables.part_line_ids(lines, part)
-            own = item_currency([line for line in lines if line.id in set(ids)], case.info.home_currency) or currency
+            own = holding_currency([line for line in lines if line.id in set(ids)], case.info.home_currency, whole) or currency
             parts.append(investment_part(investment_tables.for_lines(whole, ids, currency=own), own))
         return {"engine": investment_table_reader(statements, parts)}
     except Exception:  # An engine that raises placed nothing; that is a result, not a stop.
