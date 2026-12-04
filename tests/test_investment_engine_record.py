@@ -1341,6 +1341,20 @@ def test_cr1_4_a_usd_account_in_a_file_read_in_the_home_currency_kwd_keeps_its_q
     assert part_of(run, 1)[0]["normalized"]["cross_checks"] == 5  # C1 3 + C2 1 + the household's 11.31 match.
 
 
+def test_cr2_1_a_usd_account_first_in_a_file_whose_cover_prints_kwd_keeps_its_quantity_and_price_because_the_household_page_is_not_its_currency(pdf_store, local_model):
+    """CR2-1 (A4, FR-182, FR-193): the first part's lines include the household cover; its `Household reporting currency KWD` must not make the account's own USD a second code."""
+    run = fixture(pdf_store, local_model, "IN-MULTI-KWD-FIRST")
+    first = part_summary(run, 2, "Roth IRA", "2222", "11.31", cites="11.31")  # The headless page prints its total apart from its label.
+    second = part_summary(run, 3, "Individual", "1111", "18,000.00")
+    fractions = [(label, symbol, "etf", None, None, ("1", "1.00", "1.00", None), label) for label, symbol, *_ in fx.KWD_FRACTIONS]  # The model's numbers are wrong; the printed ones are used.
+    run.local_model["by_schema"] = {"Classification": [classified(run, first)], "InvestmentStatementSummary": [first, second],
+                                    "InvestmentLines": [part_entries(run, 2, fractions), part_entries(run, 3, fx.STUB_BROK)]}
+    run.before = len(run.local_model["requests"])
+    run.extract(home="KWD")
+    holdings = part_of(run, 0)[0]["normalized"]["holdings"]
+    assert [(holding["quantity"], holding["price_minor"], holding["value_minor"]) for holding in holdings] == [("0.125", 1005, 126), ("0.375", 1005, 377), ("0.625", 1005, 628)]
+
+
 # --- SC-180 (b): an engine failure reads every part like a scan and the file is not split ------------------------------------------------------------------
 
 def test_sc180_b_a_failed_engine_reads_in_multi_as_one_statement_with_the_failure_note_and_no_split(pdf_store, local_model, monkeypatch, caplog, anchoring):

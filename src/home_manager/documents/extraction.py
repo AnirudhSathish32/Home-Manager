@@ -1755,6 +1755,13 @@ def item_currency(lines, home_currency):
     return next(iter(codes)) if len(codes) == 1 else home_currency
 
 
+def holding_currency(lines, home_currency, holdings):
+    """The currency the holding engine judges one account's columns by (A4, FR-182): `item_currency` over the part's lines, leaving out the household preamble pages of the
+    whole file's reading `holdings` (the first part's lines include them, and a cover that names another code is not the account's currency, CR2-1)."""
+    house = set(holdings.reading.preamble_pages)
+    return item_currency([line for line in lines if line_page(line.id) not in house], home_currency)
+
+
 def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
     """What a receipt's engine-read part decides, over the model's classes (plan P5): (header, rows, cell_references, summary_references, item_lines, notes,
     guesses, summary_items). invoice: the part is an invoice's, read over the bill's lines (`BillLine`, amounts as magnitudes with a `line_kind`): its tax, summary
@@ -6075,7 +6082,7 @@ class ExtractionService:
         holding_part = None
         if reading_holdings is not None and holding_text:
             try:  # A part's currency is its own, as a receipt's (A4: one currency per account, CR1-4).
-                holding_part = investment_tables.for_lines(reading_holdings, ids, currency=item_currency(lines, home_currency))
+                holding_part = investment_tables.for_lines(reading_holdings, ids, currency=holding_currency(lines, home_currency, reading_holdings))
             except Exception as exc:
                 raise HoldingsEngineFailed from exc
         from_holdings = holding_part is not None and bool(holding_part.engine_pages)
