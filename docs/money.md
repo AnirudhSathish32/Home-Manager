@@ -521,8 +521,9 @@ reading the document again.
     for a holding's correction ([open work](open-work.md#pdf-table-engine)).
   - **A holding is matched by its ticker or CUSIP, else by its printed name with its numbers kept.** `Target Date 2045 Fund` and
     `Target Date 2050 Fund` with no ticker are two holdings (`holding_name` in `finance/investments.py`; the merchant normalizer that
-    strips store numbers is not used for holdings). A library written before that stores the name without its numbers
-    (`name:TARGET DATE FUND`): that holding moves to the new key on the next reading when exactly one unmatched holding of the
+    strips store numbers is not used for holdings). A percentage in a holding's name is not part of its identity: `Insured Deposit 4.10%`
+    and `Insured Deposit 3.95%` are one holding (a number followed by `%` is dropped; every other number, such as a maturity date, is
+    kept). A library written before that stores the name without its numbers (`name:TARGET DATE FUND`): that holding moves to the new key on the next reading when exactly one unmatched holding of the
     reading maps to it and has its name, keeping its id, corrections and lots. When two or more do (two funds an earlier reading
     merged), nothing moves: each is its own holding and the merged one is left as it is, with its corrections held as below.
   - **A holding keeps its id when its key moves.** A holding a statement listed under its name, and a later reading of the
@@ -533,11 +534,12 @@ reading the document again.
     an old correction is held as above, so a correction is never applied to a holding it wasn't made on. A decided statement
     (confirmed or rejected) is never rewritten. A holding's value rows for a date are updated in place by a second reading, so
     their ids and creation times stay.
-  - **A confirmation or trade finds a holding stored under the old name key.** A purchase confirmation's trade (or an activity entry
-    or exchange import row) with no ticker or CUSIP that finds no holding under its key takes the one holding of the account stored
-    under the old form `name:` + `normalize_name(name)` whose own name is the same (numbers kept), and moves that holding's key to
-    the new form (`find_holding` in `finance/investments.py`): same id, lots, values and corrections. With none or two or more such
-    holdings, or a different name (`Target Date 2050 Fund` against a stored 2045), it makes its own holding. A `manual:` key is never moved.
+  - **A confirmation's trade finds a holding stored under the old name key.** A purchase confirmation's trade with no ticker or CUSIP
+    that finds no holding under its key takes the one holding of the account stored under the old form `name:` + `normalize_name(name)`
+    that is not archived and whose own name is the same (numbers kept), and moves that holding's key to the new form (`find_holding` in
+    `finance/investments.py`): same id, lots, values and corrections. With none or two or more such holdings, an archived one, or a
+    different name (`Target Date 2050 Fund` against a stored 2045), it makes its own holding. A `manual:` key is never moved. Activity
+    entries and exchange import rows always carry an identifier, so only a confirmation's trades reach this.
 
 The redesigned document page corrects receipts, bills, pay stubs, statements and a statement's rows
 ([ui](ui.md#the-document-page)). Investment values wait for the Wealth screens. Three endpoints support it:
