@@ -13,7 +13,7 @@ open_route_backs:
     what: "The contract's edit table omits the seven EXTRACTION_VERSION pins FR-210 breaks (plan, Base)"
     needs: "contract amendment + re-approval, or the human's written instruction; SL-02 STOPs at the version bump until then"
 resolved_route_backs: []
-human_decisions_pending: [R-B1, G1, G3, G4, G5, G6, H6, H7]
+human_decisions_pending: [R-B1, G1, G1-ext, G3, G4, G5, G6, H6, H7]
 slices:
   SL-01: {status: pending}
   SL-02: {status: pending}
@@ -21,4 +21,5 @@ slices:
   SL-04: {status: pending}
   SL-05: {status: pending}
   SL-06: {status: pending}
+  SL-07: {status: pending}
 final_verification: {status: pending}

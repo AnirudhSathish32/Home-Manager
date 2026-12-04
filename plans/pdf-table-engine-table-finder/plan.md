@@ -10,22 +10,24 @@ review notes that came from the printed grid, and changes the prompt of every ki
      Execution progress goes in plans/pdf-table-engine-table-finder/progress.yaml, never in this file. -->
 
 **Scope.** FR-202 – FR-214 and SC-190 – SC-199 of the approved spec and test contract (13 FRs), open decisions OD-1 – OD-6 at their
-written defaults. That is more than plan-feature's guide of about 10 FRs and needs six slices. The bundle is approved as one feature,
+written defaults. That is more than plan-feature's guide of about 10 FRs and needs seven slices. The bundle is approved as one feature,
 so it is planned as one, in three milestones:
 - **M1, today's behaviour pinned** (no `src/` change): SL-01.
-- **M2, no consumer decides from the grid**: SL-02 (prompts, anchoring, notes, version), SL-03 (engine tables in the run result).
-- **M3, page, guards and docs**: SL-04 (Tables tab), SL-05 (unchanged guard, reading-site scanner, saved-evidence continuity), SL-06 (docs).
+- **M2, no consumer decides from the grid, and nothing else moved**: SL-02 (prompts, anchoring, notes, version), SL-03 (the SC-198
+  unchanged guard against the baseline, run right after the change so its STOP points come before any page work).
+- **M3, page, guards and docs**: SL-04 (engine tables in the run result), SL-05 (Tables tab), SL-06 (reading-site scanner,
+  saved-evidence continuity), SL-07 (docs).
 
-**Split recommendation (recorded, not acted on).** If smaller approvals are wanted, the natural cut is M1 + M2 + SL-05 (the money:
-FR-202 – FR-206, FR-208 – FR-213) and SL-04 + SL-06 second (the page and docs: FR-207, FR-214). SL-04 depends only on SL-03's result
-key. The sites test (SC-199) would then allowlist `trace.js`'s printed-table drawing until the second part lands.
+**Split recommendation (recorded, not acted on).** If smaller approvals are wanted, the natural cut is M1 + M2 + SL-06 (the money:
+FR-202 – FR-206, FR-208 – FR-213) and SL-04, SL-05, SL-07 second (the page and docs: FR-207, FR-214). The sites test (SC-199) would then
+allowlist `trace.js`'s printed-table drawing until the second part lands.
 
 **Base.** Line numbers are from HEAD `141bbbe`; `src/`, `tests/`, `evals/` and `scripts/` are byte-identical to the spec's `377e6a8`
 (`git diff --stat 377e6a8 141bbbe -- src tests evals scripts` is empty), so the spec's citations hold. Paths are under
 `src/home_manager/` unless they start with `tests/`, `evals/`, `scripts/`, `plans/` or `docs/`. **Precondition of SL-01:** the
 tracked tree has no change under `src/`, `tests/`, `evals/` or `scripts/` and no untracked file sits under `src/` or `tests/`; another
 session may commit in this checkout, so the orchestrator re-checks every citation below against START_HEAD. At planning time
-`docs/open-work.md` carries an uncommitted edit that is not this feature's; see SL-06's precondition.
+`docs/open-work.md` carries an uncommitted edit that is not this feature's; see SL-07's precondition (H7).
 
 **Route-back R-B1 (open; needs the human before SL-02 can finish).** FR-210 changes `EXTRACTION_VERSION`, which necessarily breaks seven
 existing tests that pin today's string, and the contract's "Existing tests this change edits" table does not list them (it says any
@@ -103,7 +105,9 @@ old-reader / import-display / Find uses of FR-209. The finder and `reconstruct` 
   `docs/open-work.md` records deleting the shims (and the fixture's `getattr`) with the old statement path.
 - **Grid-row notes removed (H6).** `read` `:6236–6255` reads only `pdf_text` tables; with none in `tables` it can never fire, and
   FR-209 forbids the read. The block is deleted: "Several extracted records cite the same native table row…" and "{n} native table
-  row(s) were not accounted for…" no longer appear. For engine kinds this is already true today (their printed tables are suppressed).
+  row(s) were not accounted for…" no longer appear. For pay stubs, bills, receipts, invoices and investment statements this is already
+  true today (their printed tables are suppressed); for bank and card statements it is true today on rebuilt pages only (their tables are
+  dropped before the block, `:6231–6233`), so the change reaches statement pages the engine didn't read (H6).
 - **What each kind keeps** (FR-205, FR-206): confirmations' quantity × price ± fees check and citation-only quantity / rate, always
   proposed (`:5821–5829`); tax forms' box number and citation check, a repeated box counted once, always proposed; a statement page the
   engine didn't read (no engine table, or the `REBUILD_FAILED` fallback) keeps the model's rows, directions and amounts, checked by
@@ -126,20 +130,35 @@ function of the reading and the run's engine results.
   `item_part` when `from_items` (receipt, or an invoice read by the item engine); from `holding_part` (after `investment_tables.choose`)
   when `from_holdings`; else `[]`. Guesses: the reading's `guesses` (already `asdict` with `table_id` and `text`). So the tables shown are
   the ones that reading's rows request carried (SC-194 step 1's oracle).
-- **Statements.** `statement_tables.viewer_tables(reading)` (new, pure): for each `reading.tables` table whose `kind != "other"`, per
-  page: header row = one cell per column, quote `" ".join(column.labels)` (blank when none), no word ids; each `EngineRow` on that page
-  in printed order = one cell per column: a date column's cell from the row's date token in that column's zone, an amount column's from
-  `row.amounts[column.id]`, the text column's from the row's `word_ids` that are no date or amount token; each cell's `word_ids` are its
-  tokens' and `line_id` the row's first line; `total` is true for a `candidate` row (an opening / closing balance line, drawn muted as
-  a pay total is). `roles[i]` is `date` / `description` for date / text columns, else `reading.roles[table.id][column.id]` (`in`, `out`,
-  `signed`, `balance`, `other`). No guesses. `record` adds `engine_tables = statement_tables.viewer_tables(rebuild)` to its result when
-  `rebuild` is available (`:5723`).
-- **Run.** After the transaction's outcomes, `result["engine_tables"]` is every reading's and outcome's `engine_tables`, deduplicated by
-  `(id, page)` in reading order. `pay_tables` is set as today. Both are in `result_json`; nothing else is stored.
+- **Statements.** `statement_tables.viewer_tables(reading, result)` (new, pure; `result` is the saved reading, for word boxes through
+  `table_engine.PageView`). Tables: every `reading.tables` table of kind `transactions`, `balance` or `schedule` (kind `other` is not
+  shown: the engine read nothing from it). Per page of the table:
+  - **Header row**, one cell per column (cell 0 is the first column, as every statement column is a real column). The heading lines are
+    the page's layout lines whose whitespace-normalised text is in `table.headings` and that lie above the table's first row on that
+    page; a column's header cell holds the words of those lines whose box's horizontal centre lies in `column.zone`, its quote those
+    words joined by spaces, its `word_ids` theirs and its `line_id` the first such word's evidence line (as `PageMap.layout_lines` gives
+    it). A page with no printed heading (a continuation page) has blank header cells with no words; they are not buttons (SC-194 step 5
+    concerns non-blank cells). No engine code changes for this.
+  - **Body rows**: every `EngineRow` on that page in printed order, **except rejected rows** (`reject` set: not recorded, so not
+    shown); a `candidate` row (an opening / closing balance line) is shown with `total: true` (drawn muted, as a pay total row). One
+    cell per column: a date column's cell from the row's date token whose box lies in the column's zone, an amount column's from
+    `row.amounts[column.id]`, the text column's from the row's `word_ids` that are in no date or amount token; a cell's `word_ids` are
+    its tokens' words, `line_id` the row's first evidence line; a column with nothing printed is a blank cell.
+  - `roles[i]` is `date` / `description` for date / text columns, else `reading.roles[table.id][column.id]` (`in`, `out`, `signed`,
+    `balance`, `other`). No guesses.
+- **How the statement tables leave `publish`.** The statement engine is read inside `ExtractionService.publish` (`rebuild`,
+  `:5706–5727`), which returns `(normalized record, publication)` to `record` (`:6355`). `publish` gains a keyword `viewer=None` (a
+  dict); `record` passes a fresh `{}` and, after `publish` returns, sets `result["engine_tables"] = viewer.get("engine_tables", [])`.
+  `publish` fills `viewer["engine_tables"] = statement_tables.viewer_tables(rebuild, evidence)` right after `statement_tables.read`
+  succeeds with `rebuild.available`; on `REBUILD_FAILED`, an unavailable rebuild, or any return before the read, nothing is set, so the
+  result holds `[]`. Nothing goes into `normalized` or `publication` (SC-198 compares the normalized record field by field).
+- **Run.** After the transaction's outcomes, `result["engine_tables"]` is every reading's (`read`, P5 "Which part") and every
+  outcome result's (`record`, statements) `engine_tables`, deduplicated by `(id, page)` in reading order. `pay_tables` is set as today.
+  Both are in `result_json`; nothing else is stored. A per-segment result (`result["segments"]`) carries no copy.
 
 ### P6 The Tables tab (FR-207, OD-4)
 UI work: the slice loads **`ui-ux-pro-max`** (visual decisions; persisted system `design-system/home-manager/MASTER.md`) and
-**`ui-redesign`** (process, the selector contract, synthetic before/after screenshots with `scripts/ui_shots.py`), and keeps
+**`ui-redesign`** (process, the selector contract, synthetic before/after screenshots with its `.claude/skills/ui-redesign/scripts/ui_shots.py`), and keeps
 `docs/ui.md` "Screen rules" (tokens only, no new hex, no CDN asset, no framework or build step, strict CSP, decision in view, source
 beside the record, money from the server). The change reuses existing components only (`.sv-table`, `.sv-role`, `.sv-guesses`,
 `.link-button`); no new token or stylesheet rule is planned, and any the skill proposes is limited to `style.css`'s token block.
@@ -169,7 +188,7 @@ beside the record, money from the server). The change reuses existing components
 `\breported_tables\(`, a comparison with `"pdf_text"` (`[!=]==?\s*"pdf_text"`, `"pdf_text"\s*[!=]==?`, `"pdf_text"` inside an `in (…)`
 tuple), `-layout-table-`, `layout_context\??\.tables`, `\btable_grid\b`, `\bPDFTable\b`, `\bPDFCell\b`. The enclosing function is the
 innermost `def` (Python, by `ast`) or the nearest preceding `function name(` / method `name(…) {` (JS). The allowlist, `(file,
-function) → category`, expected after SL-04:
+function) → category`, expected after SL-05:
 
 | Category | Entries |
 |---|---|
@@ -203,6 +222,26 @@ a needle in the request's own lines; the expected values as hand-written literal
 P-checks and the C-no-grid, C-no-anchor, C-cited, C-docs helpers. A P-check that fails moves the fixture's geometry, never an
 expected value.
 
+### P10 The unchanged guard and its difference categories (SC-198, SL-03)
+`tests/test_table_finder_unchanged.py` compares CH-5 / CH-6 field by field and sorts every difference into one category, printing
+fixture (or generator seed and index), field, baseline and new value:
+- **(a) expected**: a `-layout-table-` table id gone from a request's `reported_tables`; the headings sentence gone from a request
+  whose context now holds no engine or vision table (SC-198 step 2's rule). Pass.
+- **(b) R5 / U2 / G3**: any difference in an engine-read statement's header field (value, status, evidence quote, cell reference /
+  `summary_cell_evidence`, locator `cells`). **STOP**, unless the human pre-accepted G3 at plan approval; then evidence- and
+  reference-only differences pass and are listed in the handoff, and a value or status difference still STOPs.
+- **(c) FR-202 request shape (G1-ext)**: on a file whose requests carried the printed grid before (Classification of every text PDF;
+  bank / card statement summary and rows requests), a request's line ids or the number of rows requests differ because the summary is
+  now chosen by `whole` instead of `table_summary` (`:5361`, `:1275`, `:2655`) or the rows are chunked by `chunks` instead of
+  `paystub_chunks` (`:5470`, `:1004`, `:1253`); and a record note that comes only from that choice ("The document is too long to read in
+  one call…"). **STOP**, unless the human pre-accepted G1-ext at plan approval; then these pass and are listed.
+- **(d) H6**: one of the two grid-row coverage notes gone from a statement page the engine didn't read. Pass when H6's default stands
+  (listed in the handoff).
+- **(e) anything else** (a recorded value, row, direction, status, issue, guess, cross-check count, evidence quote or locator, a saved
+  layout hash, `PDF_VERSION`, the old reader's output, PDF import's "not a transactions table" entries, `pay_tables`): a defect in
+  SL-02 to fix, never a baseline edit.
+The baseline is never regenerated. SL-03 runs the guard on every CH-5 / CH-6 item; SL-06 and the Final verification run it again.
+
 ### Decisions taken in this plan (contract gaps the contract leaves to the plan; none changes an expected value)
 - **G2** the sentence goes with the summary request's own context (P2).
 - **G7** the message is tab-level (P6).
@@ -223,12 +262,13 @@ The plan adopts the contract's stated reading for each; nothing below blocks bui
 |---|---|---|---|
 | R-B1 | The seven `EXTRACTION_VERSION` pins (Base) are not on the contract's edit list | Amend the contract's table to add them (string or `LIKE` prefix only) and re-approve, or tell the orchestrator in writing to treat them as listed | Without either, SL-02 STOPs at the version bump; FR-210 can't be met without editing them |
 | G1 | "Engine-kind requests unchanged" | Read as: engine and vision tables, schemas and line ids of every request unchanged; only `-layout-table-` entries go (Classification of every kind and bank / card statement requests do change); long documents may pick different summary lines once no grid is in context | A stricter reading ("byte-identical requests for engine kinds") contradicts FR-202 for Classification and statements: it needs a spec amendment |
-| G3 | U2 / R5: an engine-read statement's header amount cited on a grid row gets the cell's quote and a cell reference today | **Not pre-accepted.** SL-05's SC-198 comparison STOPs on any header difference and prints fixture, field, baseline and new value | Pre-accept "evidence of a header amount cited on a grid row becomes the model's citation, values equal" now: SL-05 then accepts evidence / reference-only header diffs (listed in the handoff) and still STOPs on a value or status diff |
+| G1-ext (raised by pass 1) | On statements (an engine kind whose requests carry the grid today) and every text PDF's Classification, removing the grid can change which summary lines are sent (`whole` vs `table_summary`), where rows requests are chunked, and the "too long to read in one call" note, on files over the size limits; SC-198 step 2 compares request line ids | **Not pre-accepted.** SL-03 sorts these as category (c) (P10) and STOPs if any occurs | Pre-accept them as FR-202's consequence: category (c) then passes and is listed in the handoff. Rejecting them needs a spec change (keep `table_summary` / `paystub_chunks` sizing as if the grid were there) |
+| G3 | U2 / R5: an engine-read statement's header amount cited on a grid row gets the cell's quote and a cell reference today | **Not pre-accepted.** SL-03's SC-198 comparison STOPs on any header difference (category (b), P10) and prints fixture, field, baseline and new value | Pre-accept "evidence of a header amount cited on a grid row becomes the model's citation, values equal" now: SL-03 then accepts evidence / reference-only header diffs (listed in the handoff) and still STOPs on a value or status diff |
 | G4 | The engine-fault fallback keeps the model's misreads | Adopt FR-206 / R3: on S under the fault, s2 becomes the model's 0.38 (its balance cell) instead of 0.02; the balance check sends it to review | Keeping a grid-based direction / amount repair there contradicts FR-204; needs a spec change (or an engine-based repair, a new phase) |
 | G5 | SC-191's "box on a grid row" | Box 2a printed as the lot grid's last row (deterministic) | A two-column page sharing rows depends on the reader's gutter rules; the fixture and P-check change, not the expected boxes |
 | G6 | "Find on trade 1" (SC-195) | Read as the locator check plus lighting the trade's line in the viewer (`doc2.viewer.highlight([...])`); no new control on the confirmation record | If you want a Find / Source control on confirmation trades, one more UI slice adds it (`receipt.js` `renderConfirmationRecord`, a `confirmation` provenance type in `finance/provenance.py` and `app/api.py`, `docs/ui.md`), planned with `ui-ux-pro-max` and `ui-redesign` |
 | H6 (raised by the plan) | The two grid-row coverage notes ("Several extracted records cite the same native table row…", "{n} native table row(s) were not accounted for…") stop on text pages with no engine, because they read the printed grid (FR-209) | Remove them. Statements keep `missed_statement_lines`; confirmations and tax forms always wait; a loan (LN-GRID's uncited 09/01 row) or another header-only kind loses that note. SL-01's CH-1 – CH-4 record where it fires today | Keeping a coverage note needs a line-based rule (uncited lines with a date and an amount, as statements have) for other kinds: a spec change |
-| H7 (housekeeping) | `docs/open-work.md` has an uncommitted edit that isn't this feature's | Commit or discard it before SL-06 | SL-06 STOPs rather than editing over it |
+| H7 (housekeeping) | `docs/open-work.md` has an uncommitted edit that isn't this feature's | Commit or discard it before SL-07 | SL-07 STOPs rather than editing over it |
 
 ## Error handling, idempotency and recovery
 - Citation failures, retries and failed runs are today's (`ask`): FR-204's "retried, then failing the run". SC-190 variant (c) pins it.
@@ -247,15 +287,16 @@ Every slice: targeted checks only. Any failing existing test that the contract's
 
 | ID | FR/SC covered | Dependencies | Files/changes | Verification command / evidence |
 |---|---|---|---|---|
-| SL-01 | FR-213; CH-1 – CH-7; P-checks of SC-190 – SC-193 | none (START_HEAD, clean tree) | `tests/table_finder_fixtures.py` (P9); `tests/table_finder_baseline.py` (P8); `tests/table_finder_data/baseline.json` (written by the script on START_HEAD, committed); `tests/test_table_finder_record.py` (P-check tests only, `-k pcheck`). No `src/` change. **STOP:** the script exits 1 on a premise failure (CH-1 – CH-4, CH-7) → ask the human; never edit an expected value. G16: record CF-LABEL's `cross_checks` | `.venv/bin/python -I tests/table_finder_baseline.py` (exit 0, JSON written); `.venv/bin/python -m pytest tests/test_table_finder_record.py -k pcheck -q`; `git diff --quiet HEAD~1 -- src` |
+| SL-01 | FR-213; CH-1 – CH-7; P-checks of SC-190 – SC-193 | none (START_HEAD, clean tree) | `tests/table_finder_fixtures.py` (P9); `tests/table_finder_baseline.py` (P8); `tests/table_finder_data/baseline.json` (written by the script on START_HEAD, committed); `tests/test_table_finder_record.py` (P-check tests only, `-k pcheck`). No `src/` change. **STOP:** the script exits 1 on a premise failure (CH-1 – CH-4, CH-7) → ask the human; never edit an expected value. G16: record CF-LABEL's `cross_checks` | `.venv/bin/python -I tests/table_finder_baseline.py` (exit 0, JSON written); `.venv/bin/python -m pytest tests/test_table_finder_record.py -k pcheck -q`; `git diff --quiet START_HEAD -- src` |
 | SL-02 | FR-202, FR-204, FR-205, FR-206, FR-210, FR-211; SC-190 (a – c), SC-191, SC-192 (steps 1 – 6), SC-193, SC-197; the contract's failure variants (retry, duplicate capture, restart, engine fault then recovery) | SL-01 | `documents/layout_context.py` (`context_tables`); `documents/extraction.py` (P2, P3, P4); `documents/reasoning.py`; `documents/native_values.py` (shims); edits the six contract-listed tests as the contract states (`test_layout_consumers` ×3, `test_statement_rebuild` ×2, `test_table_engine_record` ×1); the seven version pins **only after R-B1**; `tests/test_table_finder_record.py`. **STOP:** R-B1 unresolved; any unlisted test failing; G16 mismatch | `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "pcheck or sc190 or sc191 or sc192 or sc193 or sc197 or retry or duplicate or restart or recovery" -q`; `.venv/bin/python -m pytest tests/test_layout_consumers.py tests/test_statement_rebuild.py tests/test_table_engine_record.py tests/test_investment_confirmations.py tests/test_tax_lots.py tests/test_investments.py tests/test_provenance.py tests/test_extraction.py tests/test_paystub_cleanup.py tests/test_paystub_engine_record.py tests/test_bill_engine_record.py tests/test_bill_split.py tests/test_receipt_engine_record.py tests/test_invoice_engine.py tests/test_investment_engine_record.py tests/test_vision_indent.py tests/test_pdf.py tests/test_bill_account_holder.py tests/test_bill_printed_total.py tests/test_dining_receipts.py -q` |
-| SL-03 | FR-207 (data), FR-211 for `engine_tables`; SC-194 steps 1 – 2 (API); plan-level: `pay_tables` equals CH-5's capture | SL-02 | `documents/extraction.py` (P5: `engine_tables_for_viewer`, `read` and `record` return it, `run` merges it); `finance/statement_tables.py` (`viewer_tables`); `tests/test_table_finder_record.py -k sc194_api`; a unit test of `viewer_tables` on S and W in the same file | `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc194 or viewer_tables" -q`; `.venv/bin/python -m pytest tests/test_paystub_engine_record.py tests/test_table_engine_record.py tests/test_statement_rebuild.py tests/test_bill_engine_record.py tests/test_receipt_engine_record.py tests/test_investment_engine_record.py -q` |
-| SL-04 | FR-207 (page); SC-194 steps 3 – 7, SC-195 (1 – 3), SC-196 step 5 | SL-03 | Loads `ui-ux-pro-max` and `ui-redesign` first; `app/static/trace.js`, `app/static/document_v2.js` (P6); `app/static/style.css` only for a token the skill requires (token block only); `tests/test_table_finder_browser.py`; edits `tests/test_document_v2_browser.py::test_native_pdf_cells_highlight_transformed_words_and_keep_original_text` as the contract states; before/after screenshots of a bill, a statement and CF-GRID's Tables tab from `scripts/ui_shots.py` on synthetic data, attached to the handoff. Respects `docs/ui.md` "Screen rules" | `RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_finder_browser.py tests/test_document_v2_browser.py tests/test_paystub_engine_browser.py -q`; `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc194 or sc195" -q` |
-| SL-05 | FR-203, FR-208, FR-209, FR-212; SC-196 (1 – 4), SC-198 (1 – 4), SC-199 (1 – 4); the re-import variant | SL-04 | `tests/test_table_finder_unchanged.py` (SC-198 against `baseline.json`; prints fixture, field, baseline, new on a difference); `tests/test_table_finder_sites.py` (P7); `tests/test_table_finder_record.py -k "sc196 or reimport"`; `src/` changes only to remove an unexpected grid read the scanner finds. **STOP:** any SC-198 step 2 difference on an engine-read statement's header (R5 / U2 / G3), unless the human pre-accepted G3, then evidence- or reference-only differences are listed and accepted; any other difference is a defect to fix, never a baseline edit | `.venv/bin/python -m pytest tests/test_table_finder_unchanged.py tests/test_table_finder_sites.py -q`; `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc196 or reimport" -q`; `.venv/bin/python -m pytest tests/test_pdf_imports.py tests/test_pdf_layout.py -q` |
-| SL-06 | FR-214 | SL-05; H7 resolved | `docs/documents.md` "PDFs" (code copies amounts only from engine tables; printed tables kept for citations and the old statement reader; the **Tables** paragraph says the tab shows the engines' tables and the no-table message); `docs/ui.md` `sourceViewer` row (Tables tab for every engine kind, roles, empty message); `docs/open-work.md` "PDF table engine" (FR-44 built; deleting `table_grid`, the reader's line shaping that uses it, FR-209's identity uses, the `native_values` shims and `tests/test_investment_engine_record.py`'s `anchoring` fixture go with "Remove the old statement path"; drop "Purchase confirmations and tax forms are not on the engine" for what's left: U1, OD-1's alternative, R1, R2, G6 if declined, H6's line-based coverage note). Headings unchanged. **STOP** if H7 is unresolved | `grep` every `docs/<doc>.md "Heading"` citation in `src/` resolves as before (same command as the phase-6 review); `git diff --stat -- docs` shows only the three files |
+| SL-03 | FR-208, FR-212, FR-202 (SC-198 step 2); SC-198 (1 – 4) | SL-02 | `tests/test_table_finder_unchanged.py` (P10). No `src/` change unless a category (e) defect is found, then only the SL-02 code that caused it. **STOP:** a category (b) difference (R5 / U2 / G3) or a category (c) difference (G1-ext), each unless the human pre-accepted it; never a baseline edit | `.venv/bin/python -m pytest tests/test_table_finder_unchanged.py -q`; `.venv/bin/python -m pytest tests/test_pdf_layout.py tests/test_pdf_imports.py tests/test_table_engine.py tests/test_table_engine_generator.py tests/test_paystub_engine_generator.py tests/test_bill_engine_generator.py tests/test_receipt_engine_generator.py tests/test_investment_engine_generator.py -q` (unchanged) |
+| SL-04 | FR-207 (data), FR-211 for `engine_tables`; SC-194 steps 1 – 2 (API); plan-level: `pay_tables` equals CH-5's capture; Extract again gives an equal `engine_tables` (determinism) | SL-03 | `documents/extraction.py` (P5: `engine_tables_for_viewer`, `read` returns it, `publish(viewer=…)`, `record` and `run` merge it); `finance/statement_tables.py` (`viewer_tables`); `tests/test_table_finder_record.py -k "sc194 or viewer_tables"` (the API steps; a unit test of `viewer_tables` on S and W: header cells hold the heading words with their word ids, rejected rows absent, candidate rows `total`, roles as P5; Extract again on BL-UTIL and S gives an equal `engine_tables`) | `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc194 or viewer_tables" -q`; `.venv/bin/python -m pytest tests/test_paystub_engine_record.py tests/test_table_engine_record.py tests/test_statement_rebuild.py tests/test_bill_engine_record.py tests/test_receipt_engine_record.py tests/test_investment_engine_record.py tests/test_table_finder_unchanged.py -q` |
+| SL-05 | FR-207 (page); SC-194 steps 3 – 7, SC-195 (1 – 3), SC-196 step 5 | SL-04 | Loads `ui-ux-pro-max` and `ui-redesign` first; `app/static/trace.js`, `app/static/document_v2.js` (P6); `app/static/style.css` only for a token the skill requires (token block only); `tests/test_table_finder_browser.py`; edits `tests/test_document_v2_browser.py::test_native_pdf_cells_highlight_transformed_words_and_keep_original_text` as the contract states; before/after screenshots of a bill's, a statement's and CF-GRID's Tables tab with the `ui-redesign` skill's `.claude/skills/ui-redesign/scripts/ui_shots.py` on synthetic data (if the script can't open a document's Tables tab, the browser test saves the screenshots instead), attached to the handoff. Respects `docs/ui.md` "Screen rules" | `RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_finder_browser.py tests/test_document_v2_browser.py tests/test_paystub_engine_browser.py -q`; `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc194 or sc195" -q` |
+| SL-06 | FR-203, FR-209; SC-196 (1 – 4), SC-199 (1 – 4); the re-import variant; SC-198 re-run | SL-05 | `tests/test_table_finder_sites.py` (P7); `tests/test_table_finder_record.py -k "sc196 or reimport"`; `src/` changes only to remove an unexpected grid read the scanner finds (brought to the orchestrator first) | `.venv/bin/python -m pytest tests/test_table_finder_sites.py tests/test_table_finder_unchanged.py -q`; `.venv/bin/python -m pytest tests/test_table_finder_record.py -k "sc196 or reimport" -q`; `.venv/bin/python -m pytest tests/test_pdf_imports.py tests/test_provenance.py -q` |
+| SL-07 | FR-214 | SL-06; H7 resolved | `docs/documents.md` "PDFs" (code copies amounts only from engine tables; printed tables kept for citations and the old statement reader; the **Tables** paragraph says the tab shows the engines' tables and the no-table message); `docs/ui.md` `sourceViewer` row (Tables tab for every engine kind, roles, empty message); `docs/open-work.md` "PDF table engine" (FR-44 built; deleting `table_grid`, the reader's line shaping that uses it, FR-209's identity uses, the `native_values` shims and `tests/test_investment_engine_record.py`'s `anchoring` fixture go with "Remove the old statement path"; drop "Purchase confirmations and tax forms are not on the engine" for what's left: U1, OD-1's alternative, R1, R2, G6 if declined, H6's line-based coverage note). Headings unchanged. **STOP** if H7 is unresolved | every `docs/<doc>.md "Heading"` citation in `src/` resolves as before (`grep -rhoE 'docs/[a-z-]+\.md "[^"]+"' src \| sort -u`, each heading checked); `git diff --stat -- docs` shows only the three files |
 
 ## Final verification
-After SL-06, once, on the final tree:
+After SL-07, once, on the final tree:
 ```
 .venv/bin/python -m pytest -q
 RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_finder_browser.py tests/test_document_v2_browser.py \
@@ -270,19 +311,19 @@ SC-198 (CH-6), so no separate eval run is needed.
 ## Requirements & scenarios coverage matrix
 | FR | Scenarios | Slice(s) | Test |
 |---|---|---|---|
-| FR-202 | SC-190 – SC-193, SC-197, SC-198 step 2 | SL-02, SL-05 | `test_table_finder_record.py`, `test_table_finder_unchanged.py` |
-| FR-203 | SC-196, SC-198 | SL-05 | `-k sc196`, `test_table_finder_unchanged.py` |
+| FR-202 | SC-190 – SC-193, SC-197, SC-198 step 2 | SL-02, SL-03 | `test_table_finder_record.py`, `test_table_finder_unchanged.py` |
+| FR-203 | SC-196, SC-198 | SL-06, SL-03 | `-k sc196`, `test_table_finder_unchanged.py` |
 | FR-204 | SC-190 – SC-193 (C-no-anchor), edited tests | SL-02 | `test_table_finder_record.py`, the five anchoring / fallback edits |
 | FR-205 | SC-190, SC-191 | SL-02 | `-k "sc190 or sc191"` |
 | FR-206 | SC-192, SC-193 | SL-02 | `-k "sc192 or sc193"`, the two fallback edits |
-| FR-207 | SC-194, SC-195, SC-196 step 5 | SL-03, SL-04 | `-k "sc194 or sc195"`, `test_table_finder_browser.py`, edited `test_document_v2_browser` |
-| FR-208 | SC-198 steps 1, 3 | SL-05 | `test_table_finder_unchanged.py` |
-| FR-209 | SC-199, SC-196 | SL-05 | `test_table_finder_sites.py`, `-k sc196` |
+| FR-207 | SC-194, SC-195, SC-196 step 5 | SL-04, SL-05 | `-k "sc194 or sc195"`, `test_table_finder_browser.py`, edited `test_document_v2_browser` |
+| FR-208 | SC-198 steps 1, 3 | SL-03 | `test_table_finder_unchanged.py` |
+| FR-209 | SC-199, SC-196 | SL-06 | `test_table_finder_sites.py`, `-k sc196` |
 | FR-210 | SC-197 | SL-02 | `-k sc197` |
-| FR-211 | SC-197 step 3 | SL-02, SL-03 | `-k sc197` |
-| FR-212 | SC-198, CH-5 | SL-01, SL-05 | `test_table_finder_unchanged.py`, Final verification |
+| FR-211 | SC-197 step 3; `engine_tables` determinism | SL-02, SL-04 | `-k sc197`, `-k sc194` |
+| FR-212 | SC-198, CH-5 | SL-01, SL-03 | `test_table_finder_unchanged.py`, Final verification |
 | FR-213 | SC-190 – SC-193, CH-1 – CH-4 | SL-01 | `table_finder_fixtures.py`, `table_finder_baseline.py` |
-| FR-214 | — | SL-06 | doc diff at review |
+| FR-214 | — | SL-07 | doc diff at review |
 
 | SC | Slice | Test |
 |---|---|---|
@@ -290,12 +331,12 @@ SC-198 (CH-6), so no separate eval run is needed.
 | SC-191 | SL-01, SL-02 | `-k sc191` |
 | SC-192 | SL-01, SL-02 | `-k sc192` |
 | SC-193 | SL-01, SL-02 | `-k sc193` |
-| SC-194 | SL-03 (API), SL-04 (browser) | `-k sc194` in both files |
-| SC-195 | SL-04 | `-k sc195` |
-| SC-196 | SL-05 (API), SL-04 (browser step 5) | `-k sc196` |
+| SC-194 | SL-04 (API), SL-05 (browser) | `-k sc194` in both files |
+| SC-195 | SL-05 | `-k sc195` |
+| SC-196 | SL-06 (API), SL-05 (browser step 5) | `-k sc196` |
 | SC-197 | SL-02 | `-k sc197` |
-| SC-198 | SL-05 | `test_table_finder_unchanged.py` |
-| SC-199 | SL-05 | `test_table_finder_sites.py` |
+| SC-198 | SL-03 (re-run in SL-04, SL-06, Final) | `test_table_finder_unchanged.py` |
+| SC-199 | SL-06 | `test_table_finder_sites.py` |
 
 ## Test environments, data, stubs for nondeterministic components, final-state oracle
 - **Environment.** `tmp_path` libraries only; record tests through the real services (`make_pdf` → Inbox → capture → reading →
