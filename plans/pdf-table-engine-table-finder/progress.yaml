@@ -1,0 +1,24 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: pdf-table-engine-table-finder
+plan_sha256: null  # set at plan approval
+session_plan_hash: null
+spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  # changes if R-B1 amends the contract
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
+planned_at_head: 141bbbe
+start_head: null
+baseline_failures: plans/pdf-table-engine-table-finder/baseline-failures.txt  # written by the orchestrator on START_HEAD before SL-01
+baseline_run: null
+open_route_backs:
+  - id: R-B1
+    what: "The contract's edit table omits the seven EXTRACTION_VERSION pins FR-210 breaks (plan, Base)"
+    needs: "contract amendment + re-approval, or the human's written instruction; SL-02 STOPs at the version bump until then"
+resolved_route_backs: []
+human_decisions_pending: [R-B1, G1, G3, G4, G5, G6, H6, H7]
+slices:
+  SL-01: {status: pending}
+  SL-02: {status: pending}
+  SL-03: {status: pending}
+  SL-04: {status: pending}
+  SL-05: {status: pending}
+  SL-06: {status: pending}
+final_verification: {status: pending}
