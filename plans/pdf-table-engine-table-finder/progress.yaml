@@ -1,14 +1,20 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: pdf-table-engine-table-finder
-plan_sha256: null  # set at plan approval
-session_plan_hash: null
+plan_sha256: cabec5be8fc8ad9b6ef8b5d3a1fab2801e0316f7de701ffbcca1478300a914fb  # approved 2026-12-04 (delegated: "approve the plan then implement")
+session_plan_hash: cabec5be8fc8ad9b6ef8b5d3a1fab2801e0316f7de701ffbcca1478300a914fb
 spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  # unchanged: R-B1 resolved without a contract amendment
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 141bbbe
 revised_at_head: 0c85bef
 start_head: null
 baseline_failures: plans/pdf-table-engine-table-finder/baseline-failures.txt  # written by the orchestrator on START_HEAD before SL-01
-baseline_run: null
+baseline_run:
+  full_suite: >-
+    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between 850f5f5 and START_HEAD
+    (git diff --stat 850f5f5 START_HEAD -- src tests evals scripts pyproject.toml is empty). The full suite at 850f5f5
+    (pdf-table-engine-investments follow-up) gave exit 1, 54 failed, 6775 passed, 265 skipped, 20 errors; 67 failing ids, identical to
+    plans/pdf-table-engine-investments/baseline-failures.txt, copied here.
+  browser: pending
 open_route_backs: []
 resolved_route_backs:
   - id: R-B1

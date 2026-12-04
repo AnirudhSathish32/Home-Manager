@@ -6,5 +6,13 @@
     "approved_at": "2026-12-04T10:27:12-05:00",
     "approved_via": "agent",
     "permission": "Approve spec, run plan (answer to: approve the spec bundle on your behalf once the spec and test contract are finished, with open decisions at their written defaults, then run plan-feature and its review loop); earlier: \"after both of those finish go ahead and go through the plan and review loop phase as well immediately after the spec and test contract\""
+  },
+  "plan": {
+    "sha256": "cabec5be8fc8ad9b6ef8b5d3a1fab2801e0316f7de701ffbcca1478300a914fb",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-04T15:29:21-05:00",
+    "approved_via": "agent",
+    "permission": "approve the plan then implement",
+    "spec_sha256": "0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a"
   }
 }
