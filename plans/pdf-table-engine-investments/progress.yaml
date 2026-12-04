@@ -229,3 +229,9 @@ review_code:
     verdict: CR1-1, CR1-2, CR1-3, CR1-5, CR1-6 RESOLVED; CR1-4 PARTIALLY; 1 new MAJOR
     findings:
       - {id: CR2-1, severity: MAJOR, where: "documents/extraction.py ~:6078 (item_currency(lines, ...)); evals/run.py ~:485", what: "the first part's lines include the household preamble, so a second currency printed on the cover makes item_currency fall back to the home currency: a headless USD first account in a KWD-home file loses quantity and price (reviewer repro)", disposition: "confirmed (code read: item_currency scans every line of the part; falls back when more than one code); fix in SL-11"}
+  round_3:
+    reviewer: codex/gpt-6.1-sol (effort high, no helpers, independence model-family)
+    head: e259ee3
+    scope: c7829f8..f66d83a (SL-11)
+    verdict: APPROVE; CR2-1 RESOLVED, CR1-4 RESOLVED; no new findings
+  status: closed  # no BLOCKER/MAJOR left after 3 rounds; Codex budget 3 of 7 used
