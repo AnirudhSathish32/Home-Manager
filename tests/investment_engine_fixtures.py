@@ -100,6 +100,12 @@ def odd_pages():
     return [page_of(brok_items(head=ODD_HEAD, summary_heads=("Now", "Since Jan")))]
 
 
+def shares_pages():
+    """IN-BROK-SHARES (CR1-2, FR-178): IN-BROK whose quantity column prints a unit word after the whole numbers (`40 shares`, `25 shares`), right-aligned like `152.347`."""
+    rows = [(label, symbol, f"{quantity} shares" if quantity in ("40", "25") else quantity, *rest) for label, symbol, quantity, *rest in BROK_HOLDINGS]
+    return [page_of(brok_items(rows=rows))]
+
+
 def nohead_pages():
     """IN-BROK-NOHEAD (SC-171 c): no holdings heading; the price values at r 270 and the quantity values at r 330."""
     rows = [(label, symbol, price, quantity, value, cost, gain, pct) for label, symbol, quantity, price, value, cost, gain, pct in BROK_HOLDINGS]
@@ -305,11 +311,11 @@ def bond_pages():
 
 # --- IN-MULTI: two accounts in one file -----------------------------------------------------------------------------------------------------------------
 
-def multi_pages(unsure=False, no_second_total=False, same_key=False):
+def multi_pages(unsure=False, no_second_total=False, same_key=False, cover_total=False):
     """IN-MULTI. `unsure` prints `Linked Account Number XXXX-1111` on page 3 (IN-MULTI-UNSURE); `no_second_total` leaves page 3's total out (SC-182 (i)); `same_key`
-    prints page 3's key as XXXX-1111 (SC-182 (ii))."""
+    prints page 3's key as XXXX-1111 (SC-182 (ii)); `cover_total` prints the household total as `Total Account Value` (IN-MULTI-COVER, CR1-1)."""
     first = [(40, 780, "SYNTH BROKERAGE"), (40, 768, PERIOD), (40, 740, "Household Summary")]
-    first += amounts_at(724, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(708, "Account XXXX-2222 Roth IRA", (520, "5,250.00")) + amounts_at(692, "Total", (520, "23,250.00"))
+    first += amounts_at(724, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(708, "Account XXXX-2222 Roth IRA", (520, "5,250.00")) + amounts_at(692, "Total Account Value" if cover_total else "Total", (520, "23,250.00"))
     second = [(40, 780, "SYNTH BROKERAGE"), (40, 768, "Account Number XXXX-1111 Individual"), (40, 756, PERIOD)] + holdings_items(BROK_HOLDINGS, 712)
     second += amounts_at(640, "Total Account Value", (VALUE, "18,000.00"))
     key = "Account Number XXXX-1111 Roth IRA" if same_key else "Account Number XXXX-2222 Roth IRA"
@@ -318,6 +324,22 @@ def multi_pages(unsure=False, no_second_total=False, same_key=False):
         third += amounts_at(688, "Total Account Value", (VALUE, "5,250.00"))
     if unsure:
         third += left(600, "Linked Account Number XXXX-1111")
+    return [page_of(first), page_of(second), page_of(third)]
+
+
+KWD_FRACTIONS = [("SYNTH FRACTION ONE", "SYF1", "0.125", "10.05", "1.26", "", "", ""), ("SYNTH FRACTION TWO", "SYF2", "0.375", "10.05", "3.77", "", "", ""),
+                 ("SYNTH FRACTION THREE", "SYF3", "0.625", "10.05", "6.28", "", "", "")]
+
+
+def multi_currency_pages():
+    """IN-MULTI-KWD (CR1-4, A4): IN-MULTI whose first account prints KWD and whose second prints USD with no holdings heading, its prices to the cent and its values rounded to the
+    cent (0.125 x 10.05 = 1.25625 prints as 1.26). Read in the home currency KWD (a thousandth), the second account's products would not agree; read in USD they do."""
+    first = [(40, 780, "SYNTH BROKERAGE"), (40, 768, PERIOD), (40, 740, "Household Summary")]
+    first += amounts_at(724, "Account XXXX-1111 Individual", (520, "18,000.00")) + amounts_at(708, "Account XXXX-2222 Roth IRA", (520, "11.31")) + amounts_at(692, "Total", (520, "18,011.31"))
+    second = [(40, 780, "SYNTH BROKERAGE"), (40, 768, "Account Number XXXX-1111 Individual"), (40, 756, PERIOD), (40, 744, "All amounts in KWD")] + holdings_items(BROK_HOLDINGS, 712)
+    second += amounts_at(640, "Total Account Value", (VALUE, "18,000.00"))
+    third = [(40, 780, "SYNTH BROKERAGE"), (40, 768, "Account Number XXXX-2222 Roth IRA"), (40, 756, PERIOD), (40, 744, "All amounts in USD")]
+    third += holdings_items(KWD_FRACTIONS, 712, head=None) + amounts_at(656, "Total Account Value", (VALUE, "11.31"))
     return [page_of(first), page_of(second), page_of(third)]
 
 
@@ -340,14 +362,14 @@ SCAN_LINES = ["SYNTH BROKERAGE", "Account Number XXXX-1111", "Statement Period 1
               "Cash & Sweep 1,423.94", "Total Account Value 18,000.00"]
 
 FIXTURES = {
-    "IN-BROK": brok_pages, "IN-BROK-ODD": odd_pages, "IN-BROK-NOHEAD": nohead_pages, "IN-BROK-2P-HEAD": two_page_pages, "IN-BROK-2P-NOHEAD": lambda: two_page_pages(False),
+    "IN-BROK": brok_pages, "IN-BROK-ODD": odd_pages, "IN-BROK-NOHEAD": nohead_pages, "IN-BROK-SHARES": shares_pages, "IN-BROK-2P-HEAD": two_page_pages, "IN-BROK-2P-NOHEAD": lambda: two_page_pages(False),
     "IN-BROK-UNIT": unit_pages, "IN-BROK-NOGAIN": nogain_pages, "IN-BROK-SIGNS": signs_pages, "IN-BROK-YTDFIRST": ytd_first_pages, "IN-BROK-ONECOL": one_column_pages,
     "IN-BROK-CASH": cash_pages, "IN-BROK-CASH-TWICE": lambda: cash_pages(twice=True), "IN-BROK-CASH-SHORT": lambda: cash_pages("1,400.00"),
     "IN-BROK-WRAP": wrap_pages, "WRAP-BADSEC": lambda: wrap_pages("3,537.56"), "IN-BROK-BAD": bad_pages, "IN-BROK-C1": c1_pages, "IN-BROK-TWOEND": two_end_pages,
     "IN-BROK-STRAY": stray_pages, "IN-BROK-ACTIVITY": activity_pages, "IN-BROK-SOLD": sold_pages, "BOND-MIXED": mixed_pages, "IN-BROK-NOTES": note_pages,
     "IN-401K": k401_pages, "401K-4DP": lambda: k401_pages("1.0000"), "401K-SOURCE-FIRST": k401_source_first_pages, "401K-NOUNITS": k401_nounits_pages, "IN-TWIN": twin_pages,
     "IN-BOND": bond_pages, "IN-MULTI": multi_pages, "IN-MULTI-UNSURE": lambda: multi_pages(unsure=True), "MULTI-NO-TOTAL": lambda: multi_pages(no_second_total=True),
-    "MULTI-SAME-KEY": lambda: multi_pages(same_key=True), "IN-FLAT": flat_pages, "SCAN-BROK": scan_pages,
+    "MULTI-SAME-KEY": lambda: multi_pages(same_key=True), "IN-MULTI-COVER": lambda: multi_pages(cover_total=True), "IN-MULTI-KWD": multi_currency_pages, "IN-FLAT": flat_pages, "SCAN-BROK": scan_pages,
 }
 NOT_NATIVE = ("SCAN-BROK",)
 

@@ -729,6 +729,18 @@ def test_sc171_a_b_known_and_unknown_headings_give_the_same_roles_and_no_guess(r
     assert column_texts(holdings, "quantity") == ["40", "152.347", "25"]
 
 
+def test_cr1_2_a_number_followed_by_shares_in_an_aligned_quantity_cell_is_a_quantity_while_one_inside_the_label_stays_label_text(reader):
+    """CR1-2 (FR-178): `40 shares` and `25 shares` in the quantity column are quantities (the cell quotes the number), the column is found; `held 40 shares of` in a label is text."""
+    holdings = held(reader, "IN-BROK-SHARES")
+    assert_roles(reader, "IN-BROK-SHARES", holdings, BROK_ROLES)
+    assert column_texts(holdings, "quantity") == ["40", "152.347", "25"] and column_texts(holdings, "value") == ["10,000.00", "3,573.56", "3,002.50", "1,423.94"]
+    assert how(holdings)[:3] == ["product"] * 3 and holdings.guesses == []
+    [row, *_] = holdings.reading.tables[0].rows
+    assert row.label == "SYNTH TOTAL MARKET ETF"
+    flat = held(reader, "IN-FLAT")  # Prose: the number and its unit are inside the label, never a cell.
+    assert flat.reading.tables == [] or all("shares" in row.label for table in flat.reading.tables for row in table.rows)
+
+
 def test_sc171_c_with_no_heading_and_price_left_of_quantity_the_decimals_decide_the_pair(reader):
     """G1: Price values at r 270 print two or more decimals everywhere and the Quantity values at r 330 print `40`, so r 270 is the price and r 330 the quantity."""
     holdings = held(reader, "IN-BROK-NOHEAD")
@@ -1118,6 +1130,28 @@ def test_sc182_step1_each_part_is_read_on_its_own_lines_and_part_ones_ending_val
     assert how(read1) == ["product", "product", "product"] and read1.guesses == [] and read0.guesses == []
     assert [role for _, role in role_edges(reader, "IN-MULTI", read1)] == ["quantity", "price", "value"]
     assert read0.reading.pages_without_tables == [] and read1.reading.pages_without_tables == [] and read0.reading.preamble_pages == [1] and read1.reading.preamble_pages == []
+
+
+def test_cr1_1_the_household_page_s_total_account_value_never_decides_the_first_part_s_ending_value(reader):
+    """CR1-1 (FR-187, FR-193): a cover page printing `Total Account Value 23,250.00` is the household's, so account 1111's ending stays 18,000.00 on page 2; the household rows
+    keep their own cross-check."""
+    holdings, lines, parts = parts_of(reader, "IN-MULTI-COVER")
+    first = it.for_lines(holdings, it.part_line_ids(lines, parts.parts[0]), holdings.reading.preamble_pages)
+    assert first.summary.ending_value == D("18000.00") and first.summary.ending.page == 2 and first.summary.ending_others == [] and first.notes == []
+    assert it.household_matches(holdings, parts.parts[0], D("18000.00")) and [part.pages for part in parts.parts] == [[2], [3]]
+
+
+def test_cr1_4_each_part_is_judged_by_its_own_currency_so_a_headless_usd_account_keeps_its_quantity_and_price_in_a_kwd_file(reader):
+    """CR1-4 (FR-182, A4): in a file read in the home currency KWD (a thousandth), the USD account's cent-rounded values don't agree with quantity x price; judged in its own
+    currency (a cent) they do, and the account keeps its quantity, price and value columns."""
+    result = reader("IN-MULTI-KWD")
+    holdings = it.read(result, "KWD")
+    lines = evidence_lines(result)
+    parts = it.account_parts(holdings, lines)
+    assert parts.certain and [part.last_four for part in parts.parts] == ["1111", "2222"]
+    ids = it.part_line_ids(lines, parts.parts[1])
+    assert [role for _, role in role_edges(reader, "IN-MULTI-KWD", it.for_lines(holdings, ids, holdings.reading.preamble_pages, "USD"))] == ["quantity", "price", "value"]
+    assert [role for _, role in role_edges(reader, "IN-MULTI-KWD", it.for_lines(holdings, ids, holdings.reading.preamble_pages))] != ["quantity", "price", "value"]  # The file's currency.
 
 
 def test_sc182_step1_part_ones_table_closes_on_its_own_total_not_part_twos_and_the_reverse(reader):

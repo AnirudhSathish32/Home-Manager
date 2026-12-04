@@ -372,24 +372,27 @@ def block_amounts(summary):
 def summarise(raw, pages):
     """The part's summary anchors: the block's this-period column, the ending value (the first on the part's first page, else the first in reading order), its repeats, the
     printed holdings total, accrued interest and the cash anchors (FR-187)."""
+    house = set(raw.preamble_pages)  # CR1-1: the household page's anchors are its own (household_matches cross-checks them), never an account's.
+    blocks = [block for block in raw.blocks if not (block.anchors and all(anchor.page in house for anchor in block.anchors))]
+    anchors = [anchor for anchor in raw.anchors if anchor.page not in house]
     periods = {}
     for block in raw.blocks:
         column = this_period_column(block)
         periods.update({anchor.order: column for anchor in block.anchors if column is not None})
-    summary = Summary(periods=periods, block=raw.blocks[0] if raw.blocks else None)
+    summary = Summary(periods=periods, block=blocks[0] if blocks else None)
     summary.this_period = this_period_column(summary.block) if summary.block else None
-    endings = [(anchor, value) for anchor in raw.anchors if anchor.kind == "ending_value" and (value := value_of(anchor, periods)) is not None]
-    first_page = min(pages) if pages else None
+    endings = [(anchor, value) for anchor in anchors if anchor.kind == "ending_value" and (value := value_of(anchor, periods)) is not None]
+    first_page = min(set(pages) - house, default=None)
     on_first = [item for item in endings if item[0].page == first_page]
     if endings:
         summary.ending, summary.ending_value = (on_first or endings)[0]
         summary.ending_others = [anchor for anchor, value in endings if value != summary.ending_value]
-    totals = [anchor for anchor in raw.anchors if anchor.kind == "holdings_total" and value_of(anchor, periods) is not None]
+    totals = [anchor for anchor in anchors if anchor.kind == "holdings_total" and value_of(anchor, periods) is not None]
     summary.holdings_total = totals[0] if totals else None
-    accrued = [(anchor, value) for anchor in raw.anchors if anchor.kind == "accrued_interest" and (value := value_of(anchor, periods)) is not None]
+    accrued = [(anchor, value) for anchor in anchors if anchor.kind == "accrued_interest" and (value := value_of(anchor, periods)) is not None]
     if accrued:
         summary.accrued, summary.accrued_value = accrued[0]
-    summary.cash_anchors = [anchor for anchor in raw.anchors if anchor.kind == "cash" and value_of(anchor, periods) is not None]
+    summary.cash_anchors = [anchor for anchor in anchors if anchor.kind == "cash" and value_of(anchor, periods) is not None]
     return summary
 
 

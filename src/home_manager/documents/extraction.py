@@ -2062,6 +2062,10 @@ def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
 
 HOLDINGS_FAILED = object()  # What `run` passes `read` when the holding engine raised: every part is read like a scanned statement with HOLDINGS_FAILED_NOTE (FR-191).
 INVESTMENT_SPLIT_NOTE = "This file holds {count} accounts, so each was read as its own statement."  # A record note of every part of a split investment file (FR-193).
+class HoldingsEngineFailed(Exception):
+    """The holding engine raised while a part was read (for_lines or choose): `run` discards every engine decision and reads again as if the first engine read had failed (FR-191)."""
+
+
 HOLDINGS_FAILED_NOTE = "The holdings couldn't be read from the printed columns, so the reading's amounts were used; check them."
 NO_HOLDING_TABLE = "Page {page}: no holdings table was found in the printed columns, so its amounts are the reading's; check them."
 
@@ -5905,7 +5909,8 @@ class ExtractionService:
                 elif classification.document_type == "bill":
                     parts, changed, reasons, invoice_keys = self.bill_parts(run, parse, lines, split_notes, bills, items)
                 elif classification.document_type == "investment_statement":
-                    parts, split_reason_text = self.investment_parts(run, parse, lines, split_notes, holdings)
+                    parts, split_reason_text, holdings = self.investment_parts(run, parse, lines, split_notes, holdings)
+                saved_notes = list(notes)  # A part's read that finds the engine failed is made again from here (FR-191).
                 while True:  # A second pass only when invoice keys split a file in which no part reads as an invoice (FR-169, D-P9).
                     # Every part is classified before any is read, so a file that is not all of one kind costs no further questions.
                     kinds, noun = [], {"paystub": "pay stub", "bill": "bill"}.get(classification.document_type, "receipt")
@@ -5922,12 +5927,24 @@ class ExtractionService:
                         kinds.append((kind, part_notes))
                     requested = self.requested_kinds(parse, lines, parts, kind_change, classification.document_type,
                                                      [part_notes for _, part_notes in kinds] or [notes])
-                    readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
-                                           items=items, holdings=holdings, home_currency=home_currency, split=len(parts) > 1)
-                                for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
-                    if not readings:
-                        readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
-                                       items=items, holdings=holdings, home_currency=home_currency)]
+                    try:
+                        readings = [self.read(config, work, run_id, evidence, lines[first:last], decision, part_notes, kind, requested[ordinal][0], pay=pay, bill=bills,
+                                               items=items, holdings=holdings, home_currency=home_currency, split=len(parts) > 1)
+                                    for ordinal, ((first, last), (kind, part_notes)) in enumerate(zip(parts, kinds))]
+                        whole_file = not readings
+                        if whole_file:
+                            readings = [self.read(config, work, run_id, evidence, lines, decision, notes, classification, requested[0][0], pay=pay, bill=bills,
+                                           items=items, holdings=holdings, home_currency=home_currency)]
+                    except HoldingsEngineFailed as exc:
+                        # FR-191: an engine that raises while a part is read is the engine failed, as when it raised on the first read: one log record (no document text), every
+                        # engine decision discarded, the file not split by the rule (a split the user made is kept), every part read like a scan with the note.
+                        log_failure(log, "holding table read", exc.__cause__ or exc, run=run_id)
+                        holdings = HOLDINGS_FAILED
+                        notes[:] = saved_notes
+                        parts, split_reason_text, holdings = self.investment_parts(run, parse, lines, [], holdings)
+                        continue
+                    if whole_file:
+                        pass
                     elif classification.document_type == "bill" and len(readings) > 1:
                         invoices = [invoice_header(reading["header"]) for reading in readings]
                         if any(invoices) and not all(invoices):
@@ -6055,7 +6072,12 @@ class ExtractionService:
         item_part = receipt_tables.for_lines(reading_items, ids, item_currency(lines, home_currency)) if reading_items is not None and text_part else None
         from_items = item_part is not None and bool(item_part.engine_pages)
         reading_holdings = holdings if holdings is not None and holdings is not HOLDINGS_FAILED else None
-        holding_part = investment_tables.for_lines(reading_holdings, ids) if reading_holdings is not None and holding_text else None
+        holding_part = None
+        if reading_holdings is not None and holding_text:
+            try:  # A part's currency is its own, as a receipt's (A4: one currency per account, CR1-4).
+                holding_part = investment_tables.for_lines(reading_holdings, ids, currency=item_currency(lines, home_currency))
+            except Exception as exc:
+                raise HoldingsEngineFailed from exc
         from_holdings = holding_part is not None and bool(holding_part.engine_pages)
         layout_notes = (pay_layout_notes(evidence, engine or reading_bill, lines, None if engine else text_pages) if engine or bill_part is not None
                         else pay_layout_notes(evidence, item_part, lines, layout_pages) if item_part is not None
@@ -6113,7 +6135,10 @@ class ExtractionService:
             tables = reported_tables(evidence)
         if holding_part is not None and classification.document_type == "investment_statement" and header is not None:
             # FR-183: of the tables that add up and have no quantity x price column, the one the model's holdings cite is the holdings (no guess); the choice is made again here.
-            holding_part = investment_tables.choose(holding_part, {cite.line_id for row in rows if row.row_type == "holding" for cite in row.evidence})
+            try:
+                holding_part = investment_tables.choose(holding_part, {cite.line_id for row in rows if row.row_type == "holding" for cite in row.evidence})
+            except Exception as exc:
+                raise HoldingsEngineFailed from exc
             from_holdings = bool(holding_part.engine_pages)
         if split and holding_part is not None and classification.document_type == "investment_statement" and header is not None and holding_part.reading.keys:
             header = with_printed_account(header, holding_part.reading.keys[0], lines)
@@ -6375,30 +6400,30 @@ class ExtractionService:
             return [(0, len(lines))], False
 
     def investment_parts(self, run, parse, lines, split_notes, holdings):
-        """([(first, last)], reason) for an investment statement file, as `bill_parts` for bills (FR-193, plan P9): the user's own split wins and raises no issue; else a
+        """([(first, last)], reason, holdings) for an investment statement file, as `bill_parts` for bills (FR-193, plan P9): the user's own split wins and raises no issue; else a
         certain split by the account keys the holding engine read (`investment_tables.account_parts`); an uncertain one is one part with `reason`, the review issue "This
         statement may hold more than one account (...)". A statement with no text page (holdings None) is one part as before; an engine that failed is never split by
-        the rule (FR-191: every part is read like a scan), though a split the user made is still theirs and is kept."""
+        the rule (FR-191: every part is read like a scan), though a split the user made is still theirs and is kept. A rule that raises is an engine failure: `holdings` comes back as HOLDINGS_FAILED."""
         one = [(0, len(lines))]
         if holdings is None or not lines:
-            return one, None
+            return one, None, holdings
         ranges, _, stale = self.user_split(run, parse, lines)
         if ranges:
-            return ranges, None
+            return ranges, None, holdings
         if stale:
             split_notes.append("How you split this file no longer matches its text, so it was split again.")
         if holdings is HOLDINGS_FAILED:
-            return one, None
+            return one, None, holdings
         try:
             found = investment_tables.account_parts(holdings, lines)
             index = {line.id: number for number, line in enumerate(lines)}
             parts = [(index[part.first_line_id], index[part.last_line_id] + 1) for part in found.parts]
             if len(parts) > 1 and (parts[0][0] != 0 or any(before[1] != after[0] for before, after in zip(parts, parts[1:])) or parts[-1][1] != len(lines)):
                 raise ValueError("the accounts' parts do not cover the file in order")
-        except Exception as exc:  # The rule failed: the file is one statement, with no issue of its own (the engine's note is not an issue, OD-8).
-            log_failure(log, "account split", exc, run=run["id"])
-            return one, None
-        return (parts, None) if len(parts) > 1 else (one, found.reason)
+        except Exception as exc:  # The rule failed: the engine failed (FR-191), so every engine decision is discarded and the file is one statement read like a scan, with the note.
+            log_failure(log, "holding table read", exc, run=run["id"])
+            return one, None, HOLDINGS_FAILED
+        return (parts, None, holdings) if len(parts) > 1 else (one, found.reason, holdings)
 
     def user_split(self, run, parse, lines):
         """(ranges, changed, stale) of the user's own split of a file: its index ranges when its lines still exist and cover the text in order, whether it

@@ -216,9 +216,9 @@ class Inv:
         self.local_model["by_schema"] = {"Classification": [classified], "InvestmentStatementSummary": [found], "InvestmentLines": [{"entries": entries}]}
         self.before = len(self.local_model["requests"])
 
-    def extract(self, force=False, config=None):
+    def extract(self, force=False, config=None, home=None):
         config = config or ReasoningConfig(base_url=self.local_model["config"].base_url, model="synthetic-reasoning")
-        run_id, _ = self.extraction.enqueue(self.doc["id"], self.parse_id, config, force=force)
+        run_id, _ = self.extraction.enqueue(self.doc["id"], self.parse_id, config, force=force, home_currency=home)
         self.extraction.run(run_id, Work.detached())
         self.run = self.extraction.get(run_id)
         assert self.run["status"] == "succeeded", self.run["error"]
@@ -382,6 +382,15 @@ def test_sc170_c_a_unit_cost_column_is_never_a_holdings_value_or_price(pdf_store
     unit_costs = {2000000, 20000, 2363, 10000}  # 200.00, 23.63 and 100.00 in cents (the contract's Unit Cost values).
     assert not [holding for holding in run.normalized["holdings"] if holding["value_minor"] in unit_costs or holding["price_minor"] in (20000, 10000)]
     assert [holding["price_minor"] for holding in run.normalized["holdings"]] == [25000, 2346, 12010, None]
+
+
+def test_cr1_2_a_quantity_printed_with_its_unit_word_is_copied_and_checked_by_c1(pdf_store, local_model):
+    """CR1-2 (FR-178): `40 shares` and `25 shares` are the quantities 40 and 25, so C1 (quantity x price = value) holds on them like IN-BROK's."""
+    run = fixture(pdf_store, local_model, "IN-BROK-SHARES")
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.extract()
+    expect(run, fx.EXP_BROK)
+    assert [holding["quantity"] for holding in run.normalized["holdings"]][:3] == ["40", "152.347", "25"]
 
 
 def test_sc170_d_with_no_gain_column_and_no_heading_no_cost_basis_is_recorded(pdf_store, local_model):
@@ -1250,6 +1259,86 @@ def test_sc182_step5_a_file_whose_only_account_lines_are_bare_is_one_statement_w
     run = multi(pdf_store, local_model)
     lines = [line for line in run.lines if line.text.strip()]
     assert len(investment_tables.read(run.evidence).raw.keys) == 2 and len(investment_tables.account_parts(investment_tables.read(run.evidence), lines).parts) == 2
+
+
+# --- CR1-3 (FR-191): the engine raising after the first read is the engine failed -------------------------------------------------------------------------
+
+def raising(monkeypatch, name):
+    def raises(*args, **kwargs):
+        raise RuntimeError("injected engine fault")
+    monkeypatch.setattr(investment_tables, name, raises)
+
+
+def failed_like_a_scan(run, caplog):
+    """The failure note as a record note (no issue), one `log_failure` record of the class and no document text, and no engine table in any request."""
+    assert FAILED in run.notes and FAILED not in run.normalized["issues"]
+    no_grid(run)
+    found = [record for record in caplog.records if "holding table read" in record.getMessage()]
+    assert len(found) == 1 and "RuntimeError" in found[0].getMessage()
+    assert not [record for record in caplog.records if any(word in record.getMessage() for word in ("SYNTH", "SYMX", "18,000.00", "5,250.00"))]
+    assert_ledger_healthy(run.store)
+
+
+def test_cr1_3_a_part_read_that_raises_reads_the_statement_like_a_scan_with_the_note(pdf_store, local_model, monkeypatch, caplog):
+    run = fixture(pdf_store, local_model, "IN-BROK")
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    raising(monkeypatch, "for_lines")
+    caplog.set_level(logging.WARNING)
+    run.extract()
+    expect(run, fx.EXP_BROK, checks=1)  # The model's values, each printed in its cited line, as for a failed first read.
+    failed_like_a_scan(run, caplog)
+
+
+def test_cr1_3_a_table_choice_that_raises_discards_the_engine_s_decisions_and_reads_the_statement_like_a_scan_with_the_note(pdf_store, local_model, monkeypatch, caplog):
+    run = fixture(pdf_store, local_model, "IN-BROK")
+    run.stub(fx.STUB_BROK, ending="18,000.00")
+    run.local_model["by_schema"] = {name: replies * 2 for name, replies in run.local_model["by_schema"].items()}  # The statement is read again, so each question is asked again.
+    raising(monkeypatch, "choose")
+    caplog.set_level(logging.WARNING)
+    run.extract()
+    expect(run, fx.EXP_BROK, checks=1)
+    failed_like_a_scan(run, caplog)
+
+
+def test_cr1_3_an_account_split_that_raises_reads_in_multi_as_one_statement_with_the_note_and_no_split(pdf_store, local_model, monkeypatch, caplog):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    one_account_stub(run)
+    raising(monkeypatch, "account_parts")
+    caplog.set_level(logging.WARNING)
+    run.extract()
+    assert segments_in(run) == [] and "segments" not in run.run["result"] and run.asked() == ["Classification", "InvestmentStatementSummary", "InvestmentLines"]
+    failed_like_a_scan(run, caplog)
+
+
+def test_cr1_3_a_part_read_that_raises_keeps_your_own_split_and_reads_each_part_like_a_scan_with_the_note(pdf_store, local_model, monkeypatch):
+    run = fixture(pdf_store, local_model, "IN-MULTI")
+    multi_stub(run)
+    run.extract()
+    start = next(line.id for line in run.lines if line.id.startswith("page-3-") and line.text.strip())
+    run.extraction.set_split(run.doc["id"], [start])
+    raising(monkeypatch, "for_lines")
+    multi_stub(run, second_holdings=PRINTED_SYSP)
+    run.local_model["by_schema"] = {name: replies * 2 for name, replies in run.local_model["by_schema"].items()}
+    run.extract(force=True)
+    assert [(ordinal, source) for ordinal, _, _, _, source in segments_in(run)] == [(0, "user"), (1, "user")]
+    for ordinal in (0, 1):
+        assert FAILED in part_of(run, ordinal)[0]["normalized"]["notes"]
+
+
+# --- CR1-4 (A4): each account of a file is judged by its own currency ---------------------------------------------------------------------------------------
+
+def test_cr1_4_a_usd_account_in_a_file_read_in_the_home_currency_kwd_keeps_its_quantity_and_price_from_its_headless_columns(pdf_store, local_model):
+    run = fixture(pdf_store, local_model, "IN-MULTI-KWD")
+    first = part_summary(run, 2, "Individual", "1111", "18,000.00")
+    second = part_summary(run, 3, "Roth IRA", "2222", "11.31")
+    fractions = [(label, symbol, "etf", None, None, ("1", "1.00", "1.00", None), label) for label, symbol, *_ in fx.KWD_FRACTIONS]  # The model's numbers are wrong; the printed ones are used.
+    run.local_model["by_schema"] = {"Classification": [classified(run, first)], "InvestmentStatementSummary": [first, second],
+                                    "InvestmentLines": [part_entries(run, 2, fx.STUB_BROK), part_entries(run, 3, fractions)]}
+    run.before = len(run.local_model["requests"])
+    run.extract(home="KWD")
+    holdings = part_of(run, 1)[0]["normalized"]["holdings"]
+    assert [(holding["quantity"], holding["price_minor"], holding["value_minor"]) for holding in holdings] == [("0.125", 1005, 126), ("0.375", 1005, 377), ("0.625", 1005, 628)]
+    assert part_of(run, 1)[0]["normalized"]["cross_checks"] == 5  # C1 3 + C2 1 + the household's 11.31 match.
 
 
 # --- SC-180 (b): an engine failure reads every part like a scan and the file is not split ------------------------------------------------------------------
