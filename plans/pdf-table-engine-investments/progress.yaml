@@ -183,3 +183,12 @@ final_verification:
   history: >-
     First run at ef387a6 (exit 1, 55 failed, 6607 passed, 20 errors): one new failure, test_statement_accounts sc07, fixed by R-B3. A rerun
     was stopped at the human's request to pull their branch first; this run is on the merged tree. Logs: ~/.cache/hm-investments/.
+validate_feature:
+  status: skipped
+  reason: >-
+    The preflight ~/.agent-harness/environment.py does not exist (as for pdf-table-engine-receipts). Offered skipping with the full suite and
+    browser tests as end-to-end evidence; the human replied "run code review" (2026-12-03).
+review_code:
+  risk: HIGH  # risk-gate --base 3530935: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
+  route: codex/gpt-6.1-sol via t3, effort high, explorer x2, independence model-family
+  implementer_families: [anthropic]
