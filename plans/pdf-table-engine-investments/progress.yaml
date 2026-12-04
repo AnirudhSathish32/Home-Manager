@@ -235,3 +235,12 @@ review_code:
     scope: c7829f8..f66d83a (SL-11)
     verdict: APPROVE; CR2-1 RESOLVED, CR1-4 RESOLVED; no new findings
   status: closed  # no BLOCKER/MAJOR left after 3 rounds; Codex budget 3 of 7 used
+post_review_verification:
+  status: done
+  head: c7db832
+  date: 2026-12-04
+  full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6763 passed, 265 skipped, 1 deselected, 20 errors in 1h10m"
+  compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
+  browser: "RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2, receipt engine, bill engine browser -> exit 0, 25 passed"
+  logs: ~/.cache/hm-investments/post-review-full.log, post-review-browser.log
+acceptance: pending  # the human's
