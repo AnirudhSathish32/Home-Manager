@@ -59,7 +59,7 @@ bump with every other part done. The plan's line 3 then takes the new bundle has
 | Tests reused | `tests/test_pdf.py` `make_pdf`, `pdf_store`; `tests/statement_account_fixtures.py` (`w_pages`, `w_rows`, `w_summary`, `s_pages`, `s_replies`, `d_pages`, `page`, `table_items`, `stub_row`); `tests/bill_engine_fixtures.py` `left`, `amounts_at`, `heading`; `tests/receipt_engine_fixtures.py` `online_items`; `tests/investment_engine_fixtures.py` `brok_pages`; `tests/paystub_engine_fixtures.py` `ps_pages`; `tests/model_server.py` `by_schema`; `tests/conftest.py` `local_model`, `assert_ledger_healthy`; `tests/receipt_engine_baseline.py` (the shape of a START_HEAD baseline script, `-I`, `sys.path` set-up); `tests/test_paystub_engine_browser.py` `served`, `:55` `test_sc71_…`; `tests/test_investment_engine_record.py` `anchoring` fixture `:312–322` (`getattr(native_values, "anchor_rows" / "anchor_summary")`) | New modules reuse them |
 | Tests edited (contract table) | `tests/test_layout_consumers.py::test_native_invoice_and_statement_copy_amount_not_unit_price_or_balance` `:66`, `::test_invoice_summary_and_holdings_keep_distinct_native_columns` `:517`, `::test_native_paystub_reaches_ledger_search_and_source_cells` `:102`; `tests/test_statement_rebuild.py::test_an_opening_balance_cited_from_the_tables_beginning_balance_row_is_its_balance_cell` `:935`, `::test_sc18_p8_a_rebuild_that_fails_in_read_falls_back_…`; `tests/test_table_engine_record.py::test_sc19_an_engine_fault_falls_back_…`; `tests/test_document_v2_browser.py::test_native_pdf_cells_highlight_transformed_words_and_keep_original_text` `:30` | Edited only as the contract states, in the slice named |
 | Tests edited (R-B1, pending) | The seven version pins above | SL-02, only after R-B1 is resolved |
-| Docs | `docs/documents.md` "PDFs" `:271` (the **Tables** paragraph `:306`); `docs/ui.md` component table row `sourceViewer` `:788` (under "Observability components" `:750`; the code's citation `docs/ui.md "Source viewer"` names this row, not a heading); `docs/ui.md` "Screen rules" `:8`; `docs/open-work.md` "PDF table engine" `:319` | SL-06 |
+| Docs | `docs/documents.md` "PDFs" `:271` (the **Tables** paragraph `:306`); `docs/ui.md` component table row `sourceViewer` `:788` (under "Observability components" `:750`; the code's citation `docs/ui.md "Source viewer"` names this row, not a heading); `docs/ui.md` "Screen rules" `:8`; `docs/open-work.md` "PDF table engine" `:319` | SL-07 |
 
 ## Architecture, contracts, data flow and decisions
 
@@ -144,6 +144,9 @@ function of the reading and the run's engine results.
     cell per column: a date column's cell from the row's date token whose box lies in the column's zone, an amount column's from
     `row.amounts[column.id]`, the text column's from the row's `word_ids` that are in no date or amount token; a cell's `word_ids` are
     its tokens' words, `line_id` the row's first evidence line; a column with nothing printed is a blank cell.
+  - **Ids.** Row `{table.id}-p{page}-row-{row.row}` (header `{table.id}-p{page}-head`); cell `{row id}-cell-{i}` by column index,
+    except that a body cell whose words are exactly one native cell takes that cell's id (as `PageMap.native_cell` does for the other
+    engines), so Find and `data-cell-id` agree with saved citations. Deterministic for one reading.
   - `roles[i]` is `date` / `description` for date / text columns, else `reading.roles[table.id][column.id]` (`in`, `out`, `signed`,
     `balance`, `other`). No guesses.
 - **How the statement tables leave `publish`.** The statement engine is read inside `ExtractionService.publish` (`rebuild`,
@@ -151,10 +154,14 @@ function of the reading and the run's engine results.
   dict); `record` passes a fresh `{}` and, after `publish` returns, sets `result["engine_tables"] = viewer.get("engine_tables", [])`.
   `publish` fills `viewer["engine_tables"] = statement_tables.viewer_tables(rebuild, evidence)` right after `statement_tables.read`
   succeeds with `rebuild.available`; on `REBUILD_FAILED`, an unavailable rebuild, or any return before the read, nothing is set, so the
-  result holds `[]`. Nothing goes into `normalized` or `publication` (SC-198 compares the normalized record field by field).
+  result holds `[]`. Nothing goes into `normalized` or `publication` (SC-198 compares the normalized record field by field). The engine
+  is read only when `publish` resolved a currency (`:5707`), so a statement with no currency shows the no-table message, as its record
+  has no engine rows either.
 - **Run.** After the transaction's outcomes, `result["engine_tables"]` is every reading's (`read`, P5 "Which part") and every
-  outcome result's (`record`, statements) `engine_tables`, deduplicated by `(id, page)` in reading order. `pay_tables` is set as today.
-  Both are in `result_json`; nothing else is stored. A per-segment result (`result["segments"]`) carries no copy.
+  outcome result's (`record`, statements) `engine_tables`. Entries with the same `(id, page)` (two parts of one file reading rows of one
+  table on one page) are merged into one: their rows in printed order (by the position of each row's `line_id` in the evidence lines),
+  header rows and guesses from the first. `pay_tables` is set as today. Both are in `result_json`; nothing else is stored. `run` pops
+  `engine_tables` from each outcome result before building `result["segments"]` (`:5996`), so a segment entry carries no copy.
 
 ### P6 The Tables tab (FR-207, OD-4)
 UI work: the slice loads **`ui-ux-pro-max`** (visual decisions; persisted system `design-system/home-manager/MASTER.md`) and
@@ -172,7 +179,8 @@ beside the record, money from the server). The change reuses existing components
   "Charge", `line_total` "Line total", `unit_price` "Unit price", `quantity` "Quantity", `price` "Price", `value` "Value",
   `cost_basis` "Cost basis", `gain` "Gain or loss", `in` "Money in", `out` "Money out", `signed` "Amount", `balance` "Balance", `date`
   "Date", `description` "Description" (wording may be refined by `ui-ux-pro-max`; the `data-role` value is always the role key, which
-  is what the contract asserts). A cell index with no label gets `data-role` and no `.sv-role` line, as today.
+  is what the contract asserts). Every header cell with a role gets `data-role`; one whose role has no label gets no `.sv-role` line
+  (today `data-role` is set only for a labelled pay role, `trace.js:415–416`; that gate goes).
 - **Empty tab (G7, tab level).** When the tab has no table to show: not read yet → today's message; an `embedded_text` page with no
   layout → today's Read-again message; a `vision_table_invalid` issue → today's message; else, when the reading has an `embedded_text`
   page with a layout → exactly `No table was read from the printed columns on this page. The extracted text is available in Text.`
@@ -237,9 +245,10 @@ fixture (or generator seed and index), field, baseline and new value:
   one call…"). **STOP**, unless the human pre-accepted G1-ext at plan approval; then these pass and are listed.
 - **(d) H6**: one of the two grid-row coverage notes gone from a statement page the engine didn't read. Pass when H6's default stands
   (listed in the handoff).
-- **(e) anything else** (a recorded value, row, direction, status, issue, guess, cross-check count, evidence quote or locator, a saved
+- **(e) anything else** on a file with no (c) difference (a recorded value, row, direction, status, issue, guess, cross-check count, evidence quote or locator, a saved
   layout hash, `PDF_VERSION`, the old reader's output, PDF import's "not a transactions table" entries, `pay_tables`): a defect in
-  SL-02 to fix, never a baseline edit.
+  SL-02 to fix, never a baseline edit. On a file that also has a (c) difference, any other difference is reported with it and STOPs
+  with it (the stubs may answer differently once the requests change); the worker never restores grid-sized chunking to remove it.
 The baseline is never regenerated. SL-03 runs the guard on every CH-5 / CH-6 item; SL-06 and the Final verification run it again.
 
 ### Decisions taken in this plan (contract gaps the contract leaves to the plan; none changes an expected value)

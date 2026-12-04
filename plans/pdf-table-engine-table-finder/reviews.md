@@ -20,3 +20,20 @@ cited, P7's allowlist matches a grep with its patterns, and the shims (G9 and `a
 
 Plan status after pass 1: revised; pass 2 checks P3 (H6 wording), P5, P10, the decisions table (G1-ext, G3), the slice table (SL-01 – SL-07)
 and the coverage matrix.
+
+## Pass 2
+Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (a new fresh context; route `via=subagent`, max_subs 0).
+Plan reviewed at b757008. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All six pass-1 findings verified fixed against the code.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | MINOR | "Per-segment result carries no copy" is false: `run` builds segments as `{**bound, **outcome[0]}` (`extraction.py:5996`) | Fixed (P5): `run` pops `engine_tables` from each outcome result before building segments |
+| 2 | MINOR | A (c) request change can make stubs answer differently, which P10 would file under (e) "defect in SL-02" | Fixed (P10): on a file with a (c) difference every other difference STOPs with it; never restore grid-sized chunking |
+| 3 | MINOR | Statement viewer row / cell ids undefined | Fixed (P5 "Ids"): `{table.id}-p{page}-row-{n}`, `…-cell-{i}`, a native cell's id when the words are exactly one native cell |
+| 4 | MINOR | Dedupe by `(id, page)` could drop a second part's rows | Fixed (P5 "Run"): entries with the same `(id, page)` are merged, rows in printed order |
+| 5 | MINOR | Docs row still said SL-06 | Fixed (SL-07) |
+| 6 | INFO | "`data-role` … as today" is wrong; today it is set only for labelled pay roles | Fixed (P6): the gate goes; every role gets `data-role` |
+| 7 | INFO | No statement viewer tables when `publish` has no currency (`:5707`) | Recorded (P5) |
+| 8 | INFO | Open human decisions stated correctly | No change |
+
+Loop exit: no BLOCKER/MAJOR remains after pass 2, so no pass 3 was run (plan-feature "Internal plan review loop" step 4).
