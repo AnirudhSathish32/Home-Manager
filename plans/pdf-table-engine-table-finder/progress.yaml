@@ -6,7 +6,7 @@ spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  #
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 141bbbe
 revised_at_head: 0c85bef
-start_head: bd625f3
+start_head: b6628f6  # bd625f3 + the progress-only commit recording it; src/tests identical
 baseline_failures: plans/pdf-table-engine-table-finder/baseline-failures.txt  # written by the orchestrator on START_HEAD before SL-01
 baseline_run:
   full_suite: >-
@@ -14,7 +14,10 @@ baseline_run:
     (git diff --stat 850f5f5 START_HEAD -- src tests evals scripts pyproject.toml is empty). The full suite at 850f5f5
     (pdf-table-engine-investments follow-up) gave exit 1, 54 failed, 6775 passed, 265 skipped, 20 errors; 67 failing ids, identical to
     plans/pdf-table-engine-investments/baseline-failures.txt, copied here.
-  browser: pending
+  browser: >-
+    RUN_BROWSER_TESTS=1 pytest test_document_v2_browser, test_paystub_engine_browser, test_bill_engine_browser,
+    test_receipt_engine_browser, test_investment_engine_browser, test_table_engine_browser on START_HEAD -> exit 0, 27 passed
+    (test_table_finder_browser does not exist yet). Log ~/.cache/hm-table-finder/baseline-browser.log
 open_route_backs: []
 resolved_route_backs:
   - id: R-B1
@@ -35,9 +38,19 @@ human_decisions:  # 2026-12-04, by the human via the orchestrator; details in pl
   H7: "done: docs/open-work.md committed at 0c85bef"
 slices:
   SL-01:
-    status: in_progress
+    status: done
+    start_head: b6628f6
+    end_head: 4a24378
+    commit: ee0be45
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-01-1
+    verification: >-
+      Orchestrator reruns: pytest tests/test_table_finder_record.py -k pcheck -> exit 0, 13 passed; git diff --quiet b6628f6 -- src
+      -> exit 0; tests/table_finder_baseline.py to /tmp -> exit 0, cmp with committed baseline.json identical. No protected files
+      changed; plan hash unchanged. G16: CF-LABEL cross_checks = 1. baseline.json 34.9 MB (committed as planned).
   SL-02:
-    status: todo
+    status: in_progress
   SL-03:
     status: todo
   SL-04:
