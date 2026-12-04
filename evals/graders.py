@@ -470,7 +470,7 @@ def investment_table_reader(documents, parts, failed=False):
         if isinstance(wanted, int):
             out["checkable"] += 1
             accrued = parts[number]["accrued"] if paired and parts[number]["accrued"] is not None else 0
-            out["checks_held"] += paired and complete and total + accrued == wanted
+            out["checks_held"] += paired and complete and total + sum(row[0] for row in mine) + accrued == wanted  # Extra placed rows (the engine's, no answer's) count too.
     ends = [answers.fields["ending_value_minor"].value if answers.fields["ending_value_minor"].state != "unchecked" else None for answers in documents]
     out["split_right"] = int(bool(out["files_split"]) and not failed and paired and all(end is None or end == part["ending"] for end, part in zip(ends, parts)))
     return out

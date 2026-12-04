@@ -29,7 +29,7 @@ from home_manager.core.jobs import Work
 from home_manager.core.money import MoneyError, to_minor
 from home_manager.documents import bill_split
 from home_manager.documents.charge_tables import DUE_NOW, account_holder_of
-from home_manager.documents.extraction import EXTRACTION_VERSION, cell_amount, line_amounts, paystub_columns
+from home_manager.documents.extraction import EXTRACTION_VERSION, cell_amount, item_currency, line_amounts, paystub_columns
 from home_manager.documents.layout_context import evidence_lines
 from home_manager.documents.paystub_split import stub_parts
 from home_manager.documents.pdf_reader import PDFResult, read_result
@@ -479,7 +479,11 @@ def investment_table_readers(case, statements, evidence):
     try:
         whole = investment_tables.read(evidence, currency)
         found = investment_tables.account_parts(whole, lines)
-        parts = [investment_part(investment_tables.for_lines(whole, investment_tables.part_line_ids(lines, part)), currency) for part in found.parts]
+        parts = []
+        for part in found.parts:  # Each part is judged by its own currency, as Record reads it (A4: one currency per account, CR1-4).
+            ids = investment_tables.part_line_ids(lines, part)
+            own = item_currency([line for line in lines if line.id in set(ids)], case.info.home_currency) or currency
+            parts.append(investment_part(investment_tables.for_lines(whole, ids, currency=own), own))
         return {"engine": investment_table_reader(statements, parts)}
     except Exception:  # An engine that raises placed nothing; that is a result, not a stop.
         return {"engine": investment_table_reader(statements, [], failed=True)}
@@ -510,6 +514,12 @@ def review_count(publication):
         return None
     statuses = [segment.get("review_status") for segment in publication["segments"]] if publication.get("segments") else [publication.get("review_status")]
     return sum(status not in ("verified", "rejected") for status in statuses)
+
+
+def files_in_review(publication):
+    """1 when any part of the run's file was sent to review, else 0: a file counts once, whatever number of parts the split made (FR-199). None when the run published nothing."""
+    count = review_count(publication)
+    return None if count is None else int(count > 0)
 
 
 def grade_case(case, answers, record, details):
@@ -600,7 +610,7 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
                 if readers:
                     readers["engine"]["to_review"] = review_count(extraction.get("publication"))
             if invested:
-                invested["engine"]["with_issues"] = review_count(extraction.get("publication"))
+                invested["engine"]["with_issues"] = files_in_review(extraction.get("publication"))
             if result.get("segments"):  # A pay stub or bill file is graded one at a time (grade_case); any other split document by its first part.
                 records = [(segment or {}).get("normalized") for segment in result["segments"]]
                 return "split", records if listed else records[0], details

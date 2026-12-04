@@ -5,7 +5,7 @@ no store, model, network, clock or randomness, it never opens the PDF, and it im
 primitives and the pay engine's helpers, none of which is changed, and `ACCOUNT_GROUP` / `GAP` from `bill_split` to read an account key's value.
 
 What it finds. A holding row starts at a visual line whose first run is text (the label) and that holds an amount token in a later run, with no date at its start
-(FR-178). A percentage, a date, a ticker, a CUSIP, a rate and a maturity date are never money; a number followed by `shares`, `sh` or `units` is label text; a
+(FR-178). A percentage, a date, a ticker, a CUSIP, a rate and a maturity date are never money; a number followed by `shares`, `sh` or `units` is a quantity in a number column and label text inside the label; a
 footnote mark joined to an amount (`1,423.94*`) is split from it and kept on the row (`marks`). Columns come from alignment alone, headings only label them
 (FR-179). A line under a row with no amount, a wrapped name or a CUSIP line, joins the row; a text-only line directly above a group of rows is a section
 title and the next `Total <title>` closes the section (FR-180). A line naming a summary amount is an anchor wherever it is printed (FR-181); the word lists
@@ -91,7 +91,7 @@ VALUE_HEADS = ("market value", "value", "current value", "ending value", "balanc
 COST_HEADS = ("cost basis", "cost", "total cost", "basis", "adjusted cost")
 GAIN_HEADS = ("gain/loss", "gain", "loss", "unrealized gain/loss")
 THIS_PERIOD_HEADS = ("this period", "current period", "this statement", "month", "quarter")
-SHARE_UNITS = frozenset({"shares", "share", "sh", "sh.", "units", "unit"})  # A number followed by one is a quantity: label text (FR-178).
+SHARE_UNITS = frozenset({"shares", "share", "sh", "sh.", "units", "unit"})  # A number followed by one is a quantity (in a number column) or label text (FR-178).
 SYMBOL = re.compile(r"[A-Z]{1,6}|[A-Z0-9]{9}")  # A ticker or a CUSIP.
 FOOTNOTE = re.compile(r"^(?P<amount>[-(]?\$?\d[\d,]*(?:\.\d+)?\)?)(?P<mark>\*+|†|‡|[a-e])$")
 BLOCK_KINDS = frozenset({"beginning_value", "flow", "change_in_value", "ending_value"})  # FR-184: consecutive anchors of these kinds form the summary block.
@@ -323,15 +323,21 @@ def split_marks(view, line, letters):
     return rebuilt(line, runs) if changed else line
 
 
-def merge_units(line):
-    """A number directly followed in its run by `shares`, `sh` or `units` is label text, never money (FR-178): one text token over both."""
+def merge_units(view, line):
+    """A number directly followed in its run by `shares`, `sh` or `units` is a quantity (FR-178). Inside the label's words it is label text, never money: one text token over both.
+    Starting its run, printed apart from the words before it (more than 0.6 of a font size) or followed only by numbers, it sits in a number column: one number token over
+    both words that quotes the number (the unit is the word that says it is a quantity, CR1-2)."""
     changed, runs = False, []
     for found in line.tokens:
         merged, index = [], 0
         while index < len(found):
             token, after = found[index], found[index + 1] if index + 1 < len(found) else None
             if token.kind in ("amount", "integer") and after is not None and after.kind == "text" and after.text.lower() in SHARE_UNITS:
-                merged.append(Token("text", [*token.word_ids, *after.word_ids], union((token.box, after.box)), f"{token.text} {after.text}"))
+                box = union((token.box, after.box))
+                before = found[index - 1] if index else None
+                cell = all(numeric(other) for other in found[index + 2:]) and (before is None or found[index + 2:] or token.box[0] - before.box[2] > view.size * 0.6)
+                merged.append(Token(token.kind, [*token.word_ids, *after.word_ids], box, token.text, token.value) if cell
+                              else Token("text", [*token.word_ids, *after.word_ids], box, f"{token.text} {after.text}"))
                 index += 2
                 changed = True
             else:
@@ -386,7 +392,7 @@ def split_apart(view, line):
 
 
 def prepared(view, line, letters):
-    return split_tails(split_apart(view, without_phones(merge_units(split_marks(view, line, letters)))))
+    return split_tails(split_apart(view, without_phones(merge_units(view, split_marks(view, line, letters)))))
 
 
 def lettered_marks(view, lines):

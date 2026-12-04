@@ -1513,6 +1513,24 @@ def investment_answers(rows, ending, state="correct"):
                    rows=[{"description": "X", "quantity": quantity, "value_minor": value} for quantity, value in rows], rows_state="correct", rows_complete=True)
 
 
+def test_cr1_5_the_investment_check_counts_every_placed_row_so_an_extra_placed_holding_breaks_it():
+    """CR1-5 (FR-199, C2): expected 100, placed 100 and an extra 200, ending 100: every holding is exact but the placed values add up to 300, so the check does not hold."""
+    from evals.graders import investment_table_reader
+
+    answers = investment_answers([("1", 100)], 100)
+    found = investment_table_reader([answers], [{"rows": [(100, "1", True), (200, None, False)], "accrued": None, "ending": 100, "unplaced": 0}])
+    assert (found["exact"], found["left_out"], found["checkable"], found["checks_held"]) == (1, 0, 1, 0)
+
+
+def test_cr1_6_a_split_file_in_review_counts_once_not_once_per_part():
+    """CR1-6 (FR-199): `with_issues` counts files; a two-account file with both parts in review contributes 1, one with none 0, a run that published nothing None."""
+    from evals.run import files_in_review
+
+    two = {"segments": [{"review_status": "needs_review"}, {"review_status": "needs_review"}]}
+    assert files_in_review(two) == 1 and files_in_review({"segments": [{"review_status": "verified"}, {"review_status": "needs_review"}]}) == 1
+    assert files_in_review({"segments": [{"review_status": "verified"}, {"review_status": "verified"}]}) == 0 and files_in_review(None) is None
+
+
 def test_the_investment_reader_counts_exact_holdings_checks_products_and_the_split_without_values():
     """FR-199: what the holding engine placed against the answers: exact holdings (a quantity where answered), left out, C2 checks, C1 products, files split and split right;
     a raising engine placed nothing; a file split into the wrong number of parts has no checks and no split right."""
