@@ -78,23 +78,139 @@ and link here for what isn't. When an item is built, remove it from this list an
   of rows that fail arithmetic).
 - **Tables from positions.** `spans` asks for no tables, so its table measures read "not produced". If `spans` wins,
   the reading spec adds tables built from positions, as the text-PDF engine does.
-- **Evaluate dedicated OCR models as the vision model** (GLM-OCR, PaddleOCR-VL and the like, against today's
-  gemma-3-12b). The eval suite's graders, cases and `--formats` reports are model-agnostic, but it can't run these
-  models yet ([evals](evals.md#reading-formats)):
-  - **One server for both models.** `evals/run.py` reads a single `[server] base_url` for a candidate's vision and
-    reasoning models. A dedicated OCR model may need vLLM or Ollama on another loopback port while the reasoning model
-    stays in LM Studio, so a candidate needs its own `vision_url`, as decision models have `decision_url`. The guard
-    already accepts any loopback port but the relay's, and residency falls back to the server loading models itself.
-  - **Every reading format sends the app's prompt and a JSON schema.** These models are trained on fixed task prompts
-    ("Text Recognition:") and answer in Markdown with HTML tables; they won't follow the v7 instructions (one printed
-    row per line, indent 0–2). They need their own reading format that sends the model's native prompt with no schema
-    and converts its answer into `{lines, tables}` in code, reporting indent as "not reported" like `v6-text`.
-  - **The layout stage isn't a chat model.** Published scores and region positions come from a two-stage pipeline
-    (PP-DocLayoutV3 finds regions, then the 0.9B model reads each). Through a chat endpoint only whole-page reading can
-    be measured; measuring the pipeline, and keeping its positions, needs a new kind of reader that calls the model's
-    own server or SDK.
-  - Start with whole-page reading beside `v7-lines` in `receipt_layout`, then the donated corpus; measure the layout
-    pipeline only if whole-page reading already beats today's reading.
+- **PaddleOCR-VL as the image reader** (planned after the PDF table engine's last phase, FR-44). PaddleOCR-VL-1.8
+  (released 2026-12-03, Apache-2.0) has two modes. Document parsing runs PP-DocLayoutV4 (34M parameters) to find regions
+  and their reading order, then the 0.9B model reads each region; on a receipt the layout stage returns regions, not rows
+  (the title, the header lines and the whole item block as one `table`). Text spotting runs the 0.9B model on the whole
+  page with the prompt `Spotting:` and no layout stage, and returns each piece of text with a four-point box (eight
+  `<|LOC_n|>` tokens, 0–1000 of the page, parsed by `paddlex` `post_process_for_spotting`). Spotting is the receipt
+  reader: its pieces and boxes are the shape `spans` already turns into rows. The point is measured positions: with them a photographed receipt could go through the item engine like a
+  text PDF, so its amounts come from code and the reasoning model only labels (kind, merchant, date, item names,
+  categories, tax codes, returns). Today photos give no positions and the reasoning model reads their amounts. Compare it
+  with a general vision model on the same runs (Qwen3.5-9B works in LM Studio today with no changes), and with TeleOCR
+  for phone photos. What it needs, in the order to build it:
+  - **Eval suite: models on any local server.**
+    - One `[server] base_url` per run (`evals/run.py` `load_config`): a candidate needs its own vision and reasoning URL
+      and provider, as decision models have `decision_url` and `decision_provider`. The guard already accepts any
+      loopback port but the relay's.
+    - `load_models` and the app's residency (`models/residency.py`) load and unload through LM Studio's own API only.
+      Another server falls back to "relying on JIT loading", so LM Studio's model stays on the GPU beside it, which skews
+      timings and fails cases as `memory`. Residency needs to unload LM Studio before calling another server.
+    - `run.json` identity reads quantization from LM Studio's `/api/v0/models` only (`model_client.model_identity`); other
+      servers record the ID alone.
+    - No way to turn thinking off per candidate: the app never sends `chat_template_kwargs` (`enable_thinking: false`),
+      which Qwen3.5 needs for reading on any server but LM Studio, where it is a manual setting.
+  - **Eval suite: diagnose and improve each reading stage.** The current suite measures synthetic reading formats and
+    end-to-end extraction, but each candidate runs the whole pipeline (`evals/run.py` `pipeline`), so a score change
+    alone cannot say whether the reader, format parser, shared representation, handoff or reasoning caused it. Build a
+    replayable evaluation around the existing production paths, including today's reader, before depending on a new
+    specialist. Do not treat an end-to-end error as proof of a particular cause.
+    - **Capture and replay.** Privately retain, per case and repeat, the raw reader answer, parsed output, shared
+      representation, exact handoff sent to reasoning, and final output needed for comparison. Record model and server
+      identity, sampling, preprocessing and coordinate transforms, and versions of the reader prompt, format parser,
+      representation, handoff and extraction. Replay a saved raw answer through parser and representation variants;
+      replay a fixed representation through handoff variants; and run reasoning candidates on the same saved handoff.
+      These comparisons must avoid another reader call and must report incompatible or missing artifacts as such.
+    - **Measure each boundary.** Use synthetic documents with known text and layout, plus raw-response fixtures with
+      known parses. Check parser fidelity to the reader's output separately from the reading's accuracy against the
+      source: missing or extra text, page and reading order, usable and correctly transformed boxes, split or merged
+      rows, indent, cells, columns and relationships where ground truth exists. Measure what the representation and
+      handoff preserve, omit or change, including traceable citations and input size. Mark unsupported or unchecked
+      features as such, not correct. Reuse the existing transcription, receipt layout and table-placement graders.
+    - **Connect the stages to outcomes.** For the same cases, compare final checked fields and rows, missing or extra
+      items, wrong-column and wrong money values, citation failures, review flags, processing failures and latency.
+      Include a known-good synthetic reading or representation to test whether errors persist without reader mistakes.
+      Show paired per-case changes and aggregate counts with denominators, document and photo-condition breakdowns,
+      regressions and repeats. Identify plausible stages for investigation and supporting evidence, not a definitive
+      root cause where several stages could explain the result. Keep held-out cases for checking generalization.
+    - **Privacy and lifecycle.** Synthetic fixtures and results may be inspected by an agent. Donated documents and
+      every content-bearing intermediate remain on the private corpus under its existing rules; only the allowlisted,
+      counts-only `summary.json` may be shared. Extend its allowlist and small-cell suppression for any new metrics.
+      Capture sensitive artifacts only through an explicit private-run option, and cover retention and donor withdrawal
+      for every new artifact. The user runs private corpus evaluations in their own terminal.
+  - **Eval suite: what running PaddleOCR spotting on the donated corpus needs.** The minimum, beyond the server items
+    above (a vision URL and provider per candidate, unloading LM Studio before calling another server, model identity).
+    Until the engines read photographed pages (below), such a run measures the reading and the reasoning model's amounts
+    taken from it, not amounts from code.
+    - **A `spotting` reading format** in `models/vision.py` (`FORMAT_READERS`, beside `spans`) with its own prompt
+      version. It sends the image and `Spotting:` with no `response_format`; doubles an image under 1500 px on both sides
+      and caps it at 2048×28×28 pixels, as `paddlex` `pre_process_for_spotting` does; keeps the `<|LOC_n|>` tokens in
+      the streamed text; turns each piece's eight tokens (0–1000 of the image, corners TL, TR, BR, BL) into a box; and
+      hands the pieces to `vision_layout.build_rows` as `spans` does, so rows, indent and positions come from the boxes.
+      No tables, as for `spans`. Every format today asks for JSON, so this is also the first reading sent without a
+      schema.
+    - **A reading format per candidate.** `--formats` runs every candidate in every format (`evals/run.py`
+      `format_variants`), so gemma would be asked to spot and PaddleOCR to follow the v7 prompt. A candidate needs its
+      own `reading_format` in `models.toml`; the report keeps comparing formats without ranking them.
+    - **Sampling per candidate.** PaddleOCR runs the model at temperature 0, the app at 0.1, and `[sampling]` applies to
+      the whole run.
+    - **The server setup in [evals](evals.md):** `llama-server` with `PaddlePaddle/PaddleOCR-VL-1.8-GGUF` and its
+      `mmproj`, an alias, `--ctx-size 16384`, on a loopback port, and the GGUF card's `mmproj` pixel-limit setting for
+      spotting where it applies.
+    - **The order to run it:** `receipt_layout` with the spotting candidate beside `v7-lines` and `spans` (usable boxes,
+      overlap with the drawn boxes, rows split or merged, money on its own row), then the synthetic documents suite, then
+      the donated corpus in your own terminal.
+  - **App: model servers other than LM Studio** (Ollama, vLLM). Streaming, `/v1/models` and the separate vision and
+    reasoning URLs already work. Missing:
+    - residency across servers, above; vLLM reserves about 90% of the GPU and serves one model per process, so it needs
+      a fixed memory share;
+    - Ollama's default context is a few thousand tokens and its OpenAI endpoint ignores the request's; the app can't set
+      `num_ctx`, so an image and an 8,192-token answer don't fit unless the server is configured for it;
+    - strict `json_schema` support to confirm per server (the schema-in-prompt fallback exists);
+    - vLLM needs Linux or WSL2, so on Windows it sits behind a forwarded loopback port;
+    - the GPU relay (`models/gpu_host.py`) also manages residency through LM Studio only.
+  - **App: a PaddleOCR reader.** `paddlepaddle` is not needed: `paddleocr` 3.8 does not depend on it, its
+    `engine="transformers"` runs both PP-DocLayoutV4 and the 0.9B model on PyTorch, and the layout model also ships as
+    official safetensors and ONNX. Two shapes:
+    - **Spotting (receipts):** PaddlePaddle's own GGUF (`PaddlePaddle/PaddleOCR-VL-1.8-GGUF`, BF16, 936 MB model and
+      882 MB `mmproj`) on `llama-server`, which runs natively on Windows and speaks OpenAI chat. The app sends the image
+      and `Spotting:` with no schema (pages under 1500 px on both sides doubled first, at most 2048×28×28 pixels, as
+      `paddlex` does) and parses the location tokens itself. This fits the model transport once a reading can be sent
+      without a JSON schema, plus the server and residency work above.
+    - **Document parsing (statements, pay stubs, multi-column pages):** the `paddleocr` pipeline as a separate local
+      service with its own client, following the `systemone` decision server (loopback only, `manage_loading=False`):
+      `paddlex --serve --pipeline PaddleOCR-VL-1.8` (`POST /layout-parsing`, one request at a time), or a small wrapper
+      around `PaddleOCRVL(engine="transformers")`. Its layout stage matters: with the 0.9B model fixed, the layout model
+      alone moves photographed pages (Real5-OmniDocBench) from 74.07 to 92.05 and skewed pages from 48.74 to 91.66
+      (arXiv 2606.23344). vLLM, SGLang and FastDeploy don't run on Windows (Docker or WSL only).
+    - Settings choose the reader as the vision model with its own URL and Test connection.
+  - **App: a photo reading in a shared document representation.** The goal is that a photographed
+    page produces the same layout a text PDF does (`documents/pdf_layout.py`: words with boxes, lines with ids and boxes,
+    page coordinates), so everything after the reading treats a photo like a text PDF. Not PaddleOCR's own output: line
+    ids carry citations, the source viewer, corrections held across re-reads, search, the decision model, donations and
+    the eval graders; PaddleOCR's formats differ by mode and version; and other specialists (dots.ocr, Chandra, GLM-OCR,
+    Qwen `bbox_2d`) answer in other shapes, which the evals can only compare in one form.
+    - **Format parsers and shared layout.** Parse each distinct raw output format into common text pieces and boxes:
+      spotting's location tokens, Qwen's `bbox_2d` spans (the `spans` format already does this), and later formats.
+      Models sharing a format share its parser; output already in the common format needs validation. `build_rows`
+      (`documents/vision_layout.py`) turns pieces into rows, indent and alignment, tilt included; the parser and
+      `build_rows` own what differs on a photo (tilt, boxes reported by a model instead of PDF geometry), never the
+      engines. Boxes are kept in the preserved image's coordinates through rotation and preview scaling.
+    - **Keep the raw answer** with the reading, so a better parser rebuilds the layout from a saved reading without
+      another vision call, as saved pipe-separated text is rebuilt today.
+    - **The reasoning handoff is a projection of the shared representation.** Start comparisons with today's
+      `{line_id, text, indent}` and available table cells; use the controlled eval above to decide what information the
+      reasoning model needs. Keep source coordinates and provenance in the representation for the viewer and engines,
+      even if the chosen handoff omits them.
+    - **A reading version and engine identity** per format parser, working with History and Read again, and feeding the
+      source viewer's image highlights.
+    - **The engines then read photographed pages** by accepting this layout where they now require
+      `page.method == "embedded_text"` with `native_page(page)` (`documents/extraction.py` 1512, 5885–5902,
+      6062–6115), not through a second path. They find columns from each amount's own position. Spotting reports text
+      instances, not words: it was trained on PP-OCRv5 detection labels, which box a run of text and break where the
+      print has a gap, so an item and the price at the right edge are separate pieces while the words of "Bottled
+      Water" are one. That gives each amount its own box, as the engines' runs need; measure it in `receipt_layout`
+      before relying on it. When the engine finds no table on a photo, the reading falls back to the model's amounts, as
+      today.
+  - **A small local reasoning model, and the relay.** With amounts from the engine, receipts may need only a 2–4B
+    reasoning model, which with the 0.9B reader could run on a member's own computer instead of through the relay.
+    Testable before any of the above: text-PDF receipts already take amounts from the engine and labels from the model,
+    so run their documents-suite cases (`evals/receipt_pdf_layouts.py`) and `receipt_kinds` and `receipt_tax_codes` with
+    Qwen3.5-2B and 4B against gpt-oss-20b. Still open: the assistant, web lookups and other agents use the same reasoning
+    model and would be weaker on a small one, so this needs a model per task; and a local reader means installing
+    `llama-server` and the model on each member's computer. Spotting on a CPU through PyTorch in full precision is too
+    slow to use (an 8-vCPU VM with no GPU produced about one token every 6 seconds, so tens of minutes per receipt); CPU-only
+    reading means the GGUF on `llama-server`, which is unmeasured, and otherwise a GPU or the relay.
 - **Evaluate the vision and reasoning models on real documents** (the donated corpus); accuracy has only been measured
   on synthetic data.
 - **Goal: the app works nothing out itself.** Ideally the app works nothing out itself: every value comes from the document
