@@ -69,9 +69,22 @@ slices:
         SC-190 step 6 asserted on confirmations (ETF/stock buys add no holdings row); SC-197 also ignores investment_events.created_at;
         variant (c) error names trades.0. Listed for review-code."
   SL-03:
-    status: in_progress
+    status: done
+    start_head: 4efa7cd
+    end_head: 2dc8edf
+    commit: 7612c9c
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-03-1
+    verification: >-
+      Orchestrator reruns: test_table_finder_unchanged.py -> exit 0, 12 passed (12m25s); the 8 unchanged files -> exit 0, 1969 passed,
+      120 skipped (20m27s). Log ~/.cache/hm-table-finder/sl03-verify.log. baseline.json untouched; plan hash unchanged.
+    differences: "(a) 1474; (b) evidence 0; (c) 18 on 9 generated statements (G1-ext accepted, listed in the handoff); (c') 0; (d) 0; (e)/(f)/(b) value-status 0 after fix; CH-6 0"
+    category_e_fix: >-
+      SL-02 dropped bank/card statement rows' empty cell_evidence; restored as {} (3 lines in extraction.py). Side effects outside the
+      oracle, for review-code: scanned statement rows now also get {}, and a text tax form no longer gets the key.
   SL-04:
-    status: todo
+    status: in_progress
   SL-05:
     status: todo
   SL-06:  # Find on a confirmation trade (G6)
