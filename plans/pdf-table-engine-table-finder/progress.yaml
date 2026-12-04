@@ -50,9 +50,26 @@ slices:
       -> exit 0; tests/table_finder_baseline.py to /tmp -> exit 0, cmp with committed baseline.json identical. No protected files
       changed; plan hash unchanged. G16: CF-LABEL cross_checks = 1. baseline.json 34.9 MB (committed as planned).
   SL-02:
-    status: in_progress
+    status: done
+    start_head: f735f23
+    end_head: 6565bb8
+    commit: fe6e10f
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-02-1
+    verification: >-
+      Orchestrator reruns: verification 1 -> exit 0, 29 passed; verification 2 (20 files) -> exit 0, 1339 passed in 20m44s
+      (log ~/.cache/hm-table-finder/sl02-verify2.log). Only planned src files, contract-listed tests and the seven R-B1 pins changed;
+      baseline.json and pdf_layout.py untouched; plan hash unchanged. G16 holds (CF-LABEL 1; CF-GRID 2 per SC-190 step 4).
+    orchestrator_decisions:
+      - "SC-191 step 4 (provenance of tax-form box 2a -> page 1, lines [row-3]) is not met by provenance.py (boxes are rows, it reads header fields).
+        Not caused by SL-02. Folded into SL-06, which already changes finance/provenance.py to answer from a saved locator; SL-06 asserts step 4
+        as the contract states. No spec or contract change."
+      - "Contract wording mismatches accepted with no expected value changed (handoff items 2-5): tax-form publication record_type is tax_form;
+        SC-190 step 6 asserted on confirmations (ETF/stock buys add no holdings row); SC-197 also ignores investment_events.created_at;
+        variant (c) error names trades.0. Listed for review-code."
   SL-03:
-    status: todo
+    status: in_progress
   SL-04:
     status: todo
   SL-05:
