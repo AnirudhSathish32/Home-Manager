@@ -249,3 +249,15 @@ acceptance:
   at: 2026-12-04
   via: agent, on the human's instruction
   permission: "I want you to accept and push"
+follow_up_holding_key_digits:
+  status: done
+  asked_by: "the human, 2026-12-04: fix the pre-existing holding_key digit collision, skipping spec and plan if small"
+  commits: [5f2c178, 061b140, 2744ca0]  # handoffs b4f9f35, 804954d, 850f5f5; handoff plans/pdf-table-engine-investments/handoffs/fix-holding-key-digits.md
+  provider: claude
+  model: claude-sonnet-5-5
+  review: >-
+    Read-only general-purpose (claude-opus-5-5) review of parts 1-2: no blocker; findings fixed in part 3 (rate in a name not part of
+    identity, archived holdings skipped by the old-key fallback, docs overclaim), merged-holding correction caveat documented in open-work.
+  verification: >-
+    Orchestrator reruns: 427, 67 and 72 targeted tests passed after each part. Full suite at 850f5f5: exit 1, 54 failed, 6775 passed,
+    265 skipped, 20 errors in 1h23m; 67 failing ids, identical to baseline-failures.txt (0 new, 0 fixed).
