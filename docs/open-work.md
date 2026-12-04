@@ -180,6 +180,12 @@ and link here for what isn't. When an item is built, remove it from this list an
     ids carry citations, the source viewer, corrections held across re-reads, search, the decision model, donations and
     the eval graders; PaddleOCR's formats differ by mode and version; and other specialists (dots.ocr, Chandra, GLM-OCR,
     Qwen `bbox_2d`) answer in other shapes, which the evals can only compare in one form.
+    - **Complete the proposed path end to end.** Build the specialist reader and its format parser, convert its output
+      into the shared document representation, project that representation into a reasoning handoff, and connect the
+      representation to the viewer and layout-dependent engines. The existing vision reader, `spans` parser, row builder
+      and text-PDF layout are starting points, not the complete path for PaddleOCR or photographed pages. Develop and
+      evaluate these components alongside the replayable stage evaluations above; the eval changes alone do not create
+      the reader or integration.
     - **Format parsers and shared layout.** Parse each distinct raw output format into common text pieces and boxes:
       spotting's location tokens, Qwen's `bbox_2d` spans (the `spans` format already does this), and later formats.
       Models sharing a format share its parser; output already in the common format needs validation. `build_rows`
