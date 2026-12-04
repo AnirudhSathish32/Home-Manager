@@ -85,7 +85,6 @@ AVOIDED = (
     "Gain printed left of cost basis with no heading and no negative gain: the left column is taken as the cost (a guess); the generator prints cost then gain.",
     "More than six amount columns on one table (the columns would touch at ten point type): the generator drops the percentage, prior value and unit cost columns first.",
     "Sections on two pages, a balance-by-source table beside a funds table that prints no units or price on two pages, and continuation pages in files of several accounts.",
-    "Two holdings of one statement whose names differ only in digits (`SYNTH 2050 TARGET FUND`, `SYNTH 2040 TARGET FUND`) and have no ticker: `holding_key` (finance/investments.py) strips digits, so the two keys are one and the second value row replaces the first (a defect found by the generator, case 1 of seed 20261201 before the names were changed); the generator keeps one such name per statement.",
     "A summary block whose two column headings are less than 100 points apart (right edge to right edge): the headings print as one run and the this-period column is not told from the other (the left one is taken).",
     "A rate printed with more than two decimals (`3.875%`): Record rounds it with an issue, so bonds print two.",
     "A summary flow or change under 1,000 in a whole-number currency: it prints without a separator, so the engine reads it as an integer, not an amount, and drops it from the block (FR-184 C3 then says the summary doesn't add up).",

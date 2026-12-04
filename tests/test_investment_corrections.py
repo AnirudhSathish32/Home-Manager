@@ -276,6 +276,36 @@ def test_an_old_form_holding_that_the_next_reading_shows_as_two_funds_does_not_m
     assert result["held"] == [HELD.format(name="Target Date 2045 Fund")]
 
 
+def confirm(books, number, name, identifier=None, action="buy"):
+    """Publish a purchase confirmation of one fund, as the same account as `reading` (institution, last four, currency)."""
+    _, investments, docs = books
+    doc = docs[NAMES[number]]
+    trade = {"action": action, "name": name, "identifier": identifier, "instrument_class": "mutual_fund", "amount_minor": 100000, "quantity": "10"}
+    record = {"institution": "SYNTH BROKERAGE", "account_name": "Brokerage", "last_four": "1111", "currency": "USD", "trade_date": "2026-11-03", "issues": [], "trades": [trade]}
+    return investments.publish_confirmation(record, {"document_id": doc["id"], "blob_hash": doc["current_hash"], "run_id": f"confirm-{number}"})
+
+
+def test_a_confirmation_finds_a_holding_stored_under_its_old_name_key_and_moves_the_key(books):
+    store, investments, _ = books
+    account_id, fund = old_form_library(books)
+    assert confirm(books, 1, "Target Date 2045 Fund")["status"] == "published"
+    assert holdings_of(store, account_id) == {fund: ("name:TARGET DATE 2045 FUND", "Target Date 2045 Fund", None, "statement")}  # The same row, the new key.
+    assert rows(store, "SELECT holding_id FROM investment_events WHERE event_type='buy'") == [(fund,)]
+    [view] = [view for view in investments.get(account_id)["holdings"] if view["id"] == fund]
+    assert len(view["lots"]) == 1 and corrections(store, fund)  # Its lot and its correction are kept.
+
+
+def test_a_confirmation_of_a_fund_that_differs_in_digits_does_not_take_the_old_name_key_holding(books):
+    store, _, _ = books
+    account_id, fund = old_form_library(books)
+    assert confirm(books, 1, "Target Date 2050 Fund")["status"] == "published"
+    found = holdings_of(store, account_id)
+    assert len(found) == 2 and found[fund] == (OLD_2045, "Target Date 2045 Fund", None, "statement")  # The old holding is untouched.
+    [new] = [key for key in found if key != fund]
+    assert found[new] == ("name:TARGET DATE 2050 FUND", "Target Date 2050 Fund", None, "confirmation")
+    assert rows(store, "SELECT holding_id FROM investment_events WHERE event_type='buy'") == [(new,)]
+
+
 def test_merchant_normalize_name_still_strips_store_numbers():
     assert normalize_name("Synth Grocer #45 Inc") == "SYNTH GROCER"
     assert normalize_name("SYNTH GROCER 0123") == normalize_name("Synth Grocer 77") == "SYNTH GROCER"
