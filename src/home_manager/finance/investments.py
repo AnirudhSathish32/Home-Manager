@@ -125,6 +125,23 @@ def holding_key(holding):
     return f"id:{identifier}" if identifier else f"name:{holding_name(holding['name'])}"
 
 
+def find_holding(db, account_id, item):
+    """The id of the account's holding for a trade, event or import row, or None. Its key is `holding_key(item)`. A row with no identifier also finds the one
+    holding a library written before names kept their numbers stored under `name:` + `ledger.normalize_name` (`name:TARGET DATE FUND`) when that holding's own
+    name is the same by `holding_name`, and moves its key to the new form (same id, lots, values and corrections). Two or none such holdings, or a `manual:`
+    key, finds nothing: a statement reading moves the same way in `Investments.key_moves`."""
+    key = holding_key(item)
+    found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, key)).fetchone()
+    if found or key.startswith("id:"):
+        return found["id"] if found else None
+    old = [row["id"] for row in db.execute("SELECT id,name FROM holdings WHERE account_id=? AND holding_key=?", (account_id, f"name:{normalize_name(item['name'])}"))
+           if holding_name(row["name"]) == holding_name(item["name"])]
+    if len(old) != 1:
+        return None
+    db.execute("UPDATE holdings SET holding_key=?,updated_at=? WHERE id=?", (key, now(), old[0]))
+    return old[0]
+
+
 def add_months(day, months):
     """The same day some months later, or the month's last day when it has no such day (Aug 31 + 6 months is Feb 28)."""
     start = date.fromisoformat(day)
@@ -1274,15 +1291,14 @@ class Investments:
             return 0  # Decided on already: kept as the user left it.
         added = 0
         for event in record.get("activity") or []:
-            holding = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, holding_key(event))).fetchone() \
-                if event.get("identifier") else None
+            holding_id = find_holding(db, account_id, event) if event.get("identifier") else None
             if db.execute("SELECT 1 FROM investment_events WHERE account_id=? AND event_date=? AND event_type=? AND amount_minor=? "
                           "AND coalesce(contribution_source,'')=? AND review_status<>'rejected'",
                           (account_id, event["event_date"], event["event_type"], event["amount_minor"], event.get("contribution_source") or "")).fetchone():
                 continue
             db.execute("INSERT INTO investment_events(account_id,holding_id,event_date,event_type,contribution_source,amount_minor,quantity,document_id,"
                        "blob_hash,note,review_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'proposed',?)",
-                       (account_id, holding["id"] if holding else None, event["event_date"], event["event_type"], event.get("contribution_source"),
+                       (account_id, holding_id, event["event_date"], event["event_type"], event.get("contribution_source"),
                         event["amount_minor"], event.get("quantity"), source["document_id"], source["blob_hash"], event["name"][:200], now()))
             added += 1
         return added
@@ -1323,7 +1339,7 @@ class Investments:
         if trade["action"] == "deposit":
             return None
         key = holding_key(trade)
-        found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, key)).fetchone()
+        found_id = find_holding(db, account_id, trade)
         terms = {}
         if trade["action"] in ("buy", "reinvest") and trade["instrument_class"] in TERM_CLASSES:
             maturity = trade.get("maturity_date")
@@ -1331,16 +1347,16 @@ class Investments:
                 maturity = add_months(trade["issue_date"][:7] + "-01", IBOND_MONTHS)  # 30 years unless printed otherwise.
             terms = {"principal_minor": trade.get("principal_minor") or trade["amount_minor"], "rate_bp": trade.get("rate_bp"), "face_minor": trade.get("face_minor"),
                      "issue_date": trade.get("issue_date"), "maturity_date": maturity, "redeemable_date": trade.get("redeemable_date")}
-        if found is None:
+        if found_id is None:
             columns = {"account_id": account_id, "holding_key": key, "instrument_class": trade["instrument_class"], "name": trade["name"][:200],
                        "identifier": trade.get("identifier"), "source": "confirmation", "confirmation_id": confirmation_id,
                        **terms, "created_at": now(), "updated_at": now()}
             return db.execute(f"INSERT INTO holdings({','.join(columns)}) VALUES({','.join('?' * len(columns))})", tuple(columns.values())).lastrowid
         if terms:
             db.execute(f"UPDATE holdings SET {','.join(f'{column}=?' for column in terms)},confirmation_id=?,archived_at=NULL,updated_at=? WHERE id=?",
-                       (*terms.values(), confirmation_id, now(), found["id"]))
-            Investments.reapply_holding(db, found["id"])
-        return found["id"]
+                       (*terms.values(), confirmation_id, now(), found_id))
+            Investments.reapply_holding(db, found_id)
+        return found_id
 
     def confirmation_view(self, db, row, currency):
         row = dict(row)
@@ -1730,8 +1746,7 @@ class Investments:
             for row in rows:
                 trade = {"identifier": row["asset"], "name": row["asset"]}
                 key = holding_key(trade)
-                found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, key)).fetchone()
-                holding_id = found["id"] if found else db.execute(
+                holding_id = find_holding(db, account_id, trade) or db.execute(
                     "INSERT INTO holdings(account_id,instrument_class,name,identifier,holding_key,source,created_at,updated_at) VALUES(?,'crypto',?,?,?,'manual',?,?)",
                     (account_id, row["asset"], row["asset"], key, now(), now())).lastrowid
                 if db.execute("SELECT 1 FROM investment_events WHERE account_id=? AND holding_id=? AND event_date=? AND event_type=? AND amount_minor=? "

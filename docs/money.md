@@ -533,6 +533,11 @@ reading the document again.
     an old correction is held as above, so a correction is never applied to a holding it wasn't made on. A decided statement
     (confirmed or rejected) is never rewritten. A holding's value rows for a date are updated in place by a second reading, so
     their ids and creation times stay.
+  - **A confirmation or trade finds a holding stored under the old name key.** A purchase confirmation's trade (or an activity entry
+    or exchange import row) with no ticker or CUSIP that finds no holding under its key takes the one holding of the account stored
+    under the old form `name:` + `normalize_name(name)` whose own name is the same (numbers kept), and moves that holding's key to
+    the new form (`find_holding` in `finance/investments.py`): same id, lots, values and corrections. With none or two or more such
+    holdings, or a different name (`Target Date 2050 Fund` against a stored 2045), it makes its own holding. A `manual:` key is never moved.
 
 The redesigned document page corrects receipts, bills, pay stubs, statements and a statement's rows
 ([ui](ui.md#the-document-page)). Investment values wait for the Wealth screens. Three endpoints support it:
