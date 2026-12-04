@@ -6291,6 +6291,9 @@ class ExtractionService:
         if cell_references:
             for row, reference in zip(result["rows"], cell_references):
                 row["cell_evidence"] = reference
+        elif classification.document_type in ("bank_statement", "credit_card_statement"):
+            for row in result["rows"]:  # No printed cell stands behind a statement's row; the saved row keeps its (empty) `cell_evidence` as before (SC-198).
+                row["cell_evidence"] = {}
         if classification.document_type in TERM_KINDS:
             records = self.term_records(classification.document_type, reading["terms"], lines, home_currency, reading["term_notes"])
             # Proposals only: each waits in Review, and a payee with a bill already gets none.
