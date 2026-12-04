@@ -78,6 +78,23 @@ and link here for what isn't. When an item is built, remove it from this list an
   of rows that fail arithmetic).
 - **Tables from positions.** `spans` asks for no tables, so its table measures read "not produced". If `spans` wins,
   the reading spec adds tables built from positions, as the text-PDF engine does.
+- **Evaluate dedicated OCR models as the vision model** (GLM-OCR, PaddleOCR-VL and the like, against today's
+  gemma-3-12b). The eval suite's graders, cases and `--formats` reports are model-agnostic, but it can't run these
+  models yet ([evals](evals.md#reading-formats)):
+  - **One server for both models.** `evals/run.py` reads a single `[server] base_url` for a candidate's vision and
+    reasoning models. A dedicated OCR model may need vLLM or Ollama on another loopback port while the reasoning model
+    stays in LM Studio, so a candidate needs its own `vision_url`, as decision models have `decision_url`. The guard
+    already accepts any loopback port but the relay's, and residency falls back to the server loading models itself.
+  - **Every reading format sends the app's prompt and a JSON schema.** These models are trained on fixed task prompts
+    ("Text Recognition:") and answer in Markdown with HTML tables; they won't follow the v7 instructions (one printed
+    row per line, indent 0–2). They need their own reading format that sends the model's native prompt with no schema
+    and converts its answer into `{lines, tables}` in code, reporting indent as "not reported" like `v6-text`.
+  - **The layout stage isn't a chat model.** Published scores and region positions come from a two-stage pipeline
+    (PP-DocLayoutV3 finds regions, then the 0.9B model reads each). Through a chat endpoint only whole-page reading can
+    be measured; measuring the pipeline, and keeping its positions, needs a new kind of reader that calls the model's
+    own server or SDK.
+  - Start with whole-page reading beside `v7-lines` in `receipt_layout`, then the donated corpus; measure the layout
+    pipeline only if whole-page reading already beats today's reading.
 - **Evaluate the vision and reasoning models on real documents** (the donated corpus); accuracy has only been measured
   on synthetic data.
 - **Goal: the app works nothing out itself.** Ideally the app works nothing out itself: every value comes from the document
@@ -453,6 +470,10 @@ What is not built:
 - **Product recall checks** (CPSC/FDA): undecided.
 - **Returned items** ([household](household.md#returned-items)) are asked on the Inventory page only. They aren't in
   Review or its count yet.
+- **Web search providers:** make search extensible through provider adapters so the app can support different search
+  providers. Prioritize Exa first, and let users enter and manage their own Exa API key in Settings, with secure
+  credential storage. Apply this to existing item, warranty and tax-table lookups; future Ask web search can use the
+  same provider capability with appropriate privacy controls.
 - **Brave free-tier limits:** unconfirmed.
 
 ## Security
