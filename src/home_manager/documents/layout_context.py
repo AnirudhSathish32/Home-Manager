@@ -55,6 +55,19 @@ def evidence_tables(evidence):
     return result
 
 
+def context_tables(evidence):
+    """The tables a model or Record may be given: a page no engine reads keeps its vision tables, and a native page none.
+
+    A printed grid (`pdf_text`) is never one of them (docs/documents.md "PDFs": it is cited as a line, not read as a table).
+    """
+    result = []
+    for page in getattr(evidence, "pages", [evidence]):
+        if hasattr(page, "method") and native_page(page):
+            continue
+        result.extend(getattr(getattr(page, "vision_tables", None), "tables", []))
+    return result
+
+
 def citation_lines(evidence):
     """Both namespaces remain resolvable for older extraction runs and saved corrections."""
     return list({line.id: line for line in [*evidence.lines, *evidence_lines(evidence)]}.values())

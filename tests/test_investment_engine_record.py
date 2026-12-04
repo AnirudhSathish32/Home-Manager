@@ -881,7 +881,7 @@ def test_sc185_a_the_version_moved_and_extract_again_reads_a_v59_statement_with_
     with run.store.connection() as db:
         accounts, holdings = table_rows(db, "investment_accounts", ("updated_at",)), table_rows(db, "holdings", ("updated_at",))
     monkeypatch.undo()
-    assert extraction.EXTRACTION_VERSION != PREVIOUS and extraction.EXTRACTION_VERSION == "typed-extraction-v60-investment-engine"
+    assert extraction.EXTRACTION_VERSION != PREVIOUS and extraction.EXTRACTION_VERSION == "typed-extraction-v61-no-printed-grid"
     run.stub()
     run_id, created = run.extraction.enqueue(run.doc["id"], run.parse_id, ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning"))
     assert created and run_id != seed_run  # reused: False

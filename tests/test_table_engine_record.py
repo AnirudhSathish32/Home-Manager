@@ -808,9 +808,9 @@ def test_sc17_cc_both_tables_are_recorded_with_one_two_accounts_issue(env, local
 # --- SC-19: the engine fails (Record) -----------------------------------------------------------------------------------------------------------------
 
 def test_sc19_an_engine_fault_falls_back_to_the_models_rows_with_one_note_and_logs_no_document_text(env, local_model, monkeypatch, caplog):
-    """Step 1 of SC-19, on fixture S (WF's native table has unresolved columns, so the old path would leave every model row out): the engine's
-    entry points raise, the fallback is taken on every page, and the statement holds the stub's six rows, each amount from the native table cell it
-    cites, as `test_sc18_p8_a_rebuild_that_fails_in_read...` asserts."""
+    """Step 1 of SC-19, on fixture S (WF's native table has unresolved columns): the engine's entry points raise, the fallback is taken on every
+    page, and the statement holds the stub's six rows with the model's own amounts (no printed table decides one: FR-204, FR-206), as
+    `test_sc18_p8_a_rebuild_that_fails_in_read...` asserts."""
     def raising(*args, **options):
         raise RuntimeError("injected engine fault")
     recorded, _ = recorded_fixture(env, local_model, "S", sf.s_pages())  # Captured (and indexed) before the fault, so the one logged failure is Record's.
@@ -818,7 +818,7 @@ def test_sc19_an_engine_fault_falls_back_to_the_models_rows_with_one_note_and_lo
     monkeypatch.setattr(statement_tables, "read", raising)
     with caplog.at_level(logging.DEBUG):
         record_ = recorded.run(s_replies())
-    assert [amount for _, amount, _ in recorded.transactions()] == [36, 2, -38, 150000, -50000, 2]
+    assert [amount for _, amount, _ in recorded.transactions()] == [36, 38, -38, 150000, -50000, 38]
     assert record_["review_status"] == "needs_review"
     assert (record_["issues"] + recorded.notes()).count(REBUILD_FAILED) == 1
     assert env.sql("SELECT count(*) FROM financial_evidence_links WHERE locator_json LIKE '%\"rebuilt\": true%'")[0][0] == 0

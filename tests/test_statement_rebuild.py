@@ -845,8 +845,9 @@ def test_sc18_p8_a_rebuild_that_fails_in_read_falls_back_to_the_models_rows_on_e
     monkeypatch.setattr(statement_tables, "engine_pages", broken)
     record = recorded.run(s_replies())
     assert [issue for issue in record["issues"] if issue == REBUILD_FAILED] == [REBUILD_FAILED]
-    # As today: the model's six rows, each amount taken from the native table's cell it cites (the misread s2 and the extra row become 0.02).
-    assert [amount for _, amount, _ in recorded.transactions()] == [36, 2, -38, 150000, -50000, 2]
+    # The model's six rows, which `test_sc18_a_reading_without_layout_records_the_models_rows_as_today_with_the_note` records from the same stubs: no printed table decides an
+    # amount (FR-204, FR-206), so the misread s2 and the extra row keep the model's 0.38.
+    assert [amount for _, amount, _ in recorded.transactions()] == [36, 38, -38, 150000, -50000, 38]
     assert record["review_status"] == "needs_review"
 
 
@@ -946,5 +947,6 @@ def test_an_opening_balance_cited_from_the_tables_beginning_balance_row_is_its_b
         "closing_balance": Value(value="0.00", status="proposed", evidence=[{"line_id": closing.line_id, "quote": "Ending Balance"}])})
     notes = []
     fixed, references = anchor_summary(header, [table], notes)
+    # The printed grid decides nothing (FR-204): the model's `0.00` stands with its own evidence, and no cell is referenced.
     assert (fixed.opening_balance.status, fixed.opening_balance.value) == ("proposed", "0.00") and not notes
-    assert references["opening_balance"]["cell_id"] == opening.cells[3].id and references["closing_balance"]["cell_id"] == closing.cells[3].id
+    assert fixed == header and references == {}

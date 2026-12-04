@@ -56,7 +56,7 @@ from .dining_total import decide as decide_dining
 from .item_tables import CODE_DIGITS, COUNT_LINE, NEVER_MARKS, NOT_CODES, reference_line
 from .item_tables import POSITIONAL as ITEM_POSITIONAL
 from .item_tables import anchor_kind as item_anchor_kind
-from .layout_context import evidence_lines, evidence_tables, native_page, project_page
+from .layout_context import context_tables, evidence_lines, native_page, project_page
 from .paystub_split import stub_parts
 from .pdf_reader import read_result
 from .reasoning import EvidenceQuote, ReasoningConfig, require_transcription
@@ -65,7 +65,7 @@ from .table_engine import value_of
 
 log = logging.getLogger(__name__)
 
-EXTRACTION_VERSION = "typed-extraction-v60-investment-engine"
+EXTRACTION_VERSION = "typed-extraction-v61-no-printed-grid"
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "bill", "paystub", "employment_document", "investment_statement",
                   "investment_confirmation", "investment_tax_form", "loan_document", "insurance_document", "housing_document", "tax_document", "unknown")
 LINES_PER_CALL, BYTES_PER_CALL = 80, 24 * 1024
@@ -1016,10 +1016,6 @@ def chunks(lines, limit=LINES_PER_CALL):
         yield current
 
 
-def reported_tables(evidence):
-    return evidence_tables(evidence)
-
-
 def paystub_columns(table):
     """Resolve printed period roles independently; hours and rates are never pay. A table the pay engine read already has its roles, decided from
     its printed numbers (specs/pdf-table-engine-paystubs FR-57)."""
@@ -1071,8 +1067,7 @@ BALANCE_LINE = re.compile(r"\b(?:beginning|ending|opening|closing|new|previous|d
 
 def balance_taken(row, magnitude, line_text, currency):
     """True when a statement row read from one printed line took the last of two or more amounts after its date: on a
-    line that prints an amount and the running balance, that is the balance. A row from a native table cell isn't
-    asked: its column decides (native_values.anchor_rows)."""
+    line that prints an amount and the running balance, that is the balance."""
     cited = {cite.line_id for cite in row.evidence}
     if len(cited) != 1 or not currency:
         return False
@@ -1351,20 +1346,15 @@ def with_rows(table, rows):
 
 
 def pay_tables_of(tables, pay, part, line_ids):
-    """The tables of one part of a pay stub PDF: every printed table of the reader (`source == "pdf_text"`) is dropped on every page, the pay engine's
+    """The tables of one part of a pay stub PDF: no printed table of the reader reaches `tables` (`context_tables`), the pay engine's
     cells stand in for them, and the vision tables of scanned pages keep only the rows of the part's lines (docs/documents.md "Pay stub rows from
     the printed columns"; specs/pdf-table-engine-paystubs-cleanup FR-93)."""
     kept = []
-    for table in without_printed_tables(tables):
+    for table in tables:
         rows = [row for row in table.rows if row.line_id in line_ids]
         if rows:
             kept.append(table if len(rows) == len(table.rows) else with_rows(table, rows))
     return sorted([*kept, *part.adapted], key=lambda table: table_page(table) or 0)
-
-
-def without_printed_tables(tables):
-    """`tables` less the reader's printed tables of a text PDF (`pdf_text`): a pay stub's amounts never come from those (FR-93)."""
-    return [table for table in tables if getattr(table, "source", None) != "pdf_text"]
 
 
 def viewer_cell(cell):
@@ -2585,7 +2575,7 @@ def anchor_paystub(header, rows, tables, notes, source_lines=None, flat=(), extr
                 amount = cell_amount(cell) if cell else None
                 if amount is not None:
                     reference[name] = {"cell_id": cell.id, "line_id": cell.line_id, "quote": cell.quote}
-                    if getattr(table, "source", None) in ("pdf_text", "pay_engine"):
+                    if getattr(table, "source", None) == "pay_engine":
                         from .native_values import reference as native_reference
                         reference[name] = native_reference(cell)
                 row_label, heading = cell_labels(table, source, column) if amount is not None else (None, None)
@@ -5389,7 +5379,7 @@ class ExtractionService:
                 known = ("Employers that already have a folder: " + json.dumps(names, ensure_ascii=False) + ". If this document's employer is one "
                          "of them, even when printed differently (Google LLC for Google), give that exact name as the value, still citing where "
                          "the employer is printed. ")
-        if tables:
+        if summary_context:
             known += " Use reported_tables headings to identify each amount's column; cite its exact source line and cell text. "
         scope = "the whole document" if len(summary_lines) == len(lines) else "selected summary candidates from the document"
         forms, labels = (BILL_FORMS, BILL_KIND_LABELS) if kind == "bill" else (RECEIPT_FORMS, KIND_LABELS)
@@ -5503,7 +5493,7 @@ class ExtractionService:
         return header, rows, identity
 
     @staticmethod
-    def missed_rows(config, work, kind, lines, rows, references, header, tables, notes):
+    def missed_rows(config, work, kind, lines, rows, references, header, notes):
         """A statement's rows the first reading skipped (missed_statement_lines) are asked for once more, from those lines alone
         and with the printed period for the year. The rows found are checked like the others and placed in printed order
         (references, when there are any, stay parallel to rows). Lines still not accounted for are a note (review)."""
@@ -5522,18 +5512,13 @@ class ExtractionService:
             answer = None
         if answer is not None:
             found = answer.transactions
-            if tables:
-                from .native_values import anchor_rows
-                found, refs = anchor_rows(kind, found, tables, notes)
             position = {line.id: index for index, line in enumerate(lines)}
 
             def printed_at(row):
                 return min((position[cite.line_id] for cite in row.evidence if cite.line_id in position), default=len(lines))
-            for at, row in enumerate(found):
+            for row in found:
                 index = next((i for i, existing in enumerate(rows) if printed_at(existing) > printed_at(row)), len(rows))
                 rows.insert(index, row)
-                if tables:
-                    references.insert(index, refs[at])
         still = missed_statement_lines(lines, rows, header)
         if still:
             shown = "; ".join(f"\"{' '.join(line.text.split())[:80]}\"" for line in still[:3])
@@ -5871,7 +5856,7 @@ class ExtractionService:
             lines = [line for line in evidence_lines(evidence) if line.text.strip()]
             with work.attribute("extraction", run_id, EXTRACTION_VERSION, identity):
                 notes = []
-                tables = reported_tables(evidence)
+                tables = context_tables(evidence)
                 summary, context = table_summary(lines, tables, notes) if tables else (whole(lines, notes), None)
                 classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
                 pay = None
@@ -6092,7 +6077,7 @@ class ExtractionService:
                         else pay_layout_notes(evidence, SimpleNamespace(engine_pages=set(), line_pages=holding_pages), lines, holding_pages) if holdings_failed
                         else [issue.message for issue in evidence.issues if issue.code == "pdf_layout_review"])
         notes.extend(message for message in layout_notes if message not in notes)
-        tables = reported_tables(evidence)
+        tables = context_tables(evidence)
         part = None
         # The reader's printed tables are taken away, whether or not the engine found a charge or item table.
         suppressed = bill is BILL_FAILED or bill_part is not None or failed or item_part is not None or holdings_failed or holding_part is not None
@@ -6101,7 +6086,7 @@ class ExtractionService:
             tables = pay_tables_of(tables, engine, part, ids)
         elif pay is PAY_FAILED or suppressed:
             tables = (bill_tables_of(tables, bill_part, ids) if from_columns else items_tables_of(tables, item_part, ids) if from_items
-                      else holdings_tables_of(tables, holding_part, ids) if from_holdings else without_printed_tables(tables))
+                      else holdings_tables_of(tables, holding_part, ids) if from_holdings else tables)
         invoice_read = False  # The summary read as an invoice and the item engine's part took the lines (P7.1).
 
         def on_invoice():
@@ -6124,9 +6109,8 @@ class ExtractionService:
                      else [issue.message for issue in evidence.issues if issue.code == "pdf_layout_review"])
             notes[:] = [note for note in notes if note not in layout_notes or note in fresh]
             notes.extend(message for message in fresh if message not in notes)
-            printed = reported_tables(evidence)
-            tables = items_tables_of(printed, item_part, ids) if from_items else without_printed_tables(printed)
-            return tables
+            printed = context_tables(evidence)
+            return items_tables_of(printed, item_part, ids) if from_items else printed
 
         try:
             # FR-187: the ending value an engine-read statement records is the printed one, so the model's isn't checked against its citation, but only when `anchor_holdings`
@@ -6138,8 +6122,8 @@ class ExtractionService:
             bill_part = from_columns = None
             record_notes = [note for note in record_notes if note != BILL_FAILED_NOTE]
             notes.extend(issue.message for issue in evidence.issues if issue.code == "pdf_layout_review" and issue.message not in notes)
-            classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, reported_tables(evidence), requested_kind)
-            tables = reported_tables(evidence)
+            classification, header, rows, identity, kind = self.extract(config, work, lines, notes, classification, context_tables(evidence), requested_kind)
+            tables = context_tables(evidence)
         if holding_part is not None and classification.document_type == "investment_statement" and header is not None:
             # FR-183: of the tables that add up and have no quantity x price column, the one the model's holdings cite is the holdings (no guess); the choice is made again here.
             try:
@@ -6183,7 +6167,7 @@ class ExtractionService:
                     continue
                 for cite in field.evidence:
                     found = by_line.get(cite.line_id)
-                    if found and getattr(found[0], "source", None) in ("pdf_text", "pay_engine"):
+                    if found and getattr(found[0], "source", None) == "pay_engine":
                         columns = paystub_columns(found[0])
                         column = columns[1 if name.endswith("_ytd") else 0] if columns else None
                         if column is not None:
@@ -6207,19 +6191,6 @@ class ExtractionService:
                 holding_flags["household"] = len(investment_tables.household_matches(reading_holdings, holding_part.reading.keys[0].last_four, holding_part.summary.ending_value))
             record_notes += [note for note in holding_notes if note not in record_notes]
             guesses = holding_guesses
-        elif tables and header is not None and classification.document_type != "investment_statement":  # FR-190, OD-1: never the reader's printed grid for holdings.
-            from .native_values import anchor_rows, anchor_summary
-            header, summary_references = anchor_summary(header, tables, notes)
-            if rebuilt:  # The model's rows on a rebuilt page decide nothing (FR-20), so nothing is anchored or counted there.
-                found, cell_references = [], []
-                for row in rows:
-                    on_rebuilt = any(line_page(cite.line_id) in rebuilt for cite in row.evidence)
-                    anchored, references = ([row], [{}]) if on_rebuilt else anchor_rows(classification.document_type, [row], tables, notes)
-                    found += anchored
-                    cell_references += references
-                rows = found
-            else:
-                rows, cell_references = anchor_rows(classification.document_type, rows, tables, notes)
         if "ending_value" in trusted and header is not None:
             # The guarantee behind `trusted` (the printed ending value replaced the model's) can fail when the choice of table moved the holdings; the model's value then
             # gets today's check, and a failure is today's (FR-187, plan P5).
@@ -6229,31 +6200,9 @@ class ExtractionService:
                 raise ValueError(f"Extraction failed validation: ending_value: {unchecked[0]}. Nothing from this document was published.")
         asked = lines
         if rebuilt:
-            tables = [table for table in tables if getattr(table, "page", None) not in rebuilt]
             asked = [line for line in lines if line_page(line.id) not in rebuilt]
         if classification.document_type in ("bank_statement", "credit_card_statement") and header is not None:
-            rows, cell_references = self.missed_rows(config, work, classification.document_type, asked, rows, cell_references, header, tables, notes)
-        if header is not None:
-            # Every native body row must be accounted for, including summary rows.
-            # An omission cannot become an automatically accepted partial ledger.
-            cited = {cite.line_id for row in rows for cite in row.evidence}
-            cited.update(cite.line_id for name in type(header).model_fields for item in summary_parts(getattr(header, name)) for cite in item.evidence)
-            supplied = {line.id for line in lines}
-            native_ids = {row.line_id for table in tables if getattr(table, "source", None) == "pdf_text" for row in table.rows}
-            used = set()
-            for row in rows:
-                ids = {cite.line_id for cite in row.evidence} & native_ids
-                if used & ids:
-                    notes.append("Several extracted records cite the same native table row; check for duplicate records.")
-                    break
-                used.update(ids)
-            # A section label row ("Statutory", "Voluntary") prints no amount, and a pay stub's printed totals row (Total
-            # Deductions) is checked against its lines, not recorded; neither needs a record of its own.
-            omitted = [row.line_id for table in tables if getattr(table, "source", None) == "pdf_text"
-                       for row in table.rows if row.line_id in supplied and row.line_id not in cited and any(cell_amount(cell) for cell in row.cells)
-                       and not (classification.document_type == "paystub" and row.cells and TOTAL_LABEL.fullmatch(row.cells[0].quote.strip()))]
-            if omitted:
-                notes.append(f"{len(omitted)} native table row(s) were not accounted for in the extracted fields; review the source tables.")
+            rows, cell_references = self.missed_rows(config, work, classification.document_type, asked, rows, cell_references, header, notes)
         if classification.document_type == "receipt" and header is not None and rows and not from_items:
             # The item engine adds a printed row no line took (anchor_items); without it, an identical row the reading listed once is found here.
             rows, repeat_notes = repeated_rows(rows, lines, header)

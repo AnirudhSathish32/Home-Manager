@@ -327,7 +327,7 @@ def expect_groc(run, shares=True):
 def test_sc146_every_amount_is_its_printed_cell_although_the_model_was_wrong_everywhere(pdf_store, local_model):
     run, before = groc(pdf_store, local_model)
     expect_groc(run)
-    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v60-investment-engine" != V58
+    assert run.run["prompt_version"] == extraction.EXTRACTION_VERSION == "typed-extraction-v61-no-printed-grid" != V58
     assert run.guesses == []
     no_grid(run)
     planned_questions(run, "GroceryItems")

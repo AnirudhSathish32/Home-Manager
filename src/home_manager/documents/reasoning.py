@@ -12,7 +12,7 @@ from ..core.logs import log_failure
 from ..library.storage import now
 from ..models.model_client import request_completion, resolve_identity
 from ..models.vision import Sampling, VisionConfig
-from .layout_context import evidence_lines, evidence_tables
+from .layout_context import context_tables, evidence_lines
 from .pdf_reader import read_result
 from .receipt_schema import StrictModel
 
@@ -103,7 +103,7 @@ def interpret(config, result, work=None):
         from types import SimpleNamespace
 
         from .extraction import paystub_chunks, paystub_table_context
-        tables = evidence_tables(result)
+        tables = context_tables(result)
         chunks = list(paystub_chunks(evidence_lines(result), tables))
         if not chunks:
             raise ValueError("PDF contains no readable evidence.")

@@ -72,8 +72,9 @@ def test_native_invoice_and_statement_copy_amount_not_unit_price_or_balance(tmp_
                     line_kind="other", line_holder=None, evidence=[{"line_id": row.line_id, "quote": "Widgets"}])
     notes = []
     rows, refs = anchor_rows("bill", [item], evidence_tables(result), notes)
-    assert (rows[0].amount, rows[0].quantity, rows[0].unit_price) == ("25.00", "2", "12.50")
-    assert refs[0]["amount"]["cell_id"] == row.cells[3].id and not notes
+    # The printed grid decides nothing (FR-204): the values stand as the item gave them, with no reference and no note.
+    assert (rows[0].amount, rows[0].quantity, rows[0].unit_price) == ("12.50", "25", "2")
+    assert refs == [{}] and not notes
     other = tmp_path / "bank"; other.mkdir()
     result = native_result(other, [(40+c*130, 700-r*20, value) for r, row in enumerate([
         ["Description", "Debit", "Credit", "Balance"], ["Shop", "45.00", "", "955.00"], ["Deposit", "", "100.00", "1055.00"]])
@@ -83,8 +84,9 @@ def test_native_invoice_and_statement_copy_amount_not_unit_price_or_balance(tmp_
                                 amount=row.cells[3].quote, direction="credit", evidence=[{"line_id": row.line_id, "quote": row.cells[0].quote}])
                     for row in table.rows]
     rows, refs = anchor_rows("bank_statement", transactions, [table], [])
-    assert [(row.amount, row.direction) for row in rows] == [("45.00", "debit"), ("100.00", "credit")]
-    assert refs[0]["amount"]["word_ids"] == table.rows[0].cells[1].word_ids
+    # Given the same tables, nothing is taken from them: the model's amount (its Balance cell here) and direction stand.
+    assert [(row.amount, row.direction) for row in rows] == [("955.00", "credit"), ("1055.00", "credit")]
+    assert refs == [{}, {}]
 
 
 def test_mixed_chunks_never_use_classification_only_for_uncovered_lines(tmp_path):
@@ -146,8 +148,11 @@ def test_native_paystub_reaches_ledger_search_and_source_cells(pdf_store, local_
     with store.connection() as db:
         provenance = provenance_for(db, "income_record", record["id"], "net_pay")
     assert provenance["provenance"]["document"]["cells"][0]["quote"] == "1800.00"
-    for request in (local_model["requests"][0], local_model["requests"][1], local_model["requests"][-1]):
-        assert json.loads(request["messages"][1]["content"])["reported_tables"][0]["source"] == "pdf_text"
+    classification = json.loads(local_model["requests"][0]["messages"][1]["content"])
+    assert not any("-layout-table-" in str(table.get("table_id")) for table in classification.get("reported_tables") or []), classification  # C-no-grid: Classification carries no printed grid (FR-202).
+    for request in (local_model["requests"][1], local_model["requests"][-1]):  # The requests that hold the pay engine's table, labelled `pdf_text` in the context.
+        tables = json.loads(request["messages"][1]["content"])["reported_tables"]
+        assert tables[0]["source"] == "pdf_text" and not any("-layout-table-" in table["table_id"] for table in tables)
     with store.connection() as db:
         index_run(db, parse_id)
     found = search(store, "Regular pay")
@@ -523,7 +528,7 @@ def test_invoice_summary_and_holdings_keep_distinct_native_columns(tmp_path):
     from home_manager.documents.extraction import Value
     wrong = Value(value="20.00", status="proposed", evidence=[{"line_id": table.rows[0].line_id, "quote": "20.00"}])
     fixed, refs = anchor_summary(header.model_copy(update={"invoice_total": wrong}), [table], [])
-    assert fixed.invoice_total.value == "100.00" and refs["invoice_total"]["cell_id"] == table.rows[0].cells[1].id
+    assert fixed.invoice_total.value == "20.00" and refs == {}  # The model's value stands: no column of the printed grid decides it (FR-204).
     folder = tmp_path / "holdings"; folder.mkdir()
     result = native_result(folder, [(40+c*140, 700-r*20, value) for r, row in enumerate([
         ["Holding", "Quantity", "Price", "Market value"], ["ABC Fund", "10", "25.00", "250.00"],
@@ -533,8 +538,8 @@ def test_invoice_summary_and_holdings_keep_distinct_native_columns(tmp_path):
                           activity_type=None, contribution_source=None, date=None, quantity="250.00", price="10", amount="25.00",
                           cost_basis=None, rate=None, maturity_date=None,
                           evidence=[{"line_id": table.rows[0].line_id, "quote": "ABC Fund"}])
-    rows, _ = anchor_rows("investment_statement", [item], [table], [])
-    assert (rows[0].quantity, rows[0].price, rows[0].amount) == ("10", "25.00", "250.00")
+    rows, refs = anchor_rows("investment_statement", [item], [table], [])
+    assert (rows[0].quantity, rows[0].price, rows[0].amount) == ("250.00", "10", "25.00") and refs == [{}]  # As the item gave them.
 
 
 def test_paystub_total_cannot_become_an_earning_line(tmp_path):

@@ -1,6 +1,6 @@
 """Record without the printed grid (specs/pdf-table-engine-table-finder/test-contract.md), Record side.
 
-This file holds SL-01's checks, the P-checks (`pcheck_*`): each new synthetic fixture has the shape the contract intends when the real reader reads it (the
+This file holds SL-01's checks, the P-checks (`pcheck_*`), and SL-02's Record scenarios (SC-190 – SC-193, SC-197 and the failure variants): each new synthetic fixture has the shape the contract intends when the real reader reads it (the
 reader is unchanged by this feature, FR-208, so a P-check that passes on the baseline commit passes after it), the lines its stubs cite are the stated
 `{table.id}-row-{n}` lines or plain lines, and the committed characterization baseline holds the contract's premises (CH-1 – CH-4, CH-7; G16). Later slices add
 SC-190 – SC-197 and the API steps of SC-194 and SC-195 here.
@@ -9,6 +9,8 @@ Expected values are the contract's, written out by hand in tests/table_finder_fi
 problem (move the fixture's geometry), never a reason to change an expected value.
 """
 
+from datetime import date
+import hashlib
 import json
 from pathlib import Path
 
@@ -17,8 +19,17 @@ import pytest
 import pdf_import_fixtures as fx
 import statement_account_fixtures as sf
 import table_finder_fixtures as tff
+from conftest import assert_ledger_healthy
+from home_manager.core.jobs import Work
+from home_manager.documents import extraction, native_values
+from home_manager.documents.extraction import ExtractionService
 from home_manager.documents.layout_context import native_page
+from home_manager.documents.reasoning import ReasoningConfig
+from home_manager.finance import statement_tables
+from home_manager.finance.investments import Investments
+from test_pdf import pdf_store  # noqa: F401
 from test_pdf_imports import no_network  # noqa: F401  C-net: autouse, nothing here connects to a non-loopback address.
+from test_statement_rebuild import stored
 
 BASELINE = Path(__file__).resolve().parent / "table_finder_data" / "baseline.json"
 
@@ -183,3 +194,359 @@ def test_pcheck_the_committed_baseline_records_the_contracts_premises():
     cells = [cell for link in baseline["ch5"]["named"]["S"]["evidence_links"] if link["record_type"] == "transaction" for cell in link["locator"]["cell_ids"]]
     assert cells and all(cell.startswith("page-1-layout-table-1-row-") for cell in cells)  # CH-7: S's transaction locators name grid cells.
     assert set(baseline["ch7"]) == {"S", "RC-ONLINE"} and all(words for entry in baseline["ch7"].values() for words in entry["ids"].values())
+
+
+# === Record: no printed grid reaches a model or decides a value (SL-02) ====================================================================================
+
+OLD_VERSION = "typed-extraction-v60-investment-engine"
+ANCHOR_NOTES = ("has no unambiguous native source column; check the row.", "has no unambiguous native source cell; check its column.",
+                "A statement amount has no debit/credit column; check its direction.", "A row cites several native table rows; its column associations need review.",
+                "A table row with an unresolved required amount was left out of the ledger; review the source.",
+                "Several extracted records cite the same native table row", "native table row(s) were not accounted for")
+
+
+class Filed:
+    """One fixture captured and read by the real reader (its P-check done), ready to Extract with a stub; every run's requests and result are kept."""
+
+    def __init__(self, pdf_store, local_model, name, pages=None):
+        self.name, self.model, self.store = name, local_model, pdf_store[1]
+        self.recorded, self.reading = stored(pdf_store, local_model, pages or tff.FIXTURES[name]())
+        tff.PCHECKS[name](self.reading)
+        self.service, self.doc, self.parse_id, self.lines = self.recorded.service, self.recorded.doc, self.recorded.parse_id, self.recorded.lines
+        self.runs, self.spied = [], []
+        self.files = self.snapshot()
+
+    def snapshot(self):
+        """C-docs: the sha256 of every original and every file of every reading folder."""
+        root = self.store.library.inbox.parents[1]
+        return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+                for folder in ("Library", "extracted", "originals") for path in sorted((root / folder).rglob("*")) if path.is_file()}
+
+    def extract(self, replies=None, force=False, **stubs):
+        """Extract with `replies` (a function of the reading's lines, or the dict `by_schema` takes): (the run, the requests it made)."""
+        replies = replies or self.stub
+        self.model["by_schema"] = replies(self.lines) if callable(replies) else replies
+        before = len(self.model["requests"])
+        config = ReasoningConfig(base_url=self.model["config"].base_url, model="synthetic-reasoning")
+        service = ExtractionService(self.store, self.service)
+        run_id, _ = service.enqueue(self.doc["id"], self.parse_id, config, force=force, home_currency="USD")
+        service.run(run_id, Work.detached())
+        run, requests = service.get(run_id), self.model["requests"][before:]
+        self.runs.append((run, requests))
+        return run, requests
+
+    @property
+    def stub(self):
+        return {"CF-GRID": tff.stub_cf_grid, "CF-LABEL": tff.stub_cf_label, "TX-1099": tff.stub_tx, "LN-GRID": tff.stub_ln, "ST-FAULT": tff.stub_w}[self.name]
+
+    def succeeded(self, *args, **options):
+        run, requests = self.extract(*args, **options)
+        assert run["status"] == "succeeded", run["error"]
+        return run, requests
+
+    def check_untouched(self):
+        assert self.snapshot() == self.files  # C-docs: no saved reading is rewritten (FR-208).
+        assert_ledger_healthy(self.store)  # C-ledger
+
+
+@pytest.fixture
+def spies(monkeypatch):
+    """C-no-anchor's spies: the tables each call of `anchor_rows` / `anchor_summary` receives (none is expected to be called at all)."""
+    received = []
+    for name in ("anchor_rows", "anchor_summary"):
+        original = getattr(native_values, name)
+
+        def spy(*args, _original=original, **options):
+            received.extend(args[1] if _original.__name__ == "anchor_summary" else args[2])
+            return _original(*args, **options)
+        monkeypatch.setattr(native_values, name, spy)
+    return received
+
+
+def requests_of(requests):
+    return [(request["response_format"]["json_schema"]["name"], json.loads(request["messages"][1]["content"]), json.dumps(request["messages"])) for request in requests]
+
+
+def assert_no_grid(requests, new_fixture=True):
+    """C-no-grid: no request (Classification included) carries a `-layout-table-` table; on a fixture with no engine or vision table, no `reported_tables` and no headings sentence."""
+    assert requests
+    for schema, content, whole in requests_of(requests):
+        assert not [table for table in content.get("reported_tables") or [] if tff.GRID_MARK in str(table.get("table_id"))], schema
+        if new_fixture:
+            assert not content.get("reported_tables") and tff.HEADINGS_SENTENCE not in whole, schema
+
+
+def assert_no_anchor(run, spies):
+    """C-no-anchor: nothing anchored on a printed table, and no anchoring note anywhere in the run's result."""
+    assert not [table for table in spies if getattr(table, "source", None) == "pdf_text" or tff.GRID_MARK in str(getattr(table, "id", ""))]
+    whole = json.dumps(run["result"])
+    assert not [note for note in ANCHOR_NOTES if note in whole], [note for note in ANCHOR_NOTES if note in whole]
+
+
+def assert_cited(run, filed):
+    """C-cited: every citation of the run's header and rows quotes text its line prints, and none carries a reference with `source: "pdf_text"` (anchoring's)."""
+    lines = dict(filed.lines)
+    for node in (run["result"]["header"], run["result"]["rows"]):
+        for line_id, quote in cited(json.loads(json.dumps(node, default=str))):
+            assert line_id in lines and " ".join(quote.replace(" | ", " ").split()) in " ".join(lines[line_id].replace(" | ", " ").split()), (line_id, quote)
+    assert '"source": "pdf_text"' not in json.dumps(run["result"])
+    assert not run["result"].get("cell_references") and not run["result"].get("summary_cell_evidence")
+
+
+def run_checks(filed, run, requests, spies, new_fixture=True):
+    assert_no_grid(requests, new_fixture)
+    assert_no_anchor(run, spies)
+    assert_cited(run, filed)
+    filed.check_untouched()
+
+
+def trades_of(run):
+    return [(t["action"], t["name"], t["identifier"], t["instrument_class"], t["quantity"], t["price_minor"], t["fees_minor"], t["amount_minor"])
+            for t in run["result"]["normalized"]["trades"]]
+
+
+# --- SC-190: a confirmation's trades read from their lines ---------------------------------------------------------------------------------------------
+
+def test_sc190_a_confirmations_grid_rows_are_read_from_their_lines_not_from_the_printed_grid(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "CF-GRID")
+    run, requests = filed.succeeded()
+    assert (run["publication"]["record_type"], run["publication"]["trades"], run["publication"]["review_status"]) == ("investment_confirmation", 2, "proposed")
+    normalized = run["result"]["normalized"]
+    assert trades_of(run) == tff.EXP_CF_GRID_TRADES and [t["locator"]["line_ids"] for t in normalized["trades"]] == [[line] for line in tff.EXP_CF_GRID_LINES]
+    assert normalized["cross_checks"] == tff.EXP_CF_CROSS_CHECKS  # 10 x 25000 + 495 = 250495; 20 x 12010 + 0 = 240200 (G16).
+    assert not [issue for issue in normalized["issues"] if issue.startswith(("Trade 1 (", "Trade 2 ("))]
+    assert "No trade or purchase was read from the confirmation." not in normalized["issues"]
+    run_checks(filed, run, requests, spies)
+    account = Investments(filed.store, date(2026, 11, 30)).get(run["publication"]["account_id"])
+    # An equity or fund buy has no term to value, so it adds no holding row today (the treasury confirmations' tests assert holdings); the confirmation holds both trades, proposed.
+    [confirmation] = account["confirmations"]
+    assert confirmation["review_status"] == "proposed" and [trade["amount"]["minor"] for trade in confirmation["trades"]] == [250495, 240200] and account["current"] is None
+
+
+def test_sc190_variant_b_the_labelled_confirmation_is_read_as_it_always_was(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "CF-LABEL")
+    run, requests = filed.succeeded()
+    assert run["publication"]["trades"] == 1 and run["publication"]["review_status"] == "proposed"
+    assert trades_of(run) == tff.EXP_CF_GRID_TRADES[:1] and run["result"]["normalized"]["cross_checks"] == 1
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))["ch1"]["CF-LABEL"]["result"]["normalized"]  # No grid, so nothing changes (CH-1).
+    assert {key: run["result"]["normalized"][key] for key in ("trades", "issues", "cross_checks")} == {key: baseline[key] for key in ("trades", "issues", "cross_checks")}
+    assert run["result"]["notes"] == json.loads(BASELINE.read_text(encoding="utf-8"))["ch1"]["CF-LABEL"]["result"]["notes"]
+    run_checks(filed, run, requests, spies)
+
+
+def test_sc190_variant_c_an_amount_not_printed_in_its_line_is_retried_then_fails_the_run_and_the_grids_cell_never_replaces_it(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "CF-GRID")
+    wrong = lambda lines: {**tff.stub_cf_grid(lines), "TradeLines": [tff.stub_cf_grid(lines, amount_1="2,540.95")["TradeLines"][0] for _ in range(8)]}
+    run, requests = filed.extract(wrong)
+    assert run["status"] == "failed" and "trades.0: the amount is not printed in its cited evidence" in run["error"]  # Trade 1's amount.
+    assert len([schema for schema, _, _ in requests_of(requests) if schema == "TradeLines"]) > 1  # Today's citation check retried.
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM investment_confirmations").fetchone()[0] == 0
+    assert_no_grid(requests)
+    assert not [table for table in spies if getattr(table, "source", None) == "pdf_text"]
+    filed.check_untouched()
+
+
+# --- SC-191: a consolidated 1099's boxes ---------------------------------------------------------------------------------------------------------------
+
+def test_sc191_a_box_cited_on_a_grid_row_with_no_amount_heading_is_recorded_and_a_repeated_box_counts_once(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "TX-1099")
+    run, requests = filed.succeeded()
+    assert (run["document_type"], run["publication"]["record_type"], run["publication"]["review_status"]) == ("investment_tax_form", "tax_form", "proposed")
+    normalized = run["result"]["normalized"]
+    assert normalized["tax_year"] == 2026
+    assert [(box["form"], box["box"], box["label"], box["amount_minor"]) for box in normalized["boxes"]] == tff.EXP_TX_BOXES
+    assert not [issue for issue in normalized["issues"] if "was not recorded" in issue]
+    run_checks(filed, run, requests, spies)
+    # Step 4's box 2a: its saved locator names the grid row's line (its quote the row's text). `GET /api/provenance/tax_form/{id}?field=2a` answers no line today: the
+    # route reads a header field of that name (finance/provenance.py `_extraction`), and a box is a row, not one; see the handoff (open issue).
+    [box] = [box for box in normalized["boxes"] if box["box"] == "2a"]
+    assert box["locator"]["line_ids"] == ["page-1-layout-table-1-row-3"] and box["locator"]["quotes"][0].startswith("Box 2a Total capital gain distr.")
+
+
+# --- SC-192: a statement page the engine didn't read ---------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def engine_fault(monkeypatch):
+    def raising(*args, **options):
+        raise RuntimeError("injected engine fault")
+    monkeypatch.setattr(statement_tables, "engine_pages", raising)
+    monkeypatch.setattr(statement_tables, "read", raising)
+
+
+def statement_of(filed, run):
+    with filed.store.connection() as db:
+        return [(row["posted_date"], row["amount_minor"], row["description_raw"]) for row in db.execute(
+            "SELECT posted_date,amount_minor,description_raw FROM transactions WHERE statement_id=? ORDER BY id", (run["publication"]["id"],))]
+
+
+def statement_record(filed, run):
+    from home_manager.finance.ledger import Ledger
+    return Ledger(filed.store).record("statement", run["publication"]["id"])
+
+
+@pytest.mark.parametrize("which, expected, reconciles", [("RIGHT", tff.EXP_W_RIGHT, True), ("BAL", tff.EXP_W_BAL, False), ("DIR", tff.EXP_W_DIR, False)])
+def test_sc192_a_statement_page_the_engine_didnt_read_keeps_the_models_rows_directions_and_amounts(pdf_store, local_model, engine_fault, spies, which, expected, reconciles):
+    filed = Filed(pdf_store, local_model, "ST-FAULT")
+    run, requests = filed.succeeded(lambda lines: tff.stub_w(lines, which))
+    assert statement_of(filed, run) == expected  # The model's amounts and directions stand: three transactions every time.
+    record = statement_record(filed, run)
+    issues = record["issues"]
+    assert (issues + (record.get("details") or {}).get("notes", [])).count(extraction.REBUILD_FAILED) == 1
+    arithmetic = [issue for issue in issues if issue.startswith("Statement arithmetic does not reconcile")]
+    assert bool(arithmetic) is (not reconciles) and record["review_status"] == "needs_review"  # The fallback's own issue also asks for review.
+    if which == "BAL":
+        assert "5,550.00 USD" in arithmetic[0]  # 1,000.00 - 200.00 + 2,300.00 + 2,450.00
+    if which == "DIR":
+        assert "2,150.00 USD" in arithmetic[0]  # 1,000.00 - 1,200.00 + 2,500.00 - 150.00
+    run_checks(filed, run, requests, spies, new_fixture=False)  # ST-FAULT's requests carry no printed grid; the engine failed, so they hold no engine table either.
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM financial_evidence_links WHERE locator_json LIKE '%\"rebuilt\": true%'").fetchone()[0] == 0
+
+
+def test_sc192_the_missed_row_pass_places_the_row_the_model_gave_with_its_own_amount(pdf_store, local_model, engine_fault, spies):
+    filed = Filed(pdf_store, local_model, "ST-FAULT")
+
+    def replies(lines):
+        stub = tff.stub_w(lines, "RIGHT")
+        third = stub["Transactions"][0]["transactions"][2]
+        stub["Transactions"] = [{"transactions": stub["Transactions"][0]["transactions"][:2]}, {"transactions": [{**third, "amount": "2,450.00", "evidence": third["evidence"]}]}]
+        return stub
+
+    run, requests = filed.succeeded(replies)
+    assert len([schema for schema, _, _ in requests_of(requests) if schema == "Transactions"]) == 2  # Premise: the missed-row pass asked once more.
+    assert statement_of(filed, run)[2][:2] == ("2026-08-20", 245000)  # The model's, printed in the line it cites.
+    assert_no_anchor(run, spies)
+    filed.check_untouched()
+
+
+# --- SC-193: a loan statement's header ----------------------------------------------------------------------------------------------------------------
+
+def test_sc193_a_loan_headers_values_are_the_models_cited_values_not_cells_of_the_grid(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "LN-GRID")
+    run, requests = filed.succeeded()
+    assert run["publication"]["review_status"] == "proposed"
+    normalized = run["result"]["normalized"]
+    assert {key: normalized[key] for key in tff.EXP_LN} == tff.EXP_LN
+    for name, quote in (("principal_balance", "280,831.20"), ("monthly_payment", "1,850.00")):  # The stub's citation stands: the y 668 row's line with the stub's quote, not a cell.
+        assert [(cite["line_id"], cite["quote"]) for cite in run["result"]["header"][name]["evidence"]] == [("page-1-layout-table-1-row-2", quote)]
+    assert "has no unambiguous native source cell" not in json.dumps(run["result"])
+    run_checks(filed, run, requests, spies)
+
+
+# --- SC-197: the version and existing records ---------------------------------------------------------------------------------------------------------
+
+def test_sc197_the_version_changed_a_reviewed_confirmation_is_kept_and_extract_again_is_stable(pdf_store, local_model, monkeypatch, tmp_path):
+    assert extraction.EXTRACTION_VERSION not in (OLD_VERSION, "") and extraction.EXTRACTION_VERSION == "typed-extraction-v61-no-printed-grid"
+    filed = Filed(pdf_store, local_model, "CF-GRID")
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", OLD_VERSION)  # The new code's reading under the old label (G14).
+        first, _ = filed.succeeded()
+    assert first["publication"]["status"] == "published"
+    again, requests = filed.succeeded(force=True)
+    assert again["publication"]["id"] == first["publication"]["id"] and again["publication"]["account_id"] == first["publication"]["account_id"]
+    assert trades_of(again) == tff.EXP_CF_GRID_TRADES
+    assert_no_grid(requests)
+
+    def rows():
+        with filed.store.connection() as db:
+            return {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
+                    for table in ("investment_confirmations", "investment_events", "holdings", "financial_evidence_links")}
+
+    def stable(tables):
+        return {name: [{key: value for key, value in row.items() if key not in ("created_at", "updated_at", "extraction_run_id", "run_id")} for row in found] for name, found in tables.items()}
+    after_first = rows()
+    assert len(after_first["investment_confirmations"]) == 1
+    second, second_requests = filed.succeeded(force=True)
+    assert stable(rows()) == stable(after_first)
+    assert (second["result"]["normalized"], second["result"]["notes"]) == (again["result"]["normalized"], again["result"]["notes"])
+    assert [(schema, json.dumps(content, sort_keys=True)) for schema, content, _ in requests_of(second_requests)] == \
+           [(schema, json.dumps(content, sort_keys=True)) for schema, content, _ in requests_of(requests)]  # FR-211: the same schemas, count and payloads.
+    assert_no_grid(second_requests)
+
+
+def test_sc197_a_verified_confirmation_read_by_the_previous_version_is_kept_as_reviewed(pdf_store, local_model, monkeypatch):
+    filed = Filed(pdf_store, local_model, "CF-LABEL")
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", OLD_VERSION)
+        first, _ = filed.succeeded()
+    Investments(filed.store, date(2026, 11, 30)).review_confirmation(first["publication"]["id"], "verified")
+
+    def rows():
+        with filed.store.connection() as db:
+            return {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] for table in ("investment_confirmations", "investment_events", "holdings")}
+    before = rows()
+    again, requests = filed.succeeded(force=True)
+    assert again["publication"]["status"] == "kept_reviewed" and rows() == before
+    assert_no_grid(requests)
+
+
+def test_sc197_no_migration_is_added():
+    names = sorted(path.name for path in (Path(__file__).resolve().parent.parent / "src" / "home_manager" / "library" / "migrations").glob("*") if path.is_file())
+    assert names and not [name for name in names if "table_finder" in name or "printed_grid" in name]
+
+
+# --- Failure, retry, duplicate and restart variants -----------------------------------------------------------------------------------------------------
+
+def test_retry_after_a_failed_run_publishes_nothing_then_extract_again_gives_sc190s_end_state(pdf_store, local_model, spies):
+    filed = Filed(pdf_store, local_model, "CF-GRID")
+    broken = lambda lines: {**tff.stub_cf_grid(lines), "TradeLines": []}  # The reply is missing: the model server falls back to its default answer, which is no trade list.
+    failed, _ = filed.extract(broken)
+    assert failed["status"] == "failed"
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM investment_confirmations").fetchone()[0] == 0
+    run, requests = filed.succeeded(force=True)
+    assert trades_of(run) == tff.EXP_CF_GRID_TRADES and run["publication"]["trades"] == 2
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM investment_confirmations").fetchone()[0] == 1
+    run_checks(filed, run, requests, spies)
+
+
+def test_duplicate_capture_of_cf_grid_is_one_file_and_one_confirmation(pdf_store, local_model, spies):
+    from conftest import inbox_scan
+    from test_pdf import make_pdf
+    filed = Filed(pdf_store, local_model, "CF-GRID")
+    run, requests = filed.succeeded()
+    make_pdf(pdf_store[0] / "copy.pdf", tff.cf_grid_pages())
+    assert filed.store.job(inbox_scan(filed.store))["counts"] == {"duplicate": 1, "unchanged": 1}  # The second copy has the same bytes: a duplicate link, as today.
+    again, _ = filed.succeeded(force=True)
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM blobs").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM investment_confirmations").fetchone()[0] == 1
+    assert again["publication"]["id"] == run["publication"]["id"]
+
+
+def test_restart_after_reading_and_before_publishing_ends_in_sc191s_state(pdf_store, local_model, monkeypatch, spies):
+    filed = Filed(pdf_store, local_model, "TX-1099")
+    filed.model["by_schema"] = tff.stub_tx(filed.lines)
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    service = ExtractionService(filed.store, filed.service)
+    run_id, _ = service.enqueue(filed.doc["id"], filed.parse_id, config, home_currency="USD")
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt  # The process stops: nothing catches it, so the run stays "running".
+    with monkeypatch.context() as patch:
+        patch.setattr(ExtractionService, "record", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            service.run(run_id, Work.detached())
+    assert service.get(run_id)["status"] == "running"
+    service.recover()  # On restart.
+    assert service.get(run_id)["status"] == "interrupted"
+    run, requests = filed.succeeded(force=True)
+    assert [(box["form"], box["box"], box["label"], box["amount_minor"]) for box in run["result"]["normalized"]["boxes"]] == tff.EXP_TX_BOXES
+    run_checks(filed, run, requests, spies)
+
+
+def test_recovery_after_an_engine_fault_the_next_extract_reads_the_page_with_the_engine(pdf_store, local_model, monkeypatch, spies):
+    filed = Filed(pdf_store, local_model, "ST-FAULT")
+    with monkeypatch.context() as patch:
+        def raising(*args, **options):
+            raise RuntimeError("injected engine fault")
+        patch.setattr(statement_tables, "engine_pages", raising)
+        patch.setattr(statement_tables, "read", raising)
+        faulted, _ = filed.succeeded(lambda lines: tff.stub_w(lines, "RIGHT"))
+    assert [issue for issue in statement_record(filed, faulted)["issues"]].count(extraction.REBUILD_FAILED) == 1
+    recovered, requests = filed.succeeded(lambda lines: tff.stub_w(lines, "RIGHT"), force=True)
+    assert statement_of(filed, recovered) == tff.EXP_W_RIGHT and extraction.REBUILD_FAILED not in statement_record(filed, recovered)["issues"]
+    with filed.store.connection() as db:
+        assert db.execute("SELECT count(*) FROM statements").fetchone()[0] == 1  # No duplicate statement.
+    assert_no_grid(requests, new_fixture=False)
