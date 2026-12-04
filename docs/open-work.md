@@ -346,7 +346,9 @@ What is not built:
   - **A holding two funds were already merged into stays as it was.** Before holding names kept their numbers, ticker-less
     `Target Date 2045 Fund` and `Target Date 2050 Fund` were one holding (`name:TARGET DATE FUND`). A later reading that lists both makes
     each its own holding and leaves the merged one unchanged (no rewrite of stored rows); archive it by hand
-    ([money](money.md#corrections)).
+    ([money](money.md#corrections)). A holding two funds were merged into may carry a value correction made on the other fund; if it later moves
+    to one fund's key and an older statement is extracted again, that correction can apply to the wrong fund. Archive merged holdings rather
+    than extracting old statements again.
 - **Bills (phase 4, `specs/pdf-table-engine-bills`): what is left.** A text-PDF bill's amounts come from the engine alone; the lines add
   up to the new charges (printed, or worked out), not the amount due as the phase 1 spec said
   ([documents](documents.md#bill-lines-from-the-printed-columns), [money](money.md#bills-and-their-lines)).

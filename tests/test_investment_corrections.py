@@ -11,7 +11,7 @@ import json
 import pytest
 
 from conftest import assert_ledger_healthy, documents_by_name, inbox_scan
-from home_manager.finance.investments import HoldingInput, Investments, LotInput, holding_key
+from home_manager.finance.investments import HoldingInput, Investments, LotInput, holding_key, holding_name
 from home_manager.finance.ledger import normalize_name
 from home_manager.library.storage import Store
 import investment_engine_fixtures as fx
@@ -304,6 +304,58 @@ def test_a_confirmation_of_a_fund_that_differs_in_digits_does_not_take_the_old_n
     [new] = [key for key in found if key != fund]
     assert found[new] == ("name:TARGET DATE 2050 FUND", "Target Date 2050 Fund", None, "confirmation")
     assert rows(store, "SELECT holding_id FROM investment_events WHERE event_type='buy'") == [(new,)]
+
+
+def test_a_confirmation_never_takes_or_revives_an_archived_old_name_key_holding(books):
+    store, _, _ = books
+    account_id, fund = old_form_library(books)
+    with store.connection() as db:
+        db.execute("UPDATE holdings SET archived_at='2026-11-01T00:00:00Z' WHERE id=?", (fund,))
+    assert confirm(books, 1, "Target Date 2045 Fund")["status"] == "published"
+    found = holdings_of(store, account_id)
+    assert len(found) == 2 and found[fund] == (OLD_2045, "Target Date 2045 Fund", None, "statement")  # Still under its old key.
+    assert rows(store, "SELECT archived_at FROM holdings WHERE id=?", fund) == [("2026-11-01T00:00:00Z",)]
+    [new] = [key for key in found if key != fund]
+    assert found[new][0] == "name:TARGET DATE 2045 FUND" and rows(store, "SELECT holding_id FROM investment_events WHERE event_type='buy'") == [(new,)]
+
+
+def test_a_rate_in_a_holdings_name_is_not_part_of_its_identity():
+    assert holding_name("Insured Deposit 4.10%") == holding_name("Insured Deposit 3.95%") == holding_name("Insured Deposit 4 %") == "INSURED DEPOSIT"
+    assert holding_name("Insured Deposit 4%") == holding_name("Insured Deposit .5%") == "INSURED DEPOSIT"
+    assert holding_name("Target Date 2045 Fund") != holding_name("Target Date 2050 Fund")
+    assert holding_name("Ally CD 4.10% due 2027-03-31") != holding_name("Ally CD 4.50% due 2028-03-31")
+    assert holding_name("Ally CD 4.10% due 2027-03-31") == holding_name("Ally CD 4.50% due 2027-03-31") == "ALLY CD DUE 2027 03 31"
+
+
+def test_a_cash_sweep_whose_printed_rate_changes_stays_one_holding(books):
+    store, _, _ = books
+    first = publish(books, 0, [holding("Insured Deposit 4.10%", None, 500000, instrument_class="cash")])
+    account_id = first["account_id"]
+    [(sweep, *_)] = holdings_of(store, account_id).items()
+    publish(books, 1, [holding("Insured Deposit 3.95%", None, 520000, instrument_class="cash")])
+    assert list(holdings_of(store, account_id)) == [sweep]  # One holding, the same id.
+    assert value_of(store, sweep) == 520000
+
+
+def test_funds_and_cds_that_differ_in_more_than_a_rate_stay_two_holdings(books):
+    store, _, _ = books
+    account_id = publish(books, 0, [holding("Target Date 2045 Fund", None, 700000, instrument_class="mutual_fund"),
+                                    holding("Target Date 2050 Fund", None, 450000, instrument_class="mutual_fund"),
+                                    holding("Ally CD 4.10% due 2027-03-31", None, 1000000, instrument_class="cd"),
+                                    holding("Ally CD 4.50% due 2028-03-31", None, 2000000, instrument_class="cd")])["account_id"]
+    assert len(holdings_of(store, account_id)) == 4
+
+
+def test_an_old_form_holding_whose_name_prints_a_rate_moves_when_the_rate_changes(books):
+    store, _, _ = books
+    account_id = publish(books, 0, [holding("Target Date 2045 Fund 4.10%", None, 700000, instrument_class="mutual_fund")])["account_id"]
+    [fund] = holdings_of(store, account_id)
+    with store.connection() as db:
+        db.execute("UPDATE holdings SET holding_key=? WHERE id=?", ("name:" + normalize_name("Target Date 2045 Fund 4.10%"), fund))
+    assert holdings_of(store, account_id)[fund][0] == OLD_2045
+    publish(books, 1, [holding("Target Date 2045 Fund 3.95%", None, 710000, instrument_class="mutual_fund")])
+    assert list(holdings_of(store, account_id)) == [fund] and holdings_of(store, account_id)[fund][0] == "name:TARGET DATE 2045 FUND"
+    assert value_of(store, fund) == 710000
 
 
 def test_merchant_normalize_name_still_strips_store_numbers():

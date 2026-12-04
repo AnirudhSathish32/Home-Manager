@@ -111,10 +111,14 @@ def share_text(part, whole):
     return f"{(Decimal(part) * 100 / whole).quantize(Decimal('0.1'), ROUND_HALF_EVEN)}" if whole else "0.0"
 
 
+PERCENT_IN_NAME = re.compile(r"(?<![\w.,])(?:\d+(?:[.,]\d+)*|\.\d+)\s*%")
+
+
 def holding_name(name):
     """A holding's name for matching: `ledger.normalize_name` (case, punctuation and legal suffixes removed) but with its numbers kept, so
-    `Target Date 2045 Fund` and `Target Date 2050 Fund` are two holdings. A merchant's store numbers are noise; a fund's are part of its name."""
-    text = unicodedata.normalize("NFKC", name or "").upper()
+    `Target Date 2045 Fund` and `Target Date 2050 Fund` are two holdings. A merchant's store numbers are noise; a fund's are part of its name.
+    A number followed by `%` is a rate (a sweep's `Insured Deposit 4.10%` becomes `3.95%` next month), not part of the name, so it is dropped."""
+    text = PERCENT_IN_NAME.sub(" ", unicodedata.normalize("NFKC", name or "").upper())
     return " ".join(LEGAL_SUFFIX.sub(" ", re.sub(r"[^\w\s&]", " ", text)).split())
 
 
@@ -128,13 +132,14 @@ def holding_key(holding):
 def find_holding(db, account_id, item):
     """The id of the account's holding for a trade, event or import row, or None. Its key is `holding_key(item)`. A row with no identifier also finds the one
     holding a library written before names kept their numbers stored under `name:` + `ledger.normalize_name` (`name:TARGET DATE FUND`) when that holding's own
-    name is the same by `holding_name`, and moves its key to the new form (same id, lots, values and corrections). Two or none such holdings, or a `manual:`
-    key, finds nothing: a statement reading moves the same way in `Investments.key_moves`."""
+    name is the same by `holding_name` and that is not archived, and moves its key to the new form (same id, lots, values and corrections). Two or none such
+    holdings, or a `manual:` key, finds nothing: a statement reading moves the same way in `Investments.key_moves`. Only a confirmation's trades reach the
+    fallback: activity entries and exchange-import rows always carry an identifier."""
     key = holding_key(item)
     found = db.execute("SELECT id FROM holdings WHERE account_id=? AND holding_key=?", (account_id, key)).fetchone()
     if found or key.startswith("id:"):
         return found["id"] if found else None
-    old = [row["id"] for row in db.execute("SELECT id,name FROM holdings WHERE account_id=? AND holding_key=?", (account_id, f"name:{normalize_name(item['name'])}"))
+    old = [row["id"] for row in db.execute("SELECT id,name FROM holdings WHERE account_id=? AND holding_key=? AND archived_at IS NULL", (account_id, f"name:{normalize_name(item['name'])}"))
            if holding_name(row["name"]) == holding_name(item["name"])]
     if len(old) != 1:
         return None
