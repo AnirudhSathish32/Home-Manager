@@ -188,6 +188,17 @@ validate_feature:
   reason: >-
     The preflight ~/.agent-harness/environment.py does not exist (as for pdf-table-engine-receipts). Offered skipping with the full suite and
     browser tests as end-to-end evidence; the human replied "run code review" (2026-12-03).
+fix_SL_10:
+  status: done
+  title: fixes for code review round 1 (CR1-1 - CR1-6)
+  provider: claude
+  model: claude-sonnet-5-5
+  start_head: ddcea99
+  end_head: 7dc9bf5  # code 9e94b38, handoff 7dc9bf5
+  verification: >-
+    Orchestrator rerun 2026-12-04: investment engine, record, corrections, generator and evals 735 passed; receipt, bill and table
+    engine 773 passed; plan hash 00461661 matches. One regression test per finding, each seen failing before its fix (CR1-6 fails on import).
+  notes: "A choose() failure re-reads from scratch, so model questions are asked twice on that path. Docs for FR-178/FR-191 may need a line (SL-09 text)."
 review_code:
   risk: HIGH  # risk-gate --base 3530935: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
   route: codex/gpt-6.1-sol via t3, effort high, explorer x2, independence model-family
