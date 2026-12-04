@@ -214,3 +214,10 @@ review_code:
       - {id: CR1-4, severity: MAJOR, where: "documents/extraction.py ~:6058; finance/investment_tables.py for_lines ~:560", what: "for_lines is called without the part's currency, so every account uses the file's currency for rounding ranges (A4: one currency per account)", disposition: "confirmed (call passes no currency); fix in SL-10, also in the eval reader"}
       - {id: CR1-5, severity: MINOR, where: "evals/graders.py ~:455", what: "eval C2 sums only matched rows; extra placed holdings still give checks_held", disposition: "confirmed; fix in SL-10"}
       - {id: CR1-6, severity: MINOR, where: "evals/run.py ~:603", what: "with_issues counts split parts, not files", disposition: "confirmed; fix in SL-10"}
+  round_2:
+    reviewer: codex/gpt-6.1-sol (effort high, no helpers, independence model-family)
+    head: b7750e8
+    scope: ddcea99..9e94b38 (SL-10) and round-1 dispositions
+    verdict: CR1-1, CR1-2, CR1-3, CR1-5, CR1-6 RESOLVED; CR1-4 PARTIALLY; 1 new MAJOR
+    findings:
+      - {id: CR2-1, severity: MAJOR, where: "documents/extraction.py ~:6078 (item_currency(lines, ...)); evals/run.py ~:485", what: "the first part's lines include the household preamble, so a second currency printed on the cover makes item_currency fall back to the home currency: a headless USD first account in a KWD-home file loses quantity and price (reviewer repro)", disposition: "confirmed (code read: item_currency scans every line of the part; falls back when more than one code); fix in SL-11"}
