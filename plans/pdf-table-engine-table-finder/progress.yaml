@@ -2,24 +2,38 @@
 feature: pdf-table-engine-table-finder
 plan_sha256: null  # set at plan approval
 session_plan_hash: null
-spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  # changes if R-B1 amends the contract
+spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  # unchanged: R-B1 resolved without a contract amendment
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 141bbbe
+revised_at_head: 0c85bef
 start_head: null
 baseline_failures: plans/pdf-table-engine-table-finder/baseline-failures.txt  # written by the orchestrator on START_HEAD before SL-01
 baseline_run: null
-open_route_backs:
+open_route_backs: []
+resolved_route_backs:
   - id: R-B1
     what: "The contract's edit table omits the seven EXTRACTION_VERSION pins FR-210 breaks (plan, Base)"
-    needs: "contract amendment + re-approval, or the human's written instruction; SL-02 STOPs at the version bump until then"
-resolved_route_backs: []
-human_decisions_pending: [R-B1, G1, G1-ext, G3, G4, G5, G6, H6, H7]
+    resolution: "Treat them as listed: SL-02 edits the version string or LIKE prefix only; no contract amendment"
+    decided: 2026-12-04
+    by: "the human (Anirudh Sathish) via the orchestrator"
+human_decisions_pending: []
+human_decisions:  # 2026-12-04, by the human via the orchestrator; details in plan.md "Decisions for the human at plan approval"
+  R-B1: "treat the seven version pins as listed"
+  G1: "no decision needed; plan's reading stands"
+  G1-ext: "accepted in advance: category (c) and (c') pass and are listed; (f) STOPs"
+  G3: "accepted in advance: header evidence/reference-only differences pass and are listed; value or status STOPs"
+  G4: "accepted (FR-206 / R3 as written)"
+  G5: "keep as written"
+  G6: "add the Find control on confirmation trades (SL-06)"
+  H6: "accepted: notes removed, no line-based replacement"
+  H7: "done: docs/open-work.md committed at 0c85bef"
 slices:
   SL-01: {status: pending}
   SL-02: {status: pending}
   SL-03: {status: pending}
   SL-04: {status: pending}
   SL-05: {status: pending}
-  SL-06: {status: pending}
-  SL-07: {status: pending}
+  SL-06: {status: pending}  # Find on a confirmation trade (G6)
+  SL-07: {status: pending}  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
+  SL-08: {status: pending}  # docs (was SL-07)
 final_verification: {status: pending}
