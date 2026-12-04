@@ -20,7 +20,7 @@ human_decisions_pending: []
 human_decisions:  # 2026-12-04, by the human via the orchestrator; details in plan.md "Decisions for the human at plan approval"
   R-B1: "treat the seven version pins as listed"
   G1: "no decision needed; plan's reading stands"
-  G1-ext: "accepted in advance: category (c) and (c') pass and are listed; (f) STOPs"
+  G1-ext: "accepted in advance: category (c) passes and is listed; (c') is the plan's decision under the human's instruction, shown at approval; (f) STOPs"
   G3: "accepted in advance: header evidence/reference-only differences pass and are listed; value or status STOPs"
   G4: "accepted (FR-206 / R3 as written)"
   G5: "keep as written"

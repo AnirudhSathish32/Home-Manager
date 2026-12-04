@@ -18,7 +18,7 @@ so it is planned as one, in three milestones:
 - **M3, page, guards and docs**: SL-04 (engine tables in the run result), SL-05 (Tables tab), SL-06 (Find on a confirmation trade,
   the human's G6 answer), SL-07 (reading-site scanner, saved-evidence continuity), SL-08 (docs).
 
-**Split recommendation (recorded, not acted on).** If smaller approvals are wanted, the natural cut is M1 + M2 + SL-07 (the money:
+**Split recommendation (recorded, not acted on; if used, re-derive SL-07's dependency and P7's allowlist, which assume SL-06).** If smaller approvals are wanted, the natural cut is M1 + M2 + SL-07 (the money:
 FR-202 – FR-206, FR-208 – FR-213) and SL-04, SL-05, SL-06, SL-08 second (the page and docs: FR-207, FR-214). The sites test (SC-199)
 would then allowlist `trace.js`'s printed-table drawing until the second part lands.
 
@@ -245,10 +245,13 @@ fixture (or generator seed and index), field, baseline and new value:
   requests differ because the summary is now chosen by `whole` instead of `table_summary` (`:5361`, `:1275`, `:2655`) or the rows are
   chunked by `chunks` instead of `paystub_chunks` (`:5470`, `:1004`, `:1253`); and a record note that comes only from that choice
   ("The document is too long to read in one call…"). **Pass**, listed in the handoff.
-- **(c′) consequences on a (c) file**: on a file that has a (c) difference, a difference in the record's evidence only (an evidence
-  quote, a citation line id, a locator's `line_ids` / `quotes`) where the cited value it belongs to is recorded equal, with equal
-  status: **pass**, listed in the handoff with the file's (c) differences (a stub may cite a different line once the request's lines
-  change; nothing recorded moves).
+- **(c′) consequences on a (c) file** (the planner's decision, not an acceptance by the human: the human's G1-ext answer told the plan to
+  "decide and state" how other differences on a (c) file are treated, with every recorded value, row, direction or status change
+  still a STOP unless an accepted category explains it): on a file that has a (c) difference, a difference in the record's evidence
+  only (an evidence quote, a citation line id, a locator's `line_ids` / `quotes`) where the cited value it belongs to is recorded equal,
+  with equal status: **pass**, listed in the handoff with the file's (c) differences, each with the words Find lit before and after (a
+  stub may cite a different line once the request's lines change; nothing recorded moves). It is shown to the human at plan approval
+  ("Decisions for the human", G1-ext); if the human rejects it, (c′) is deleted and these differences fall into (f).
 - **(d) H6** (accepted by the human, 2026-12-04): one of the two grid-row coverage notes gone from a statement page the engine didn't
   read. **Pass**, listed in the handoff.
 - **(e) anything else** on a file with no (c) difference (a recorded value, row, direction, status, issue, guess, cross-check count,
@@ -259,7 +262,8 @@ fixture (or generator seed and index), field, baseline and new value:
   of the accepted categories (a), (b)'s evidence part, (c), (c′) or (d) covers a recorded value, row, direction or status change, so
   the guard never passes one as "explained"; the human decides. The worker never restores grid-sized chunking to remove it.
 The guard sorts mechanically: a difference passes only when it matches the letter of (a), (b)'s evidence part, (c), (c′) or (d); the
-worker does not reclassify. The baseline is never regenerated. SL-03 runs the guard on every CH-5 / CH-6 item; SL-04, SL-07 and the
+worker does not reclassify. (c) and (c′) depart from the letter of SC-198 step 2 ("the same schemas, line ids") by the human's G1-ext
+answer, not by a contract change, as R-B1 does for the version pins. The baseline is never regenerated. SL-03 runs the guard on every CH-5 / CH-6 item; SL-04, SL-07 and the
 Final verification run it again.
 
 ### P11 Find on a confirmation trade (G6, SL-06)
@@ -279,7 +283,9 @@ reads the trade locator every confirmation run already saves. The tests it adds 
   trade index past the end gives `lines: []`, `quote: None`, `page: None` (the page then says "No source line is cited for trade N.").
   `field=None` gives every trade's line ids in order, without repeats, and the first trade's quote. The header / evidence-link fallback
   is skipped for this type (it is not in `RECORD_TABLES`, `:101–102`). Corrections (`:168`) and `verification_of` work unchanged (the
-  row has `review_status`). A confirmation kept as reviewed keeps its `extraction_run_id`, so Find shows the run that recorded it.
+  row has `review_status`); purchases are confirmed or rejected, never corrected (docs/ui.md `:424`), so no correction is stored under
+  either name. The type is named `confirmation`, as the human named it, although the record type elsewhere is
+  `investment_confirmation`; the route's `Literal` and `TABLES` use exactly `confirmation`. A confirmation kept as reviewed keeps its `extraction_run_id`, so Find shows the run that recorded it.
 - **API.** `app/api.py` `:1618`: the `record_type` `Literal` gains `"confirmation"`. No other route changes.
 - **Page.** `receipt.js` `renderConfirmationRecord(target, publication, findSource = null)`: for trade *i* (1-based, the API's order),
   when `findSource` is given, the trade's `dd` gets `" "` and a `button.link-button` "Find" (`type="button"`, `aria-label`
@@ -295,10 +301,10 @@ reads the trade locator every confirmation run already saves. The tests it adds 
   ```
   1440:  [ source viewer (page, Tables tab) ] | Kind      Brokerage
                                               | Traded    <dateText(trade_date)>
-                                              | Buy SYNTH TOTAL MARKET ETF   <amount.display> · Find
-                                              | Buy …                         $… · Find
+                                              | Buy SYNTH TOTAL MARKET ETF   <amount.display> Find
+                                              | Buy …                         <amount.display> Find
                                               | [decision bar: Confirm · Reject] (pinned, as today)
-  390:   record above, source below (as today); "· Find" wraps onto the dd's next line, no horizontal page scroll
+  390:   record above, source below (as today); "Find" wraps onto the dd's next line, no horizontal page scroll
   ```
   Decision in view: the trades add one link per `dd`, no height of their own; the decision bar stays pinned as today (docs/ui.md
   "Layout" rules 1–2). Source beside the record: Find lights the trade's words in the viewer beside it. Selector contract: only adds
@@ -336,7 +342,7 @@ below follow these answers. Nothing here blocks building.
 |---|---|---|---|
 | R-B1 | The seven `EXTRACTION_VERSION` pins (Base) are not on the contract's edit list | Amend the contract's table to add them (string or `LIKE` prefix only) and re-approve, or tell the orchestrator in writing to treat them as listed | **Decided 2026-12-04, by the human via the orchestrator: "Treat them as listed".** SL-02 edits the seven pins (version string or `LIKE` prefix only) as if they were on the contract's edit list. No contract amendment; the bundle hash is unchanged. SL-02's R-B1 STOP is removed; its STOP for any other test outside the edit list stays |
 | G1 | "Engine-kind requests unchanged" | Read as: engine and vision tables, schemas and line ids of every request unchanged; only `-layout-table-` entries go (Classification of every kind and bank / card statement requests do change); long documents may pick different summary lines once no grid is in context | **Decided 2026-12-04, by the human via the orchestrator: no decision needed; the plan's reading stands** |
-| G1-ext (raised by pass 1) | On statements (an engine kind whose requests carry the grid today) and every text PDF's Classification, removing the grid can change which summary lines are sent (`whole` vs `table_summary`), where rows requests are chunked, and the "too long to read in one call" note, on files over the size limits; SC-198 step 2 compares request line ids | Not pre-accepted: SL-03 STOPs on any category (c) difference | **Decided 2026-12-04, by the human via the orchestrator: ACCEPTED in advance.** Category (c) passes and is listed in the handoff. On a (c) file, evidence-only differences with equal value and status pass as (c′) and are listed; any recorded value, row, direction, status, issue, guess or cross-check difference is (f) and STOPs (P10) |
+| G1-ext (raised by pass 1) | On statements (an engine kind whose requests carry the grid today) and every text PDF's Classification, removing the grid can change which summary lines are sent (`whole` vs `table_summary`), where rows requests are chunked, and the "too long to read in one call" note, on files over the size limits; SC-198 step 2 compares request line ids | Not pre-accepted: SL-03 STOPs on any category (c) difference | **Decided 2026-12-04, by the human via the orchestrator: ACCEPTED in advance.** Category (c) passes and is listed in the handoff. The human asked the plan to decide how other differences on a (c) file are treated; **the plan's decision (for the human to see at approval, not yet accepted by them):** evidence-only differences with equal value and status pass as (c′) and are listed with the words Find lit before and after; any recorded value, row, direction, status, issue, guess or cross-check difference is (f) and STOPs (P10) |
 | G3 | U2 / R5: an engine-read statement's header amount cited on a grid row gets the cell's quote and a cell reference today | Not pre-accepted: SL-03 STOPs on any header difference | **Decided 2026-12-04, by the human via the orchestrator: ACCEPTED in advance.** Evidence- / reference-only differences in an engine-read statement's header pass and are listed in the handoff; a value or status difference still STOPs (P10 (b)) |
 | G4 | The engine-fault fallback keeps the model's misreads | Adopt FR-206 / R3: on S under the fault, s2 becomes the model's 0.38 (its balance cell) instead of 0.02; the balance check sends it to review | **Decided 2026-12-04, by the human via the orchestrator: ACCEPTED (FR-206 / R3 as written)** |
 | G5 | SC-191's "box on a grid row" | Box 2a printed as the lot grid's last row (deterministic) | **Decided 2026-12-04, by the human via the orchestrator: keep as written** |

@@ -37,3 +37,28 @@ Plan reviewed at b757008. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All s
 | 8 | INFO | Open human decisions stated correctly | No change |
 
 Loop exit: no BLOCKER/MAJOR remains after pass 2, so no pass 3 was run (plan-feature "Internal plan review loop" step 4).
+
+## Revision round (2026-12-04): the human's decisions
+The human answered every row of "Decisions for the human at plan approval" on 2026-12-04, via the orchestrator (R-B1 treat as listed;
+G1 reading stands; G1-ext and G3 accepted in advance; G4 accepted; G5 as written; G6 add the Find control on confirmation trades; H6
+accepted, no line-based replacement; H7 done at 0c85bef). The plan was revised at df02c94: the decisions recorded, the R-B1 and H7 STOPs
+removed, P10 rewritten ((b) evidence-only passes; (c) passes; new (c′) and (f)), new P11 and slice SL-06 (Find on a confirmation trade),
+old SL-06 / SL-07 renumbered SL-07 / SL-08, progress.yaml matched.
+
+### Pass 3 (first pass of this round)
+Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`, max_subs 0).
+Plan reviewed at df02c94. Verdict: REVISE (one MAJOR). The reviewer verified every P11 / SL-06 citation against the code
+(`receipt.js`, `document_v2.js`, `provenance.py`, `api.py`, `investments.py`, `extraction.py`, `docs/ui.md`, `pages/document.md`),
+that `trace.js` resolves `page-1-layout-table-1-row-1` to the row's 10 words, that **SL-06 needs no spec or contract change** (contract
+G6 and SC-195 step 2 leave the control to the human; FR-207 covers Find from a record; nothing in out of scope excludes it), and that
+the pass-2 minors are fixed.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | MAJOR | (c′) loosens pass 2's "any other difference on a (c) file STOPs" and is recorded as the human's acceptance, which the human did not give | **Partly accepted. Fixed.** The human's instruction (orchestrator, 2026-12-04) asked the plan to "decide and state" how other differences on a (c) file are treated, with value / row / direction / status changes still STOPping; so (c′) is within the delegation, but it was mislabelled. P10 (c′), the G1-ext row and progress.yaml now call it the planner's decision, shown to the human at approval (deleted, falling into (f), if they reject it); each (c′) difference is listed with the words Find lit before and after |
+| 2 | MINOR | Name the provenance type `investment_confirmation`, as the record type is elsewhere; `record_corrections` would key on `confirmation` | **Rejected with evidence:** the human named the type `confirmation`; purchases are never corrected (docs/ui.md:424), so no correction is keyed under either name. P11 now states both facts |
+| 3 | MINOR | P11's sketch shows "· Find", the precedent (`receipt.js:511`) appends `" "` | Fixed: `" "` |
+| 4 | INFO | (c) / (c′) depart from SC-198 step 2's wording by the human's decision; say so | Fixed (P10 last paragraph) |
+| 5 | INFO | Split recommendation's SL-07 depends on SL-06 | Fixed: the note says to re-derive SL-07's dependency and P7's allowlist if the split is used |
+| 6 | INFO | Some integration-table citations are hit sites inside functions | No change (they are the hit lines P7's scanner reports) |
+| 7 | INFO | Checks that hold (null `confidence` for trades, kept-reviewed run id, 400 on unknown id) | No change |
