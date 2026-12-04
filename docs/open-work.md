@@ -343,11 +343,11 @@ What is not built:
     cell's (the two merge); a cost basis column with no gain column and no cost heading (read as `other`); more than six amount columns; a rate
     printed with more than two decimals (Record rounds it, with an issue); sections split over two pages; continuation pages in a file of several
     accounts; and a bond, accrued interest or a rounded price in a whole-number currency (`AVOIDED` in `evals/investment_pdf_layouts.py`).
-  - **Two ticker-less holdings whose names differ only in digits become one holding (pre-existing, not this feature's).** `holding_key`
-    (`finance/investments.py`) takes `ledger.normalize_name`, which strips digits, so `Target Date 2045 Fund` and `Target Date 2050 Fund`
-    with no ticker share the key `name:TARGET DATE FUND`, and the second value row replaces the first for a date. This has been so since `64f5b9e`.
-    The generator found it (a statement of six holdings stored five); it keeps one such name per statement. Fixing it changes stored keys, so it needs
-    its own spec (a key that keeps digits, and a migration of the keys already stored).
+  - **A holding two funds were already merged into stays as it was.** Before holding names kept their numbers, ticker-less
+    `Target Date 2045 Fund` and `Target Date 2050 Fund` were one holding (`name:TARGET DATE FUND`). A later reading that lists both makes
+    each its own holding and leaves the merged one unchanged (no rewrite of stored rows); archive it by hand
+    ([money](money.md#corrections)). A holding a confirmation wrote under a name with digits and no identifier keeps its old key and is not
+    moved, so a later trade of that name makes a new holding.
 - **Bills (phase 4, `specs/pdf-table-engine-bills`): what is left.** A text-PDF bill's amounts come from the engine alone; the lines add
   up to the new charges (printed, or worked out), not the amount due as the phase 1 spec said
   ([documents](documents.md#bill-lines-from-the-printed-columns), [money](money.md#bills-and-their-lines)).
