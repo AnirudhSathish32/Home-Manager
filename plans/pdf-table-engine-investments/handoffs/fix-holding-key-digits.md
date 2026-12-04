@@ -81,3 +81,41 @@ escalations: []
 - `evals/investment_pdf_layouts.py`: removed the digit-collision entry from `AVOIDED`. The fund pool and generated cases are unchanged.
 - `docs/open-work.md`: removed the confirmation caveat. `docs/money.md` "Corrections": a new bullet describing the fallback.
 - No migration, and no stored row is rewritten except the key move on the next confirmation or trade.
+
+## Part 3: a rate in a holding's name isn't part of its identity; the old-key fallback skips archived holdings
+
+```yaml
+slice: fix-holding-key-digits (part 3)
+result: ready_for_verification
+provider: claude
+model: claude-sonnet-5-5
+model_family: anthropic
+helper_subagents: 0
+start_head: 804954d5d872c8c3aeb4f1f24a3cf38e8e18cd0a
+end_head: <handoff commit; the code commit is 2744ca062ef82c8aa9cbb9c8ed9ad84a0d036c98>
+commit: 2744ca062ef82c8aa9cbb9c8ed9ad84a0d036c98
+changed_files:
+  - src/home_manager/finance/investments.py
+  - tests/test_investment_corrections.py
+  - docs/money.md
+  - docs/open-work.md
+checks:
+  - command: ".venv/bin/python -m pytest tests/test_investment_corrections.py tests/test_investments.py tests/test_investment_confirmations.py tests/test_statement_assets.py tests/test_tax_lots.py tests/test_investment_engine_record.py tests/test_investment_engine_generator.py -q"
+    exit_code: 0   # 418 passed
+  - command: "same tests/test_investment_corrections.py run with investments.py stashed (pre-fix code)"
+    exit_code: 1   # 4 failed (the four below marked failed-before), 29 passed
+escalations: []
+```
+
+- `holding_name` first drops a number followed by `%` (`PERCENT_IN_NAME`: `4.10%`, `4.10 %`, `4%`, `.5%`; not a digit glued to a word, as in `B4%`), then normalizes as before. Every other number is kept. Because `holding_key` and the old-form move both use `holding_name`, they follow. A rate-only name (`Insured Deposit 4.10%`) has the same new key as old key (`name:INSURED DEPOSIT`), so it matches exactly and nothing needs to move.
+- `find_holding`'s old-key fallback adds `AND archived_at IS NULL`. Docstring and docs no longer claim activity or exchange-import rows reach it (only a confirmation's trades do).
+- Docs: `money.md` (percent bullet, reworded confirmation bullet), `open-work.md` (merged-holding correction caveat).
+
+Tests (`tests/test_investment_corrections.py`):
+- `test_a_confirmation_never_takes_or_revives_an_archived_old_name_key_holding`: **failed before** (the archived holding was taken and its key moved); passes now.
+- `test_a_rate_in_a_holdings_name_is_not_part_of_its_identity` (unit: 4.10%, 3.95%, `4 %`, `4%`, `.5%` equal; 2045 vs 2050 differ; the two Ally CDs with different dates differ): **failed before**; passes now.
+- `test_a_cash_sweep_whose_printed_rate_changes_stays_one_holding`: **failed before** (two holdings); passes now (same id).
+- `test_an_old_form_holding_whose_name_prints_a_rate_moves_when_the_rate_changes` (stored `Target Date 2045 Fund 4.10%` under the old key, next reading `3.95%`): **failed before** (a second holding was made); passes now (same id, key moved, value from the new reading).
+- `test_funds_and_cds_that_differ_in_more_than_a_rate_stay_two_holdings` (2045/2050 and the two Ally CDs, four holdings): passes before and after (a guard).
+
+No migration. The full suite was not run.
