@@ -243,4 +243,9 @@ post_review_verification:
   compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
   browser: "RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2, receipt engine, bill engine browser -> exit 0, 25 passed"
   logs: ~/.cache/hm-investments/post-review-full.log, post-review-browser.log
-acceptance: pending  # the human's
+acceptance:
+  status: accepted
+  by: Anirudh Sathish
+  at: 2026-12-04
+  via: agent, on the human's instruction
+  permission: "I want you to accept and push"
