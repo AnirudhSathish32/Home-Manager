@@ -1,0 +1,48 @@
+```yaml
+slice: fix-holding-key-digits
+result: ready_for_verification
+provider: claude
+model: claude-sonnet-5-5
+model_family: anthropic
+helper_subagents: 0
+start_head: 4f8345f65aca68628bf0a8cdf5bc3e6161e992a2
+end_head: <handoff commit; the code commit is 5f2c178ec3ae621900acd545be378d6e84c5c141>
+commit: 5f2c178ec3ae621900acd545be378d6e84c5c141
+changed_files:
+  - src/home_manager/finance/investments.py
+  - tests/test_investment_corrections.py
+  - docs/money.md
+  - docs/open-work.md
+checks:
+  - command: ".venv/bin/python -m pytest tests/test_investment_corrections.py tests/test_investments.py tests/test_investment_confirmations.py tests/test_statement_assets.py tests/test_tax_lots.py tests/test_provenance.py tests/test_investment_engine_record.py tests/test_investment_engine_generator.py -q"
+    exit_code: 0   # 427 passed
+  - command: "same tests/test_investment_corrections.py run with investments.py stashed (the pre-fix code)"
+    exit_code: 1   # 4 failed (the four tests below), 22 passed
+escalations: []
+```
+
+## What changed
+- `finance/investments.py`: new `holding_name(name)` (NFKC, upper case, punctuation and legal suffixes removed, whitespace collapsed, numbers kept; uses `ledger.LEGAL_SUFFIX`). `holding_key` uses it. `ledger.normalize_name` is unchanged.
+- `Investments.key_moves`: the ticker<->name comparison uses `holding_name` on both the reading and stored sides. A second pass handles old-form keys. A name-keyed reading holding that matched nothing and was not moved takes the stored statement holding (not archived) whose key is `name:` + `normalize_name(name)` when:
+  - it is the only unmatched reading holding with that old key;
+  - exactly one stored holding has that old key and is not already taken or claimed by the first pass;
+  - the stored holding's `holding_name` equals the reading's.
+  `write_holdings` then moves it exactly as it did for other key moves: same id, new key, no other row touched. No migration, no stored row rewritten except the key move.
+- Docs: a new bullet in `docs/money.md` "Corrections" beside "A holding keeps its id when its key moves" (that bullet now says "same name (numbers kept)"); the digit-collision bullet in `docs/open-work.md` is replaced by what remains.
+
+## One addition to the design (stricter, not looser)
+The old-form move also requires the stored holding's name to equal the reading's by `holding_name`. Without it, a merged holding whose stored name is "Target Date 2050 Fund" would move onto a reading that only lists 2045. Same rule as the existing key moves (same name). If the names differ, nothing moves and the reading's holding is new.
+
+## Tests (tests/test_investment_corrections.py, synthetic)
+Each of (a)-(d) failed before the fix (run with the code stashed: 4 failed, 22 passed).
+- (a) `test_names_that_differ_only_in_digits_are_two_holdings_with_their_own_values`: failed before (1 holding, not 2).
+- (b) `test_key_moves_never_pairs_a_2045_reading_holding_with_a_stored_2050_holding`: failed before (a ticker-ed 2045 reading took the stored 2050). It also checks that the same name with a ticker still moves.
+- (c) `test_an_old_form_key_moves_to_the_new_form_on_the_next_reading_keeping_id_history_and_correction`: failed before (the key stayed `name:TARGET DATE FUND`). It checks that the id, both value rows (as_of 2026-09-30 and 2026-10-31), the correction (7,100.00 still applies) and the lot are kept.
+- (d) `test_an_old_form_holding_that_the_next_reading_shows_as_two_funds_does_not_move`: failed before (one holding, not three). After the fix: the old holding is unchanged, two new holdings carry the printed values 700000 and 450000, and the correction is held on the old one (HELD issue) and lands on neither new holding.
+- (e) `test_merchant_normalize_name_still_strips_store_numbers`: passes before and after, as intended (unchanged behaviour).
+
+## Callers left alone, and what to know
+- `manual:` keys (`normalize_name`, l.~1397) are unchanged. They are keyed by name and issue date and are never statement identity.
+- `holding_key` is also used by `confirmed_holding` (l.~1325), `write_events` (identifier only) and the exchange import (identifier keys, unaffected). Effect on `confirmed_holding`: a confirmation holding written by older code under a ticker-less name with digits keeps its old key and is not moved ("never a confirmation holding"). A later trade or re-read of that same name now makes a new holding instead of finding the old one. I did not change this because the design says to leave such callers alone; it is noted in `docs/open-work.md`. If you want it, a fallback lookup by the old key plus an equal `holding_name` in `confirmed_holding` is small.
+- `evals/investment_pdf_layouts.py:88` (`AVOIDED`) still describes the digit-collision as a layout the generator keeps clear of. It is out of my permitted files, so I left it; the text is now stale.
+- No stored rows were rewritten except the key move. No migration was needed.
