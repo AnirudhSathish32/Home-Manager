@@ -34,12 +34,20 @@ human_decisions:  # 2026-12-04, by the human via the orchestrator; details in pl
   H6: "accepted: notes removed, no line-based replacement"
   H7: "done: docs/open-work.md committed at 0c85bef"
 slices:
-  SL-01: {status: pending}
-  SL-02: {status: pending}
-  SL-03: {status: pending}
-  SL-04: {status: pending}
-  SL-05: {status: pending}
-  SL-06: {status: pending}  # Find on a confirmation trade (G6)
-  SL-07: {status: pending}  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
-  SL-08: {status: pending}  # docs (was SL-07)
-final_verification: {status: pending}
+  SL-01:
+    status: in_progress
+  SL-02:
+    status: todo
+  SL-03:
+    status: todo
+  SL-04:
+    status: todo
+  SL-05:
+    status: todo
+  SL-06:  # Find on a confirmation trade (G6)
+    status: todo
+  SL-07:  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
+    status: todo
+  SL-08:  # docs (was SL-07)
+    status: todo
+final_verification: {status: todo}
