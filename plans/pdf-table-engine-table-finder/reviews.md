@@ -62,3 +62,16 @@ the pass-2 minors are fixed.
 | 5 | INFO | Split recommendation's SL-07 depends on SL-06 | Fixed: the note says to re-derive SL-07's dependency and P7's allowlist if the split is used |
 | 6 | INFO | Some integration-table citations are hit sites inside functions | No change (they are the hit lines P7's scanner reports) |
 | 7 | INFO | Checks that hold (null `confidence` for trades, kept-reviewed run id, 400 on unknown id) | No change |
+
+### Pass 4 (second pass of this round)
+Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (a new fresh context; route `via=subagent`, max_subs 0).
+Plan reviewed at a0aa5d1. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All pass-3 corrections verified; dispositions of #1
+(partly accepted, relabelled) and #2 (rejected: the human named the type) judged justified.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | MINOR | "All decided" (Decisions intro), Risks and progress.yaml read as if (c′) were the human's choice | Fixed: each now names (c′) as the plan's decision shown at approval |
+| 2 | MINOR | SL-03's row did not carry (c′)'s "words Find lit before and after" listing | Fixed: SL-03 lists, per (c′) item, the words each old and new line id resolves to through the unchanged saved layout, and the test prints them |
+
+Loop exit: no BLOCKER/MAJOR remains after this round's second pass (four passes in total across rounds; two in this round), so no
+further pass was run (plan-feature "Internal plan review loop" step 4).

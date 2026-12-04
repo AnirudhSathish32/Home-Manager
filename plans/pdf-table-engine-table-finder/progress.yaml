@@ -16,7 +16,7 @@ resolved_route_backs:
     resolution: "Treat them as listed: SL-02 edits the version string or LIKE prefix only; no contract amendment"
     decided: 2026-12-04
     by: "the human (Anirudh Sathish) via the orchestrator"
-human_decisions_pending: []
+human_decisions_pending: []  # none open; P10 (c') is the plan's decision, shown at plan approval
 human_decisions:  # 2026-12-04, by the human via the orchestrator; details in plan.md "Decisions for the human at plan approval"
   R-B1: "treat the seven version pins as listed"
   G1: "no decision needed; plan's reading stands"
