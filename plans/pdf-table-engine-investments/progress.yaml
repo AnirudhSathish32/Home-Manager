@@ -199,6 +199,14 @@ fix_SL_10:
     Orchestrator rerun 2026-12-04: investment engine, record, corrections, generator and evals 735 passed; receipt, bill and table
     engine 773 passed; plan hash 00461661 matches. One regression test per finding, each seen failing before its fix (CR1-6 fails on import).
   notes: "A choose() failure re-reads from scratch, so model questions are asked twice on that path. Docs for FR-178/FR-191 may need a line (SL-09 text)."
+fix_SL_11:
+  status: done
+  title: fix for code review round 2 (CR2-1), plus docs lines for CR1-1 - CR1-4
+  provider: claude
+  model: claude-sonnet-5-5
+  start_head: c7829f8
+  end_head: fa38b06  # code f66d83a, handoff fa38b06
+  verification: "Orchestrator rerun 2026-12-04: investment engine, record and evals 465 passed; plan hash 00461661 matches; regression test_cr2_1_... seen failing before by the worker."
 review_code:
   risk: HIGH  # risk-gate --base 3530935: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
   route: codex/gpt-6.1-sol via t3, effort high, explorer x2, independence model-family
