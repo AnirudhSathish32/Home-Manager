@@ -152,6 +152,8 @@ slices:
       Docs-only: git diff --stat 1ae05ce 1b81567 -- docs shows documents.md, ui.md, open-work.md only (orchestrator checked). Worker's citation
       check: 83 src citations, 81 resolve as headings, identical at START_HEAD (the 2 non-heading ones pre-existing). Orchestrator read the
       open-work diff: only the "PDF table engine" section changed.
+  SL-09:  # fixes for code review round 1 (CR1-1, CR1-2)
+    status: in_progress
 final_verification:
   status: done
   head: 1f5ad6f
@@ -179,4 +181,17 @@ code_review:
       effort: high
       task: pdf-table-engine-table-finder-review-code-1
       independence: model-family
-      status: in_progress
+      status: done
+      revision: 50f843e
+      findings:
+        - id: CR1-1
+          severity: MAJOR
+          where: finance/statement_tables.py viewer_tables (~1170, 1180)
+          what: "Viewer assigns heading words and date tokens by table.columns[*].zone (first page's coordinates); a horizontally shifted continuation page gets wrong headings/roles and loses the date cell (reproduced on k3_pages shifted 40pt). Recorded amounts correct. FR-207."
+          disposition: "Verified by the orchestrator (zone vs table_engine shifted(layout, offset)). Fix in SL-09."
+        - id: CR1-2
+          severity: MINOR
+          where: finance/provenance.py _saved_locator / provenance_for corrections query
+          what: "Bare box number (field=1) finds the box but the corrections lookup compares the raw field, so a corrected box answers kind=extracted instead of override."
+          disposition: "Verified by the orchestrator (corrections query uses field verbatim). Cheap and in scope: fix in SL-09."
+      info: "Guard (g) cannot validate viewer correctness; scanner is lexical; cell_evidence shape change tolerated by consumers; shared bare box number picks the first; confirmation segment fallback reachability unproven."
