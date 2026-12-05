@@ -141,5 +141,16 @@ slices:
       - "P7 listed documents/pdf_reader.py as a whole-file reader entry but it has no hit; left out of the allowlist (narrower, not wider) and commented."
     notes: "Re-import writes a second evidence-link row per duplicate (asserted as same cells). No receipt_item provenance type; first item checked via locator. For review-code."
   SL-08:
-    status: in_progress
-final_verification: {status: todo}
+    status: done
+    start_head: 1ae05ce
+    end_head: 1b81567
+    commit: 4803c88
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-08-1
+    verification: >-
+      Docs-only: git diff --stat 1ae05ce 1b81567 -- docs shows documents.md, ui.md, open-work.md only (orchestrator checked). Worker's citation
+      check: 83 src citations, 81 resolve as headings, identical at START_HEAD (the 2 non-heading ones pre-existing). Orchestrator read the
+      open-work diff: only the "PDF table engine" section changed.
+final_verification:
+  status: in_progress
