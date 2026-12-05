@@ -374,7 +374,11 @@ new reading moves it (phase 5, FR-42, `specs/pdf-table-engine-receipts`; built:
 [money](money.md#reading-a-statement-or-receipt-again), [evals](evals.md#the-two-table-readers)),
 and text-PDF investment statements, with a file of several accounts split into one statement per account and a holding's correction held when a new reading
 moves it (phase 6, FR-43, `specs/pdf-table-engine-investments`; built: [documents](documents.md#investment-holdings-from-the-printed-columns),
-[planning](planning.md#reading-statements), [money](money.md#corrections), [evals](evals.md#the-two-table-readers)).
+[planning](planning.md#reading-statements), [money](money.md#corrections), [evals](evals.md#the-two-table-readers)),
+and the reader's own table finder, which no consumer decides from any more: no prompt, no anchoring and no
+Tables-tab table comes from it, a confirmation's trade and a tax form's box answer Find from their saved locators, and the Tables
+tab lists the engines' tables for every kind (the last phase, FR-44, `specs/pdf-table-engine-table-finder`; built:
+[documents](documents.md#pdfs), [ui](ui.md#the-document-page)).
 What is not built:
 - **Remove the old statement path** (spec D4). The old reader (`pdf_import.analyze_legacy`, `finance/statement_rows.py`
   with its `Reading`, `heading_row`, `cut_at` and `rebuilt_pages`) stays only so the evals can compare it with the engine.
@@ -383,15 +387,34 @@ What is not built:
   that the engine is at least as good as the old reader on exact rows and on reconciled statements (the `table_readers`
   counts in `summary.json`). Until then nothing is removed. `scripts/statement_diagnose.py` still imports old
   `pdf_import` internals (`PageView`, `assign`, `is_heading`, `native_spec`) and `statement_rows` (`Reading`, `selected`,
-  `rebuild`); move it to the engine first.
+  `rebuild`); move it to the engine first. The reader's own finder goes with it (FR-44's spec, OD-2): `pdf_layout.table_grid`
+  and the reader's line shaping that uses it (table isolation, gutter refusal), which changes every new reading's lines and ids
+  and so needs a new `PDF_VERSION` and **Read again** (OD-2's alternative A); FR-209's identity uses (evidence line, table and cell ids, an engine
+  cell taking a native cell's id, a statement row's `cell_ids`, a PDF import table's id and saved locators, and PDF import's
+  "not a transactions table" entries), with saved ids to migrate or keep resolving; the `documents/native_values.py` shims
+  `anchor_rows` and `anchor_summary` (they take nothing; `tests/test_investment_engine_record.py`'s `anchoring` fixture
+  and `tests/test_layout_consumers.py` still call them by name); and `tests/test_table_finder_sites.py`'s allowlist of the
+  reading sites, which shrinks as each goes.
 - **Accuracy on real statements is unmeasured.** The engine is proved on synthetic statements (the layout generator's
   200 seeded cases, the four `aligned` eval cases). `scripts/statement_diagnose.py` prints a statement's shapes and counts, never
   its text, for you to run on your own PDFs.
 - **The next document kinds** (phase 1 spec FR-41 – FR-44; FR-40, pay stubs, is built as phase 2, FR-41, bills, as phase 4, FR-42, text-PDF receipts, as phase 5 and FR-43, investment statements, as phase 6; each needs its own approved spec and test contract first, OD-5):
-  - **FR-44 the reader's own table finder:** `pdf_layout.table_grid`, which needs a heading, is replaced by the engine for
-    every consumer (layout context, native anchoring, the document page's cell highlights) once every kind has switched.
-    Purchase confirmations and tax forms still read through it (phase 6 OD-11 left them on today's path), so they must move to
-    the engine first; each needs its own spec and test contract.
+  - FR-44 is built (the line above the list). What is left of it:
+    - **How many of your purchase confirmations and tax forms are text PDFs with a headed column table is unknown (U1).** It
+      can't be measured without opening your files. The effect is bounded: both kinds always wait for you.
+    - **Confirmations and tax forms have no engine (OD-1's alternative).** They are read from their lines, each amount
+      checked against its cited line and a trade's quantity × price ± fees, never from the printed grid. An engine trade
+      table for confirmations and a 1099-B lot table for consolidated 1099s would each need their own spec and test
+      contract, and an eval answers type (the answers format has none for either, OD-6).
+    - **A multi-trade confirmation's columns can be swapped by the model (R1).** Net amount against principal on a CD or
+      Treasury, where quantity × price isn't checked, can propose a wrong amount; it must still be printed in its cited line, and a
+      confirmation waits for you.
+    - **A 1099-B lot grid's proceeds or basis is not recorded as box amounts (R2).** A box needs a printed box number, counted
+      once; the lot grid is detail the form reader doesn't record.
+    - **Two tax forms sharing a box number: Find answers from the first saved one.** `GET /api/provenance/tax_form/{id}` with a
+      box number (`2a`) takes the first saved box with it; the `FORM box N` name (`1099-DIV box 2a`) picks one.
+    - **A receipt item has no provenance type.** `/api/provenance/` serves `receipt`, not `receipt_item`: Find on an item row
+      lights its printed lines from the item's saved locator on the page, but the API can't be asked for one item.
 - **Pay stubs (phases 2 and 3, `specs/pdf-table-engine-paystubs`, `specs/pdf-table-engine-paystubs-cleanup`): what is left.** The
   text-PDF path is the engine alone; the old path, the eval comparison with it, the grid fallback and the avoided layouts a, b, d, e
   and f are gone ([documents](documents.md#pay-stub-rows-from-the-printed-columns), [evals](evals.md#the-two-table-readers)).
@@ -445,8 +468,8 @@ What is not built:
   - **Activity stays the model's (OD-3).** Contributions, withdrawals, dividends, fees and the other dated lines are an `activity` other
     table; the engine gives no activity rows, so each keeps the model's values with today's citation checks (an amount not printed in its cited
     line is retried, then fails the run).
-  - **Purchase confirmations and tax forms are not on the engine (OD-11).** They read as before, through `pdf_layout.table_grid`; FR-44
-    needs them moved first (above).
+  - **Purchase confirmations and tax forms are not on the engine (OD-11).** They are read from their lines, not from the
+    printed grid (FR-44 above).
   - **Holding corrections have no undo (G7).** A correction of a holding's rate, maturity date or value is kept and put back after each
     reading, and held (with an issue on the statement) when a reading doesn't list the holding; nothing removes a correction, as a pay stub's
     line or a receipt's item has Undo for.

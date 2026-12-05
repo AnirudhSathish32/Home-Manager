@@ -285,9 +285,15 @@ check the plumbing and evidence, not model accuracy.
 - a bank or credit-card statement PDF recorded as a statement takes its transactions from the same table rules, on every page with a text layer; see [Statement rows from the printed columns](#statement-rows-from-the-printed-columns).
 
 Classification, typed extraction, general reasoning and search now use the same readable native layout. Table headings
-are repeated with each extraction chunk. Code copies monetary values from recognized printed columns, keeping
+are repeated with each extraction chunk. Code copies amounts only from the engines' tables, one engine per kind of
+document (statements, pay stubs, bills, receipts and invoices, investment statements), keeping
 Current separate from YTD, quantities separate from prices, and debits/credits separate from running balances.
-Ambiguous roles and unaccounted native rows require review. Nearby non-table pay lines are extracted separately.
+The printed tables the reader itself finds (`pdf_layout.table_grid`, which needs a heading from a word list) decide no value
+and are in no prompt: they are kept for citations (their line, table and cell ids, which every saved record resolves
+through), for the old statement reader and for PDF import's "not a transactions table" entries. A purchase confirmation's
+trades and a tax form's boxes are read from their lines, each amount checked against its cited line and, for a trade,
+its quantity × price ± fees, and both always wait for you; no trade or box is dropped for a grid heading outside a word
+list. Ambiguous roles and unaccounted rows require review. Nearby non-table pay lines are extracted separately.
 Columns may be packed tightly, as payroll sites print This period and YTD: an amount never shares a cell with the
 amount or label after it, and a heading that runs into the next ("this period year to date") is split where the
 cells below it fall into separate columns (right-aligned amounts may reach past their heading). A label wider than its
@@ -303,10 +309,14 @@ empty), a gutter splits the page into columns only when the right side is more t
 left: amounts that each sit on a row printed to their left stay on that row's line, so the model never has to pair
 them back up. A reading saved before this needs **Read again**.
 
-**Tables** shows native cells as **From PDF text positions**. Click a value to highlight its actual words on the saved
-page preview. **Original** opens the preserved PDF; **Text → Original text order** shows historical text and citations.
-Saved v3 readings gain this display when reopened; rerun ledger extraction for the new amount mappings. Older PDF
-readings need **Read again** to create native layout evidence. User-reviewed records keep their existing replacement protection.
+**Tables** shows the tables the engines read on the page for the record shown, for every kind of document, each captioned
+`Page N · Table k · Read from the printed columns` with its column roles and guesses. Click a value to highlight its actual
+words on the saved page preview. A text page the engines read no table on shows "No table was read from the printed columns
+on this page. The extracted text is available in Text.", or the page's vision tables if it has any; a PDF reading saved
+before native layout evidence says to **Read again**. The tab no longer shows the reader's printed tables. **Original** opens the
+preserved PDF; **Text → Original text order** shows historical text and citations. Rerun ledger extraction for the new amount
+mappings. User-reviewed records keep their existing replacement protection; Find from a record still lights the words of a
+printed-table row or cell it cites, resolved through the saved layout.
 
 Stacked headers, wrapped cells, rich forms and cross-page table linkage remain follow-up work. Overlapping or damaged
 native geometry uses original text with review issues.
