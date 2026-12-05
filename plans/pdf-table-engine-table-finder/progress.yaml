@@ -166,8 +166,15 @@ slices:
       ((a) 1474, (c) 18, (g) 687, others 0, CH-6 0). Log ~/.cache/hm-table-finder/sl09-verify.log.
     fixes: {CR1-1: "EngineTable.offsets (display only) + viewer_tables uses per-page offset; regression test k3 page 2 shifted 40pt", CR1-2: "_tax_box; corrections looked up by FORM box N; regression test in test_provenance.py"}
 final_verification:
-  status: rerun_pending  # code changed in SL-09
-  previous_status: done
+  status: done
+  after_review_fixes:
+    head: 9ac8586
+    date: 2026-12-05
+    full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6860 passed, 268 skipped, 1 deselected, 20 errors in 1h26m"
+    compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
+    browser: "RUN_BROWSER_TESTS=1 seven browser files -> exit 0, 30 passed"
+    logs: ~/.cache/hm-table-finder/final2-full.log, final2-browser.log
+  before_review_fixes:
   head: 1f5ad6f
   date: 2026-12-04
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6858 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
@@ -220,3 +227,5 @@ code_review:
   loop_exit: "Round 2: no BLOCKER/MAJOR (no findings at all). 2 rounds, Codex budget 2 of 7."
 
       info: "Guard (g) cannot validate viewer correctness; scanner is lexical; cell_evidence shape change tolerated by consumers; shared bare box number picks the first; confirmation segment fallback reachability unproven."
+acceptance:
+  status: pending  # final acceptance is the human's
