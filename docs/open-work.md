@@ -117,6 +117,14 @@ and link here for what isn't. When an item is built, remove it from this list an
       rows, indent, cells, columns and relationships where ground truth exists. Measure what the representation and
       handoff preserve, omit or change, including traceable citations and input size. Mark unsupported or unchecked
       features as such, not correct. Reuse the existing transcription, receipt layout and table-placement graders.
+    - **Cover text PDFs as well as images.** Evaluate PDF text extraction → shared representation → table engine →
+      reasoning handoff → reasoning, alongside image reader → format parser → shared representation → table engine →
+      handoff → reasoning. Replay saved PDF readings and representations to compare layout, engine and handoff changes
+      on the same input, and compare PDF extraction changes against the same original and known synthetic layout.
+      Reuse the existing native-PDF engine counts, old-versus-new statement reader comparison, layout generators and
+      engine tests; they already measure rows, values and other outcomes, but do not provide the full persistent,
+      stage-by-stage replay above. Distinguish PDF extraction errors from shared-layout, engine and reasoning errors;
+      measure the shared stages across both source types and report cases the engines cannot place or do not support.
     - **Connect the stages to outcomes.** For the same cases, compare final checked fields and rows, missing or extra
       items, wrong-column and wrong money values, citation failures, review flags, processing failures and latency.
       Include a known-good synthetic reading or representation to test whether errors persist without reader mistakes.
