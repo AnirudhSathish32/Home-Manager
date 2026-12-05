@@ -114,9 +114,20 @@ slices:
       Screenshots (not committed): /tmp/sl05/before, /tmp/sl05/after (bill, statement, CF-GRID; 1440/390; light/dark). No style.css change.
     notes: "Pre-existing: at 390 the Tables tab label is clipped by the Original preserved chip (also in the before shots). For review/validate."
   SL-06:
+    status: done
+    start_head: 7ff5f3d
+    end_head: fe9a177
+    commit: 335741c
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-06-1
+    verification: >-
+      Orchestrator reruns: -k "confirmation_provenance or sc195 or sc191" -> exit 0, 7 passed; provenance, investment_confirmations, investments,
+      tax_lots -> exit 0, 55 passed; RUN_BROWSER_TESTS=1 table_finder, document_v2, record_components browser -> exit 0, 16 passed.
+      Log ~/.cache/hm-table-finder/sl06-verify.log. Screenshots /tmp/sl06/{before,after}. SC-191 step 4 now met through the API (SL-02 decision closed).
+    notes: "Two tax forms sharing a box number: the first saved one answers. For review-code."
+  SL-07:
     status: in_progress
-  SL-07:  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
-    status: todo
   SL-08:  # docs (was SL-07)
     status: todo
 final_verification: {status: todo}
