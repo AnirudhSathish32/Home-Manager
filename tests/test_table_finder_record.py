@@ -21,10 +21,11 @@ from conftest import assert_ledger_healthy
 from home_manager.core.jobs import Work
 from home_manager.documents import extraction, native_values
 from home_manager.documents.extraction import ExtractionService
-from home_manager.documents.layout_context import native_page
+from home_manager.documents.layout_context import evidence_lines, native_page
 from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.finance import provenance, statement_tables
 from home_manager.finance.investments import Investments
+from home_manager.library import text_index
 import investment_engine_fixtures as investment_fx
 import paystub_engine_fixtures as paystub_fx
 import pdf_import_fixtures as fx
@@ -787,3 +788,173 @@ def test_confirmation_provenance_confirmation_part_picks_the_segment_whose_publi
     whole = {"result_json": json.dumps({"normalized": {"trades": [trade("A", "page-1-line-1")]}}), "publication_json": None}
     assert [t["name"] for t in provenance.confirmation_part(whole, {"id": 4})] == ["A"]
     assert provenance.confirmation_part(None, {"id": 4}) == [] and provenance.confirmation_part({"result_json": None, "publication_json": None}, {"id": 4}) == []
+
+
+# --- SC-196: records saved before the change still resolve (SL-07, FR-203, FR-209) -------------------------------------------------------------------------
+# S and RC-ONLINE are recorded with the previous-version double (the version label of the previous code, as SC-197 seeds): their rows carry
+# `page-1-layout-table-1-row-…` line and cell ids. Expected values are CH-5's evidence links and requests and CH-7's resolutions in the committed baseline.
+
+def plain(value):
+    return json.loads(json.dumps(value, sort_keys=True, default=str))
+
+
+def saved_links(store):
+    with store.connection() as db:
+        return [{"record_type": row[0], "locator": json.loads(row[1])} for row in db.execute("SELECT record_type, locator_json FROM financial_evidence_links ORDER BY id")]
+
+
+def resolver(evidence):
+    """CH-7's resolver: id -> word ids for a layout line id, a printed cell id and a printed row id (`{table.id}-row-{n}`), through the saved layouts."""
+    found = {}
+    for page in evidence.pages:
+        if page.layout is None:
+            continue
+        for line in page.layout.lines:
+            found[line.id] = list(line.word_ids)
+        for table in page.layout.tables:
+            rows = {}
+            for cell in sorted(table.cells, key=lambda cell: (cell.row, cell.column)):
+                found[cell.id] = list(cell.word_ids)
+                rows.setdefault(cell.row, []).extend(cell.word_ids)
+            for row, words in rows.items():
+                found[f"{table.id}-row-{row}"] = words
+    return found
+
+
+def ids_in(value, found=None):
+    """Every line id and cell id a locator or an evidence quote names, in order of appearance (CH-7's walk)."""
+    found = [] if found is None else found
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key in ("line_ids", "cell_ids") and isinstance(child, list):
+                found += [item for item in child if isinstance(item, str)]
+            elif key in ("line_id", "cell_id") and isinstance(child, str):
+                found.append(child)
+            else:
+                ids_in(child, found)
+    elif isinstance(value, list):
+        for child in value:
+            ids_in(child, found)
+    return found
+
+
+def resolutions(links, result, evidence):
+    """CH-7's shape for a record saved now: every id its locators and its saved result name, and the word ids each resolves to through the saved layout."""
+    words, names = resolver(evidence), []
+    saved = {key: value for key, value in plain(result).items() if key != "engine_tables"}  # The one key SL-04 adds on purpose (guard category (g)); CH-7 predates it.
+    for source in (links, saved):
+        names += [name for name in ids_in(source) if name not in names]
+    return {"locator_line_ids": sorted({name for link in links for name in ids_in(link["locator"])}), "ids": {name: words.get(name) for name in names}}
+
+
+def request_lines(requests):
+    """(schema, line ids) per request: what CH-5 keeps of each."""
+    return [(schema, [line.get("line_id") if isinstance(line, dict) else line for line in content.get("lines") or []]) for schema, content, _ in requests_of(requests)]
+
+
+def baseline_of(name):
+    return json.loads(BASELINE.read_text(encoding="utf-8"))["ch5"]["named"][name], json.loads(BASELINE.read_text(encoding="utf-8"))["ch7"][name]
+
+
+def assert_evidence_lines_are_todays(evidence, requests, saved):
+    """Step 4: the readings' evidence lines are CH-5's: the request's line ids, and a grid row one line `{table.id}-row-{n}` whose cells join with ` | `."""
+    sent = request_lines(requests)
+    assert sent == [(request["schema"], request["lines"]) for request in saved["requests"]]
+    lines = {line.id: line.text for line in evidence_lines(evidence)}
+    rows = {f"{table.id}-row-{row}": " | ".join(cell.text for cell in sorted((cell for cell in table.cells if cell.row == row), key=lambda cell: cell.column))
+            for page in evidence.pages for table in page.layout.tables for row in range(table.rows)}
+    assert rows and all(lines[row_id] == text for row_id, text in rows.items())
+    assert {row_id for row_id in sent[0][1] if "-layout-table-" in row_id} == set(rows)  # Every grid row is a line a model reads, with CH-5's id.
+
+
+def test_sc196_a_statement_recorded_by_the_previous_version_resolves_its_citations_provenance_and_text_index_as_before(env, local_model, monkeypatch):
+    saved, ch7 = baseline_of("S")
+    recorded, result = stored((env.store.library.inbox, env.store), local_model, sf.s_pages())
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", OLD_VERSION)  # The previous version's label, as the previous-version double of SC-197.
+        recorded.run(s_replies())
+    links = saved_links(env.store)
+    cells = [cell for link in links if link["record_type"] == "transaction" for cell in link["locator"]["cell_ids"]]
+    assert cells and all(cell.startswith("page-1-layout-table-1-row-") for cell in cells)  # The premise: S's rows cite printed cells.
+    # 1. Every evidence line id and locator is CH-7's capture, and each id resolves through the saved layout to CH-7's word ids.
+    assert plain(links) == saved["evidence_links"]
+    found = resolutions(links, recorded.extraction["result"], result)
+    assert found["locator_line_ids"] == ch7["locator_line_ids"] and found["ids"] == ch7["ids"]
+    assert all(found["ids"].values())  # Find lights words for every id.
+    # 2. A rebuilt row's provenance names its page, lines and cells (test_sc19_a_rebuilt_rows_provenance_names_its_file_page_lines_and_words).
+    ids = [row[0] for row in env.sql("SELECT id FROM transactions WHERE statement_id=? ORDER BY id", recorded.record["id"])]
+    locators = {txn: json.loads(locator) for txn, locator in env.sql("SELECT record_id,locator_json FROM financial_evidence_links WHERE record_type='transaction'")}
+    s2 = ids[1]
+    response = env.client.get(f"/api/provenance/transaction/{s2}")
+    assert response.status_code == 200, response.text
+    shown = response.json()["provenance"]["document"]
+    wanted = [link["locator"] for link in saved["evidence_links"] if link["record_type"] == "transaction"][1]  # CH-5's second row, s2.
+    assert locators[s2]["cell_ids"] == wanted["cell_ids"] and locators[s2]["line_ids"] == wanted["line_ids"]
+    assert all(cell.startswith("page-1-layout-table-1-row-") for cell in wanted["cell_ids"])
+    assert shown == {"id": recorded.doc["id"], "page": 1, "lines": wanted["line_ids"], "cells": wanted["cell_ids"], "quote": f"09/18 {sf.S_DESCRIPTIONS[1]} 0.02 0.38"}
+    # 4. The evidence lines and the text index.
+    assert_evidence_lines_are_todays(result, local_model["requests"], saved)
+    row_id = "page-1-layout-table-1-row-4"  # s4's row: `09/20 | PAYROLL SYNTH WORKS | 1,500.00 | 1,500.00`.
+    with env.store.connection() as db:
+        text_index.index_run(db, recorded.parse_id)
+    found_text = text_index.search(env.store, "PAYROLL SYNTH WORKS")
+    passages = [passage for document in found_text["documents"] for passage in document["passages"]]
+    assert passages and any(row_id in passage["line_ids"] and "09/20 | PAYROLL SYNTH WORKS | 1,500.00 | 1,500.00" in passage["text"] for passage in passages)
+    around = text_index.document_lines(env.store, recorded.doc["id"], row_id)["lines"]
+    assert {"line_id": row_id, "text": "09/20 | PAYROLL SYNTH WORKS | 1,500.00 | 1,500.00"} in around
+    assert_ledger_healthy(env.store)
+
+
+def test_sc196_a_receipt_recorded_by_the_previous_version_resolves_its_citations_and_provenance_as_before(env, local_model, monkeypatch):
+    saved, ch7 = baseline_of("RC-ONLINE")
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", OLD_VERSION)
+        run, _ = receipt_online((env.store.library.inbox, env.store), local_model)
+    assert run.run["status"] == "succeeded", run.run["error"]
+    links = saved_links(env.store)
+    # 1. CH-7's capture: the same ids and locators, resolving to the same words.
+    assert plain(links) == saved["evidence_links"]
+    found = resolutions(links, run.run["result"], run.evidence)
+    assert found["locator_line_ids"] == ch7["locator_line_ids"] and found["ids"] == ch7["ids"] and all(found["ids"].values())
+    items = [link["locator"] for link in links if link["record_type"] == "receipt_item"]
+    assert items and all(cell.startswith("page-1-layout-table-1-row-") for cell in [cell["cell_id"] for item in items for cell in item["cells"].values()])
+    # 3. The receipt's provenance names the page, lines and cells of CH-7; its first item's locator resolves to the same words as CH-7's.
+    receipt = next(link["locator"] for link in saved["evidence_links"] if link["record_type"] == "receipt")
+    response = env.client.get(f"/api/provenance/receipt/{run.run['publication']['id']}")
+    assert response.status_code == 200, response.text
+    shown = response.json()["provenance"]["document"]
+    assert shown["lines"] == receipt["line_ids"] and shown["page"] == 1 and shown["quote"] == receipt["quotes"][0]
+    words = resolver(run.evidence)
+    assert items[0]["line_ids"] and all(words[line_id] == ch7["ids"][line_id] for line_id in items[0]["line_ids"])
+    for name, cell in items[0]["cells"].items():
+        assert words[cell["cell_id"]] == cell["word_ids"] == ch7["ids"][cell["cell_id"]], name
+    total = env.client.get(f"/api/provenance/receipt/{run.run['publication']['id']}", params={"field": "subtotal"}).json()["provenance"]["document"]
+    cell = saved["result"]["summary_cell_evidence"]["subtotal"]
+    assert total["lines"] == [cell["line_id"]] and total["cells"] == [cell] and words[cell["cell_id"]] == cell["word_ids"]
+    # 4. The evidence lines of the reading are CH-5's.
+    assert_evidence_lines_are_todays(run.evidence, run.local_model["requests"][run.before:], saved)
+    assert_ledger_healthy(env.store)
+
+
+def test_reimport_s_imported_through_pdf_import_then_again_marks_every_row_already_recorded_with_unchanged_table_ids_and_locators(env):
+    ch6 = json.loads(BASELINE.read_text(encoding="utf-8"))["ch6"]["fixtures"]["s"]
+    a = env.account("A")
+    doc = env.add("s.pdf", sf.s_pages())
+    first = env.ok_preview(doc, account_id=a)
+    assert [(table["id"], table["kind"], table["rows"]) for table in first["tables"]] == [(table["id"], table["kind"], table["rows"]) for table in ch6["tables"]]  # FR-209: the table ids.
+    assert [(row["key"], row["table_id"], row["row"], row["cell_ids"], row["line_ids"]) for row in first["rows"]] == \
+           [(row["key"], row["table_id"], row["row"], row["cell_ids"], row["line_ids"]) for row in ch6["rows"]]
+    assert {row["status"] for row in first["rows"]} == {"new"} and first["counts"]["new"] == 5
+    result = env.ok_import(doc, reading=first["reading_id"], account_id=a)
+    assert (result["inserted"], result["duplicates"]) == (5, 0)
+    saved = [json.loads(locator) for (locator,) in env.sql("SELECT locator_json FROM financial_evidence_links WHERE record_type='transaction' ORDER BY id")]
+    assert [(locator["table_id"], locator["row"], locator["cell_ids"], locator["line_ids"]) for locator in saved] == \
+           [(row["table_id"], row["row"], row["cell_ids"], row["line_ids"]) for row in ch6["rows"]]  # The import's saved locators are the old reader's ids.
+    again = env.ok_preview(doc, account_id=a)
+    assert [row["status"] for row in again["rows"]] == ["already_recorded"] * 5 and again["counts"]["new"] == 0 and again["counts"]["already_recorded"] == 5
+    assert [(row["key"], row["table_id"], row["row"], row["cell_ids"]) for row in again["rows"]] == [(row["key"], row["table_id"], row["row"], row["cell_ids"]) for row in ch6["rows"]]
+    second = env.ok_import(doc, reading=again["reading_id"], account_id=a)
+    assert (second["inserted"], second["duplicates"]) == (0, 5)
+    assert env.sql("SELECT count(*) FROM transactions WHERE account_id=?", a)[0][0] == 5  # No new duplicates.
+    after = [json.loads(locator) for (locator,) in env.sql("SELECT locator_json FROM financial_evidence_links WHERE record_type='transaction' ORDER BY id")]
+    assert {(locator["table_id"], locator["row"], tuple(locator["cell_ids"])) for locator in after} == {(row["table_id"], row["row"], tuple(row["cell_ids"])) for row in ch6["rows"]}  # The second import's evidence names the same cells.
