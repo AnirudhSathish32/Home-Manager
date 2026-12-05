@@ -254,9 +254,13 @@ async function loadReading(documentId, digest = null) {
 // text read from it as a list of lines. highlight(ids) lights the cited lines; a region click or Enter on a line tells
 // onRegionClick's callbacks which lines it is. Document text is always set as text, links included.
 let sourceViewerCount = 0;
-// What the pay engine read of a pay stub's columns (the extraction run's pay_tables): each column's role, shown over its heading.
-const PAY_ROLES = {current: "This period", ytd: "Year to date", hours: "Hours", rate: "Rate", other: "Other",
-                   gross: "Gross", taxes: "Taxes", deductions: "Deductions", net: "Net"};
+// What the engines read of a document's columns (the extraction run's pay_tables and engine_tables): each column's role, shown over its heading.
+// The pay stub's labels are the first nine; the data-role of a header cell is always the role key.
+const ROLE_LABELS = {current: "This period", ytd: "Year to date", hours: "Hours", rate: "Rate", other: "Other",
+                     gross: "Gross", taxes: "Taxes", deductions: "Deductions", net: "Net",
+                     charge: "Charge", line_total: "Line total", unit_price: "Unit price", quantity: "Quantity", price: "Price", value: "Value",
+                     cost_basis: "Cost basis", gain: "Gain or loss", in: "Money in", out: "Money out", signed: "Amount", balance: "Balance",
+                     date: "Date", description: "Description"};
 function sourceViewer(doc, reading, {runId = null, digest = null} = {}) {
   const n = ++sourceViewerCount, idOf = name => `sv${n}-${name}`;
   const state = {doc, reading, runId, digest: digest || doc.current_hash, url: null, generation: 0, callbacks: [], engineTables: []};
@@ -364,28 +368,29 @@ function sourceViewer(doc, reading, {runId = null, digest = null} = {}) {
     if (result) renderLines();
     copy.disabled = !result;
     const sources = result?.pages || (result ? [result] : []);
-    const nativeTables = result?.layout_context?.tables || [];
-    // A page the pay engine read shows the engine's tables in place of the printed ones (docs/ui.md "Source viewer").
+    // The engines' tables (page by page, as the run read them), then the vision tables of the pages no engine read. A printed grid is never drawn:
+    // no engine table on a text page means no table was read there (docs/ui.md "Source viewer").
     const engineTables = state.engineTables, enginePages = new Set(engineTables.map(table => table.page));
-    const tables = [...nativeTables.filter(table => !enginePages.has(table.page)).map(table => ({table, source: {number: table.page}, native: true})),
-      ...engineTables.map(table => ({table, source: {number: table.page}, engine: true})),
-      ...sources.filter(source => !nativeTables.some(table => table.page === source.number) && !enginePages.has(source.number))
+    const tables = [...engineTables.map(table => ({table, source: {number: table.page}, engine: true})),
+      ...sources.filter(source => !enginePages.has(source.number))
         .flatMap(source => (source.vision_tables?.tables || []).map(table => ({table, source})))]
       .sort((a, b) => (a.source.number || 0) - (b.source.number || 0));
     viewTables.hidden = !tables.length;
     if (!tables.length) {
-      const rejected = (result?.issues || []).some(issue => ["vision_table_invalid", "pdf_table_ambiguous"].includes(issue.code));
+      const rejected = (result?.issues || []).some(issue => issue.code === "vision_table_invalid");
+      const textPages = (result?.pages || []).filter(page => page.method === "embedded_text");
       tablePanel.append(element("p", !result ? "Not read yet. Tables appear here after text extraction."
         : rejected ? "The table structure could not be validated. The extracted text is available in Text; check the original columns."
-        : result.pages?.some(page => page.method === "embedded_text" && !page.layout)
+        : textPages.some(page => !page.layout)
           ? "This older PDF reading has no saved text positions. Use Read again to recover its layout from the preserved PDF."
-          : "No reliable table structure was found. The extracted text is available in Text; check the original columns.", "muted sv-empty"));
+        : textPages.length ? "No table was read from the printed columns on this page. The extracted text is available in Text."
+        : "No reliable table structure was found. The extracted text is available in Text; check the original columns.", "muted sv-empty"));
     }
-    for (const [tableIndex, {table, source, native, engine}] of tables.entries()) {
+    for (const [tableIndex, {table, source, engine}] of tables.entries()) {
       const wrap = element("div", "", "sv-table-scroll"), grid = element("table", "", "sv-table");
       grid.dataset.tableId = table.id;
       grid.append(element("caption", `${source.number ? `Page ${source.number} · ` : ""}Table ${tableIndex + 1} · ${
-        engine ? "Read from the printed columns" : native ? "From PDF text positions" : source.vision_tables.origin === "text_separators" || source.method === "embedded_text" ? "From text separators" : "Reported by vision"}`));
+        engine ? "Read from the printed columns" : source.vision_tables.origin === "text_separators" || source.method === "embedded_text" ? "From text separators" : "Reported by vision"}`));
       for (const [tag, rows] of [["thead", table.header_rows], ["tbody", table.rows]]) {
         const section = element(tag);
         for (const row of rows) {
@@ -403,23 +408,16 @@ function sourceViewer(doc, reading, {runId = null, digest = null} = {}) {
                 findCell.addEventListener("click", () => { highlight(cell.word_ids); tell(null, [cell.line_id]); });
                 td.replaceChildren(findCell);
               }
-            } else if (native) {
-              td.rowSpan = cell.row_span; td.colSpan = cell.column_span;
-              if (cell.word_ids.length) {
-                const findCell = element("button", cell.quote, "link-button"); findCell.type = "button";
-                findCell.setAttribute("aria-label", `Show ${cell.quote} on PDF page ${table.page}`);
-                findCell.addEventListener("click", () => { highlight([cell.id]); tell(null, [cell.line_id]); });
-                td.replaceChildren(findCell);
-              }
             }
-            if (engine && tag === "thead" && PAY_ROLES[table.roles?.[position]]) {
-              td.dataset.role = table.roles[position]; td.append(element("span", PAY_ROLES[table.roles[position]], "muted small sv-role"));
+            if (engine && tag === "thead" && table.roles?.[position]) {  // The saved result's role keys come back as strings; an index finds them.
+              td.dataset.role = table.roles[position];
+              if (ROLE_LABELS[table.roles[position]]) td.append(element("span", ROLE_LABELS[table.roles[position]], "muted small sv-role"));
             }
             tr.append(td);
           }
           const linkCell = element(tag === "thead" ? "th" : "td"), link = element("button", "Source", "link-button");
           link.type = "button"; link.setAttribute("aria-label", `Find ${row.line_id} in extracted text`);
-          link.addEventListener("click", () => { highlight([row.line_id]); if (!native) select("text"); tell(null, [row.line_id]); });
+          link.addEventListener("click", () => { highlight([row.line_id]); select("text"); tell(null, [row.line_id]); });
           linkCell.append(link); tr.append(linkCell); section.append(tr);
         }
         grid.append(section);

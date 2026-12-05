@@ -345,8 +345,8 @@ function doc2ClearRecord() {
   $("doc2-record-title").textContent = "Recorded information"; $("doc2-panel-record").classList.remove("doc2-hide-edits");
   if (doc2) { doc2.record = null; doc2.type = null; doc2.recordId = null; doc2.donateKey = ""; doc2.donateShown = null; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
 }
-// The pay engine's tables of the extraction shown (its run result's pay_tables) replace the printed ones in the source viewer's Tables tab
-// (docs/ui.md "Source viewer"); the tab is drawn again only when they change.
+// The engines' tables of the extraction shown (its run result's pay_tables, then engine_tables) are the source viewer's Tables tab, with the vision tables of
+// pages no engine read (docs/ui.md "Source viewer"); the tab is drawn again only when they change.
 async function doc2EngineTables(state, tables) {
   const key = JSON.stringify(tables);
   if (state.engineKey === key) return;
@@ -367,7 +367,7 @@ async function doc2Extraction(state, parseId) {
   const run = await api(`/api/extraction-runs/${runs[0].id}`);
   if (doc2 !== state || state.runId !== parseId) return;
   state.extraction = {status: run.status, error: run.error, publication: run.publication, documentType: run.document_type, pending: PENDING_RUN.includes(run.status)};
-  await doc2EngineTables(state, run.result?.pay_tables || []);
+  await doc2EngineTables(state, [...(run.result?.pay_tables || []), ...(run.result?.engine_tables || [])]);
   if (doc2 !== state || state.runId !== parseId) return;
   const key = `${run.id}:${run.status}`;
   if (state.renderedKey === key) { state.extractionChecked = true; doc2Steps(state); return; }

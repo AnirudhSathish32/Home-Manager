@@ -50,15 +50,16 @@ def test_native_pdf_cells_highlight_transformed_words_and_keep_original_text(tmp
         source = page.locator("#doc2-viewer")
         expect(source.locator(".sv-img")).to_be_visible()
         source.get_by_role("tab", name="Tables", exact=True).click()
-        expect(source.locator(".sv-table caption").first).to_contain_text("From PDF text positions")
-        source.get_by_role("button", name="Show 2000.00 on PDF page 1", exact=True).click()
-        expect(source.get_by_role("tab", name="Image", exact=True)).to_have_attribute("aria-selected", "true")
-        expect(source.locator(".sv-overlay polygon.selected")).to_have_count(1)
-        expect(source.locator(".sv-overlay polygon title")).to_have_text("2000.00")
+        # FR-207: the printed grid is no table; no engine read this page, so the tab says so, with no cell to press.
+        expect(source.locator(".sv-table")).to_have_count(0)
+        expect(source.locator(".sv-tables")).to_have_text("No table was read from the printed columns on this page. The extracted text is available in Text.")
+        # Its words are still located through the layout's lines (the Text tab's line), whatever page is shown.
+        page.evaluate("id => doc2.viewer.highlight([id])", result["pages"][0]["layout"]["lines"][0]["id"])
+        expect(source.locator(".sv-overlay polygon.selected")).to_have_count(len(result["pages"][0]["layout"]["lines"][0]["word_ids"]))
         source.locator(".sv-page select").select_option("2")
         expect(source.locator(".sv-overlay polygon")).to_have_count(0)
         source.get_by_role("tab", name="Tables", exact=True).click()
-        # Rotated text has no reconstructed table, but its layout line still locates real words.
+        # Rotated text has no table either, but its layout line still locates real words.
         line = result["pages"][1]["layout"]["lines"][0]
         page.evaluate("id => doc2.viewer.highlight([id])", line["id"])
         expect(source.locator(".sv-overlay polygon.selected")).to_have_count(len(line["word_ids"]))
