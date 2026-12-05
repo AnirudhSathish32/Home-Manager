@@ -28,6 +28,7 @@ from ..core.money import EXPONENTS, SYMBOLS, MoneyError, currency_code, to_minor
 from ..documents import table_engine
 from ..documents.pdf_reader import PDF_VERSIONS, read_result
 from ..documents.table_engine import EngineTable, Unplaced
+from .paystub_tables import PageMap
 from .statement_dates import DUPLICATE, NO_LAYOUT_NOTE, PERIOD_SLACK, Rebuild, duplicate_pairs, placed, read_period
 
 log = logging.getLogger(__name__)
@@ -1112,3 +1113,80 @@ def prior_order(db, last_four, document_id):
         if found:
             return found
     return None
+
+
+# --- The Tables tab (FR-207, plan P5) ---------------------------------------------------------------------------------------
+
+SHOWN_KINDS = ("transactions", "balance", "schedule")  # A table of kind `other` is not shown: the engine read nothing from it.
+
+
+def centre_in(box, zone):
+    return zone[0] <= (box[0] + box[2]) / 2 <= zone[1]
+
+
+def viewer_cell(identity, mapping, row_line, words, view, texts):
+    """One cell of a viewer row: its words in reading order, their quote, and the evidence line of the first (the row's when it has none)."""
+    words = sorted((word for word in dict.fromkeys(words) if word in view.row_of), key=lambda word: (view.row_of[word], view.box[word][0]))
+    line_ids = mapping.lines(words)
+    return {"id": (mapping.native_cell(words, line_ids) if words else None) or identity, "quote": " ".join(texts[word] for word in words),
+            "word_ids": words, "line_id": line_ids[0] if line_ids else row_line}
+
+
+def viewer_tables(reading, result):
+    """The engine's tables of a statement as the document page's Tables tab shows them (`engine_tables`, the shape of `extraction.pay_tables_for_viewer`),
+    one entry per table per page: every table of kind `transactions`, `balance` or `schedule`, its header row (the printed heading words over each column,
+    with their word ids; blank on a page that prints none), then the rows in printed order without the rejected ones (a candidate balance line is `total`).
+    Cell i is column i; `roles` by cell index is `date` / `description` for a date / text column, else the role the reading decided (`other` when none).
+    Pure: a function of the reading and the saved layouts `result` holds (docs/documents.md; plan P5 "Statements")."""
+    pages = {page.number: page for page in result.pages if page.method == "embedded_text" and page.layout is not None}
+    views, maps, texts, shown = {}, {}, {}, []
+    for table in reading.tables:
+        if table.kind not in SHOWN_KINDS:
+            continue
+        decided = reading.roles.get(table.id) or reading.roles.get(table.continues) or {}
+        roles = {number: decided.get(column.id, "other") if column.kind == "amount" else "date" if column.kind == "date" else "description"
+                 for number, column in enumerate(table.columns)}
+        for page in sorted(set(table.pages)):
+            rows = [row for row in table.rows if row.page == page]
+            if not rows or page not in pages:
+                continue
+            if page not in views:
+                views[page], maps[page] = table_engine.PageView(pages[page].layout), PageMap(pages[page])
+                texts[page] = {word.id: word.text for word in pages[page].layout.words}
+            view, mapping, text = views[page], maps[page], texts[page]
+            first = min((view.row_of[word] for row in rows for word in row.word_ids if word in view.row_of), default=len(view.rows))
+            heads, bound = [], first
+            for heading in reversed(table.headings):  # Each heading line is the nearest line above the next one with its text.
+                found = next((index for index in range(bound - 1, -1, -1) if " ".join(" ".join(word.text for word in view.rows[index]).split()) == " ".join(heading.split())), None)
+                if found is None:
+                    break
+                heads.insert(0, found)
+                bound = found
+            head_words = [word for index in heads for word in view.rows[index]]
+            body = [row for row in rows if not row.reject]
+            fallback = (mapping.lines(body[0].word_ids) or list(body[0].line_ids) or [""])[0] if body else ""
+            head_line = (mapping.lines([word.id for word in head_words]) or [fallback])[0]
+            head_id = f"{table.id}-p{page}-head"
+            head = [viewer_cell(f"{head_id}-cell-{number}", mapping, head_line, [word.id for word in head_words if centre_in(view.box[word.id], column.zone)], view, text)
+                    for number, column in enumerate(table.columns)]
+            lines = []
+            for row in body:
+                row_id = f"{table.id}-p{page}-row-{row.row}"
+                row_line = (mapping.lines(row.word_ids) or list(row.line_ids) or [""])[0]
+                held_words = {word for token in [*row.dates, *row.amounts.values()] for word in token.word_ids}
+                cells = []
+                for number, column in enumerate(table.columns):
+                    if column.kind == "date":
+                        token = next((token for token in row.dates if centre_in(token.box, column.zone)), None)
+                        words = token.word_ids if token else []
+                    elif column.kind == "amount":
+                        token = row.amounts.get(column.id)
+                        words = token.word_ids if token else []
+                    else:
+                        words = [word for word in row.word_ids if word not in held_words]
+                    cells.append(viewer_cell(f"{row_id}-cell-{number}", mapping, row_line, words, view, text))
+                lines.append({"id": row_id, "line_id": row_line, "total": bool(row.candidate), "cells": cells})
+            if lines:
+                shown.append({"id": table.id, "page": page, "roles": roles, "header_rows": [{"id": head_id, "line_id": head_line, "total": False, "cells": head}],
+                              "rows": lines, "guesses": []})
+    return shown

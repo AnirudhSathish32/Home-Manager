@@ -1412,6 +1412,44 @@ def pay_tables_for_viewer(pay, readings):
     return shown
 
 
+def engine_tables_for_viewer(part, guesses):
+    """The `engine_tables` one reading of a bill, receipt, invoice or investment statement adds to its run's result (plan P5, FR-207), in `pay_tables_for_viewer`'s
+    shape: per adapted table of `part` (one entry for each page it covers, holding that page's rows) its id, page, `roles` by cell index, header rows, rows
+    and `guesses`, the texts of the guesses made about it (on its first page only). A pure function of the part and the guesses; empty with no part."""
+    if part is None:
+        return []
+    found = {}
+    for guess in guesses or []:
+        if guess["text"] not in found.setdefault(guess["table_id"], []):
+            found[guess["table_id"]].append(guess["text"])
+    shown = []
+    for table in part.adapted:
+        for number, page in enumerate(table.pages):
+            rows = [row for row in table.rows if (getattr(row, "page", None) if getattr(row, "page", None) is not None else line_page(row.line_id)) == page]
+            shown.append({"id": table.id, "page": page, "roles": dict(table.roles), "header_rows": [viewer_row(row, False) for row in table.header_rows],
+                          "rows": [viewer_row(row, getattr(row, "total", False)) for row in rows], "guesses": found.get(table.id, []) if not number else []})
+    return shown
+
+
+def merged_engine_tables(readings, lines):
+    """One list of `engine_tables` from several readings' (plan P5 "Run"): entries with the same (id, page) are one table that two parts of a file read rows
+    of; their rows are in printed order (by the position of each row's line among the evidence `lines`), the header rows and guesses are the first entry's."""
+    merged = {}
+    for tables in readings:
+        for table in tables or []:
+            key = (table["id"], table["page"])
+            if key not in merged:
+                merged[key] = {**table, "rows": list(table["rows"]), "guesses": list(table["guesses"])}
+            else:
+                known = {row["id"] for row in merged[key]["rows"]}
+                merged[key]["rows"] += [row for row in table["rows"] if row["id"] not in known]
+                merged[key]["guesses"] += [text for text in table["guesses"] if text not in merged[key]["guesses"]]
+    order = {line.id: position for position, line in enumerate(lines)}
+    for table in merged.values():
+        table["rows"].sort(key=lambda row: order.get(row["line_id"], len(order)))
+    return list(merged.values())
+
+
 def pay_layout_notes(evidence, pay, lines, text_pages=None):
     """The pdf_layout_review messages (each starts "Page N") a pay stub part takes (P7.1a): only for pages holding its lines, and not for a page
     the pay engine read a table on when the layout's only issue is unresolved_columns (the rule finance/pdf_import.py already uses: table_grid
@@ -5672,7 +5710,7 @@ class ExtractionService:
     def publish(self, run, parse, kind, header, rows, lines, home_currency, notes, classification, description=None, decision=None, identity=None,
                 category=None, recurrence=None, item_categories=None, rewards=None, segment=0, cell_references=None, summary_references=None,
                 receipt_kind=None, kind_change=False, printed_columns=False, evidence=None, engine_notes=None, guesses=None, engine_lines=None,
-                bill_fields=None, worked_out=None, due_now=None, dining=None, item_engine=False, holding_flags=None):
+                bill_fields=None, worked_out=None, due_now=None, dining=None, item_engine=False, holding_flags=None, viewer=None):
         record_notes = []
         if DETAILS_FAILED in notes:  # One of its new fields failed: none of them is kept, in the summary or the rows (FR-14).
             header, rows = plain(header), [plain(row) for row in rows]
@@ -5711,6 +5749,12 @@ class ExtractionService:
             except Exception as exc:  # P8
                 log_failure(log, "statement row rebuild", exc)
                 notes.append(REBUILD_FAILED)
+            else:
+                if viewer is not None and rebuild.available:  # The Tables tab's tables (P5): a sink, never part of the record or the publication.
+                    try:
+                        viewer["engine_tables"] = statement_tables.viewer_tables(rebuild, evidence)
+                    except Exception as exc:  # A tab that can't be drawn must not fail the record.
+                        log_failure(log, "statement viewer tables", exc)
         record, issues = normalize(kind, header, rows, currency, lines, details=DETAILS_FAILED not in notes,
                                    receipt_kind=receipt_kind if kind == "receipt" else None, printed_columns=printed_columns,
                                    bill_kind=receipt_kind if kind == "bill" else None, rebuild=rebuild, engine_lines=engine_lines, bill_fields=bill_fields, worked_out=worked_out, due_now=due_now,
@@ -5977,6 +6021,7 @@ class ExtractionService:
                                        parts=len(parts))
                             for ordinal, ((first, last), reading) in enumerate(zip(parts, readings))]
                 result, publication = outcomes[0]
+                engine_tables = merged_engine_tables([outcome[0].pop("engine_tables", []) for outcome in outcomes], lines)  # A segment entry carries no copy.
                 if len(parts) > 1:
                     bounds = [{"ordinal": ordinal, "first_line": lines[first].id, "last_line": lines[last - 1].id} for ordinal, (first, last) in enumerate(parts)]
                     result = {**result, "segments": [{**bound, **outcome[0]} for bound, outcome in zip(bounds, outcomes)], "split_notes": split_notes}
@@ -5988,6 +6033,7 @@ class ExtractionService:
                     # FR-131: a bill read as one with reason (a), (c) or (d) is offered Split here, in the shape of a split file's one segment. No row is saved for it.
                     publication = {**publication, "segments": [{"ordinal": 0, "first_line": lines[0].id, "last_line": lines[-1].id, **outcomes[0][1], "one": True}],
                                    "split_confirmed": False}
+                result = {**result, "engine_tables": engine_tables}
                 if pay is not None:
                     result = {**result, "pay_tables": pay_tables_for_viewer(pay, readings)}
                 self.save_segments(run, parse, lines, parts, confirmed)
@@ -6256,7 +6302,9 @@ class ExtractionService:
                 "terms": terms, "term_notes": term_notes, "decision": checks, "notes": notes,
                 "cell_references": cell_references, "summary_references": summary_references, "printed_columns": printed_columns, "item_lines": item_lines,
                 "item_engine": classification.document_type == "receipt" and (failed or item_part is not None), "holding_flags": holding_flags,
-                "evidence": evidence if statement_pdf and not rebuild_failed else None}
+                "evidence": evidence if statement_pdf and not rebuild_failed else None,
+                "engine_tables": (engine_tables_for_viewer(bill_part, guesses) if from_columns and not invoice_read else engine_tables_for_viewer(item_part, guesses) if from_items
+                                  else engine_tables_for_viewer(holding_part, guesses) if from_holdings else [])}
 
     def record(self, run, parse, reading, lines, home_currency, segment=0, split=False, parts=1):
         """(result, publication) for one reading: its saved result, and the record published from it. parts: how many readings the file was split into."""
@@ -6302,7 +6350,7 @@ class ExtractionService:
                                        "notes": reading["term_notes"]}
         if reading["decision"] is not None:
             result["decision"] = reading["decision"]
-        publication = None
+        publication, viewer = None, {}
         if header is not None:
             result["normalized"], publication = self.publish(run, parse, classification.document_type, header, rows, lines, home_currency, notes,
                                                              classification, reading["description"], reading["decision"], identity, reading["category"],
@@ -6311,7 +6359,9 @@ class ExtractionService:
                                                              reading.get("receipt_kind"), reading.get("kind_change", False),
                                                              reading.get("printed_columns", False), reading.get("evidence"),
                                                              engine_notes, reading.get("guesses"), item_lines if classification.document_type == "receipt" else reading.get("engine_lines"), reading.get("bill_fields"), reading.get("worked_out"),
-                                                             reading.get("due_now"), dining, reading.get("item_engine", False), reading.get("holding_flags"))
+                                                             reading.get("due_now"), dining, reading.get("item_engine", False), reading.get("holding_flags"), viewer=viewer)
+        # The Tables tab's tables for this reading (P5): the engines' read in `read`, a statement's in `publish`; nothing of them is in `normalized` or the publication.
+        result["engine_tables"] = [*(reading.get("engine_tables") or []), *viewer.get("engine_tables", [])]
         return scrubbed(result), publication
 
     # Several receipts in one file ------------------------------------------------

@@ -2,8 +2,8 @@
 
 This file holds SL-01's checks, the P-checks (`pcheck_*`), and SL-02's Record scenarios (SC-190 – SC-193, SC-197 and the failure variants): each new synthetic fixture has the shape the contract intends when the real reader reads it (the
 reader is unchanged by this feature, FR-208, so a P-check that passes on the baseline commit passes after it), the lines its stubs cite are the stated
-`{table.id}-row-{n}` lines or plain lines, and the committed characterization baseline holds the contract's premises (CH-1 – CH-4, CH-7; G16). Later slices add
-SC-190 – SC-197 and the API steps of SC-194 and SC-195 here.
+`{table.id}-row-{n}` lines or plain lines, and the committed characterization baseline holds the contract's premises (CH-1 – CH-4, CH-7; G16). SL-04 adds the API steps of SC-194 (the
+run result's `engine_tables`) and the unit tests of `statement_tables.viewer_tables`. Later slices add the API steps of SC-195 here.
 
 Expected values are the contract's, written out by hand in tests/table_finder_fixtures.py, never what the code produced. A failed P-check is a fixture or reader
 problem (move the fixture's geometry), never a reason to change an expected value.
@@ -16,9 +16,7 @@ from pathlib import Path
 
 import pytest
 
-import pdf_import_fixtures as fx
-import statement_account_fixtures as sf
-import table_finder_fixtures as tff
+import bill_engine_fixtures as bf
 from conftest import assert_ledger_healthy
 from home_manager.core.jobs import Work
 from home_manager.documents import extraction, native_values
@@ -27,9 +25,20 @@ from home_manager.documents.layout_context import native_page
 from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.finance import statement_tables
 from home_manager.finance.investments import Investments
+import investment_engine_fixtures as investment_fx
+import paystub_engine_fixtures as paystub_fx
+import pdf_import_fixtures as fx
+import statement_account_fixtures as sf
+import table_finder_fixtures as tff
+from test_bill_engine_record import UTIL_FIELDS, UTIL_WRONG_AMOUNTS
+from test_bill_engine_record import util as bill_util
+from test_investment_engine_record import fixture as investment_fixture
+from test_paystub_engine_record import swapped_stub_run
 from test_pdf import pdf_store  # noqa: F401
 from test_pdf_imports import no_network  # noqa: F401  C-net: autouse, nothing here connects to a non-loopback address.
-from test_statement_rebuild import stored
+from test_receipt_engine_record import online as receipt_online
+from test_receipt_engine_record import online_stub
+from test_statement_rebuild import s_replies, stored
 
 BASELINE = Path(__file__).resolve().parent / "table_finder_data" / "baseline.json"
 
@@ -550,3 +559,147 @@ def test_recovery_after_an_engine_fault_the_next_extract_reads_the_page_with_the
     with filed.store.connection() as db:
         assert db.execute("SELECT count(*) FROM statements").fetchone()[0] == 1  # No duplicate statement.
     assert_no_grid(requests, new_fixture=False)
+
+
+# --- SC-194 (API steps): the run result's `engine_tables` ---------------------------------------------------------------------------------------------
+
+TABLE_KEYS = {"id", "page", "roles", "header_rows", "rows", "guesses"}
+
+
+def request_tables(run):
+    """Per table id, the header rows and rows (row id -> cell texts) the run's rows requests (not the classification or the summary) sent: the engines' own tables."""
+    found = {}
+    for request in run.local_model["requests"][run.before:]:
+        schema = request["response_format"]["json_schema"]["name"]
+        if schema == "Classification" or schema.endswith("Summary"):
+            continue
+        for table in json.loads(request["messages"][1]["content"]).get("reported_tables", []):
+            entry = found.setdefault(table["table_id"], {"header": {}, "rows": {}})
+            entry["header"].update({row["row_id"]: [cell["text"] for cell in row["cells"]] for row in table["header_rows"]})
+            entry["rows"].update({row["row_id"]: [cell["text"] for cell in row["cells"]] for row in table["rows"]})
+    return found
+
+
+def shown_tables(tables):
+    """The same shape from `engine_tables` (rows of one table on several pages joined)."""
+    found = {}
+    for table in tables:
+        assert set(table) == TABLE_KEYS and table["page"] == 1
+        entry = found.setdefault(table["id"], {"header": {}, "rows": {}})
+        entry["header"].update({row["id"]: [cell["quote"] for cell in row["cells"]] for row in table["header_rows"]})
+        entry["rows"].update({row["id"]: [cell["quote"] for cell in row["cells"]] for row in table["rows"]})
+    return found
+
+
+def assert_cells_are_words(tables, evidence):
+    """Every non-blank cell names words of its page that print its quote, and a line id."""
+    words = {word.id: word.text for page in evidence.pages for word in page.layout.words}
+    for table in tables:
+        for row in [*table["header_rows"], *table["rows"]]:
+            assert set(row) == {"id", "line_id", "total", "cells"}
+            for cell in row["cells"]:
+                assert set(cell) == {"id", "quote", "word_ids", "line_id"}
+                if cell["word_ids"]:
+                    assert " ".join(words[word] for word in cell["word_ids"]) == cell["quote"] and cell["line_id"], cell
+                else:
+                    assert cell["quote"] == ""
+
+
+def engine_run(pdf_store, local_model, name):
+    """(the extracted run of the named fixture, a function that gives its stub again: the model double's answers are used up by a run)."""
+    if name == "BL-UTIL":
+        run = bill_util(pdf_store, local_model)
+        return run, lambda: run.stub_bill(bf.STUB_UTIL_WRONG, {**UTIL_FIELDS, **UTIL_WRONG_AMOUNTS})
+    if name == "RC-ONLINE":
+        run = receipt_online(pdf_store, local_model)[0]
+        return run, lambda: online_stub(run)
+    run = investment_fixture(pdf_store, local_model, "IN-BROK")
+    run.stub(investment_fx.STUB_BROK, ending="18,000.00")
+    run.extract()
+    return run, lambda: run.stub(investment_fx.STUB_BROK, ending="18,000.00")
+
+
+@pytest.mark.parametrize("name", ["BL-UTIL", "RC-ONLINE", "IN-BROK"])
+def test_sc194_a_bills_receipts_and_investment_statements_engine_tables_are_the_tables_its_rows_requests_carried(pdf_store, local_model, name):
+    run, stub = engine_run(pdf_store, local_model, name)
+    result = run.run["result"]
+    assert result["engine_tables"] and "pay_tables" not in result
+    assert shown_tables(result["engine_tables"]) == request_tables(run) and request_tables(run)  # The oracle is the request, not the viewer code.
+    assert_cells_are_words(result["engine_tables"], run.evidence)
+    assert all(table["roles"] and set(map(int, table["roles"])) <= set(range(1, 12)) for table in result["engine_tables"])  # Cell 0 is the label; the roles are the engine's.
+    assert "engine_tables" not in json.dumps(result["normalized"]) and "engine_tables" not in json.dumps(run.run["publication"])  # SC-198 compares both.
+    first, sent = json.loads(json.dumps(result["engine_tables"])), request_tables(run)
+    stub()
+    again = run.extract(force=True)  # FR-211: Extract again gives equal tables.
+    assert json.loads(json.dumps(again["result"]["engine_tables"])) == first and request_tables(run) == sent
+
+
+def test_sc194_a_statements_engine_table_holds_its_heading_and_the_rows_as_printed(pdf_store, local_model):
+    recorded, evidence = stored(pdf_store, local_model, sf.s_pages())
+    recorded.run(s_replies())
+    result = recorded.extraction["result"]
+    [table] = result["engine_tables"]
+    assert (table["page"], set(table)) == (1, TABLE_KEYS) and table["guesses"] == []
+    assert [cell["quote"] for cell in table["header_rows"][0]["cells"]] == list(sf.HEADING4)
+    assert [[cell["quote"] for cell in row["cells"]] for row in table["rows"]] == [[date, text, amount, balance] for _, date, text, amount, balance, _ in sf.S_ROWS]
+    assert table["roles"] == {"0": "date", "1": "description", "2": "signed", "3": "balance"} and not any(row["total"] for row in table["rows"])
+    assert_cells_are_words(result["engine_tables"], evidence)
+    native = {cell.id for printed in evidence.pages[0].layout.tables for cell in printed.cells}
+    assert all(cell["id"] in native for row in table["rows"] for cell in row["cells"] if cell["word_ids"])  # Find agrees with the saved citations.
+    assert "engine_tables" not in json.dumps(result["normalized"]) and "engine_tables" not in json.dumps(recorded.extraction["publication"])
+    first = json.loads(json.dumps(result["engine_tables"]))
+    recorded.run(s_replies(), force=True)  # FR-211.
+    assert json.loads(json.dumps(recorded.extraction["result"]["engine_tables"])) == first
+
+
+def test_sc194_the_pay_stubs_pay_tables_are_chs_capture_and_engine_tables_is_empty(pdf_store, local_model):
+    run = swapped_stub_run(pdf_store, local_model, paystub_fx.ps_pages())
+    captured = json.loads(BASELINE.read_text(encoding="utf-8"))["ch5"]["named"]["PS"]["result"]["pay_tables"]
+    assert json.loads(json.dumps(run.run["result"]["pay_tables"])) == captured
+    assert run.run["result"]["engine_tables"] == []
+
+
+def test_sc194_a_statement_page_the_engine_didnt_read_has_no_engine_table(pdf_store, local_model, engine_fault, spies):
+    filed = Filed(pdf_store, local_model, "ST-FAULT")
+    run, _ = filed.succeeded(lambda lines: tff.stub_w(lines, "RIGHT"))
+    assert run["result"]["engine_tables"] == [] and extraction.REBUILD_FAILED in statement_record(filed, run)["issues"] + run["result"]["normalized"]["notes"]
+
+
+# --- viewer_tables (a unit test on S and W) ----------------------------------------------------------------------------------------------------------------
+
+def statement_reading(tmp_path, pages):
+    result = fx.read_pdf(tmp_path, pages)
+    return result, statement_tables.read(result, statement_type="bank", currency="USD")
+
+
+def test_viewer_tables_on_s_has_the_heading_words_with_their_ids_and_every_row_in_printed_order(tmp_path):
+    result, reading = statement_reading(tmp_path, sf.s_pages())
+    [table] = statement_tables.viewer_tables(reading, result)
+    words = {word.id: word.text for word in result.pages[0].layout.words}
+    head = table["header_rows"][0]
+    assert [cell["quote"] for cell in head["cells"]] == list(sf.HEADING4) and all(len(cell["word_ids"]) == 1 for cell in head["cells"])
+    assert [[words[word] for word in cell["word_ids"]] for cell in head["cells"]] == [[text] for text in sf.HEADING4]
+    assert [row["id"] for row in table["rows"]] == [f"{table['id']}-p1-row-{number}" for number in range(1, 6)] and head["id"] == f"{table['id']}-p1-head"
+    assert [[cell["quote"] for cell in row["cells"]][1:3] for row in table["rows"]] == [[text, amount] for _, _, text, amount, _, _ in sf.S_ROWS]
+    assert [cell["quote"] for cell in table["rows"][0]["cells"]] == ["09/18", sf.S_ROWS[0][2], "0.36", ""] and table["rows"][0]["cells"][3]["word_ids"] == []
+    assert statement_tables.viewer_tables(reading, result) == [table]  # Pure: the same reading gives the same tables.
+
+
+def test_viewer_tables_on_w_has_one_header_cell_per_column_and_the_roles_the_reading_decided(tmp_path):
+    result, reading = statement_reading(tmp_path, sf.w_pages())
+    [table] = statement_tables.viewer_tables(reading, result)
+    assert [cell["quote"] for cell in table["header_rows"][0]["cells"]] == list(sf.HEADING5)
+    assert table["roles"] == {0: "date", 1: "description", 2: "out", 3: "in", 4: "balance"}
+    assert [[cell["quote"] for cell in row["cells"]] for row in table["rows"]] == [[date, text, out, deposit, balance] for _, date, text, out, deposit, balance, _ in sf.W_ROWS]
+
+
+def test_viewer_tables_leaves_out_a_rejected_row_and_marks_a_candidate_balance_line_total(tmp_path):
+    result, reading = statement_reading(tmp_path, sf.s_pages())
+    [table] = reading.tables
+    table.rows[1].reject = "No amount is printed."
+    table.rows[-1].candidate = "closing"
+    [shown] = statement_tables.viewer_tables(reading, result)
+    assert [row["id"].rsplit("-", 1)[1] for row in shown["rows"]] == ["1", "3", "4", "5"]
+    assert [row["total"] for row in shown["rows"]] == [False, False, False, True]
+    table.kind = "other"
+    assert statement_tables.viewer_tables(reading, result) == []  # A table the engine read nothing from is not shown.

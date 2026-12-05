@@ -13,6 +13,8 @@ category of the plan's P10 and printed with its fixture (or generator and case),
     (c') consequences     on a file with a (c) difference, a difference in a record's evidence only (quote, citation line id, locator line ids / quotes)
                           where the cited value it belongs to is recorded equal; each is printed with the word texts the old and new ids resolve to.
     (d) H6                one of the two grid-row coverage notes gone from a statement.
+    (g) added by P5       the run result's top-level key `engine_tables` (plan P5, G8; FR-207), absent from the baseline and now a list: exactly the path
+                          `result.engine_tables`, decided before any other rule; the key anywhere else is sorted as before. Counted and listed per file.
     (e) anything else on a file with no (c) difference: a defect in SL-02 to fix, never a baseline edit.
     (f) anything else on a (c) file: a STOP for the human.
 
@@ -46,6 +48,7 @@ GRID_ROW_NOTES = re.compile(r"Several extracted records cite the same native tab
                             r"|\d+ native table row\(s\) were not accounted for in the extracted fields; review the source tables\.")
 LOCATOR_PARTS = ("cells", "cell_ids", "line_ids", "quotes", "word_ids")
 GATE = ("e", "f", "bstop")  # The categories that fail the guard.
+ADDED_BY_P5 = ("result", "engine_tables")  # The one key SL-04 adds to the saved run result on purpose.
 
 
 class Item:
@@ -227,6 +230,11 @@ def gone_grid_row_notes(was, now):
     return bool(removed) and [note for note in was if note in now] == now and all(GRID_ROW_NOTES.fullmatch(str(note)) for note in removed)
 
 
+def is_added_by_p5(path, was, now, old):
+    """(g): exactly the top-level key `result.engine_tables`, missing from the baseline's result and a list now. Nothing deeper or elsewhere matches."""
+    return path == ADDED_BY_P5 and isinstance(old.get("result"), dict) and "engine_tables" not in old["result"] and was is None and isinstance(now, list)
+
+
 def record_items(file, old, new, texts, has_c):
     """The differences between the saved records, ledger rows, links and reading of one file."""
     statement = old.get("document_type") in STATEMENTS
@@ -234,7 +242,9 @@ def record_items(file, old, new, texts, has_c):
     rest, items = [], []
     for path, was, now in differences:
         field = ".".join(str(step) for step in path)
-        if path[:2] == ("result", "header") and statement and not is_header_evidence(path):
+        if is_added_by_p5(path, was, now, old):
+            items.append(Item("g", file, field, was, now, "P5, G8: the run result's new key, the baseline has none"))
+        elif path[:2] == ("result", "header") and statement and not is_header_evidence(path):
             items.append(Item("bstop", file, field, was, now, "an engine-read statement's header value or status: stop and ask the human (R5, U2)"))
         elif statement and (is_header_evidence(path) or is_statement_reference(path, old)):
             items.append(Item("b", file, field, was, now, "evidence / reference only, the recorded value and status equal"))
@@ -288,15 +298,19 @@ def compare_all(baseline, current):
 
 
 def report(items, old_reader):
-    """Print every category: (a) summed, every other pass listed with fixture, field, baseline and new value. Returns the counts per category."""
+    """Print every category: (a) summed, (g) counted per file, every other pass listed with fixture, field, baseline and new value. Returns the counts per category."""
     counts = Counter(item.category for item in items)
     print()
-    print(f"SC-198: {len(items)} differences in CH-5: " + ", ".join(f"({category}) {counts[category]}" for category in ("a", "b", "c", "c'", "d", "e", "f", "bstop")) +
+    print(f"SC-198: {len(items)} differences in CH-5: " + ", ".join(f"({category}) {counts[category]}" for category in ("a", "b", "c", "c'", "d", "g", "e", "f", "bstop")) +
           f"; CH-6 (old reader): {len(old_reader)} differences")
     expected = Counter((item.file.split("/")[1] if item.file.startswith("generated") else "named", re.sub(r"requests\[\d+\] \w+: ", "", item.field))
                        for item in items if item.category == "a")
     for (group, kind), count in sorted(expected.items()):
         print(f"  (a) {group}: {kind}: {count}")
+    added = Counter(item.file for item in items if item.category == "g")
+    print(f"  (g) added by P5: result.engine_tables on {len(added)} files, {sum(added.values())} differences")
+    for file, count in sorted(added.items()):
+        print(f"  (g) {file}: {count}")
     for category in ("b", "c", "c'", "d", "e", "f", "bstop"):
         for item in items:
             if item.category == category:
@@ -493,6 +507,31 @@ def test_guard_d_is_only_the_two_grid_row_notes_on_a_statement():
     assert {item.category for item in sorted_out(old, stripped(changed(old, ("result", "notes"), [])))} == {"a", "e"}  # A note that is not one of the two.
     receipt = changed(old, ("document_type",), "receipt")
     assert {item.category for item in sorted_out(receipt, stripped(changed(receipt, ("result", "notes"), ["a note"])))} == {"a", "e"}
+
+
+def test_guard_g_is_only_the_result_top_level_engine_tables_key_and_decides_nothing_else():
+    old = statement()
+    tables = [{"id": "page-1-layout-table-1", "page": 1, "rows": []}]
+    added = stripped(changed(old, ("result", "engine_tables"), tables))
+    found = sorted_out(old, added)
+    assert {item.category for item in found} == {"a", "g"}
+    assert [item.field for item in found if item.category == "g"] == ["result.engine_tables"]
+    # The same key nested in the normalized record or the publication is not (g): the file has no (c) difference, so each is (e).
+    for path in (("result", "normalized", "engine_tables"), ("publication", "engine_tables"), ("result", "rows", 0, "engine_tables")):
+        assert {item.category for item in sorted_out(old, stripped(changed(old, path, tables)))} == {"a", "e"}, path
+    # Not a list, or the baseline already had the key: not (g).
+    assert {item.category for item in sorted_out(old, stripped(changed(old, ("result", "engine_tables"), "x")))} == {"a", "e"}
+    had = changed(old, ("result", "engine_tables"), [])
+    assert {item.category for item in sorted_out(had, stripped(changed(had, ("result", "engine_tables"), tables)))} == {"a", "e"}
+    # A changed value elsewhere on the same file is sorted as before, beside the (g) item: (e) without a (c) difference, (f) with one.
+    other = changed(added, ("result", "rows"), [{"amount": "0.37", "evidence": [{"line_id": "page-1-layout-line-8", "quote": "0.36"}]}])
+    assert {item.category for item in sorted_out(old, other)} == {"a", "g", "e"}
+    other["requests"][1]["lines"] = ["l1"]
+    assert {item.category for item in sorted_out(old, other)} == {"a", "g", "c", "f"}
+    # (g) never makes a (c) file's other differences pass: a (c) file with only the key is (a), (c) and (g).
+    lines = changed(added, ("result", "engine_tables"), tables)
+    lines["requests"][1]["lines"] = ["l1"]
+    assert {item.category for item in sorted_out(old, lines)} == {"a", "c", "g"}
 
 
 def test_guard_a_changed_reading_or_a_reader_difference_is_never_expected():
