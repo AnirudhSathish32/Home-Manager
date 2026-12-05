@@ -153,9 +153,21 @@ slices:
       check: 83 src citations, 81 resolve as headings, identical at START_HEAD (the 2 non-heading ones pre-existing). Orchestrator read the
       open-work diff: only the "PDF table engine" section changed.
   SL-09:  # fixes for code review round 1 (CR1-1, CR1-2)
-    status: in_progress
+    status: done
+    start_head: f15de9b
+    end_head: a8fb229
+    commit: 626638a
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-09-1
+    verification: >-
+      Orchestrator reruns: record, provenance, statement_rebuild, table_engine(_record) + five engine generators -> exit 0, 1975 passed, 120 skipped;
+      RUN_BROWSER_TESTS=1 table_finder + document_v2 browser -> exit 0, 14 passed; guard -> exit 0, 13 passed, counts unchanged
+      ((a) 1474, (c) 18, (g) 687, others 0, CH-6 0). Log ~/.cache/hm-table-finder/sl09-verify.log.
+    fixes: {CR1-1: "EngineTable.offsets (display only) + viewer_tables uses per-page offset; regression test k3 page 2 shifted 40pt", CR1-2: "_tax_box; corrections looked up by FORM box N; regression test in test_provenance.py"}
 final_verification:
-  status: done
+  status: rerun_pending  # code changed in SL-09
+  previous_status: done
   head: 1f5ad6f
   date: 2026-12-04
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6858 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
@@ -194,4 +206,5 @@ code_review:
           where: finance/provenance.py _saved_locator / provenance_for corrections query
           what: "Bare box number (field=1) finds the box but the corrections lookup compares the raw field, so a corrected box answers kind=extracted instead of override."
           disposition: "Verified by the orchestrator (corrections query uses field verbatim). Cheap and in scope: fix in SL-09."
+      fixed_in: SL-09 (626638a)
       info: "Guard (g) cannot validate viewer correctness; scanner is lexical; cell_evidence shape change tolerated by consumers; shared bare box number picks the first; confirmation segment fallback reachability unproven."
