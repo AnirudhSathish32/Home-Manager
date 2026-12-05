@@ -175,12 +175,12 @@ final_verification:
     browser: "RUN_BROWSER_TESTS=1 seven browser files -> exit 0, 30 passed"
     logs: ~/.cache/hm-table-finder/final2-full.log, final2-browser.log
   before_review_fixes:
-  head: 1f5ad6f
-  date: 2026-12-04
-  full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6858 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
-  compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
-  browser: "RUN_BROWSER_TESTS=1 table_finder, document_v2, paystub, bill, receipt, investment, table_engine browser -> exit 0, 30 passed"
-  logs: ~/.cache/hm-table-finder/final-full.log, final-browser.log
+    head: 1f5ad6f
+    date: 2026-12-04
+    full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6858 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
+    compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
+    browser: "RUN_BROWSER_TESTS=1 table_finder, document_v2, paystub, bill, receipt, investment, table_engine browser -> exit 0, 30 passed"
+    logs: ~/.cache/hm-table-finder/final-full.log, final-browser.log
 validation:
   status: done
   commit: 50f843e
