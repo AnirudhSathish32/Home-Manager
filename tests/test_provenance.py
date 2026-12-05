@@ -96,6 +96,28 @@ def test_account_values_and_tax_form_boxes_can_be_corrected_and_stay_corrected(b
         investments.correct_tax_form_box(form["id"], "1099-DIV", "1a", "1", None)
 
 
+def test_a_corrected_tax_form_box_answers_as_an_override_by_its_number_and_by_its_printed_name(books):
+    """CR1-2: the correction is kept under "1099-INT box 1"; the bare number asks for the same box, so it answers the same override. A header field has none."""
+    store, _, docs = books
+    investments = Investments(store)
+    record = {"institution": "Vanguard", "last_four": None, "tax_year": 2025, "currency": "USD", "issues": [],
+              "boxes": [{"form": "1099-INT", "box": "1", "label": "Interest income", "amount_minor": 4200, "locator": {}},
+                        {"form": "1099-INT", "box": "3", "label": "Treasury interest", "amount_minor": 100, "locator": {}}]}
+    source = {"document_id": docs["form.png"]["id"], "blob_hash": docs["form.png"]["current_hash"], "run_id": "form"}
+    form = investments.publish_tax_form(record, source)
+    with store.connection() as db:
+        before = [provenance_for(db, "tax_form", form["id"], field)["provenance"] for field in ("1", "1099-INT box 1")]
+    assert [found["kind"] for found in before] == ["extracted", "extracted"] and [found["override"] for found in before] == [None, None]
+    with actor.acting_as("Sam"):
+        investments.correct_tax_form_box(form["id"], "1099-INT", "1", "42.50", "Box 1 is 42.50")
+    with store.connection() as db:
+        by_number, by_name, other, header = (provenance_for(db, "tax_form", form["id"], field)["provenance"] for field in ("1", "1099-INT box 1", "3", "institution"))
+    assert by_number["kind"] == by_name["kind"] == "override" and by_number["override"] == by_name["override"]
+    assert by_name["override"]["value"] == "42.50" and by_name["override"]["field"] == "1099-INT box 1" and by_name["override"]["actor"]["person"] == "Sam"
+    assert other["kind"] == "extracted" and other["override"] is None  # Another box is untouched.
+    assert header["override"] is None  # A header field is read as before.
+
+
 def test_budget_history_and_child_row_timestamps(books):
     store, ledger, docs = books
     with actor.acting_as("Sam"):

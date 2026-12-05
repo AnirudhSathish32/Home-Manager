@@ -30,6 +30,7 @@ import investment_engine_fixtures as investment_fx
 import paystub_engine_fixtures as paystub_fx
 import pdf_import_fixtures as fx
 import statement_account_fixtures as sf
+import table_engine_fixtures as tf
 import table_finder_fixtures as tff
 from test_bill_engine_record import UTIL_FIELDS, UTIL_WRONG_AMOUNTS
 from test_bill_engine_record import util as bill_util
@@ -722,6 +723,39 @@ def test_viewer_tables_leaves_out_a_rejected_row_and_marks_a_candidate_balance_l
     assert [row["total"] for row in shown["rows"]] == [False, False, False, True]
     table.kind = "other"
     assert statement_tables.viewer_tables(reading, result) == []  # A table the engine read nothing from is not shown.
+
+
+def test_viewer_tables_shifted_continuation_page_gets_its_heading_and_date_cells_by_its_own_columns(tmp_path):
+    """CR1-1: K3's page 2 (with its heading repeated) drawn 40 pt to the right. The engine reads it through the first page's columns moved by the page offset,
+    so the viewer must too; page 1 and the recorded rows are as when nothing moves."""
+    pages = tf.k3_pages()
+    shifted_pages = [pages[0], *tf.shift([pages[1]], 40), pages[2]]
+    (tmp_path / "shifted").mkdir()
+    (tmp_path / "plain").mkdir()
+    result, reading = statement_reading(tmp_path / "shifted", shifted_pages)
+    plain_result, plain_reading = statement_reading(tmp_path / "plain", pages)
+    [table] = reading.tables
+    assert len([row for row in table.rows if not row.reject]) == 9 
+    [plain_table] = plain_reading.tables
+    assert plain_table.offsets == {3: pytest.approx(12)} and set(table.offsets) == {2, 3}  # Page 3's own 6 pt shift; the page-2 shift (40 pt) makes an offset on page 2.
+    assert table.offsets[2] > 0 and table.offsets[3] == pytest.approx(plain_table.offsets[3])
+    shown = [entry for entry in statement_tables.viewer_tables(reading, result) if entry["id"] == table.id]
+    assert [entry["page"] for entry in shown] == [1, 2, 3]
+    words = {number: {word.id: word.text for word in result.pages[number - 1].layout.words} for number in (1, 2, 3)}
+    page_two = shown[1]
+    head = page_two["header_rows"][0]["cells"]
+    assert [cell["quote"] for cell in head] == ["Date", "Description", "Withdrawals", "Deposits", "Balance"]
+    assert all(len(cell["word_ids"]) == 1 and words[2][cell["word_ids"][0]] == cell["quote"] for cell in head)
+    assert [page_two["roles"][number] for number in range(5)] == [shown[0]["roles"][number] for number in range(5)] and page_two["roles"][0] == "date"
+    for entry in shown:
+        for row, source in zip(entry["rows"], [row for row in table.rows if row.page == entry["page"] and not row.reject]):
+            assert [word for word in row["cells"][0]["word_ids"]] == source.dates[0].word_ids and row["cells"][0]["word_ids"]
+            assert [word for word in source.dates[0].word_ids if word in words[entry["page"]]] == source.dates[0].word_ids
+    assert [[cell["quote"] for cell in row["cells"]] for row in page_two["rows"]] == [[cell["quote"] for cell in row["cells"]]
+            for row in [entry for entry in statement_tables.viewer_tables(plain_reading, plain_result) if entry["id"] == table.id][1]["rows"]]
+    [plain_first] = [entry for entry in statement_tables.viewer_tables(plain_reading, plain_result) if entry["page"] == 1]
+    assert [[cell["quote"] for cell in row["cells"]] for row in shown[0]["rows"]] == [[cell["quote"] for cell in row["cells"]] for row in plain_first["rows"]]
+    assert [cell["quote"] for cell in shown[0]["header_rows"][0]["cells"]] == [cell["quote"] for cell in plain_first["header_rows"][0]["cells"]]
 
 
 # --- SC-195: Find on a confirmation trade, through the API (SL-06, plan P11) ----------------------------------------------------------------------------------

@@ -1120,8 +1120,9 @@ def prior_order(db, last_four, document_id):
 SHOWN_KINDS = ("transactions", "balance", "schedule")  # A table of kind `other` is not shown: the engine read nothing from it.
 
 
-def centre_in(box, zone):
-    return zone[0] <= (box[0] + box[2]) / 2 <= zone[1]
+def centre_in(box, zone, offset=0):
+    """Whether the box's centre is in the zone moved by `offset` (a continuation page's columns sit that far from the first page's)."""
+    return zone[0] + offset <= (box[0] + box[2]) / 2 <= zone[1] + offset
 
 
 def viewer_cell(identity, mapping, row_line, words, view, texts):
@@ -1140,9 +1141,11 @@ def viewer_tables(reading, result):
     Pure: a function of the reading and the saved layouts `result` holds (docs/documents.md; plan P5 "Statements")."""
     pages = {page.number: page for page in result.pages if page.method == "embedded_text" and page.layout is not None}
     views, maps, texts, shown = {}, {}, {}, []
+    by_id = {table.id: table for table in reading.tables}
     for table in reading.tables:
         if table.kind not in SHOWN_KINDS:
             continue
+        offsets = table.offsets or (by_id.get(table.continues) or table).offsets  # A schedule table reads its parent's pages.
         decided = reading.roles.get(table.id) or reading.roles.get(table.continues) or {}
         roles = {number: decided.get(column.id, "other") if column.kind == "amount" else "date" if column.kind == "date" else "description"
                  for number, column in enumerate(table.columns)}
@@ -1154,6 +1157,7 @@ def viewer_tables(reading, result):
                 views[page], maps[page] = table_engine.PageView(pages[page].layout), PageMap(pages[page])
                 texts[page] = {word.id: word.text for word in pages[page].layout.words}
             view, mapping, text = views[page], maps[page], texts[page]
+            shift = offsets.get(page, 0)  # The engine's own offset of this page: its columns are the table's moved by it.
             first = min((view.row_of[word] for row in rows for word in row.word_ids if word in view.row_of), default=len(view.rows))
             heads, bound = [], first
             for heading in reversed(table.headings):  # Each heading line is the nearest line above the next one with its text.
@@ -1167,7 +1171,7 @@ def viewer_tables(reading, result):
             fallback = (mapping.lines(body[0].word_ids) or list(body[0].line_ids) or [""])[0] if body else ""
             head_line = (mapping.lines([word.id for word in head_words]) or [fallback])[0]
             head_id = f"{table.id}-p{page}-head"
-            head = [viewer_cell(f"{head_id}-cell-{number}", mapping, head_line, [word.id for word in head_words if centre_in(view.box[word.id], column.zone)], view, text)
+            head = [viewer_cell(f"{head_id}-cell-{number}", mapping, head_line, [word.id for word in head_words if centre_in(view.box[word.id], column.zone, shift)], view, text)
                     for number, column in enumerate(table.columns)]
             lines = []
             for row in body:
@@ -1177,7 +1181,7 @@ def viewer_tables(reading, result):
                 cells = []
                 for number, column in enumerate(table.columns):
                     if column.kind == "date":
-                        token = next((token for token in row.dates if centre_in(token.box, column.zone)), None)
+                        token = next((token for token in row.dates if centre_in(token.box, column.zone, shift)), None)
                         words = token.word_ids if token else []
                     elif column.kind == "amount":
                         token = row.amounts.get(column.id)

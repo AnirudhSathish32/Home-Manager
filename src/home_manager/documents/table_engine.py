@@ -176,6 +176,7 @@ class EngineTable:
     totals: list[Total] = field(default_factory=list)
     lead: str | None = None  # The title line directly above a headless table's first row: a section title or a page's, which can't be told apart.
     zero_lines: list[tuple[int, str]] = field(default_factory=list)  # (page, line id) of lines printing only zero amounts: not rows.
+    offsets: dict[int, float] = field(default_factory=dict)  # Page -> how far the columns sit from the first page's on a continuation page (absent: not moved).
 
 
 @dataclass
@@ -1011,6 +1012,8 @@ def read_page(number, layout_page, previous):
         if matched:
             if number not in opened.table.pages:
                 opened.table.pages.append(number)
+            if offset:
+                opened.table.offsets[number] = offset
         else:
             described = [word for words in starts for word in words]
             if described:

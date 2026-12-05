@@ -89,6 +89,14 @@ def _cited(document, locators):
     document.update(lines=lines, quote=quotes[0] if quotes else None, page=page_of(lines[0]) if lines else None)
 
 
+def _tax_box(db, form_id, field):
+    """The box of a tax form that `field` names, by its bare number (`2a`) or as printed (`1099-INT box 1`); None for a header field."""
+    for box in db.execute("SELECT form,box,locator_json FROM tax_form_boxes WHERE form_id=? ORDER BY id", (form_id,)):
+        if field in (box["box"], f"{box['form']} box {box['box']}"):
+            return box
+    return None
+
+
 def _saved_locator(db, row, record_type, run, field):
     """The saved locator(s) a field of a confirmation (one trade, or all) or of a tax form (one box) cites, or None when the field is neither
     (a tax form's header field then reads the run's header as before). A trade or box cites what was saved with it, never a printed grid."""
@@ -99,9 +107,9 @@ def _saved_locator(db, row, record_type, run, field):
         chosen = trades if field is None else trades[int(field[6:]) - 1:int(field[6:])]
         return [trade.get("locator") for trade in chosen]
     if record_type == "tax_form" and field:
-        for box in db.execute("SELECT form,box,locator_json FROM tax_form_boxes WHERE form_id=? ORDER BY id", (row["id"],)):
-            if field in (box["box"], f"{box['form']} box {box['box']}"):
-                return [json.loads(box["locator_json"] or "{}")]
+        box = _tax_box(db, row["id"], field)
+        if box is not None:
+            return [json.loads(box["locator_json"] or "{}")]
     return None
 
 
@@ -211,6 +219,9 @@ def provenance_for(db, record_type, record_id, field=None):
             if value is not None:
                 source_row, source_type, source_id = value, "investment_valuation", value["id"]
         found.update(kind="extracted", **_extraction(db, source_row, source_type, source_id, field))
+    named = _tax_box(db, record_id, field) if record_type == "tax_form" and field else None
+    if named is not None:  # A box's correction is kept under its printed name ("1099-INT box 1"), whichever way the box was asked for.
+        field = f"{named['form']} box {named['box']}"
     corrections = db.execute("SELECT * FROM record_corrections WHERE record_type=? AND record_id=? AND (? IS NULL OR field=?) ORDER BY id",
                              ("tax_form_box" if record_type == "tax_form" else record_type, record_id, field, field)).fetchall()
     if corrections:
