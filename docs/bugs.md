@@ -227,3 +227,14 @@ Adding a budget brings up a drop down menu that appears in the middle of the scr
 - Expected: Add a line stays offered, or Correct… stays open, while the person adds the other missed lines.
 - Actual: The page redraws after a save: Correct… closes and Add a line is hidden until Correct… is chosen again (once per line). Known to the implementation; the toast offers Undo only.
 - Evidence: tests/.tmp/evidence/aml-f1-correct-closed-after-add.png
+
+<!-- finding:58a46edb02066dc5 -->
+### #/documents/ID: failed Extract again says 'Nothing is recorded' although the earlier record stays in the ledger
+- Date: 2026-12-05 (seed 2026-12-04)
+- Agent: claude-validate-pdf-table-engine-table-finder
+- Page: http://127.0.0.1:8775/#/documents/31
+- Kind: friction · Severity: low
+- Steps: 1. Record a purchase confirmation (CF-GRID: two buy trades) so the Record tab lists both trades. 2. More actions > Extract again with a model answer that fails the amount-in-citation check, so the run fails. 3. Open the document page, Record tab.
+- Expected: The page still shows the earlier proposed record (or says an earlier record still stands): the failed run published nothing and removed nothing, and the confirmation, both trades and their holdings are still in the database.
+- Actual: The header says 'Home Manager couldn't record this document ... Nothing from this document was published.' and the Record tab says 'Nothing is recorded from this document yet.' while investment_confirmations still holds the proposed confirmation with its two trades (verified by database read). Seen on a re-run of a recorded document, not a feature regression: the page follows the latest run. Observed during pdf-table-engine-table-finder validation.
+- Evidence: /tmp/hm-validate/root/evidence/sc190c-failed-run-cf-grid.png
