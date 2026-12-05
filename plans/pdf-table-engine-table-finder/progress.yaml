@@ -160,3 +160,23 @@ final_verification:
   compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
   browser: "RUN_BROWSER_TESTS=1 table_finder, document_v2, paystub, bill, receipt, investment, table_engine browser -> exit 0, 30 passed"
   logs: ~/.cache/hm-table-finder/final-full.log, final-browser.log
+validation:
+  status: done
+  commit: 50f843e
+  provider: claude
+  model: claude-sonnet-5-5
+  task: pdf-table-engine-table-finder-validate-1 (rate-limited once, auto-resumed by T3)
+  result: "SC-190 – SC-197 PASS through the running app (synthetic, stub model); SC-198/199 PASS as suites (38 passed); SC-195 step 3, scanned-page vision tables, restart and re-import variants NOT RUN"
+  findings: ["LOW friction: after a failed Extract again on a recorded confirmation the page says nothing is recorded while the proposed confirmation remains (docs/bugs.md)"]
+  notes: "~/.agent-harness/environment.py missing; preflight used scripts/test_instance.py verify instead"
+code_review:
+  risk: "HIGH (risk-gate exit 1 vs main; approved_plan_high_risk; branch-wide reorg also flagged, out of this feature's scope)"
+  scope: "git diff b6628f6 50f843e -- src tests docs/documents.md docs/ui.md + open-work 'PDF table engine'"
+  rounds:
+    - round: 1
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      task: pdf-table-engine-table-finder-review-code-1
+      independence: model-family
+      status: in_progress
