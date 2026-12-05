@@ -1,0 +1,18 @@
+{
+  "feature": "reading-stages",
+  "spec": {
+    "sha256": "0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-05T06:13:53-05:00",
+    "approved_via": "agent",
+    "permission": "I accept all defaults then approve the spec after design tests"
+  },
+  "plan": {
+    "sha256": "0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-05T17:00:12-05:00",
+    "approved_via": "agent",
+    "permission": "Approve with H1+H2 (answer to: Should I approve the plan with H1 and H2 as described?)",
+    "spec_sha256": "0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2"
+  }
+}

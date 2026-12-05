@@ -1,0 +1,44 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: reading-stages
+plan_sha256: 0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39  # approved 2026-12-05 (delegated: "Approve with H1+H2")
+session_plan_hash: 0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39
+spec_sha256: 0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2  # approved 2026-12-05 (delegated)
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
+planned_at_head: b98b017
+start_head: null  # set to the metadata commit below
+baseline_failures: plans/reading-stages/baseline-failures.txt
+baseline_run:
+  full_suite: >-
+    Reused, not rerun: git diff --stat 9ac8586 HEAD -- src tests evals scripts pyproject.toml is empty. The full suite at 9ac8586
+    gave exit 1, 54 failed, 6860 passed, 268 skipped, 1 deselected, 20 errors; its 67 failing ids (~/.cache/hm-table-finder/final2-full.log)
+    equal plans/pdf-table-engine-table-finder/baseline-failures.txt, copied here.
+  browser: >-
+    RUN_BROWSER_TESTS=1 pytest test_document_v2_browser, test_document_search_browser, test_table_finder_browser,
+    test_paystub_engine_browser, test_bill_engine_browser -> exit 0, 24 passed. Log ~/.cache/hm-reading-stages/baseline-browser.log
+human_decisions:  # 2026-12-05, by the human via the orchestrator
+  OD-1..OD-5: "defaults (spec round 1)"
+  OD-6..OD-8: "defaults"
+  OD-9: "library-open sweep only"
+  H1: "accepted: edit call sites only, no assertion changed"
+  H2: "accepted: PATTERNS and ALLOWED lists only"
+human_decisions_pending: []
+uncommitted_user_files: [docs/open-work.md]  # never stage whole; SL-09 commits only its own hunks
+slices:
+  SL-01:
+    status: todo
+  SL-02:
+    status: todo
+  SL-03:
+    status: todo
+  SL-04:
+    status: todo
+  SL-05:
+    status: todo
+  SL-06:
+    status: todo
+  SL-07:
+    status: todo
+  SL-08:
+    status: todo
+  SL-09:
+    status: todo
