@@ -238,6 +238,49 @@ def test_sc195_a_page_no_engine_reads_shows_the_one_message_and_the_trades_line_
         selected = viewer.locator(".sv-overlay polygon.selected")
         expect(selected).to_have_count(10, timeout=15000)
         assert sorted(viewer.locator(".sv-overlay polygon.selected title").all_text_contents()) == sorted(row_words)
+        # Step 2 through the control the user presses (G6, SL-06): each trade on the Record tab has one Find; trade 1's lights the row's ten words.
+        words_of_row = lambda number: [words[word] for cell in sorted([cell for cell in grid["cells"] if cell["row"] == number], key=lambda cell: cell["column"]) for word in cell["word_ids"]]
+        page.set_viewport_size({"width": 1366, "height": 768})
+        page.goto(f"{base}/#/documents/{run.doc['id']}")
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        record = page.locator("#doc2-panel-record")
+        facts = record.locator("dl.detail-list")
+        expect(facts).to_be_visible(timeout=15000)
+        shoot(page, "cf-grid-record")
+        names = [trade["name"] for trade in trades]
+        expect(facts.locator("dd:has(button.link-button[data-trade])")).to_have_count(2)
+        for number, name in enumerate(names, 1):
+            find = facts.locator(f"dd button.link-button[data-trade='{number}']")
+            expect(find).to_have_count(1)
+            expect(find).to_have_text("Find")
+            expect(find).to_have_attribute("aria-label", f"Find trade {number} ({name}) in the source")
+            assert find.evaluate("button => button.parentElement.tagName === 'DD' && button.previousSibling.nodeType === Node.TEXT_NODE")  # After its trade's text, in its dd.
+        # The decision stays in view at 1366×768, with the Find links added (Layout rule 1), and nothing scrolls sideways.
+        confirm = page.locator("#doc2-decision").get_by_role("button", name="Confirm", exact=True)
+        expect(confirm).to_be_visible()
+        box = confirm.bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 768, box
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        facts.locator("dd button[data-trade='1']").click()
+        selected = viewer.locator(".sv-overlay polygon.selected")
+        expect(selected).to_have_count(10, timeout=15000)
+        assert sorted(viewer.locator(".sv-overlay polygon.selected title").all_text_contents()) == sorted(["Buy", "SYNTH", "TOTAL", "MARKET", "ETF", "SYMX", "10", "250.00", "4.95", "2,504.95"])
+        facts.locator("dd button[data-trade='2']").click()
+        second = words_of_row(2)
+        expect(selected).to_have_count(len(second), timeout=15000)
+        assert sorted(viewer.locator(".sv-overlay polygon.selected title").all_text_contents()) == sorted(second) and second != row_words
+        # Keyboard: Find 1 comes before Find 2 in the page's order, nothing focusable sits between them, and the focus ring shows.
+        facts.locator("dd button[data-trade='1']").focus()
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.dataset.trade") == "2"
+        assert page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "solid"
+        assert facts.locator("dd button[data-trade='1']").evaluate("first => !!(first.compareDocumentPosition(document.querySelector(\"dd button[data-trade='2']\")) & Node.DOCUMENT_POSITION_FOLLOWING)")
+        # A narrow screen: Find wraps with its trade, and the page doesn't scroll sideways (390).
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(300)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        expect(facts.locator("dd button[data-trade='2']")).to_be_visible()
         assert failures == [], failures
         browser.close()
 

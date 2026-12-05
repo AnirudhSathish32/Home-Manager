@@ -1615,7 +1615,7 @@ def create_app(control: Path | None = None, token: str | None = None,
         return traces.trace(store(), ref, manager())
 
     @app.get("/api/provenance/{record_type}/{record_id}")
-    def record_provenance(record_type: Literal["statement", "transaction", "receipt", "income_record", "investment_valuation", "tax_form", "holding"],
+    def record_provenance(record_type: Literal["statement", "transaction", "receipt", "income_record", "investment_valuation", "tax_form", "holding", "confirmation"],
                           record_id: int, field: str | None = Query(None, max_length=60)):
         with store().connection() as db:
             return provenance_for(db, record_type, record_id, field)

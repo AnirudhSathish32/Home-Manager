@@ -23,7 +23,7 @@ from home_manager.documents import extraction, native_values
 from home_manager.documents.extraction import ExtractionService
 from home_manager.documents.layout_context import native_page
 from home_manager.documents.reasoning import ReasoningConfig
-from home_manager.finance import statement_tables
+from home_manager.finance import provenance, statement_tables
 from home_manager.finance.investments import Investments
 import investment_engine_fixtures as investment_fx
 import paystub_engine_fixtures as paystub_fx
@@ -35,6 +35,7 @@ from test_bill_engine_record import util as bill_util
 from test_investment_engine_record import fixture as investment_fixture
 from test_paystub_engine_record import swapped_stub_run
 from test_pdf import pdf_store  # noqa: F401
+from test_pdf_imports import env  # noqa: F401  The real API on a library the Filed helper records into.
 from test_pdf_imports import no_network  # noqa: F401  C-net: autouse, nothing here connects to a non-loopback address.
 from test_receipt_engine_record import online as receipt_online
 from test_receipt_engine_record import online_stub
@@ -367,10 +368,27 @@ def test_sc191_a_box_cited_on_a_grid_row_with_no_amount_heading_is_recorded_and_
     assert [(box["form"], box["box"], box["label"], box["amount_minor"]) for box in normalized["boxes"]] == tff.EXP_TX_BOXES
     assert not [issue for issue in normalized["issues"] if "was not recorded" in issue]
     run_checks(filed, run, requests, spies)
-    # Step 4's box 2a: its saved locator names the grid row's line (its quote the row's text). `GET /api/provenance/tax_form/{id}?field=2a` answers no line today: the
-    # route reads a header field of that name (finance/provenance.py `_extraction`), and a box is a row, not one; see the handoff (open issue).
+    # Step 4's box 2a: its saved locator names the grid row's line (its quote the row's text) ...
     [box] = [box for box in normalized["boxes"] if box["box"] == "2a"]
     assert box["locator"]["line_ids"] == ["page-1-layout-table-1-row-3"] and box["locator"]["quotes"][0].startswith("Box 2a Total capital gain distr.")
+
+
+def test_sc191_step_4_the_api_answers_box_2a_from_the_boxs_saved_locator(env, local_model, spies):
+    filed = Filed((env.store.library.inbox, env.store), local_model, "TX-1099")
+    run, _ = filed.succeeded()
+    form_id = run["publication"]["id"]
+    [box] = [box for box in run["result"]["normalized"]["boxes"] if box["box"] == "2a"]
+    for field in ("2a", "1099-DIV box 2a"):
+        response = env.client.get(f"/api/provenance/tax_form/{form_id}", params={"field": field})
+        assert response.status_code == 200, response.text
+        found = response.json()["provenance"]
+        assert found["kind"] == "extracted" and found["model"]["run"] == run["id"]
+        assert found["document"] == {"id": filed.doc["id"], "page": 1, "lines": ["page-1-layout-table-1-row-3"], "quote": box["locator"]["quotes"][0]}
+        assert dict(filed.lines)["page-1-layout-table-1-row-3"].replace(" | ", " ").split() == found["document"]["quote"].replace(" | ", " ").split()  # The row's text.
+    one_a = env.client.get(f"/api/provenance/tax_form/{form_id}", params={"field": "1a"}).json()["provenance"]["document"]
+    assert one_a["lines"] and one_a["lines"] != ["page-1-layout-table-1-row-3"]  # Each box cites its own saved lines.
+    header = env.client.get(f"/api/provenance/tax_form/{form_id}", params={"field": "payer"})  # Not a box: read from the run's header as before.
+    assert header.status_code == 200 and header.json()["provenance"]["document"]["id"] == filed.doc["id"]
 
 
 # --- SC-192: a statement page the engine didn't read ---------------------------------------------------------------------------------------------------
@@ -703,3 +721,69 @@ def test_viewer_tables_leaves_out_a_rejected_row_and_marks_a_candidate_balance_l
     assert [row["total"] for row in shown["rows"]] == [False, False, False, True]
     table.kind = "other"
     assert statement_tables.viewer_tables(reading, result) == []  # A table the engine read nothing from is not shown.
+
+
+# --- SC-195: Find on a confirmation trade, through the API (SL-06, plan P11) ----------------------------------------------------------------------------------
+
+def confirmation_find(env, confirmation_id, field=None):
+    return env.client.get(f"/api/provenance/confirmation/{confirmation_id}", **({"params": {"field": field}} if field else {}))
+
+
+def test_confirmation_provenance_a_trade_answers_from_its_saved_locator(env, local_model, spies):
+    filed = Filed((env.store.library.inbox, env.store), local_model, "CF-GRID")
+    run, _ = filed.succeeded()
+    confirmation_id = run["publication"]["id"]
+    trades = run["result"]["normalized"]["trades"]
+    with filed.store.connection() as db:  # The API lists the trades in the order the confirmation was recorded (investment_events by id): one for one with the saved trades.
+        listed = [(row["note"], row["amount_minor"]) for row in db.execute("SELECT note,amount_minor FROM investment_events WHERE confirmation_id=? ORDER BY id", (confirmation_id,))]
+    assert listed == [(trade["name"], trade["amount_minor"]) for trade in trades]
+    shown = env.client.get(f"/api/investments/confirmations/{confirmation_id}").json()["trades"]
+    assert [(trade["name"], trade["amount"]["minor"]) for trade in shown] == listed
+    for number, line in enumerate(tff.EXP_CF_GRID_LINES, 1):
+        response = confirmation_find(env, confirmation_id, f"trade-{number}")
+        assert response.status_code == 200, response.text
+        found = response.json()["provenance"]
+        assert found["kind"] == "extracted" and found["model"]["run"] == run["id"]
+        assert found["document"] == {"id": filed.doc["id"], "page": 1, "lines": [line], "quote": trades[number - 1]["locator"]["quotes"][0]}
+        assert "cells" not in found["document"]
+        assert dict(filed.lines)[line].replace(" | ", " ").split() == found["document"]["quote"].replace(" | ", " ").split()  # The quote is the row's text.
+    past = confirmation_find(env, confirmation_id, "trade-3").json()["provenance"]["document"]  # A trade past the end cites no line.
+    assert (past["lines"], past["quote"], past["page"], past["id"]) == ([], None, None, filed.doc["id"])
+    every = confirmation_find(env, confirmation_id).json()["provenance"]["document"]  # No field: every trade's lines in order, the first trade's quote.
+    assert (every["lines"], every["quote"], every["page"]) == (tff.EXP_CF_GRID_LINES, trades[0]["locator"]["quotes"][0], 1)
+    for bad in ("trade-0", "value", "trade-01", "trade-x"):
+        refused = confirmation_find(env, confirmation_id, bad)
+        assert refused.status_code == 400 and refused.json()["detail"] == "Ask for one trade as trade-N."
+    unknown = confirmation_find(env, confirmation_id + 99, "trade-1")
+    assert unknown.status_code == 400 and unknown.json()["detail"] == "Record not found."
+    assert env.client.get("/api/provenance/confirmation/1.5").status_code == 422
+    filed.check_untouched()
+
+
+def test_confirmation_provenance_a_verified_confirmation_read_by_the_previous_version_answers_from_its_own_run(env, local_model, monkeypatch):
+    filed = Filed((env.store.library.inbox, env.store), local_model, "CF-LABEL")
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "EXTRACTION_VERSION", OLD_VERSION)
+        first, _ = filed.succeeded()
+    confirmation_id = first["publication"]["id"]
+    Investments(filed.store, date(2026, 11, 30)).review_confirmation(confirmation_id, "verified")
+    again, _ = filed.succeeded(force=True)
+    assert again["publication"]["status"] == "kept_reviewed" and again["id"] != first["id"]
+    found = confirmation_find(env, confirmation_id, "trade-1")
+    assert found.status_code == 200, found.text
+    assert found.json()["verification"] == "confirmed"
+    provenance = found.json()["provenance"]
+    assert provenance["model"]["run"] == first["id"]  # The run that recorded it, not the newer one that was kept out.
+    assert provenance["document"]["lines"] == first["result"]["normalized"]["trades"][0]["locator"]["line_ids"] and provenance["document"]["lines"]
+
+
+def test_confirmation_provenance_confirmation_part_picks_the_segment_whose_publication_entry_is_the_confirmation():
+    def trade(name, line):
+        return {"name": name, "locator": {"line_ids": [line], "quotes": [name]}}
+    run = {"result_json": json.dumps({"segments": [{"normalized": {"trades": [trade("A", "page-1-line-1")]}}, {"normalized": {"trades": [trade("B", "page-2-line-1"), trade("C", "page-2-line-2")]}}]}),
+           "publication_json": json.dumps({"segments": [{"record_type": "investment_valuation", "id": 4}, {"record_type": "investment_confirmation", "id": 4}]})}
+    assert [t["name"] for t in provenance.confirmation_part(run, {"id": 4})] == ["B", "C"]  # The id alone is not enough: the entry's record type decides.
+    assert provenance.confirmation_part(run, {"id": 5}) == []
+    whole = {"result_json": json.dumps({"normalized": {"trades": [trade("A", "page-1-line-1")]}}), "publication_json": None}
+    assert [t["name"] for t in provenance.confirmation_part(whole, {"id": 4})] == ["A"]
+    assert provenance.confirmation_part(None, {"id": 4}) == [] and provenance.confirmation_part({"result_json": None, "publication_json": None}, {"id": 4}) == []

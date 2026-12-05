@@ -14,8 +14,9 @@ import re
 
 from .ledger import RECORD_TABLES
 
-TABLES = {**RECORD_TABLES, "investment_valuation": "investment_valuations", "tax_form": "tax_forms", "holding": "holdings"}
+TABLES = {**RECORD_TABLES, "investment_valuation": "investment_valuations", "tax_form": "tax_forms", "holding": "holdings", "confirmation": "investment_confirmations"}
 PAGE = re.compile(r"^page-(\d+)-")
+TRADE = re.compile(r"^trade-([1-9][0-9]*)$")
 # The independent check names a header field by its name and a row by "row N" (documents/extraction.py assess).
 CHECK_LABELS = {"merchant": "merchant", "provider": "provider", "payer": "payer"}
 
@@ -65,6 +66,45 @@ def investment_part(run, value):
     return result, {entry["holding_id"]: entry for entry in holdings if entry.get("holding_id") is not None}
 
 
+def confirmation_part(run, row):
+    """The trades (in saved order) of the run that read a confirmation: the whole result, or for a split file the segment whose publication entry is this
+    confirmation. That order is the one publish_confirmation inserted the trades' events in, and confirmation_view lists them in (plan P11)."""
+    result = json.loads(run["result_json"]) if run is not None and run["result_json"] else {}
+    segments = result.get("segments")
+    if segments:
+        entries = (json.loads(run["publication_json"] or "null") or {}).get("segments") or []
+        for entry, part in zip(entries, segments):
+            if entry.get("record_type") == "investment_confirmation" and entry.get("id") == row["id"]:
+                result = part
+                break
+    return list((result.get("normalized") or {}).get("trades") or [])
+
+
+def _cited(document, locators):
+    """The lines the saved locators cite (in order, without repeats), the first quote and the page of the first line."""
+    lines, quotes = [], []
+    for locator in locators:
+        lines += [line for line in (locator or {}).get("line_ids") or [] if line not in lines]
+        quotes += [quote for quote in (locator or {}).get("quotes") or [] if quote]
+    document.update(lines=lines, quote=quotes[0] if quotes else None, page=page_of(lines[0]) if lines else None)
+
+
+def _saved_locator(db, row, record_type, run, field):
+    """The saved locator(s) a field of a confirmation (one trade, or all) or of a tax form (one box) cites, or None when the field is neither
+    (a tax form's header field then reads the run's header as before). A trade or box cites what was saved with it, never a printed grid."""
+    if record_type == "confirmation":
+        if field is not None and not TRADE.match(field):
+            raise ValueError("Ask for one trade as trade-N.")
+        trades = confirmation_part(run, row)
+        chosen = trades if field is None else trades[int(field[6:]) - 1:int(field[6:])]
+        return [trade.get("locator") for trade in chosen]
+    if record_type == "tax_form" and field:
+        for box in db.execute("SELECT form,box,locator_json FROM tax_form_boxes WHERE form_id=? ORDER BY id", (row["id"],)):
+            if field in (box["box"], f"{box['form']} box {box['box']}"):
+                return [json.loads(box["locator_json"] or "{}")]
+    return None
+
+
 def statement_value_of(db, holding_id):
     """The newest statement value row of a holding that a reading wrote: where its evidence is (never a hand-entered or quoted value)."""
     return db.execute("SELECT * FROM investment_valuations WHERE holding_id=? AND source='statement' AND extraction_run_id IS NOT NULL "
@@ -90,6 +130,12 @@ def _extraction(db, row, record_type, record_id, field):
         model = db.execute("SELECT model_id FROM model_identities WHERE fingerprint=?", (run["model_identity"],)).fetchone() if run["model_identity"] else None
         found["model"] = {"id": model["model_id"] if model else None, "run": run["id"], "at": run["updated_at"]}
     result = json.loads(run["result_json"]) if run is not None and run["result_json"] else {}
+    saved = _saved_locator(db, row, record_type, run, field)
+    if saved is not None:  # A confirmation's trade or a tax form's box: the lines saved with it, in the record's own document; no cell reference.
+        found["document"] = {"id": row["document_id"], "lines": [], "quote": None, "page": None}
+        _cited(found["document"], saved)
+        found["confidence"] = None
+        return found
     holdings, ending = {}, record_type == "investment_valuation" and row["holding_id"] is None
     if record_type == "investment_valuation":  # The part of a split file this value came from; an account's field "value" is that part's ending value (plan P8).
         result, holdings = investment_part(run, row)

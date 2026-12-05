@@ -389,6 +389,12 @@ returns to the list with its filters, page and scroll position.
     - **A deleted account's statement.** `publication.removed` (the record went with its account) reads as "no record": the
       page says nothing is recorded and offers **Record it** again (`doc2Record(true)`), since the document and its reading
       are untouched (FR-13). Recording it again makes a new account that waits for Confirm.
+  - **Purchase confirmations** (`publication.record_type === "investment_confirmation"`, `renderConfirmationRecord` in `receipt.js`) show each
+    trade as a term and its amount (the server's text), and each trade has **Find** (`button.link-button[data-trade]`, labelled
+    `Find trade N (<name>) in the source`) after its amount. It asks `GET /api/provenance/confirmation/{id}?field=trade-N` for the
+    trade's cited lines and lights them in the viewer beside the record, or says "No source line is cited for trade N." when the
+    trade cites none. Trade N is the Nth trade the confirmation lists. Find changes nothing, so every status shows it; a removed
+    confirmation shows its message and no Find.
   - **Add a line** (`#doc2-add-line`, `doc2AddLine` in `document_v2.js`; [money](money.md#corrections)). A secondary button at the end of
     a receipt's or bill's Items section and under a pay stub's breakdown (also under "The stub's individual lines weren't read …").
     It isn't drawn on a rejected record, and it hides on an earlier version and in Trash (also after Trash or Restore, when
@@ -728,7 +734,9 @@ screen can be explained. These rules override visual or layout preferences.
   `GET /api/provenance/{type}/{id}?field=`. It resolves imported (file and row; for a PDF row also the page, the table and `continued_from`, with `document.lines` or the word ids that
   light the cited lines), manual (who, when), extracted (model, run,
   cited lines, quote, page from the line id, the independent check's doubt), a market rate, and override (original,
-  newest value, who, when, why, how many times). Trace inputs carry a light provenance (kind and the record). The page fetches the full one for an imported PDF
+  newest value, who, when, why, how many times). A purchase confirmation answers as `confirmation` (the `field` is `trade-N`, or none for every
+  trade): the trade's cited lines, their page and the first quote, read from the run that recorded it, never from a printed grid; and a tax
+  form's box (`field=2a`, or `1099-DIV box 2a`) answers from that box's saved lines the same way. Trace inputs carry a light provenance (kind and the record). The page fetches the full one for an imported PDF
   row (`trace.js showPdfSources`, one request per such input; see [open work](open-work.md#money)).
 - **Who's here.** The picker in the sidebar foot shows when the profile has more than one person (the owner, the
   spouse named on the latest return, and every member in a family). The choice lasts for the browser session and is sent as `X-HM-Actor` (URI-encoded). The server

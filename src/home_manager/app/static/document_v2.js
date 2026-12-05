@@ -1032,7 +1032,7 @@ function doc2Links(record, type) {
 // Statement values, purchases and tax forms: receipt.js's record with this page's decision.
 async function doc2Other(state, target, publication) {
   let record, path, render;
-  // Find on an investment statement's ending value or one of its holdings: the provenance's cited words (and, for a holding, its printed lines), lit in the source (FR-192).
+  // Find on an investment statement's ending value or one of its holdings (the provenance's cited words, and for a holding its printed lines; FR-192) or on a confirmation's trade (its cited line; FR-207), lit in the source.
   const findSource = async (url, label, withLines = false) => {
     try {
       const cited = (await api(url)).provenance.document || {};
@@ -1056,7 +1056,7 @@ async function doc2Other(state, target, publication) {
     record = await api(`${base}/${publication.id}`).catch(() => null);
     path = `${base}/${publication.id}/review`;
     render = {investment_valuation: () => renderInvestmentRecord(target, publication, `${base}/${publication.id}`, findSource),
-              investment_confirmation: () => renderConfirmationRecord(target, publication), tax_form: () => renderTaxFormRecord(target, publication)}[publication.record_type];
+              investment_confirmation: () => renderConfirmationRecord(target, publication, findSource), tax_form: () => renderTaxFormRecord(target, publication)}[publication.record_type];
   }
   if (doc2 !== state) return;
   await render();

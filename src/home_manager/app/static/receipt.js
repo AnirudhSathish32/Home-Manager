@@ -546,7 +546,7 @@ function investmentRecordHoldings(holdings, findSource) {
   wrap.appendChild(table);
   return wrap;
 }
-async function renderConfirmationRecord(target, publication) {
+async function renderConfirmationRecord(target, publication, findSource = null) {
   // A trade, CD or Treasury purchase confirmation (docs/planning.md "Purchase confirmations, estimates and maturities"); it waits for review like statement values.
   let confirmation;
   try { confirmation = await api(`/api/investments/confirmations/${publication.id}`); } catch { target.replaceChildren(element("p", "The purchase recorded from this confirmation was removed.", "muted")); return; }
@@ -554,10 +554,18 @@ async function renderConfirmationRecord(target, publication) {
   heading.append(element("strong", confirmation.account.name), statusBadge(confirmation.review_status));
   const facts = element("dl", "", "detail-list");
   facts.append(element("dt", "Kind"), element("dd", confirmation.account.kind_label), element("dt", "Traded"), element("dd", dateText(confirmation.trade_date)));
-  for (const trade of confirmation.trades) {
+  confirmation.trades.forEach((trade, index) => {
     const terms = [trade.amount.display, trade.rate_percent != null ? `${trade.rate_percent}%` : "", trade.maturity_date ? `matures ${dateText(trade.maturity_date)}` : ""].filter(Boolean);
-    facts.append(element("dt", `${trade.type_label} ${trade.name}`), element("dd", terms.join(" · ")));
-  }
+    const shown = element("dd", terms.join(" · "));
+    // Find lights the trade's cited line (FR-207); trade N is the API's Nth trade, in the order the confirmation was recorded. The server says which words.
+    if (findSource && confirmation.id) {
+      const number = index + 1, find = element("button", "Find", "link-button"); find.type = "button"; find.dataset.trade = String(number);
+      find.setAttribute("aria-label", `Find trade ${number} (${trade.name}) in the source`);
+      find.addEventListener("click", () => findSource(`/api/provenance/confirmation/${confirmation.id}?field=trade-${number}`, `trade ${number}`));
+      shown.append(" ", find);
+    }
+    facts.append(element("dt", `${trade.type_label} ${trade.name}`), shown);
+  });
   const notes = [];
   if (publication.status === "kept_reviewed") notes.push(element("p", "You already reviewed this confirmation, so the new extraction did not change it.", "muted"));
   for (const issue of confirmation.issues) notes.push(element("p", issue, "item-warning"));
