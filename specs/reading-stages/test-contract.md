@@ -20,6 +20,29 @@ OD-6 – OD-9 keep a **(per OD-n)** tag for traceability only; nothing they asse
 Where the spec leaves an outcome open or contradicts the code, the item is in "Gaps", not invented; the ones a human must
 decide are marked **(human)**. No checkpoint is blocked in round 3.
 
+## Amendments
+### Amendment 2026-12-05 (E1)
+- **Cause.** SL-01's baseline script failed CH-3's premise "R-HUGE's `result_json` equals R-MAIN's" at b98b017: R-HUGE and
+  R-EDGE ended `failed` with `Model stream event line exceeded the size limit.`. `local_model` (`tests/model_server.py:133`)
+  sends a reply as one SSE `data:` line, and the model client refuses any line over 65,536 bytes
+  (`models/model_stream.py:74-76`). So no reply over about 64 KiB can pass through that double. The limit belongs to the
+  test double, not to the app: real servers stream small deltas, `MAX_TEXT_BYTES` is 4 MiB, and a loopback server streaming the
+  same bytes in 8,000-character events reads both replies at b98b017 with stripped `result_json` equal to R-MAIN's
+  (`plans/reading-stages/handoffs/slice-SL-01.md` "E1").
+- **Decision.** The human chose option B: a chunked-stream vision double in `tests/reading_stages_fixtures.py` (owned by
+  SL-01), used only for R-HUGE and R-EDGE. No existing file changes, and `tests/model_server.py` stays untouched.
+- **What changed in this contract** (nothing else, and no expected value):
+  - Doubles: the `Vision model` row now says it covers every reply except R-HUGE and R-EDGE, and a new row defines
+    `chunked_model` (where it lives, the chunking rule, the reassembled reply text, model metadata and request recording as
+    `local_model`).
+  - Conventions: "Test files" names the double in `tests/reading_stages_fixtures.py`; "Cleanup" stops it.
+  - CH-3: R-HUGE and R-EDGE are delivered by `chunked_model`. New premise: R-MAIN delivered by `chunked_model` gives
+    stripped `result_json` equal to R-MAIN through `local_model`, which proves the double neutral.
+  - Fixtures (PH-1): R-HUGE and R-EDGE are always delivered by `chunked_model`.
+  - SC-05: checkpoints 2 – 3 use `chunked_model`; Cleanup stops it.
+  - SC-16 Initial state: the request bodies of SC-05.2 – .3 are recorded by `chunked_model`.
+- No spec requirement changed. FR-11's 1 MiB limit, `too_large`, the inclusive edge and every expected value are as before.
+
 ## Conventions for every scenario
 - **Environment.** A `tmp_path` library and database only (`Store(tmp_path / "managed")` as `tests/test_pdf.py` `pdf_store`,
   or `Manager(tmp_path / "control", ScanLimits(stability_seconds=0))` as `tests/test_document_groups.py`). Never
@@ -49,7 +72,8 @@ decide are marked **(human)**. No checkpoint is blocked in round 3.
 | Component | Real or double | Specification |
 |---|---|---|
 | PDF reader child, image preparation child, regions | Real | `pdf_reader.worker`, `receipt_worker`, `regions.find_regions` on the synthetic inputs below. |
-| Vision model | `local_model` (`tests/model_server.py`) | Fixed replies: `by_schema` keyed by schema name (`document_transcription` main, `document_text_fallback` rescue; the eval formats' names for SC-03-P/SC-11) or `outputs` in call order; exact bytes through `raw_outputs`. The **reply text** a checkpoint compares is the string `request_completion` returns for that request (exactly the `raw_outputs` entry, or `json.dumps(output)`). `response_gate` holds replies where a scenario needs overlap or a cancel. |
+| Vision model | `local_model` (`tests/model_server.py`) | Every vision reply except R-HUGE and R-EDGE (those use `chunked_model`, next row). Fixed replies: `by_schema` keyed by schema name (`document_transcription` main, `document_text_fallback` rescue; the eval formats' names for SC-03-P/SC-11) or `outputs` in call order; exact bytes through `raw_outputs`. The **reply text** a checkpoint compares is the string `request_completion` returns for that request (exactly the `raw_outputs` entry, or `json.dumps(output)`). `response_gate` holds replies where a scenario needs overlap or a cancel. |
+| Vision model, R-HUGE and R-EDGE only | `chunked_model` (`tests/reading_stages_fixtures.py`; Amendment 2026-12-05 (E1)) | A loopback stub server used **only** to deliver R-HUGE and R-EDGE (CH-3, SC-05.2 – .3 and SC-16's runs of them) and, once, R-MAIN for CH-3's neutrality premise; every other reply keeps `local_model`. It serves replies from its own `raw_outputs` list in call order, and sends each one as several SSE content-delta events (`data: {"choices": [{"delta": {"content": <chunk>}, "finish_reason": …}]}`), then `data: [DONE]`. The exact reply string is split on character boundaries into consecutive chunks of at most 8,000 characters. Only the last event carries `finish_reason` `stop`. Even with full JSON escaping (at most 6 bytes a character), each event line stays under 50,000 bytes, well below the client's 65,536-byte line limit. The chunks joined in order are the reply string itself, so the **reply text** a checkpoint compares is that reassembled string, identical to the raw R-HUGE/R-EDGE bytes (UTF-8 length 1,048,577 / 1,048,576). In every other respect it answers as `local_model` does: `GET /v1/models` returns the same `models` list and `model_meta` (so model identity, and therefore the reuse key, is the same as under `local_model`); it records every request body in `requests`; it exposes a `config` (`VisionConfig`, model `synthetic-vision`) on its own loopback port (masked like `local_model`'s); and it stops in teardown. `tests/model_server.py` is unchanged. |
 | Reasoning model | `local_model` by schema | Fixed answers per case; never a live model. |
 | Reply-write failure (FR-11) | `monkeypatch` | The raw-reply write raises `OSError(28, "No space left on device")` for raw-reply paths only; every other `write_atomic` is real. |
 | Record-write failure (FR-17) | `monkeypatch` | The stage-record write raises `OSError(28, …)` for the record path only. |
@@ -102,7 +126,8 @@ decide are marked **(human)**. No checkpoint is blocked in round 3.
   - **C-GONE.** After a non-publishing run: `stages.raw_replies` = [], `stages.record` = "none", no file anywhere under the run
     folder contains `ZQX-RAW-` or `ZQX-LINE-` except `prepared.json`/preview images that today's code already leaves, and the
     files today's code leaves (CH-3 listing) are all still present.
-- **Test files (new unless stated):** `tests/reading_stages_fixtures.py` (inputs, stub replies, markers, expected values),
+- **Test files (new unless stated):** `tests/reading_stages_fixtures.py` (inputs, stub replies, markers, expected values, the
+  `chunked_model` double),
   `tests/reading_stages_baseline.py` (CH script, run once at b98b017), `tests/reading_stages_data/` (golden JSON, CH stubs,
   pinned shared pages), `tests/test_shared_page.py` (CK-TYPE, SC-03-P, SC-18), `tests/test_reading_stages_static.py`
   (CK-STATIC, SC-11.4), `tests/test_reading_stages.py` (SC-01 – SC-08, SC-12, SC-15), `tests/test_reading_stages_saved.py`
@@ -110,7 +135,7 @@ decide are marked **(human)**. No checkpoint is blocked in round 3.
   `tests/test_reading_stages_leaks.py` (SC-16), `tests/test_reading_stages_storage.py` (SC-19),
   `tests/test_reading_stages_concurrency.py` (SC-20), `tests/test_reading_stages_recovery.py` (SC-21, SC-22),
   `tests/test_reading_stages_unchanged.py` (SC-14, CK-API). The plan may rename them; the traceability table moves with them.
-- **Cleanup.** pytest removes `tmp_path`; the `local_model` fixture stops its server and any `response_gate` is set before
+- **Cleanup.** pytest removes `tmp_path`; the `local_model` fixture and `chunked_model` stop their servers and any `response_gate` is set before
   teardown; the baseline script uses a temporary folder and removes it; every opened `Manager` is closed; threads are joined.
 
 ## Characterization first (FR-05, FR-12, FR-15, FR-19, FR-21, FR-24)
@@ -123,7 +148,7 @@ the plan then stops and asks the human.
 |---|---|---|
 | CH-1 | Every case of every PDF generator (`tests/table_engine_generator.py`, `paystub_engine_generator.py`, `bill_engine_generator.py`, `receipt_engine_generator.py`, `investment_engine_generator.py`, each with its committed seed and case count) and `python -m evals.synthetic` PDF cases: stripped `result_json`, line ids, `native_page` per page, `project_page`, `viewer_context`, `saved_lines`, `evidence_lines`/`evidence_tables`/`context_tables` ids, every reasoning request payload of Record (stub reasoning by schema), engine rows of each engine, `PageView(layout)`'s visual rows, per-word baselines and `size` per page (CK-STATIC.1a), finance-layer rows (`pdf_import`, `statement_rows`, `statement_tables`, `receipt_tables`, `bill_tables`, `paystub_tables`, `investment_tables`), recorded fields/rows/ledger. | every page of every case is `embedded_text` (no vision request was made). |
 | CH-2 | Every synthetic image eval case (`evals/synthetic.py` images, `evals/receipt_layouts.py` receipts) read as `v7-lines` with its committed stub reply (FR-12: the case's known lines and indents in the `v7-lines` main shape; every generator and eval case uses a main-shape stub only), plus the three captures in `tests/reading_format_data/` (image, scanned PDF, group): stripped `result_json`, vision request payloads (port masked, image hashed as `dump_vision_requests` does), reasoning payloads, recorded fields. **Plus exactly three rescue cases (FR-12, N7):** CH-2-RS-IMG `inputs/receipt.png`, CH-2-RS-SCAN `inputs/scan.pdf`, CH-2-RS-GRP `inputs/page1.png` + `page2.png` as a combined document; each read with an invalid first stub reply (R-BAD shape, no marker) followed by a `document_text_fallback` rescue-shape stub of the case's lines; for CH-2-RS-GRP only page 2 gets the invalid-then-rescue pair, page 1 a main-shape stub. Captured: the same items, and the two-request sequence (`document_transcription` then `document_text_fallback`) per rescued page. | the new capture of the three `reading_format_data` inputs equals the committed `v7_*` files (the capture method is today's); each rescue case makes exactly two vision requests for its rescued page (`scan.pdf` has one page) and succeeds; the stubs are fixed at b98b017. |
-| CH-3 | Inputs of SC-02 – SC-08, SC-15, SC-20 under today's code: stripped `result_json`, line ids, `status`, `error`, issue codes, sorted run-folder file listing (top level and `page-N/`). R-HUGE and R-EDGE read under today's code too. | SC-03's result has issue `vision_table_invalid`; SC-04's run is `failed` with `Model output did not contain valid full text after a text-only retry.`; R-HUGE's `result_json` equals R-MAIN's. |
+| CH-3 | Inputs of SC-02 – SC-08, SC-15, SC-20 under today's code: stripped `result_json`, line ids, `status`, `error`, issue codes, sorted run-folder file listing (top level and `page-N/`). R-HUGE and R-EDGE read under today's code too, delivered by `chunked_model` (Doubles); every other CH-3 reply goes through `local_model`. | SC-03's result has issue `vision_table_invalid`; SC-04's run is `failed` with `Model output did not contain valid full text after a text-only retry.`; PH-1 with R-MAIN delivered by `chunked_model` is `succeeded` with stripped `result_json` equal to PH-1 with R-MAIN read through `local_model` (the chunked double is neutral); R-HUGE's `result_json` (through `chunked_model`) equals R-MAIN's (through `local_model`). |
 | CH-4 | One synthetic saved reading per loadable version (SC-09 table): `ReceiptService.get` response, `viewer_context` (PDF), `saved_lines`, `citation_lines`, search hits for one known word, extraction outcome with a fixed stub. | each loads under today's code (one that doesn't is not "loadable": listed in Gaps, not tested). |
 | CH-5 | `GET /api/receipt-runs/{id}` JSON for one reading of each kind (text PDF, photo, mixed PDF, two-region photo, group); the history response for each document; the Settings responses (`GET /api/vision-settings` and any other Settings `GET` the plan lists). | none |
 | CH-6 | The five version constants: `PDF_VERSION` `pdf-pages-v4-indent`, `GROUP_VERSION` `receipt-images-v3-indent`, `VISION_VERSION` `receipt-vision-v7-indent`, `REASONING_VERSION`, `EXTRACTION_VERSION` (values read at b98b017). | none |
@@ -146,6 +171,8 @@ the plan then stops and asks the human.
   - **R-HUGE** = R-MAIN with insignificant JSON whitespace inserted after the first `{` so its UTF-8 length is exactly
     1,048,577 bytes (1 MiB + 1); it parses to R-MAIN's lines (no change to `VisionText`'s 1,000,001-character line cap).
   - **R-EDGE** = the same padded to exactly 1,048,576 bytes.
+  - R-HUGE and R-EDGE are always delivered by `chunked_model` (Doubles), never by `local_model`, whose single SSE line
+    cannot carry a reply over 64 KiB (Amendment 2026-12-05 (E1)).
 - **MX-1 mixed PDF:** `make_pdf(path, [STATEMENT, None])`: page 1 text, page 2 image-only (`vision_model`); one stub
   `v7-lines` reply with `ZQX-LINE-MX1` and `ZQX-RAW-MX1`.
 - **SC3-PDF scanned PDF:** `make_pdf(path, [None, None, None])`; replies valid, valid, then R-BAD for main and rescue of page 3.
@@ -278,6 +305,8 @@ Cleanup: tmp_path; gate set.
 
 ## SC-05 — the raw reply can't be saved (PH-1)
 Requirement IDs: FR-11, FR-21
+Doubles: checkpoint 1 uses `local_model` with R-MAIN, as SC-02; checkpoints 2 – 3 deliver R-HUGE / R-EDGE through
+`chunked_model` (Doubles), not `local_model`.
 Actions/checkpoints:
 1. Raw-reply write forced to raise `OSError` → run `succeeded`; stripped `result_json` and status equal SC-02's (same input,
    same reply); `stages.record` image stage `raw_reply: missing`, `reason: write_failed`; no raw reply file and no partial
@@ -289,7 +318,7 @@ Actions/checkpoints:
 4. In 1 – 3, no log record contains `ZQX-` (caplog), and no error or reason text quotes reply text.
 Expected final state: one `succeeded` row each; a record present each; zero reply files in 1 – 2, one in 3.
 Evidence: pytest with `monkeypatch` and caplog.
-Cleanup: tmp_path.
+Cleanup: tmp_path; `chunked_model` stopped.
 
 ## SC-06 — a mixed PDF takes two paths (MX-1)
 Requirement IDs: FR-09, FR-10, FR-13
@@ -457,7 +486,8 @@ Cleanup: tmp_path.
 ## SC-16 — raw replies never leak (markers)
 Requirement IDs: FR-18
 Initial state: SC-02, SC-03, SC-04, SC-05 (1 – 3) and SC-15 each run in its own tmp library with the marker stubs; caplog at
-DEBUG on the root logger; the stub server records every request body.
+DEBUG on the root logger; the stub server records every request body (`chunked_model` for SC-05.2 – .3, `local_model`
+otherwise).
 Actions/checkpoints, per scenario:
 1. Read; `GET` the run; list History; for published readings, Record.
 2. **Reply-only marker** `ZQX-RAW-`: appears in no log record, no `parse_runs` column (`error`, `result_json`, any other), no

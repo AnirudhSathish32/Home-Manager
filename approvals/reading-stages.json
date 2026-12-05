@@ -1,18 +1,18 @@
 {
   "feature": "reading-stages",
   "spec": {
-    "sha256": "0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2",
+    "sha256": "cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-05T06:13:53-05:00",
+    "approved_at": "2026-12-05T18:48:06-05:00",
     "approved_via": "agent",
-    "permission": "I accept all defaults then approve the spec after design tests"
+    "permission": "Yes, re-approve both (answer to: once the amendment is written and the plan updated to match, should I record both new approvals for you?) - E1 option B amendment"
   },
   "plan": {
-    "sha256": "0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39",
+    "sha256": "e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-05T17:00:12-05:00",
+    "approved_at": "2026-12-05T18:51:10-05:00",
     "approved_via": "agent",
-    "permission": "Approve with H1+H2 (answer to: Should I approve the plan with H1 and H2 as described?)",
-    "spec_sha256": "0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2"
+    "permission": "Yes, re-approve both (answer to: once the amendment is written and the plan updated to match, should I record both new approvals for you?) - E1 option B plan amendment",
+    "spec_sha256": "cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090"
   }
 }

@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: reading-stages
-plan_sha256: 0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39  # approved 2026-12-05 (delegated: "Approve with H1+H2")
-session_plan_hash: 0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093e39
-spec_sha256: 0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2  # approved 2026-12-05 (delegated)
+plan_sha256: e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20  # re-approved 2026-12-05 after E1 (delegated: "Yes, re-approve both"); first approval 0541bab5ff99 ("Approve with H1+H2")
+session_plan_hash: e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20
+spec_sha256: cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090  # re-approved 2026-12-05 after the E1 contract amendment (delegated); first approval 0880673c1df2
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: b98b017
 start_head: bb8e3fc  # metadata-only commit after 3e115d5; src/tests identical to b98b017
@@ -22,10 +22,23 @@ human_decisions:  # 2026-12-05, by the human via the orchestrator
   H1: "accepted: edit call sites only, no assertion changed"
   H2: "accepted: PATTERNS and ALLOWED lists only"
 human_decisions_pending: []
+route_backs:
+  - id: E1
+    what: "R-HUGE/R-EDGE cannot pass the single-line SSE double (64 KiB line limit)"
+    decided: 2026-12-05
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "option B: chunked vision double in tests/reading_stages_fixtures.py, R-HUGE/R-EDGE only; contract amended; spec and plan re-approval delegated ('Yes, re-approve both')"
 uncommitted_user_files: [docs/open-work.md]  # never stage whole; SL-09 commits only its own hunks
 slices:
   SL-01:
-    status: todo
+    status: blocked
+    blocked_by: "E1: CH-3 premise fails at b98b017 - R-HUGE/R-EDGE (1 MiB replies) exceed the 64 KiB SSE line limit (models/model_stream.py:74-76) because tests/model_server.py sends a reply as one data: line; baseline script exits 1, no data written. Needs a human choice A/B/C (handoff) and a contract amendment."
+    commits: [89556d8, c5fa656]
+    verified_by_orchestrator: "model_stream.py:74-76 readline(65537) limit and model_server.py:133 single data: line confirmed"
+    start_head: 11bf791
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A9480635e-af2a-4a35-ab6a-629493a76f23%3Adelegate-task%3Areading-stages-implement-SL-01-r1
   SL-02:
     status: todo
   SL-03:

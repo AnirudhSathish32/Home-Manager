@@ -46,3 +46,20 @@ Verdict: PASS WITH MINORS (0 BLOCKER, 0 MAJOR, 3 MINOR, 1 INFO). Pass-2 M1 confi
 | i1 | INFO | SL-05 – SL-07 add modules but didn't run the guard test | Fixed: added `tests/test_table_finder_sites.py` to SL-05 and SL-07 regression lists |
 
 Loop exit: no BLOCKER or MAJOR remains after pass 3. Plan READY for human approval, with decisions H1 and H2 to confirm.
+
+## Pass 4 — 2026-12-05 (amendment review, E1)
+Scope: the narrow plan amendment for contract "Amendment 2026-12-05 (E1)" (the `chunked_model` double for R-HUGE/R-EDGE, option B);
+spec bundle re-approved at `cb98cf3fea19…`. Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose`
+(fresh; recorded as `subagent-review-plan-4`). Verdict: PASS WITH MINORS (0 BLOCKER, 0 MAJOR, 2 MINOR, 3 INFO). Every contract change
+of the amendment (Doubles, Test files, Cleanup, CH-3 + neutrality premise, PH-1, SC-05, SC-16) confirmed reflected; spec hash matches;
+nothing beyond E1 changed; passes 1 – 3 not reopened.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| m1 | MINOR | SL-01 precondition `git diff --quiet b98b017 HEAD -- src tests evals scripts` fails on resume (rc=1: `89556d8` added the two SL-01 test files) | Fixed: the E1 note gives the resume precondition (`-- src evals scripts`, and `tests` lists only the two SL-01 files). Verified rc=0 / the two files |
+| m2 | MINOR | SC-14.4's `<SL-01 commit>` ambiguous now that SL-01 has several commits | Fixed: "the SL-01 commit that writes tests/reading_stages_data/" |
+| i1 | INFO | Contract's `chunked_model` row says the reuse key equals `local_model`'s; `model_identity` hashes `base_url` (`models/model_client.py:157`), so it differs. Harmless: comparisons strip identity, SC-05.2 – .3 use fresh libraries, no cross-server reuse | Noted; the plan does not repeat the claim. Contract text is not ours to edit (raise if the contract is touched again) |
+| i2 | INFO | 6-bytes-per-character escape bound fails for non-BMP characters (12 bytes) | Noted; PH-1 replies are ASCII |
+| i3 | INFO | Baseline script runs outside pytest, so it starts/stops `chunked_model` itself; tests import it from the fixtures module | Implementation detail for SL-01's resumed `ch3()` |
+
+Loop exit: no BLOCKER or MAJOR after pass 4. Plan READY for human re-approval of the amended plan.
