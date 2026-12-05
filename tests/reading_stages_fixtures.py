@@ -1,0 +1,413 @@
+"""Synthetic fixtures of specs/reading-stages (test-contract.md "Fixtures", plan P11): the inputs, the stub replies, the markers, the saved readings
+of every loadable version, the issue-injection double and the list of stripped fields.
+
+Used by tests/reading_stages_baseline.py (run once at b98b017, before any `src/` change of the feature) and by the later slices' tests. Nothing here
+reads application behaviour: every value is built from the committed inputs (tests/reading_format_data/inputs), the generators and drawn pictures, so a
+test compares today's captures with what changed code does with the same input. Synthetic data only: nothing under the user's library or the donated corpus.
+
+Placeholders the contract fixes: PH-1 (`receipt.png` with replies R-MAIN, R-BAD, R-RESCUE, R-HUGE, R-EDGE), TP-1 (case 0 of the statement generator),
+TP-U-OVL (real overlapping draws), TP-U-UNI and TP-U-DEG (the issue-injection double), TP-V (a real pipe-table PDF), TP-NL (saved text pages without a layout),
+MX-1 (a mixed PDF), SC3-PDF (three scanned pages), RG-1 (two receipts in one photo), GR-1 (two images read as one document), PH-2 (a second photo), SP-1
+(a spans page with boxes). The raw replies carry the contract's markers (FR-18).
+"""
+
+import contextlib
+import copy
+import json
+import re
+
+from PIL import Image, ImageDraw
+
+from dining_receipt_fixtures import BREAKFAST_INDENTS, BREAKFAST_TEXTS, breakfast_stub
+from evals import receipt_layouts
+from home_manager.documents.receipt_service import ReceiptService
+from model_server import spans_answer
+from reading_format_fixtures import INPUT_FILES, INPUT_HASHES, mask_port
+import table_engine_generator as statement_gen
+from test_pdf import STATEMENT, make_pdf
+from test_regions import receipt as draw_paper
+
+CONTROL = "tests/reading_format_data"
+
+# --- Markers (FR-18) ----------------------------------------------------------------------------------------------------------------------------------------
+
+
+def line_marker(case):
+    """The first line text of a valid stub reply: the reading's own text, so it is where today's same text is."""
+    return f"ZQX-LINE-{case}"
+
+
+def raw_marker(case):
+    """Text that is in the reply bytes but never in the reading: a failed attempt's reply, or a duplicate leading "lines" key shadowed by the real one."""
+    return f"ZQX-RAW-{case}"
+
+
+# --- Stripped fields (spec "Nondeterministic outputs"; plan P11) -----------------------------------------------------------------------------------------------
+
+# `model_identity` is a fingerprint of the model server's metadata, which includes its port: it differs on every run and is stripped like the port itself.
+STRIPPED_KEYS = ("run_id", "parse_run_id", "extraction_run_id", "created_at", "updated_at", "recorded_at", "model_identity")
+# A model_runs row: its own id, its timing and its token counts. Each is stripped only where today's payload contains it.
+MODEL_RUN_STRIPPED = ("id", "started_at", "finished_at", "time_to_first_token_ms", "prompt_tokens", "completion_tokens", "prompt_eval_ms", "generation_ms", "total_ms",
+                      "prompt_tokens_per_second", "generation_tokens_per_second")  # the model_runs columns of migration 010 that time or count a request
+RUN_ROW_STRIPPED = ("id",)  # a parse_runs / extraction_runs row's own uuid
+HEX_ID = re.compile(r"\b[a-f0-9]{32}\b")
+
+
+def stripped(value):
+    """`value` without any nondeterministic field: the keys of STRIPPED_KEYS and every `*_at` timestamp, the model server's port in every string
+    (`mask_port`). A line, row or cell `id` is a stable evidence id and stays; a run's own `id` is dropped by `strip_run`."""
+    if isinstance(value, dict):
+        return {key: stripped(item) for key, item in value.items() if key not in STRIPPED_KEYS and not (isinstance(key, str) and key.endswith("_at"))}
+    if isinstance(value, list):
+        return [stripped(item) for item in value]
+    if isinstance(value, str):
+        return mask_port(value)
+    return value
+
+
+def strip_run(row):
+    """A parse_runs or extraction_runs row (as `ReceiptService.get` / `ExtractionService.get` returns it) without its uuid, timestamps, port and model-run telemetry."""
+    row = {key: item for key, item in row.items() if key not in RUN_ROW_STRIPPED}
+    if "model_runs" in row:
+        row["model_runs"] = [{key: item for key, item in run.items() if key not in MODEL_RUN_STRIPPED} for run in row["model_runs"]]
+    return anonymised(stripped(row))
+
+
+def anonymised(value, seen=None):
+    """`value` with every 32-hex run or document id replaced by `<id-N>` in order of first appearance (a source_key or locator that embeds one)."""
+    seen = {} if seen is None else seen
+    if isinstance(value, dict):
+        return {key: anonymised(item, seen) for key, item in value.items()}
+    if isinstance(value, list):
+        return [anonymised(item, seen) for item in value]
+    if isinstance(value, str):
+        return HEX_ID.sub(lambda match: seen.setdefault(match.group(0), f"<id-{len(seen) + 1}>"), value)
+    return value
+
+
+# --- PH-1 and its replies (R-MAIN, R-BAD, R-RESCUE, R-HUGE, R-EDGE) ----------------------------------------------------------------------------------------------
+
+PH1_TEXTS = [line_marker("PH1"), *BREAKFAST_TEXTS[1:]]
+PH1_INDENTS = list(BREAKFAST_INDENTS)
+BAD_REPLY = '{"lines": [{"text": "' + raw_marker("BAD")  # truncated JSON: "R-BAD"
+BAD_PLAIN = '{"lines": [{"text": "'  # the same shape without a marker (CH-2-RS-*: "R-BAD shape, no marker")
+HUGE_BYTES, EDGE_BYTES = 1_048_577, 1_048_576
+
+
+def shadow(marker):
+    """A leading "lines" key holding `marker`, shadowed by the real "lines" key that follows (`json.loads` keeps the last)."""
+    return '"lines": ' + json.dumps([{"text": marker, "indent": 0}])
+
+
+def main_reply(case, texts=None, indents=None, tables=None):
+    """R-MAIN: the v7-lines main shape `{"lines": [...], "tables": [...]}` of `texts`, with a shadowed `"lines": [ZQX-RAW-<case>]` key before the real one."""
+    texts = PH1_TEXTS if texts is None else texts
+    indents = PH1_INDENTS if indents is None else indents
+    real = json.dumps([{"text": text, "indent": indent} for text, indent in zip(texts, indents)])
+    return "{" + shadow(raw_marker(case)) + ', "lines": ' + real + ', "tables": ' + json.dumps([] if tables is None else tables) + "}"
+
+
+def rescue_reply(texts=None, indents=None):
+    """R-RESCUE: the document_text_fallback shape `{"lines": [...]}` with its own shadowed ZQX-RAW-RESCUE key."""
+    texts = PH1_TEXTS if texts is None else texts
+    indents = PH1_INDENTS if indents is None else indents
+    real = json.dumps([{"text": text, "indent": indent} for text, indent in zip(texts, indents)])
+    return "{" + shadow(raw_marker("RESCUE")) + ', "lines": ' + real + "}"
+
+
+def ph1_reasoning_stub():
+    """The reasoning replies of Record for PH-1 by schema: the breakfast receipt's stub B0 (tests/dining_receipt_fixtures.py) with its first line's text (the merchant, which
+    the replies quote) the marker `ZQX-LINE-PH1`, so every citation matches the reading's own lines."""
+    replies = breakfast_stub("B0")[2]
+    return json.loads(json.dumps(replies).replace(json.dumps(BREAKFAST_TEXTS[0])[1:-1], PH1_TEXTS[0]))
+
+
+def padded(reply, size):
+    """`reply` with insignificant JSON whitespace inserted after the first `{` so its UTF-8 length is exactly `size`."""
+    extra = size - len(reply.encode("utf-8"))
+    assert extra >= 0, "the reply is already longer than the size asked for"
+    return reply[0] + " " * extra + reply[1:]
+
+
+def replies():
+    """The raw reply strings of PH-1, by name."""
+    main = main_reply("PH1")
+    return {"R-MAIN": main, "R-BAD": BAD_REPLY, "R-RESCUE": rescue_reply(), "R-HUGE": padded(main, HUGE_BYTES), "R-EDGE": padded(main, EDGE_BYTES)}
+
+
+# --- The other cases' replies (MX-1, SC3-PDF, RG-1, GR-1, PH-2) ------------------------------------------------------------------------------------------------
+
+def valid_reply(case, rows):
+    """A valid main-shape reply of two or three lines for a case: `ZQX-LINE-<case>` first, then `rows`; shadowed `ZQX-RAW-<case>` key before the real one."""
+    texts = [line_marker(case), *rows]
+    return main_reply(case, texts, [0] * len(texts))
+
+
+TABLE_BAD = {"header_rows": [{"line_index": 0, "cells": ["Description", "Amount"]}], "rows": [{"line_index": 99, "cells": ["Coffee", "3.00"]}]}
+
+
+def table_bad_reply():
+    """SC-03-V1: the main reply is valid JSON of the right keys but its `tables` cite a line that does not exist: today `table_issue` only, no rescue."""
+    return main_reply("PH1", tables=[TABLE_BAD])
+
+
+def mx1_reply():
+    return valid_reply("MX1", ["Scanned note 12.00"])
+
+
+def sc3_replies():
+    """Pages 1 and 2 valid, then R-BAD for main and for rescue of page 3 (SC-04-V1's scanned PDF)."""
+    return [valid_reply("SC3-P1", ["Row one 1.00"]), valid_reply("SC3-P2", ["Row two 2.00"]), BAD_REPLY, BAD_REPLY]
+
+
+def rg1_replies():
+    """Two receipts in one photo: one reply per region in call order."""
+    return [valid_reply("RG1-A", ["Item A 1.00", "Total 1.00"]), valid_reply("RG1-B", ["Item B 2.00", "Total 2.00"])]
+
+
+def gr1_replies():
+    """Two images read as one document: one reply per page."""
+    return [valid_reply("GR1-P1", ["Item 1.00"]), valid_reply("GR1-P2", ["Total 1.00"])]
+
+
+def ph2_reply(texts, indents):
+    return main_reply("PH2", texts, indents)
+
+
+# --- PDF inputs ---------------------------------------------------------------------------------------------------------------------------------------------
+
+PIPE_PAGE = "Itemised statement\nDescription | Amount\nCoffee beans | 14.50\nFilter papers | 3.20"  # TP-V: layout finds no table, embedded_tables does
+NOTE_PAGE = "Quarterly summary\nOpening 1,000.00\nClosing 1,250.00"
+
+
+def write_tp1(path):
+    """TP-1: case 0 of the statement generator, one embedded_text page with a native table."""
+    make_pdf(path, statement_gen.layout(0).pages)
+    return path
+
+
+def write_tp_u_ovl(path):
+    """TP-U-OVL: TP-1's statement items drawn twice, so the layout carries `overlapping_text` (the tests/test_pdf_layout.py precedent)."""
+    items = statement_gen.layout(0).pages[0]["items"]
+    make_pdf(path, [{"items": items + items}])
+    return path
+
+
+def write_tp_v(path):
+    """TP-V: a real one-page PDF whose text prints a pipe-separated table with recognisable headings: `vision_tables` yes, layout tables none."""
+    make_pdf(path, [PIPE_PAGE])
+    return path
+
+
+def write_tp_nl(path):
+    """TP-NL's source document: two text pages (the saved readings of it carry no layout; the PDF only gives the document a blob)."""
+    make_pdf(path, [PIPE_PAGE, NOTE_PAGE])
+    return path
+
+
+def write_mx1(path):
+    """MX-1: page 1 text, page 2 image-only (`vision_model`)."""
+    make_pdf(path, [STATEMENT, None])
+    return path
+
+
+def write_sc3(path):
+    """SC3-PDF: three scanned pages."""
+    make_pdf(path, [None, None, None])
+    return path
+
+
+@contextlib.contextmanager
+def injected_issue(code, *, plain_tables=False):
+    """The issue-injection double (plan P11, TP-U-UNI, TP-U-DEG): `ReceiptService.child` is wrapped so that, after the real PDF child has written
+    `pages.json`, page 1's layout gets exactly `code` among its `issues` and `coverage` becomes `needs_review`. Everything after the child (`complete_pdf`,
+    conversion, publish, Record) is the real code. `plain_tables` also turns the layout's table blocks into `paragraph` blocks and empties `tables`
+    (still a valid layout), for a TP-V whose layout would find a table."""
+    real = ReceiptService.child
+
+    def child(module, source, folder, rotation, env, work, timeout):
+        real(module, source, folder, rotation, env, work, timeout)
+        if module.endswith("pdf_reader"):
+            path = folder / "pages.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            layout = manifest[0]["layout"]
+            if code not in layout["issues"]:
+                layout["issues"].append(code)
+            layout["coverage"] = "needs_review"
+            if plain_tables:
+                for block in layout["blocks"]:
+                    if block["kind"] == "table":
+                        block["kind"], block["table_id"] = "paragraph", None
+                layout["tables"] = []
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    ReceiptService.child = staticmethod(child)
+    try:
+        yield
+    finally:
+        ReceiptService.child = staticmethod(real)
+
+
+# --- Image inputs -------------------------------------------------------------------------------------------------------------------------------------------
+
+def write_rg1(path):
+    """RG-1: two receipts on a dark background (the tests/test_regions.py `receipt` helper at two lefts); `find_regions` returns two pieces."""
+    image = Image.new("RGB", (1700, 1800), (35, 35, 40))
+    draw = ImageDraw.Draw(image)
+    for left in (100, 900):
+        draw_paper(draw, left, 150 + left // 10, 600, 1400)
+    image.save(path, optimize=False, compress_level=9)
+    return path
+
+
+def ph2_receipt():
+    """PH-2: a second synthetic receipt (evals/receipt_layouts.py), as (receipt, image, boxes)."""
+    receipt = receipt_layouts.make(*receipt_layouts.CASES[0])  # grocery/clean/0: `find_regions` finds one piece of paper
+    image, boxes = receipt_layouts.draw(receipt)
+    return receipt, image, boxes
+
+
+def write_ph2(path):
+    """PH-2: its image (PNG) and its reply texts (the printed rows, one line each, with its own markers on the first line)."""
+    receipt, image, boxes = ph2_receipt()
+    image.convert("RGB").save(path, optimize=False, compress_level=9)
+    answered = receipt_layouts.answers(receipt, boxes, image.size)["rows"]
+    texts = [" ".join(cell["text"] for cell in row["cells"]) for row in answered]
+    return [line_marker("PH2"), *texts[1:]], [row["indent"] for row in answered]
+
+
+def sp1():
+    """SP-1: one receipt (evals/receipt_layouts.py `draw`), the spans answer a perfect reading gives for its boxes, and its known rows."""
+    receipt = receipt_layouts.make("dining", "clean", 0)
+    image, boxes = receipt_layouts.draw(receipt)
+    known = receipt_layouts.answers(receipt, boxes, image.size)
+    spans = [(cell["text"], cell["box"], cell["handwritten"]) for row in known["rows"] for cell in row["cells"]]
+    return {"image": image, "boxes": boxes, "answer": spans_answer(spans), "known": known}
+
+
+# --- Saved readings (SC-09, plan P11 `ch4`): one per loadable version -------------------------------------------------------------------------------------------
+
+OCR_LINES = ("Gacha's Breakfast Bar", "Coffee $14.95", "Total: $52.76")
+
+
+def _ocr_reading(blob_hash):
+    """`receipt-ocr-v1`: OCR blocks with boxes and lines, no model text (a reading the application stopped writing)."""
+    blocks = [{"id": f"block-{number}", "text": text, "confidence": 0.97, "polygon": [[40, 40 + number * 60], [600, 40 + number * 60], [600, 80 + number * 60], [40, 80 + number * 60]]}
+              for number, text in enumerate(OCR_LINES, 1)]
+    lines = [{"id": f"line-{number}", "text": text, "block_ids": [f"block-{number}"]} for number, text in enumerate(OCR_LINES, 1)]
+    text = "\n".join(OCR_LINES)
+    return {"schema_version": 1, "parser_version": "receipt-ocr-v1", "transcription_method": "ocr", "title": None, "folder": None, "model_text": None,
+            "input_hash": blob_hash, "image_format": "PNG", "original_width": 900, "original_height": 1100, "width": 900, "height": 1100, "exif_orientation": None,
+            "clockwise_rotation": 0, "coordinate_space": "oriented_preview_pixels", "engine": {"engine": "synthetic-ocr"}, "model_hashes": {"detector": "0" * 64},
+            "blocks": blocks, "lines": lines, "ocr_text": text, "codes": [], "extracted_text": text, "fields": None, "issues": []}
+
+
+def _without_indent(lines):
+    return [{key: item for key, item in line.items() if key != "indent"} for line in lines]
+
+
+def _vision_tables_of(lines):
+    """A table claimed by the model over `lines` (the 'Description | Amount' shape), as `validate_tables` writes it."""
+    from home_manager.documents.vision_tables import validate_tables
+    ids = [line["id"] for line in lines]
+    prefix = ids[0].rsplit("line-", 1)[0]
+    from home_manager.documents.receipt_schema import TextLine
+    raw = [{"header_rows": [{"line_index": 1, "cells": ["Description", "Amount"]}], "rows": [{"line_index": 2, "cells": ["Coffee beans", "14.50"]}, {"line_index": 3, "cells": ["Filter papers", "3.20"]}]}]
+    return validate_tables(raw, [TextLine(id=line["id"], text=line["text"], block_ids=[]) for line in lines], prefix=prefix).model_dump()
+
+
+def _text_page(number, texts, vision=None):
+    lines = [{"id": f"page-{number}-line-{index}", "text": text, "block_ids": []} for index, text in enumerate(texts, 1)]
+    return {"number": number, "method": "embedded_text", "lines": lines, **({"vision_tables": vision} if vision is not None else {})}
+
+
+def saved_readings(real):
+    """The thirteen saved readings of SC-09, `{name: SavedReading dict}`, each `{"name", "version", "kind", "source", "word", "result"}`.
+
+    `real(source)` returns the result JSON (a dict) of a real reading today's code made of a source document, for the readings whose saved geometry has to match a real
+    file (a layout's source hash): "tp1" (TP-1's PDF, for pdf-pages-v3-layout and -v4-indent) and "mx1" (MX-1, for an image page inside a PDFResult). The others are
+    built from the shapes the version table of the plan gives (git history of each version constant) over the committed v7 captures, never from a changed-code run.
+    Sources: tp1, tpnl, receipt (receipt.png), group (page1.png + page2.png), mx1."""
+    result = {}
+
+    def add(name, version, kind, source, word, body):
+        result[name] = {"name": name, "version": version, "kind": kind, "source": source, "word": word, "result": body}
+
+    from reading_format_fixtures import CAPTURES
+
+    def capture(kind):
+        return json.loads(CAPTURES[kind]["result"].read_text(encoding="utf-8"))
+
+    # TP-NL: saved text pages without a layout. pdf-pages-v1 holds lines only (the pipe table is restored on load), -v2-tables adds saved page tables.
+    pipe_lines = ["Itemised statement", "Description | Amount", "Coffee beans | 14.50", "Filter papers | 3.20"]
+    plain_lines = ["Quarterly summary", "Description Amount", "Coffee beans 14.50", "Filter papers 3.20"]
+    claimed = _vision_tables_of([{"id": f"page-2-line-{index}", "text": text} for index, text in enumerate(plain_lines, 1)])
+    for version, pages in (("pdf-pages-v1", [_text_page(1, pipe_lines), _text_page(2, plain_lines)]),
+                           ("pdf-pages-v2-tables", [_text_page(1, pipe_lines, {"version": 1, "origin": "text_separators", "tables": []}), _text_page(2, plain_lines, claimed)])):
+        add(version, version, "pdf", "tpnl", "Coffee", {"parser_version": version, "input_hash": None, "page_hashes": [], "transcription_method": "pdf_pages", "pages": pages, "issues": []})
+    # pdf-pages-v3-layout and v4: today's reading of TP-1 (no indent on an embedded line), the version string as written.
+    for version in ("pdf-pages-v3-layout", "pdf-pages-v4-indent"):
+        body = copy.deepcopy(real("tp1"))
+        body["parser_version"] = version
+        add(version, version, "pdf", "tp1", "SYNTH", body)
+    # A page of a PDF read by the vision model (an image page inside a PDFResult), the current writer's shape.
+    add("pdf-v4-vision-page", "pdf-pages-v4-indent", "pdf", "mx1", "FIRST", copy.deepcopy(real("mx1")))
+    # Combined images: receipt-images-v1 (no tables, no indent), -v2-tables (tables, no indent), -v3-indent (today's combine_pages).
+    group = capture("group")
+    for version in ("receipt-images-v1", "receipt-images-v2-tables", "receipt-images-v3-indent"):
+        body = copy.deepcopy(group)
+        body["parser_version"] = version
+        for page in body["pages"]:
+            if version != "receipt-images-v3-indent":
+                page["lines"] = _without_indent(page["lines"])
+            if version != "receipt-images-v3-indent":
+                page.pop("regions", None)
+            if version == "receipt-images-v1":
+                page.pop("vision_tables", None)
+        add(version, version, "group", "group", "Coffee", body)
+    # Images: v4 (a title, no tables, no indent), v5-text (no tables, no indent), v6-tables (tables, no indent), v7-indent (today's capture).
+    image = capture("image")
+    for version in ("receipt-vision-v4", "receipt-vision-v5-text", "receipt-vision-v6-tables", "receipt-vision-v7-indent"):
+        body = copy.deepcopy(image)
+        body["parser_version"] = version
+        if version != "receipt-vision-v7-indent":
+            body["lines"] = _without_indent(body["lines"])
+            body.pop("regions", None)
+        if version in ("receipt-vision-v4", "receipt-vision-v5-text"):
+            body.pop("vision_tables", None)
+        if version == "receipt-vision-v4":
+            body["title"] = "Gacha's Breakfast Bar"
+        add(version, version, "image", "receipt", "Coffee", body)
+    add("receipt-ocr-v1", "receipt-ocr-v1", "image", "receipt", "Coffee", None)  # built with the document's blob hash by `install`
+    return result
+
+
+def bind_hash(saved, blob_hash):
+    """Give a saved reading the blob hash of its document (a PDFResult's or ReceiptResult's `input_hash`), where it is not a real reading's own."""
+    body = saved["result"]
+    if saved["name"] == "receipt-ocr-v1":
+        saved["result"] = _ocr_reading(blob_hash)
+    elif saved["kind"] == "pdf" and saved["source"] == "tpnl":
+        body["input_hash"] = blob_hash
+    return saved
+
+
+def install(store, document, saved, status="succeeded"):
+    """Write one saved reading straight into a library, in the shape the old code wrote: a `parse_runs` row (and no run folder content): returns its run id."""
+    import uuid
+    from home_manager.library.storage import now
+    run_id = uuid.uuid4().hex
+    options = {"clockwise_rotation": 0, "vision": {}}
+    body = saved["result"]
+    if saved["kind"] == "group":
+        options["pages"] = body["page_hashes"]
+    with store.connection() as db:
+        db.execute("INSERT INTO parse_runs(id,blob_hash,parser_version,options_json,status,created_at,updated_at,result_json) VALUES(?,?,?,?,?,?,?,?)",
+                   (run_id, document["current_hash"], saved["version"], json.dumps(options, sort_keys=True), status, now(), now(), json.dumps(body)))
+    return run_id
+
+
+def check_inputs():
+    """The committed inputs are the committed bytes (the contract's premise before anything is captured)."""
+    from reading_format_fixtures import sha256_of
+    assert {name: sha256_of(path) for name, path in INPUT_FILES.items()} == INPUT_HASHES
