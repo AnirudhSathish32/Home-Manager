@@ -5,7 +5,7 @@ session_plan_hash: 0541bab5ff99aa9b93190324e06f4158ead0e7a00af4ff5a8d895a485e093
 spec_sha256: 0880673c1df273ad5f426d41758f98fde257a6e14a772c385b80f0c12de3d8f2  # approved 2026-12-05 (delegated)
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: b98b017
-start_head: null  # set to the metadata commit below
+start_head: bb8e3fc  # metadata-only commit after 3e115d5; src/tests identical to b98b017
 baseline_failures: plans/reading-stages/baseline-failures.txt
 baseline_run:
   full_suite: >-
