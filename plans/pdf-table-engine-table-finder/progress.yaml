@@ -84,9 +84,24 @@ slices:
       SL-02 dropped bank/card statement rows' empty cell_evidence; restored as {} (3 lines in extraction.py). Side effects outside the
       oracle, for review-code: scanned statement rows now also get {}, and a text tax form no longer gets the key.
   SL-04:
-    status: in_progress
+    status: done
+    start_head: fbd952c
+    end_head: ef83e0f
+    commit: 856959f
+    provider: claude
+    model: claude-sonnet-5-5
+    tasks: [pdf-table-engine-table-finder-SL-04-1 (rate limit, no changes), SL-04-2 (built; blocked on the guard, code left uncommitted), SL-04-fix-1]
+    verification: >-
+      Orchestrator reruns: -k "sc194 or viewer_tables" -> exit 0, 9 passed; the seven files incl. the guard -> exit 0, 421 passed (21m53s).
+      Guard: (a) 1474, (b) 0, (c) 18, (c') 0, (d) 0, (g) 687, (e) 0, (f) 0, (bstop) 0; CH-6 0. Log ~/.cache/hm-table-finder/sl04-verify.log.
+      baseline.json untouched; plan hash unchanged.
+    orchestrator_decisions:
+      - "The SL-03 guard compared the whole saved result, so P5's planned result.engine_tables (G8) failed it as (e)/(f). CH-5 covers the record,
+        evidence and locators, not the whole result, so a narrow guard rule (g) for exactly the top-level result.engine_tables key (absent from the
+        baseline, a list now) was added, decided first, with a self-test that the key elsewhere still fails. No baseline, expected value or other rule changed."
+    notes: "Saved result roles keys come back as JSON strings ('0', '1', ...); SL-05's JS must handle that."
   SL-05:
-    status: todo
+    status: in_progress
   SL-06:  # Find on a confirmation trade (G6)
     status: todo
   SL-07:  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
