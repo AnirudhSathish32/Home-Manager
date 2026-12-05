@@ -207,4 +207,16 @@ code_review:
           what: "Bare box number (field=1) finds the box but the corrections lookup compares the raw field, so a corrected box answers kind=extracted instead of override."
           disposition: "Verified by the orchestrator (corrections query uses field verbatim). Cheap and in scope: fix in SL-09."
       fixed_in: SL-09 (626638a)
+    - round: 2
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      task: pdf-table-engine-table-finder-review-code-2
+      independence: model-family
+      status: done
+      revision: 9ac8586
+      scope: "git diff f15de9b 626638a -- src tests (SL-09) + prior findings"
+      result: "CR1-1 resolved, CR1-2 resolved (independently exercised: multi-page positive/negative shifts, schedules; bare/printed box aliases). No new findings. EngineTable.offsets is not persisted (extraction saves the viewer projection only)."
+  loop_exit: "Round 2: no BLOCKER/MAJOR (no findings at all). 2 rounds, Codex budget 2 of 7."
+
       info: "Guard (g) cannot validate viewer correctness; scanner is lexical; cell_evidence shape change tolerated by consumers; shared bare box number picks the first; confirmation segment fallback reachability unproven."
