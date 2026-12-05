@@ -101,9 +101,20 @@ slices:
         baseline, a list now) was added, decided first, with a self-test that the key elsewhere still fails. No baseline, expected value or other rule changed."
     notes: "Saved result roles keys come back as JSON strings ('0', '1', ...); SL-05's JS must handle that."
   SL-05:
+    status: done
+    start_head: 791e040
+    end_head: fffdd8b
+    commit: 2a859d2
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-05-1
+    verification: >-
+      Orchestrator reruns: RUN_BROWSER_TESTS=1 table_finder, document_v2, paystub, bill, receipt, investment, table_engine browser -> exit 0,
+      30 passed; test_table_finder_record -k "sc194 or sc195" -> exit 0, 6 passed. Log ~/.cache/hm-table-finder/sl05-verify.log.
+      Screenshots (not committed): /tmp/sl05/before, /tmp/sl05/after (bill, statement, CF-GRID; 1440/390; light/dark). No style.css change.
+    notes: "Pre-existing: at 390 the Tables tab label is clipped by the Original preserved chip (also in the before shots). For review/validate."
+  SL-06:
     status: in_progress
-  SL-06:  # Find on a confirmation trade (G6)
-    status: todo
   SL-07:  # reading-site scanner, saved-evidence continuity (was SL-06 before the 2026-12-04 revision)
     status: todo
   SL-08:  # docs (was SL-07)
