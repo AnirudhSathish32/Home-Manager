@@ -127,7 +127,19 @@ slices:
       Log ~/.cache/hm-table-finder/sl06-verify.log. Screenshots /tmp/sl06/{before,after}. SC-191 step 4 now met through the API (SL-02 decision closed).
     notes: "Two tax forms sharing a box number: the first saved one answers. For review-code."
   SL-07:
+    status: done
+    start_head: 260c8dc
+    end_head: 92e31c4
+    commit: 1edacf9
+    provider: claude
+    model: claude-sonnet-5-5
+    task: pdf-table-engine-table-finder-SL-07-1
+    verification: >-
+      Orchestrator reruns: test_table_finder_sites + test_table_finder_unchanged -> exit 0; -k "sc196 or reimport" -> exit 0;
+      test_pdf_imports + test_provenance -> exit 0. Log ~/.cache/hm-table-finder/sl07-verify.log. Test-only diff; no src change.
+    orchestrator_decisions:
+      - "P7 listed documents/pdf_reader.py as a whole-file reader entry but it has no hit; left out of the allowlist (narrower, not wider) and commented."
+    notes: "Re-import writes a second evidence-link row per duplicate (asserted as same cells). No receipt_item provenance type; first item checked via locator. For review-code."
+  SL-08:
     status: in_progress
-  SL-08:  # docs (was SL-07)
-    status: todo
 final_verification: {status: todo}
