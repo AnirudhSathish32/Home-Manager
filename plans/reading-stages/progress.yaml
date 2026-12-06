@@ -92,7 +92,28 @@ slices:
       - "importing tests/reading_stages_baseline.py replaces table_finder_baseline.capture; the fixtures' baseline() helper restores it"
       - "SC-09.4 'stages.record none / raw_replies empty' checked only as no raw-reply*/stage-record* files until SL-06 adds those functions"
   SL-04:
-    status: todo
+    status: done  # code accepted on worker evidence; orchestrator test rerun DEFERRED to after SL-09 at the human's request (2026-12-06: "just check the slice 4 tests at the end")
+    start_head: 05ac2e6
+    end_head: 9190cb4
+    commits: [8a21d8b, 9190cb4]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A2e347aa2-290d-496d-a92c-6e2c81da2233%3Adelegate-task%3Areading-stages-implement-SL-04-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-04.md
+    verification_deferred: true
+    verification:
+      - "orchestrator: tests/test_reading_stages_static.py -> 11 passed (rerun stopped after this when the human chose to defer the rest)"
+      - "worker only (NOT yet rerun): unchanged -k 'pdf or pageview or versions' 29 passed; 25-file engine/finance list 3689 passed, 0 failed, 120 skipped (54 min); all 680 CH-1 cases 0 differences (one-off script, twice)"
+      - "orchestrator: changed files = SL-04 row list; reference data unchanged except SL-02 pins; plan hash e5d3a083cd8c unchanged"
+    deferred_checks:  # run on the final tree after SL-09, before the full suite
+      - ".venv/bin/python -m pytest tests/test_reading_stages_static.py -q"
+      - ".venv/bin/python -m pytest tests/test_reading_stages_unchanged.py -k 'pdf or pageview or versions' -q"
+      - "the SL-04 row's 25-file engine/finance/extraction list"
+    notes_for_review:
+      - "finance layers' internal `prepared` attribute (receipt/investment) no longer compared to CH-1 (PDFLayout internals by construction); every recorded part byte-equal"
+      - "page_converters.py (SL-02 file): glyph_boxes None when a word has fewer characters than letters (hand-built test words)"
+      - "pay_tables imports pages_of via table_engine to keep an existing imports-pin assertion unchanged"
+      - "tests/reading_stages_baseline.py page_view still calls PageView(page.layout): the once-run script is stale after SL-04"
   SL-05:
     status: todo
   SL-06:
