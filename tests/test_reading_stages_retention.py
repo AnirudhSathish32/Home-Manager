@@ -34,6 +34,10 @@ from home_manager.library.share import DecryptingReader, export_share, open_shar
 from home_manager.library.trash import empty
 from reading_format_fixtures import INPUT_FILES
 import reading_stages_fixtures as rsf
+import statement_account_fixtures as sf
+import table_engine_generator as statement_gen
+import test_table_engine_generator as statement_record
+import test_table_engine_record as statement_engine_record
 
 DATA = Path(__file__).resolve().parent / "reading_stages_data"
 CH5_FAMILY = json.loads((DATA / "ch5.json").read_text(encoding="utf-8"))["family_push"]
@@ -50,18 +54,28 @@ def base():
     return rsf.baseline()
 
 
-class Source:
-    """A synthetic library holding PH-1 (read with R-MAIN, so a reply and a record are kept; Recorded, so its original is cited) and TP-1 (read: a record, no reply)."""
+def tp1_stub(lines):
+    """The statement-grade reasoning replies of TP-1 (case 0 of the statement generator), by schema: the engine-record tests' stub (`record_spec` of the case, `replies` of it) over the reading's lines."""
+    return statement_engine_record.replies(statement_record.record_spec(statement_gen.layout(0)))(lines)
 
-    def __init__(self, base, model, root, store):
+
+class Source:
+    """A synthetic library holding PH-1 (read with R-MAIN, so a reply and a record are kept; Recorded, so its original is cited) and TP-1 (read: a record, no reply; Recorded
+    with the statement-grade stub unless `record_pdf` is False, which a test that counts the originals the library cites asks for)."""
+
+    def __init__(self, base, model, root, store, record_pdf=True):
         self.base, self.model, self.root, self.store = base, model, root, store
         self.photo = base.add_document(store, "ph1.png", INPUT_FILES["receipt.png"])
         self.photo_run, self.service = base.read(store, model, self.photo, raw=[REPLIES["R-MAIN"]])
         self.photo_record, _ = base.record(store, model, self.service, self.photo, self.photo_run, rsf.ph1_reasoning_stub())
         path = root / "tp1.pdf"
-        rsf.write_tp1(path)
+        # TP-1 as the engine-record tests print it: case 0 of the statement generator with the `$` footer every native page has, so its Record can resolve a currency and publish.
+        rsf.make_pdf(path, statement_record.with_dollar_footer(statement_gen.layout(0).pages))
         self.pdf = base.add_document(store, "tp1.pdf", path)
         self.pdf_run, _ = base.read(store, model, self.pdf)
+        self.pdf_record = None
+        if record_pdf:
+            self.pdf_record, _ = base.record(store, model, self.service, self.pdf, self.pdf_run, tp1_stub(sf.reading_lines(read_result(self.service.get(self.pdf_run)["result"]))))
 
     def run_folder(self, run_id):
         return self.store.root / "extracted" / run_id
@@ -76,7 +90,7 @@ def source(base, model):
         found = Source(base, model, root, store)
         # The premise of every test below: the source does hold what must not leave its run folder.
         assert found.service.get(found.photo_run)["status"] == "succeeded" and found.service.get(found.pdf_run)["status"] == "succeeded"
-        assert found.photo_record["status"] == "succeeded"
+        assert found.photo_record["status"] == "succeeded" and found.pdf_record["status"] == "succeeded"
         assert files(found.run_folder(found.photo_run)) >= {REPLY, RECORD} and RECORD in files(found.run_folder(found.pdf_run))
         assert [item["bytes"] for item in reading_stages.raw_replies(store, found.photo_run)] == [REPLIES["R-MAIN"].encode("utf-8")]
         assert reading_stages.record(store, found.photo_run) is not None and reading_stages.record(store, found.pdf_run) is not None
@@ -148,7 +162,7 @@ def reading_view(found, store, service, run_id):
 def recorded(base, model, store, service, doc, run_id):
     """Record the reading as the source library did (stub by schema): the stripped run, the evidence links, the ledger rows and the request bodies."""
     reset_requests(model)
-    stub = rsf.ph1_reasoning_stub() if doc["relative_path"].endswith("ph1.png") else base.stub_for_lines(service.get(run_id)["result"]["lines"])
+    stub = rsf.ph1_reasoning_stub() if doc["relative_path"].endswith("ph1.png") else tp1_stub(sf.reading_lines(read_result(service.get(run_id)["result"])))
     extraction, requests = base.record(store, model, service, doc, run_id, stub, force=True)
     return base.plain(base.capture_record(store, extraction, requests))
 
@@ -303,7 +317,7 @@ def test_sc13_4_a_family_push_sends_the_database_copy_and_the_cited_originals_an
         dad.join_family(invite, PASSPHRASE)
         dad.future.result(timeout=30)
         (tmp_path / "scratch").mkdir()
-        found = Source(base, local_model, tmp_path / "scratch", dad.store)
+        found = Source(base, local_model, tmp_path / "scratch", dad.store, record_pdf=False)  # TP-1 stays unrecorded: the cited originals are CH-5's oracle (PH-1's alone)
         run_folder = found.run_folder(found.photo_run)
         assert files(run_folder) >= {REPLY, RECORD} and holding(dad.store.root, RAW) == [f"extracted/{found.photo_run}/{REPLY}"]
         # The push: Dad's copy and the documents it cites.
@@ -411,11 +425,17 @@ def check_restored(model, found, restored_root, manager):
     assert sorted(path.relative_to(restored_root).as_posix() for path in (restored_root / "extracted").rglob("*") if path.is_file()) == [f"extracted/{found.photo_run}/preview.png"]
     assert (restored_root / "extracted" / found.photo_run / "preview.png").read_bytes() == (found.run_folder(found.photo_run) / "preview.png").read_bytes()
     # The extraction run the source library recorded came with the database: the same run in both.
-    stored = [rsf.strip_run(ExtractionService(library, svc).get(found.photo_record["id"])) for library, svc in ((store, service), (found.store, found.service))]
-    assert stored[0] == stored[1] and stored[0]["status"] == "succeeded"
-    # Extract: the same Record, from the same reading, in both libraries, gives the same recorded fields and the same request bodies.
+    for record_id in (found.photo_record["id"], found.pdf_record["id"]):
+        stored = [rsf.strip_run(ExtractionService(library, svc).get(record_id)) for library, svc in ((store, service), (found.store, found.service))]
+        assert stored[0] == stored[1] and stored[0]["status"] == "succeeded"
+    # Extract: the same Record, from the same reading, in both libraries, gives the same recorded fields, ledger rows and request bodies. TP-1 (a PDF) is recorded with the
+    # statement-grade stub, so its Record succeeds in the restored or opened library as in the source: its fields and ledger are compared, not just its failure.
     for doc, kind in ((found.photo, "photo"), (found.pdf, "pdf")):
-        assert recorded(found.base, model, store, service, doc, found.runs()[kind]) == recorded(found.base, model, found.store, found.service, doc, found.runs()[kind]), kind
+        now_record = recorded(found.base, model, store, service, doc, found.runs()[kind])
+        assert now_record == recorded(found.base, model, found.store, found.service, doc, found.runs()[kind]), kind
+        assert now_record["run"]["status"] == "succeeded" and now_record["run"]["result"], kind
+        assert now_record["ledger"].get("transactions" if kind == "pdf" else "receipts"), kind
+        assert now_record["run"]["publication"]["status"] != "blocked", kind
     # Opening the library and the first extraction have not written a file of the run folder's own kind either.
     assert reply_or_record_files(restored_root) == []
 

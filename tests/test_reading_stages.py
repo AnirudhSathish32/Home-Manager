@@ -214,12 +214,28 @@ def gone(service, run_id, store, case=None, base=None, model=None):
     assert leftovers == []
     for path in service.folder(run_id).rglob("*"):
         if path.is_file() and path.suffix in (".json", ".txt"):
-            if path.name not in ("result.json", "prepared.json"):  # the files today's code leaves (CH-3's listing), result.json included when the run got that far
-                assert b"ZQX-RAW-" not in path.read_bytes() and b"ZQX-LINE-" not in path.read_bytes()
+            data = path.read_bytes()
+            assert b"ZQX-RAW-" not in data  # a reply-only marker is in no file, result.json included
+            if path.name not in ("result.json", "prepared.json"):  # the files today's code leaves (CH-3's listing): a failed run's result.json may hold the lines it read, as it does today
+                assert b"ZQX-LINE-" not in data
     if case:
         got = json.loads(json.dumps(base.plain(base.capture_reading(store, service, run_id, model))))
         assert got["folder"] == CH3[case]["folder"]
         assert (got["status"], got["error"]) == (CH3[case]["status"], CH3[case]["error"])
+
+
+def test_r3_gone_fails_on_a_reply_only_marker_in_result_json_and_allows_the_lines_there(base, local_model):
+    with photo(base, local_model, [REPLIES["R-MAIN"]]) as (store, service, doc, run_id):
+        for path in service.folder(run_id).iterdir():
+            if reading_stages.OWN_FILE.fullmatch(path.name):
+                path.unlink()
+        # The record and the replies are gone, and result.json holds the lines the run read: today's behaviour, allowed.
+        assert b"ZQX-LINE-" in (service.folder(run_id) / "result.json").read_bytes()
+        gone(service, run_id, store)
+        # A reply-only marker in result.json is a leak: the helper now fails on it.
+        (service.folder(run_id) / "result.json").write_bytes((service.folder(run_id) / "result.json").read_bytes() + b" ZQX-RAW-PH1")
+        with pytest.raises(AssertionError):
+            gone(service, run_id, store)
 
 
 def test_sc04_both_attempts_failing_leaves_no_reply_and_no_record(base, local_model, caplog):
@@ -468,6 +484,69 @@ def test_sc04_v4_a_timeout_on_page_2_removes_page_1s_reply(base, local_model, mo
         assert got["status"] == "failed" and got["error"] == "Receipt parsing exceeded 180 seconds. Try an individual receipt or a smaller scan."
         assert len(local_model["requests"]) == 1
         gone(service, run_id, manager.store)
+
+
+# --- Pipe rows: the loaded reading's restored tables (FR-13, C-REC; review round 1, R1) ------------------------------------------------------------------------
+
+PIPE_ROWS = ["Description | Amount", "Coffee | 3.00"]
+
+
+def pipe_reply(case):
+    return rsf.valid_reply(case, PIPE_ROWS)
+
+
+def loaded(service, run_id):
+    return reading_stages.read_result(json.loads((service.folder(run_id) / "result.json").read_text(encoding="utf-8")))
+
+
+def check_pipe_record(store, service, run_id, replies, paths):
+    """A reading whose lines hold pipe rows has its saved tables rebuilt from them on load (origin `text_separators`); its record is still complete and every reply is kept."""
+    assert service.get(run_id)["status"] == "succeeded"
+    result = loaded(service, run_id)
+    sources = result.pages if hasattr(result, "pages") else [result]
+    restored = [source for source in sources if source.vision_tables and source.vision_tables.tables]
+    assert restored and {source.vision_tables.origin for source in restored} == {"text_separators"}
+    found = reading_stages.record(store, run_id)
+    assert found is not None
+    check_record(found, run_id, paths)
+    assert [stage(entry, "image_reader")["raw_reply"]["status"] for entry in found["pages"] if entry["path"] == "photo"] == ["kept"] * len(replies)
+    assert [item["bytes"] for item in reading_stages.raw_replies(store, run_id)] == [reply.encode("utf-8") for reply in replies]
+
+
+def test_r1_a_photo_with_pipe_rows_has_a_complete_record(base, local_model):
+    reply = pipe_reply("PIPE1")
+    with photo(base, local_model, [reply]) as (store, service, doc, run_id):
+        check_pipe_record(store, service, run_id, [reply], ["photo"])
+        check_photo_entry(reading_stages.record(store, run_id)["pages"][0], "main")
+
+
+def test_r1_a_rescue_reply_with_pipe_rows_has_a_complete_record(base, local_model):
+    rescue = rsf.rescue_reply([rsf.line_marker("PIPE2"), *PIPE_ROWS], [0, 0, 0])
+    with photo(base, local_model, [REPLIES["R-BAD"], rescue]) as (store, service, doc, run_id):
+        check_pipe_record(store, service, run_id, [rescue], ["photo"])
+        check_photo_entry(reading_stages.record(store, run_id)["pages"][0], "rescue")
+
+
+def test_r1_a_scanned_pdf_page_with_pipe_rows_has_a_complete_record(base, local_model):
+    reply = pipe_reply("PIPE3")
+    with reading(base, local_model, "mx1.pdf", rsf.write_mx1, [reply]) as (store, service, doc, run_id):
+        check_pipe_record(store, service, run_id, [reply], ["pdf", "photo"])
+        assert [item["page"] for item in reading_stages.raw_replies(store, run_id)] == [2]
+
+
+def test_r1_a_combined_image_page_with_pipe_rows_has_a_complete_record(base, local_model):
+    replies = [pipe_reply("PIPE4-P1"), rsf.valid_reply("PIPE4-P2", ["Total 1.00"])]
+    with group(base, local_model, replies) as (manager, row):
+        check_pipe_record(manager.store, manager.receipts, row["id"], replies, ["photo", "photo"])
+
+
+def test_r1_a_reply_that_is_not_the_reading_still_gets_no_record(base, local_model):
+    """The comparison stays honest: no record is written when the kept reply parses to other lines than the reading's."""
+    from types import SimpleNamespace
+    with photo(base, local_model, [REPLIES["R-MAIN"]]) as (store, service, doc, run_id):
+        keeper = reading_stages.ReplyKeeper(service.folder(run_id), run_id, "synthetic-vision")
+        keeper.keep(1, None, SimpleNamespace(reply=rsf.valid_reply("OTHER", PIPE_ROWS), attempt="main"))
+        assert reading_stages.write_record(service.folder(run_id), run_id, "x", keeper) is False
 
 
 # --- SC-12: reuse and Read again -------------------------------------------------------------------------------------------------------------------------

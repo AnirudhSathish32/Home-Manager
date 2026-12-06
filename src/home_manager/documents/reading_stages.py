@@ -17,10 +17,11 @@ from ..core.paths import safe_path, write_atomic
 from ..models.vision import READING_FORMATS, VISION_VERSION, active_format
 from .format_parsers import FORMAT_PARSERS
 from .layout_context import HANDOFF_VERSION, context_tables, evidence_lines
-from .page_converters import PDF_CONVERTER_VERSION, pages_of
+from .page_converters import PDF_CONVERTER_VERSION, pages_of, vision_grids
 from .pdf_reader import PDF_VERSION, PDFResult, read_result
 from .shared_page import SHARED_PAGE_VERSION
 from .table_engine import ENGINES_VERSION
+from .vision_tables import embedded_tables
 
 log = logging.getLogger(__name__)
 
@@ -99,8 +100,20 @@ def _pdf_page(shared):
                        _stage("shared_page", "ran", str(SHARED_PAGE_VERSION)), *_tail(shared)]}
 
 
+def _restored(lines, grids, regions, prefix):
+    """The tables of a loaded page as `read_result` restores them (`restore_text_tables`, run on every load): a page with no model tables, read as one region, gets
+    the tables its pipe rows make, derived from its own lines. A region's page, and one the parser already gave tables, is left as it is."""
+    if grids or regions:
+        return grids
+    try:
+        return vision_grids(embedded_tables(lines, prefix=prefix))
+    except ValueError:
+        return grids
+
+
 def _photo_pages(shared, kept, prefix):
-    """One entry per kept reply of this page; the parser is run on the kept reply and must give the page's own lines and tables (so `ran` is true)."""
+    """One entry per kept reply of this page; the parser is run on the kept reply and must give the page's own lines and tables (so `ran` is true). The tables are the
+    parser's own, or, as a loaded reading's are, the ones its pipe rows make when the reply gave none."""
     parser, entries, lines, grids = FORMAT_PARSERS["v7-lines"], [], [], []
     for item in kept:
         page = parser(item.reply, attempt=item.attempt, line_prefix=prefix, start=len(lines), page=shared.number, table_start=len(grids) + 1)
@@ -110,6 +123,7 @@ def _photo_pages(shared, kept, prefix):
         entries.append({"page": shared.number, "region": item.region, "path": "photo", "stages": [
             _stage("image_reader", "ran", VISION_VERSION, model_id=item.model_id, prompt_version=item.prompt_version, attempt=item.attempt, raw_reply=raw),
             _stage("format_parser", "ran", parser.VERSION), _stage("shared_page", "ran", str(SHARED_PAGE_VERSION)), *_tail(shared)]})
+    grids = _restored(lines, grids, any(item.region is not None for item in kept), prefix[:-len("line-")])
     if [line.model_dump() for line in lines] != [line.model_dump() for line in shared.lines] or [grid.model_dump() for grid in grids] != [grid.model_dump() for grid in shared.tables]:
         raise ValueError("The parsed reply is not the reading.")
     return entries

@@ -57,10 +57,12 @@ def vision_tables_of(shared):
 
 
 def evidence_lines(evidence):
-    if not hasattr(evidence, "pages"):
+    """The lines the handoff gives: every page's, read from its shared page (an unknown saved version is refused by the converter, never passed on as it was saved).
+    Only an object that is no saved reading at all (no `pages` and no `parser_version`: a bare namespace of lines, as the evals and the PDF chunks pass) gives its `lines`."""
+    if not hasattr(evidence, "pages") and not hasattr(evidence, "parser_version"):
         return evidence.lines
-    return [line for page, shared in zip(evidence.pages, pages_of(evidence))
-            for line in (project_page(shared)[0] if shared.eligibility == "eligible" else page.lines)]
+    return [line for shared in pages_of(evidence)
+            for line in (project_page(shared)[0] if shared.eligibility == "eligible" else shared.lines)]
 
 
 def evidence_tables(evidence):

@@ -13,6 +13,7 @@ from ..library.storage import now
 from ..models.model_client import request_completion, resolve_identity
 from ..models.vision import Sampling, VisionConfig
 from .layout_context import context_tables, evidence_lines
+from .page_converters import ConversionError, reading_unavailable
 from .pdf_reader import read_result
 from .receipt_schema import StrictModel
 
@@ -122,7 +123,7 @@ def interpret(config, result, work=None):
     if not config.model:
         raise ValueError("Configure a local reasoning model in Settings first.")
     require_transcription(result)
-    evidence = [{"line_id": line.id, "text": line.text} for line in result.lines]
+    evidence = [{"line_id": line.id, "text": line.text} for line in evidence_lines(result)]
     content = json.dumps({"lines": evidence, "reported_tables": getattr(result, "table_context", []),
                           "extraction_issues": [issue.message for issue in result.issues]}, ensure_ascii=False)
     if len(content.encode("utf-8")) > 64 * 1024:
@@ -301,7 +302,10 @@ class ReasoningService:
                 db.execute("UPDATE reasoning_runs SET status='running',model_identity=?,updated_at=? WHERE id=?", (identity, now(), run_id))
             source = self.receipts.get(run["parse_run_id"])
             with work.attribute("reasoning", run_id, REASONING_VERSION, identity):
-                result = interpret(config, read_result(source["result"]), work)
+                try:
+                    result = interpret(config, read_result(source["result"]), work)
+                except ConversionError as exc:
+                    raise reading_unavailable(run["parse_run_id"], exc) from None
             work.check()
             with self.store.connection() as db:
                 db.execute("UPDATE reasoning_runs SET status='succeeded',result_json=?,updated_at=?,error=NULL WHERE id=?",

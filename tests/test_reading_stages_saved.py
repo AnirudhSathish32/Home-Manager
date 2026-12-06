@@ -345,3 +345,39 @@ def test_the_message_names_the_reading_and_the_stage_and_holds_no_text(caplog):
     assert isinstance(refusal, ValueError)
     assert str(refusal) == "This reading can't be shown: stage converter failed for reading run123."
     assert re.search(r"run=run123 stage=converter converter=pdf-converter version=pdf-converter-1", caplog.text)
+
+
+# --- Review round 1, R2: the handoff and the legacy reasoning path read the shared page --------------------------------------------------------------------
+
+def test_r2_the_handoff_lines_of_an_image_reading_the_converter_refuses_are_not_passed_on(local_model):
+    reading = read_result(corrupted_image(local_model, "ZQX-SECRET-R2")["result"])
+    for call in (evidence_lines, citation_lines, context_tables):
+        with pytest.raises(page_converters.ConversionError):
+            call(reading)
+
+
+def test_r2_the_legacy_reasoning_path_refuses_an_unconvertible_image_reading_before_asking_the_model(local_model, caplog, tmp_path):
+    from home_manager.documents.reasoning import ReasoningConfig, ReasoningService, interpret
+
+    secret = "ZQX-SECRET-R2B"
+    corrupted = corrupted_image(local_model, secret)
+    corrupted["source"] = "group"
+    config = ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning")
+    with pytest.raises(page_converters.ConversionError):
+        interpret(config, read_result(corrupted["result"]))
+    assert local_model["requests"] == []
+    library = Library(tmp_path)
+    try:
+        caplog.set_level(logging.DEBUG)
+        document, run_id = library.add(corrupted)
+        service = ReasoningService(library.store, library.service)
+        reasoning_id, created = service.enqueue(document["id"], run_id, config)
+        service.run(reasoning_id)
+        row = service.get(reasoning_id)
+        assert created and row["status"] == "failed" and row["result"] is None
+        assert row["error"] == f"This reading can't be shown: stage converter failed for reading {run_id}."
+        assert local_model["requests"] == []
+        assert secret not in caplog.text and secret not in json.dumps(row, default=str)
+        assert any(f"run={run_id} stage=converter" in record.getMessage() for record in caplog.records)
+    finally:
+        library.close()
