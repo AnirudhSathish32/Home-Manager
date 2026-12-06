@@ -192,4 +192,17 @@ slices:
       - "'unique version strings' = the three new stage versions; pre-existing saved-reading constants excluded"
       - "extra: trash retry case and a planted-leak self-check for the backup assertions"
   SL-09:
-    status: todo
+    status: done
+    start_head: 8fe1cff
+    end_head: 44b9a58
+    commits: [b7d7b95, 44b9a58]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-09-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-09.md
+    verification:
+      - "orchestrator: changed files = docs/documents.md + handoff; no code or test change"
+      - "worker: git diff b98b017 -- docs/documents.md | grep '^[-+]#' empty; 97 doc citations, 5 unresolved and all 5 already unresolved at b98b017"
+      - "orchestrator: user's open-work diff saved before SL-09 at ~/.cache/hm-reading-stages/user-open-work-before-SL09.diff; afterwards 37 of the user's added lines differ: the feature-1 block and two chain bullets that P13 drops; all other user lines intact"
+    open_issues:
+      - "docs/open-work.md feature edits overlap the user's first uncommitted hunk, so they are NOT committed (per the SL-09 row); the human commits that file"
