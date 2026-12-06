@@ -206,6 +206,74 @@ Every reading, from any reader, keeps the same evidence:
 - an empty result says whether the content was empty, unreadable, unsupported or failed. Nothing is truncated
   silently.
 
+**Reading stages.** Behind that evidence every reading is a chain of named, versioned stages, and nothing a user sees
+or any saved record changed when they were built (the output of every synthetic generator and eval case is
+byte-identical):
+- **Text PDF page:** PDF extraction → converter → shared page → table engine → handoff → reasoning.
+- **Photo, scanned PDF page or image-group page:** image reader → format parser → shared page → table engine → handoff →
+  reasoning. On a photo the table engine stage reads "not run" with the reason `no_positions`: the app reads photos with
+  `v7-lines`, which gives no boxes, so amounts on a photo still come from the reasoning model as before.
+
+- **The shared page** (`documents/shared_page.py`, `SHARED_PAGE_VERSION` 1). One small type that every reader of a page
+  leaves behind, so the engines, the handoff, the source viewer, search and the finance table layers read one shape and
+  never a reader's own model. It holds the page's lines (the saved ids and indent), text pieces with boxes when the reader
+  gave them, positioned lines and blocks, grids (tables, each tagged with who found it: `pdf_text`, `vision_model` or
+  `text_separators`), the coordinate system with the map to the saved preview, a position review, and an engine
+  verdict: `eligible`, `no_positions`, `untrusted_positions` or `model_tables_preferred`. It is not `PDFLayout`
+  extended: it has no per-character list and no PDF-only coverage word or issue code. Fields are added with a version
+  bump when a real reader needs them.
+- **Converters** (`documents/page_converters.py`). Pure, versioned steps from a saved reading to the shared page, run
+  when a reading is loaded, with no migration and nothing rewritten: `pdf-converter-1` for an embedded-text page and
+  `saved-image-converter-1` for every saved image, image-group, OCR and scanned-PDF-page reading. The result is cached
+  by the identity of the page's parts. A version string or layout issue code a converter doesn't know raises
+  `ConversionError`; a reading is never converted by guessing. Showing such a reading (`GET /api/receipt-runs/{id}`) is
+  refused with "This reading can't be shown: stage converter failed for reading …" and extracting from it fails with the
+  same message, which holds no page text; the log line names the run, the converter and its version. A defect, not a
+  reason to read again.
+- **Format parsers** (`documents/format_parsers.py`). `parse_reply` checks a reply's shape exactly as the image reader
+  always has, and `FORMAT_PARSERS` turn a reply into a shared page: `v7-lines-parser-1` for the app's format, and
+  `spans-parser-1`, `v6-text-parser-1` and `layout-text-parser-1` for the formats only the evals read
+  ([evals](evals.md#reading-formats)). The `spans` parser keeps the answered boxes as pieces, in the preserved image's
+  coordinates through rotation and scaling, and builds rows with `build_rows`. A reply that doesn't fit raises an error
+  whose text holds no part of the reply.
+- **The shadow engine** (`documents/shadow_engine.py`). `shadow_engine_rows` runs the two table engines on a shared page
+  that has boxes (a `spans` reading) and returns their rows. Nothing in the app calls it; only the evals do. It saves,
+  records and shows nothing, and no amount from a photo is ever kept.
+- **Handoff.** The reasoning model's lines are a projection of the shared page (`handoff-1`: `{line_id, text, indent}` plus
+  available table cells). Source coordinates stay on the shared page for the viewer and the engines. The browser's own
+  source viewer (`trace.js`) still reads the saved `PDFLayout` from the API ([open work](open-work.md)).
+
+**Raw replies and the stage record** (`documents/reading_stages.py`). Both live only in the reading's run folder
+(`extracted/<run id>/`) and are for code and later evals: nothing shows them on any page or returns them from any API, and
+the only functions that read them are `record(store, run_id)` and `raw_replies(store, run_id)`.
+- **Raw reply.** The text a vision model answered is written as `raw-reply-page-N[-region-M]-main|rescue.txt` as soon as it
+  parses, before `result.json`, one file for each successful attempt (a failed attempt is not kept), so a better parser can
+  rebuild the page without another vision call. Embedded-text PDF pages have none. A reply over 1 MiB (UTF-8) is not
+  written and its record entry says `missing` with the reason `too_large`; a failed write says `missing` with
+  `write_failed` and leaves no `.pending` file. The reading succeeds either way and is unchanged.
+- **Stage record.** A reading that publishes gets `stage-record.json` beside them: for each page (and region), each stage's
+  name, version and status (`ran`, `eligible` or `not_run` with its reason), and for the image reader the model, prompt
+  version, attempt and the raw reply's status, file and size. It holds no reply text. A reading made before this, a run that
+  didn't publish and a record that couldn't be built or written have no record (`record` returns none); a failure there is
+  logged with the run id and the error's class and never fails the reading.
+- **Removal.** A run that fails, is cancelled or times out removes its own replies and record in the same handler that
+  sets its status (`ReceiptService.discard`). It removes only those two kinds of file (and their `.pending` leftovers),
+  directly inside the run folder. If a removal fails it is logged once and left for the sweep. A crash leaves the run
+  `running`; at the next library open `recover()` publishes it or marks it `interrupted` exactly as before and removes
+  nothing, so a run it marks `interrupted` that later publishes keeps its replies and record.
+- **Active runs and the sweep.** `ReceiptService.run` holds its run id in a set of the runs active in this process, on
+  whatever thread runs it, until its handler has finished. When a library opens, after every `recover()`, `reading_stages.sweep`
+  removes the replies and record of each `failed`, `cancelled` or `interrupted` run that isn't in that set, and nothing
+  else (never a `queued`, `running`, `succeeded` or `partial` run). It is the only place besides a run's own handler that
+  removes them, it is safe to run again, and it never stops the library opening: a removal that fails is logged and tried
+  again at the next open.
+- **Never copied.** Replies and records stay out of backups (which keep only each run's `preview.png`), `.hmshare` files,
+  family copies (the database and the originals they cite) and donations (which read `parse_runs.result_json`), and are not
+  in the database, so a restored backup or an opened share starts without them (a reading there has no record, and
+  everything else about it is the same). A document in the Trash keeps its run folder, replies included, so
+  it can be restored; emptying the Trash removes the folder.
+- **Never in text.** Reply text is not in a log line, status, error message, repr, record, API response or model prompt.
+
 ### Images (vision transcription)
 
 Code: `documents/receipt_service.py`, `documents/receipt_worker.py`, `models/vision.py`.
@@ -236,6 +304,9 @@ Code: `documents/receipt_service.py`, `documents/receipt_worker.py`, `models/vis
   ([evals](evals.md#reading-formats)). Nothing in a setting, the API or a page selects one, and a reading made under
   another format never reaches your library (the evals read in throwaway ones). Which way the app
   reads is decided later, from those results.
+- **Stages.** An image is read in the photo chain ([Reading documents](#reading-documents)): the vision reply is kept in the
+  run folder, parsed by `v7-lines-parser-1`, and its engine stage is recorded as not run because the reply has no boxes. The
+  lines, ids and tables saved are the ones the reader has always saved.
 - **Server requirements.** It needs a server with streaming chat completions, image input and JSON-schema output. The
   app doesn't download or load weights.
 - **Codes.** QR codes and barcodes are decoded independently, and their payloads are added as inert text with their
@@ -283,6 +354,7 @@ check the plumbing and evidence, not model accuracy.
 - no page is silently skipped, and long PDFs are analysed in chunks.
 - a read PDF with a transactions table can also be imported as account transactions with no model; see [Transaction imports](#transaction-imports).
 - a bank or credit-card statement PDF recorded as a statement takes its transactions from the same table rules, on every page with a text layer; see [Statement rows from the printed columns](#statement-rows-from-the-printed-columns).
+- each page goes through the stage chain of [Reading documents](#reading-documents) by how it was read: an embedded-text page through `pdf-converter-1` to the shared page, which the engines, the handoff and search read in place of `page.layout`; a scanned page through the photo chain, with the replies of its vision attempts kept per page (and per region). A page of an old `pdf-pages-v1` or `-v2-tables` reading, which has no layout, converts with no positions and is never read by an engine.
 
 Classification, typed extraction, general reasoning and search now use the same readable native layout. Table headings
 are repeated with each extraction chunk. Code copies amounts only from the engines' tables, one engine per kind of
@@ -459,6 +531,7 @@ several receipts on it, or receipts stacked in one tall image. Each one is recor
    Each region is cropped (`region-N.png`, or `page-N-region-M.png` for a scanned PDF page) and transcribed on its own.
    Lines stay numbered across regions, and `regions` in the reading records each region's box and line range. An
    image with one piece of paper reads exactly as before.
+   Each region's reply is kept as `raw-reply-page-N-region-M-…` and has its own entry in the stage record.
 2. **Receipts in the text (extraction).** The file is classified once. A receipt file may hold several receipts if it
    has more than one page or region, or more than one total line (not a subtotal or total tax). In that case one
    `ReceiptStarts` question, asked chunk by chunk, lists the first line of each receipt. Code then checks the answer:
@@ -497,6 +570,8 @@ are those images (`documents/grouping.py`, migration 055).
 - **Reading.** A confirmed group is read under its first page, the lead, with parser version `receipt-images-v3-indent`. A group read under `receipt-images-v2-tables` stays readable (it
   is never run again, only published when an interrupted run is recovered).
   - Each page is prepared by its own bounded worker child and transcribed.
+  - Each page's vision replies are kept in the lead's run folder as `raw-reply-page-N-…`, with one stage record for the group
+    ([Reading documents](#reading-documents)).
   - The result has the PDF's page-aware shape (`pages`, line ids `page-N-line-I`), and each line keeps its indent.
   - `page_hashes` names each page's bytes. `options_json` holds them in order, so reordering creates a new reading.
   - Codes decoded from the pages are not carried into the combined result.
