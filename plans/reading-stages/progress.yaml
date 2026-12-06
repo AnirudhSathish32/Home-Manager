@@ -53,7 +53,24 @@ slices:
       - ".gitattributes lacks a -text line for tests/reading_stages_data/** (outside every slice; asked the human)"
     status: done
   SL-02:
-    status: todo
+    status: done
+    start_head: 91df890
+    end_head: fefad85
+    commits: [00492f4, fefad85]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A9a0f7114-0364-4c3a-98cb-caa202d92ba7%3Adelegate-task%3Areading-stages-implement-SL-02-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-02.md
+    verification:
+      - ".venv/bin/python -m pytest tests/test_shared_page.py -q -> 37 passed (orchestrator rerun)"
+      - ".venv/bin/python -m pytest tests/test_pdf.py tests/test_pdf_layout.py tests/test_vision_tables.py tests/test_table_finder_sites.py -q -> 79 passed (orchestrator rerun)"
+      - "SC-14.4: git diff --quiet 0b8cdce HEAD over ch1, ch2_stubs, parsers.json -> 0; only new files under tests/reading_stages_data/pins/"
+      - "src diff = shared_page.py, page_converters.py (new); test_table_finder_sites.py = H2 PATTERNS/ALLOWED additions only; fixtures append-only"
+      - "plan hash e5d3a083cd8c unchanged"
+    notes_for_review:
+      - "Piece.glyph_boxes is one box per source character (UTF-16 pairs), not len(text) as P1 says; validator requires >= len(text)"
+      - "CK-TYPE.3 printed-table checks use paystub case 0: TP-1 (statement/bill case 0) has no printed table, unlike the contract says"
+      - "tests/reading_stages_fixtures.py edited (append-only) though not in the SL-02 row; P12 places check_pins there"
   SL-03:
     status: todo
   SL-04:
