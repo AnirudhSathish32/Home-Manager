@@ -5,7 +5,7 @@ An AST scan of `src/home_manager`: every reference to the name `PDFLayout` (and 
 holds the engine's column layout, not a `PDFLayout`). A stale exemption fails the test, like the allowlist of tests/test_table_finder_sites.py. `PageView` is built only from a shared
 page: every call passes an expression the scan traces to one, and a `PDFLayout` is refused at run time.
 
-The cleanup scan (CK-STATIC.6) and the shadow engine's (SC-11.4) belong to the slices that add those; this file holds the scans of the move itself.
+The cleanup scan (CK-STATIC.6) belongs to the slice that adds it; this file holds the scans of the move itself and, from SL-05, the shadow engine's (SC-11.4, `-k shadow`).
 """
 
 import ast
@@ -379,3 +379,46 @@ def test_ck_static_5_existing_tests_differ_from_the_base_only_where_the_plan_lis
             assert not [line for line in [*removed, *added] if re.match(r"\s*(def |assert |with |for )", line)], "H2: only PATTERNS and ALLOWED change, no test function"
             continue
         assert [without_view_argument(line) for line in removed if "assert" in line] == [without_view_argument(line) for line in added if "assert" in line], name
+
+
+# --- SC-11.4: nothing in the app calls the shadow engine (FR-07, D6) ------------------------------------------------------------------------------------------
+
+SHADOW_MODULE, SHADOW_ENTRY = "documents/shadow_engine.py", "shadow_engine_rows"
+
+
+def shadow_references(source):
+    """[(line, what)] of every reference in a source text to the shadow entry point or to its module: a name, an attribute, an import of either, a string that names either."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Name) and node.id == SHADOW_ENTRY:
+            found.append((node.lineno, node.id))
+        elif isinstance(node, ast.Attribute) and node.attr in (SHADOW_ENTRY, "shadow_engine"):
+            found.append((node.lineno, node.attr))
+        elif isinstance(node, ast.ImportFrom):
+            if (node.module or "").split(".")[-1] == "shadow_engine" or any(alias.name in (SHADOW_ENTRY, "shadow_engine") for alias in node.names):
+                found.append((node.lineno, node.module or ""))
+        elif isinstance(node, ast.Import):
+            found += [(node.lineno, alias.name) for alias in node.names if alias.name.split(".")[-1] == "shadow_engine"]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and ("shadow_engine" in node.value):
+            found.append((node.lineno, "a string naming the module"))
+    return found
+
+
+def test_shadow_no_module_under_src_refers_to_the_shadow_engine_but_its_own():
+    assert (SRC / SHADOW_MODULE).is_file()
+    callers = {relative(path): shadow_references(path.read_text(encoding="utf-8")) for path in source_files() if relative(path) != SHADOW_MODULE}
+    assert {name: found for name, found in callers.items() if found} == {}
+    own = shadow_references((SRC / SHADOW_MODULE).read_text(encoding="utf-8"))
+    assert own == [], "the module's own definition is a def, not a reference"
+
+
+def test_shadow_the_scan_sees_each_way_to_refer_to_the_entry_point():
+    for source in ("from home_manager.documents.shadow_engine import shadow_engine_rows", "from .shadow_engine import shadow_engine_rows", "from . import shadow_engine",
+                   "import home_manager.documents.shadow_engine as engine", "x = module.shadow_engine_rows(page)", "shadow_engine_rows(page)",
+                   "importlib.import_module('home_manager.documents.shadow_engine')"):
+        assert shadow_references(source), source
+    assert shadow_references("def shadow_engine_rows(page):\n    return []\n") == []
+
+
+def test_shadow_the_eval_suite_is_not_part_of_the_app_and_no_static_file_names_it():
+    assert not [path for path in STATIC.rglob("*") if path.is_file() and SHADOW_ENTRY in path.read_text(encoding="utf-8", errors="ignore")]

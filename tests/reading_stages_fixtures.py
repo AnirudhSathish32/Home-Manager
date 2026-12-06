@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 
 from dining_receipt_fixtures import BREAKFAST_INDENTS, BREAKFAST_TEXTS, breakfast_stub
 from evals import receipt_layouts
-from home_manager.documents import page_converters
+from home_manager.documents import format_parsers, page_converters
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.models import residency
 from home_manager.models.vision import VisionConfig
@@ -515,6 +515,8 @@ PIN_PDF_VERSIONS = ("pdf-pages-v3-layout", "pdf-pages-v4-indent")
 PIN_IMAGE_VERSIONS = ("receipt-vision-v4", "receipt-vision-v5-text", "receipt-vision-v6-tables", "receipt-vision-v7-indent",
                       "receipt-images-v1", "receipt-images-v2-tables", "receipt-images-v3-indent", "receipt-ocr-v1")
 PIN_PRODUCERS = {"pdf-converter": lambda: page_converters.PDF_CONVERTER_VERSION, "saved-image-converter": lambda: page_converters.SAVED_IMAGE_CONVERTER_VERSION}
+# SL-05: each format parser, its version string read from the registry, pinned for its main and its rescue shape.
+PIN_PRODUCERS.update({parser.NAME: (lambda parser=parser: parser.VERSION) for parser in format_parsers.FORMAT_PARSERS.values()})
 _PIN_SOURCES = {}
 
 
@@ -580,6 +582,7 @@ def pin_cases():
     for version in PIN_IMAGE_VERSIONS:
         cases.append(("saved-image-converter", version, lambda version=version: saved_image_pages(pin_sources()[version])))
     cases.append(("saved-image-converter", "pdf-pages-v4-indent.vision-page", lambda: saved_image_pages(pin_sources()["pdf-v4-vision-page"])))
+    cases.extend(parser_pin_cases())
     return cases
 
 
@@ -734,3 +737,34 @@ def record_differences(model, kind, index, golden):
     with mock.patch.object(tfb, "capture", base.recording_capture):
         now = json.loads(base.canonical(base.recorded(model, kind, index)))
     return [f"record.{key}: differs" for key in sorted({*now, *golden}) if now.get(key) != golden.get(key)]
+
+
+# --- SL-05: the format parsers' pins (FR-20, SC-18: each format parser x main and rescue shape) -----------------------------------------------------------------------------
+
+PIN_TABLE = {"header_rows": [{"line_index": 0, "cells": ["Item", "Price"]}], "rows": [{"line_index": 1, "cells": ["Coffee", "3.50"]}]}
+PIN_FRAME_SIZE = (800, 600)
+PIN_SPANS = {"spans": [{"bbox_2d": [40, 40, 200, 70], "text_content": "Corner Cafe", "handwritten": False},
+                       {"bbox_2d": [40, 100, 140, 128], "text_content": "Coffee", "handwritten": False},
+                       {"bbox_2d": [600, 100, 700, 128], "text_content": "$3.50", "handwritten": False},
+                       {"bbox_2d": [60, 140, 160, 168], "text_content": "Oat milk", "handwritten": False},
+                       {"bbox_2d": [40, 180, 140, 208], "text_content": "Total", "handwritten": False},
+                       {"bbox_2d": [600, 180, 700, 208], "text_content": "$3.50", "handwritten": False}]}
+# (format, attempt) -> the reply text a model gives for that attempt; the rescue text is the shape the second call asks for.
+PIN_REPLIES = {
+    ("v7-lines", "main"): json.dumps({"lines": [{"text": "Item | Price", "indent": 0}, {"text": "Coffee | 3.50", "indent": 0}, {"text": "Two\nlines", "indent": 1}, {"text": "Note", "indent": 3}],
+                                      "tables": [PIN_TABLE]}),
+    ("v7-lines", "rescue"): json.dumps({"lines": [{"text": "Line one", "indent": 0}, {"text": "Line two", "indent": 1}]}),
+    ("v6-text", "main"): json.dumps({"full_text": "  Item | Price\nCoffee | 3.50\nTotal 3.50", "tables": [PIN_TABLE]}),
+    ("v6-text", "rescue"): json.dumps({"full_text": "Fallback one\n  Fallback two"}),
+    ("layout-text", "main"): json.dumps({"full_text": "Corner Cafe\n\tCoffee\t3.50\n\t\tOat milk", "tables": []}),
+    ("layout-text", "rescue"): json.dumps({"full_text": "Fallback\n\tTwo\t2.00"}),
+    ("spans", "main"): json.dumps(PIN_SPANS),
+    ("spans", "rescue"): json.dumps(PIN_SPANS),
+}
+
+
+def parser_pin_cases():
+    """[(parser name, shape, make)]: one per format parser and shape. The spans pins carry boxes, mapped by a preview turned 90 degrees clockwise and scaled by one half."""
+    frame = format_parsers.ImageFrame.of(PIN_FRAME_SIZE, 90, 0.5)
+    return [(parser.NAME, attempt, lambda parser=parser, name=name, attempt=attempt: [parser(PIN_REPLIES[(name, attempt)], attempt=attempt, frame=frame if name == "spans" else None)])
+            for name, parser in format_parsers.FORMAT_PARSERS.items() for attempt in ("main", "rescue")]

@@ -236,3 +236,69 @@ def test_versions_the_five_saved_version_constants_equal_the_characterization():
     expected = json.loads((DATA / "ch6.json").read_text(encoding="utf-8"))
     now = rsf.baseline().ch6()
     assert {name: expected[name] for name in now} == now
+
+
+# --- SL-05: the image reader reads through the format parsers (SC-14.1 for CH-2, SC-03-P through the reader) ------------------------------------------------------------------------
+
+def first_difference(now, golden, path=""):
+    """The first path where two JSON values differ, with both values cut short ('' when equal)."""
+    if now == golden:
+        return ""
+    if isinstance(now, dict) and isinstance(golden, dict):
+        for key in sorted({*now, *golden}):
+            found = first_difference(now.get(key), golden.get(key), f"{path}/{key}")
+            if found:
+                return found
+    if isinstance(now, list) and isinstance(golden, list) and len(now) == len(golden):
+        for index, (left, right) in enumerate(zip(now, golden)):
+            found = first_difference(left, right, f"{path}/{index}")
+            if found:
+                return found
+    return f"{path}: {json.dumps(now)[:120]} != {json.dumps(golden)[:120]}"
+
+
+def test_photo_ch2_every_image_eval_case_reads_and_records_as_it_did(local_model):
+    """SC-14.1: each of CH-2's image cases (the synthetic eval images and the receipt-layout cases) read with its committed v7-lines stub and recorded: the stripped run row, line ids,
+    issue codes, regions, vision requests and the Record. Every case, none sampled."""
+    base = rsf.baseline()
+    expected = json.loads((DATA / "ch2.json").read_text(encoding="utf-8"))["cases"]
+    with tempfile.TemporaryDirectory(prefix="hm-ch2-") as temporary:
+        root = Path(temporary)
+        cases = [*base.synthetic_image_cases(root / "synthetic"), *base.receipt_layout_cases(root)]
+        assert sorted(name for name, *_ in cases) == sorted(expected)
+        wrong = {}
+        for name, lines, indents, path in cases:
+            stub = base.v7_answer(lines, indents)
+            assert stub == json.loads((DATA / "ch2_stubs" / f"{name}.json").read_text(encoding="utf-8")), f"{name}: the committed stub differs"
+            found = first_difference(json.loads(json.dumps(base.plain(base.ch2_image_case(local_model, name, path, stub)))), expected[name])
+            if found:
+                wrong[name] = found
+    assert wrong == {}
+
+
+def test_photo_ch2_the_three_reading_format_captures_and_the_rescue_cases_read_as_they_did(local_model, tmp_path):
+    """SC-14.1: the image, scanned-PDF and group captures of tests/reading_format_data equal the committed v7_* files, and CH-2-RS-IMG, -SCAN and -GRP (an invalid first reply,
+    then a document_text_fallback reply) each make the two-request sequence for their rescued page and read as they did."""
+    base = rsf.baseline()
+    expected = json.loads((DATA / "ch2.json").read_text(encoding="utf-8"))
+    found, equal = base.ch2_format_inputs(local_model, tmp_path)
+    assert equal == {"image": True, "pdf": True, "group": True}
+    assert first_difference(json.loads(json.dumps(base.plain(found))), expected["format_inputs"]) == ""
+    for name, kind in (("CH-2-RS-IMAGE", "image"), ("CH-2-RS-SCAN", "scan"), ("CH-2-RS-GROUP", "group")):
+        got = json.loads(json.dumps(base.plain(base.rescue_case(local_model, kind))))
+        assert first_difference(got, expected["rescue"][name]) == "", name
+        schemas = base.request_schemas(got)
+        assert schemas == (["document_transcription", "document_text_fallback"] if kind != "group" else ["document_transcription", "document_transcription", "document_text_fallback"])
+
+
+def test_photo_the_reader_builds_from_every_parser_row_reply_what_it_built_before(local_model):
+    """SC-03-P through the app's reader: `transcribe`, an image reading (`transcribe_preview`) and a scanned PDF (`complete_pdf`) read each row's replies in call order to the
+    lines, tables and issue codes parsers.json holds."""
+    base = rsf.baseline()
+    expected = json.loads((DATA / "parsers.json").read_text(encoding="utf-8"))["rows"]
+    wrong = {}
+    for row_id, fmt, raw in base.parser_rows(rsf.sp1()["answer"]):
+        found = first_difference(json.loads(json.dumps(base.plain(base.parser_row(local_model, row_id, fmt, raw)))), expected[row_id])
+        if found:
+            wrong[row_id] = found
+    assert wrong == {}

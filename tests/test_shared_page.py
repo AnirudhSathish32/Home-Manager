@@ -2,28 +2,42 @@
 
 Unit level: no store, no model. Inputs are synthetic: the PDF generators' case 0 read by the real reader, the saved readings of
 tests/reading_stages_fixtures.py (`saved_readings`), and the issue codes added to a copy of a layout (the plan's TP-U doubles).
-Run: `pytest tests/test_shared_page.py -k "type or converter or pins"`; the parser tests of SL-05 join this file.
+Run: `pytest tests/test_shared_page.py -k "type or converter or pins or parser"`. The parser tests (SC-03-P, SC-18's parser pairs) read tests/reading_stages_data/parsers.json, what today's reader built from
+each row's reply at b98b017 (never regenerated).
 """
 
 import builtins
 import gc
 import json
+from pathlib import Path
 import random
 import shutil
 import socket
 import time
 from types import SimpleNamespace
 
+from PIL import Image, ImageDraw
 from pydantic import ValidationError
 import pytest
 
-from home_manager.documents import page_converters
+from home_manager.documents import format_parsers, page_converters
+from home_manager.documents.format_parsers import FORMAT_PARSERS, FormatError, ImageFrame, parse_reply
 from home_manager.documents.layout_context import native_page
-from home_manager.documents.page_converters import CACHE, ConversionError, convert_layout, convert_saved_image, convert_saved_image_page, pages_of, shared_of
+from home_manager.documents.page_converters import (
+    CACHE,
+    ConversionError,
+    convert_layout,
+    convert_saved_image,
+    convert_saved_image_page,
+    pages_of,
+    shared_of,
+    vision_grids,
+)
+from home_manager.documents.pdf_layout import visual_box
 from home_manager.documents.pdf_reader import GROUP_VERSIONS, PDF_VERSIONS, read_result
-from home_manager.documents.receipt_schema import PARSER_VERSION
+from home_manager.documents.receipt_schema import PARSER_VERSION, VisionTables
 from home_manager.documents.shared_page import Grid, GridCell, Piece, PositionedLine, SharedPage, Source, model_grids, printed_grids
-from home_manager.models.vision import VISION_VERSION
+from home_manager.models.vision import VISION_VERSION, VisionText
 import reading_stages_fixtures as rsf
 
 TEXT_GENERATORS = rsf.PIN_GENERATORS
@@ -419,7 +433,7 @@ def pin_files(directory):
 
 def test_pins_hold_for_the_real_producers_and_every_golden_names_its_producers_version():
     rsf.check_pins()
-    current = {"pdf-converter": page_converters.PDF_CONVERTER_VERSION, "saved-image-converter": page_converters.SAVED_IMAGE_CONVERTER_VERSION}
+    current = {producer: version() for producer, version in rsf.PIN_PRODUCERS.items()}
     files = sorted(rsf.PINS.rglob("*.json"))
     assert files and {path.relative_to(rsf.PINS).as_posix() for path in files} == {f"{producer}/{saved}.json" for producer, saved, _ in rsf.pin_cases()}
     for path in files:
@@ -471,3 +485,238 @@ def test_pins_a_missing_golden_fails_naming_the_pair(tmp_path):
     (tmp_path / "pins" / "pdf-converter" / "pdf-pages-v2-tables.json").unlink()
     with pytest.raises(AssertionError, match=r"pdf-converter x pdf-pages-v2-tables: no golden file"):
         rsf.check_pins(tmp_path / "pins")
+
+
+# --- SC-03-P: the format parsers (FR-03) ---------------------------------------------------------------------------------------------------------------------------
+
+PARSER_ROWS = json.loads((Path(__file__).resolve().parent / "reading_stages_data" / "parsers.json").read_text(encoding="utf-8"))["rows"]
+
+
+def row_attempts(row):
+    """[(attempt, reply)] of a parser row: the main reply, then, when a first reply failed, the rescue reply that was kept."""
+    replies = PARSER_ROWS[row]["replies"]
+    return [("main", replies[0])] if len(replies) == 1 else [("main", replies[0]), ("rescue", replies[1])]
+
+
+def parsed_row(row):
+    """The page a parser gives for a row: its last reply, the attempt that parsed. A first reply that failed must raise under the main shape."""
+    golden = PARSER_ROWS[row]
+    parser = FORMAT_PARSERS[golden["format"]]
+    attempts = row_attempts(row)
+    for attempt, reply in attempts[:-1]:
+        with pytest.raises(FormatError):
+            parser(reply, attempt=attempt)
+    attempt, reply = attempts[-1]
+    return parser, attempt, reply
+
+
+@pytest.mark.parametrize("row", sorted(PARSER_ROWS))
+def test_parser_lines_and_tables_equal_what_the_reader_saved_for_the_reply(row):
+    """SC-03-P: the shared page's lines (id, text, indent) and model-claimed tables equal what `transcribe_preview` (`line-N`) and `complete_pdf` (`page-1-line-N`) saved."""
+    golden = PARSER_ROWS[row]
+    parser, attempt, reply = parsed_row(row)
+    for kind, prefix in (("image", "line-"), ("pdf", "page-1-line-")):
+        page = parser(reply, attempt=attempt, line_prefix=prefix)
+        assert [[line.id, line.text, line.indent] for line in page.lines] == golden[kind]["lines"]
+        assert page.text == "\n".join(line[1] for line in golden[kind]["lines"])
+        assert page.tables == vision_grids(VisionTables.model_validate(golden[kind]["tables"]))
+        assert page.number == 1 and page.source.path == "photo" and page.source.reader == "vision_model"
+        assert (page.source.producer, page.source.producer_version) == (parser.NAME, parser.VERSION)
+
+
+@pytest.mark.parametrize("row", sorted(PARSER_ROWS))
+def test_parser_parse_layer_equals_what_transcribe_built_from_the_reply(row):
+    """The layer the reader calls gives exactly the lines, tables, table issue, rows, spans and notes `transcribe` built at b98b017 for the same reply."""
+    golden = PARSER_ROWS[row]
+    _, attempt, reply = parsed_row(row)
+    parsed = parse_reply(golden["format"], attempt, reply)
+    now = {"lines": [list(line) for line in parsed.lines], "tables": parsed.tables, "table_issue": parsed.table_issue, "rows": parsed.rows, "spans": parsed.spans, "notes": parsed.notes,
+           "format": parsed.format}
+    assert now == golden["transcribe"]
+
+
+def test_parser_boxes_only_a_spans_page_with_a_frame_has_them():
+    for name, parser in FORMAT_PARSERS.items():
+        for attempt in ("main", "rescue"):
+            page = parser(rsf.PIN_REPLIES[(name, attempt)], attempt=attempt)
+            assert page.coordinate_system is None and page.pieces == [] and page.eligibility == "no_positions"
+    frame = ImageFrame.of(rsf.PIN_FRAME_SIZE)
+    for name in ("v7-lines", "v6-text", "layout-text"):
+        assert FORMAT_PARSERS[name](rsf.PIN_REPLIES[(name, "main")], frame=frame).coordinate_system is None  # a frame gives only `spans` boxes
+    page = FORMAT_PARSERS["spans"](rsf.PIN_REPLIES[("spans", "main")], frame=frame)
+    assert page.coordinate_system == "image_pixels" and page.eligibility == "eligible" and page.pieces and len(page.layout_lines) == len(page.lines)
+    assert [piece.id for line in page.layout_lines for piece in [p for p in page.pieces if p.id in line.piece_ids]] == [p.id for p in page.pieces]
+
+
+def test_parser_numbering_follows_the_reader_start_prefix_page_and_table_start():
+    """A region after the first continues the numbering (`start`); a scanned page's lines and tables are `page-N-...` (the prefix of `line_prefix`)."""
+    reply = rsf.PIN_REPLIES[("v7-lines", "main")]
+    page = FORMAT_PARSERS["v7-lines"](reply, line_prefix="page-3-line-", start=4, page=3, table_start=2)
+    assert page.number == 3 and [line.id for line in page.lines][:2] == ["page-3-line-5", "page-3-line-6"]
+    assert [table.id for table in page.tables] == ["page-3-table-2"]
+    assert all(cell.line_ids[0].startswith("page-3-line-") for table in page.tables for cell in table.cells)
+
+
+@pytest.mark.parametrize("row", ["P-V7c", "P-V7d"])
+def test_parser_line_breaks_and_unknown_indents(row):
+    """P-V7c: a text "A\nB" with indent 1 is two lines of indent 1. P-V7d: indent 3, true and missing are unknown, never an error."""
+    parser, attempt, reply = parsed_row(row)
+    lines = [(line.text, line.indent) for line in parser(reply, attempt=attempt).lines]
+    assert lines == ([("A", 1), ("B", 1)] if row == "P-V7c" else [("x", None), ("y", None), ("z", None)])
+
+
+def test_parser_the_old_full_text_shape_is_not_the_v7_main_shape_and_a_duplicate_lines_key_keeps_the_last():
+    old = json.dumps({"full_text": "Old shape\nsecond"})
+    with pytest.raises(FormatError):
+        FORMAT_PARSERS["v7-lines"](old)  # P-V7e: today it triggers the rescue call
+    page = FORMAT_PARSERS["v7-lines"](rsf.replies()["R-MAIN"])  # P-V7f
+    assert "ZQX-RAW-" not in page.model_dump_json() and page.lines[0].text == rsf.line_marker("PH1")
+
+
+@pytest.mark.parametrize("name", sorted(FORMAT_PARSERS))
+def test_parser_rescue_shape_is_accepted_by_its_own_parser_and_not_taken_for_a_main_one(name):
+    """Each parser accepts its own rescue shape under attempt "rescue" (G7); a rescue page is a table issue for the text formats."""
+    parser = FORMAT_PARSERS[name]
+    rescue = rsf.PIN_REPLIES[(name, "rescue")]
+    page = parser(rescue, attempt="rescue", frame=ImageFrame.of(rsf.PIN_FRAME_SIZE))
+    assert page.lines and page.tables == []
+    parsed = parse_reply(name, "rescue", rescue)
+    assert parsed.table_issue is (name != "spans")
+
+
+@pytest.mark.parametrize("name", sorted(FORMAT_PARSERS))
+def test_parser_err_a_reply_that_does_not_fit_raises_an_error_that_quotes_nothing(name):
+    """P-ERR: invalid shapes holding ZQX-RAW-ERR raise a validation error whose message and repr hold no reply text."""
+    parser = FORMAT_PARSERS[name]
+    marker = rsf.raw_marker("ERR")
+    replies = [json.dumps({"unexpected": marker}), '{"lines": [{"text": "' + marker, json.dumps({"lines": [{"text": marker, "indent": 1}], "extra": marker}),
+               json.dumps({"full_text": [marker]}), json.dumps({"spans": [{"text_content": marker}], "extra": marker}), json.dumps([marker])]
+    for reply in replies:
+        for attempt in ("main", "rescue"):
+            with pytest.raises(ValueError) as raised:
+                parser(reply, attempt=attempt)
+            assert isinstance(raised.value, FormatError) and "ZQX" not in str(raised.value) and "ZQX" not in repr(raised.value) and raised.value.__cause__ is None
+            assert raised.value.__suppress_context__
+
+
+def test_parser_err_a_blank_reply_is_named_blank_and_quotes_nothing():
+    with pytest.raises(FormatError, match="blank"):
+        FORMAT_PARSERS["v7-lines"](json.dumps({"lines": [{"text": "   ", "indent": 0}]}))
+    with pytest.raises(FormatError, match="blank"):
+        FORMAT_PARSERS["spans"](json.dumps({"spans": [{"bbox_2d": [0, 0, 1, 1], "text_content": " ", "handwritten": False}]}))
+
+
+@pytest.mark.parametrize("name", sorted(FORMAT_PARSERS))
+def test_parser_pure_the_same_reply_twice_is_equal_and_needs_no_socket_file_or_clock(name, monkeypatch):
+    parser = FORMAT_PARSERS[name]
+    reply = rsf.PIN_REPLIES[(name, "main")]
+    frame = ImageFrame.of(rsf.PIN_FRAME_SIZE, 270, 2.0, (5.0, 7.0))
+    first = parser(reply, frame=frame)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a parser touched the outside world")
+    for owner, attribute in ((socket, "socket"), (builtins, "open"), (time, "time"), (time, "monotonic"), (random, "random")):
+        monkeypatch.setattr(owner, attribute, refuse)
+    assert parser(reply, frame=frame) == first
+    assert parser(reply, frame=frame).model_dump_json() == first.model_dump_json()
+
+
+def test_parser_versions_are_the_pinned_strings():
+    assert {name: (parser.NAME, parser.VERSION) for name, parser in FORMAT_PARSERS.items()} == {
+        "v7-lines": ("v7-lines-parser", "v7-lines-parser-1"), "spans": ("spans-parser", "spans-parser-1"), "v6-text": ("v6-text-parser", "v6-text-parser-1"),
+        "layout-text": ("layout-text-parser", "layout-text-parser-1")}
+    assert set(format_parsers.FORMAT_PARSERS) == {"v7-lines", "spans", "v6-text", "layout-text"}
+
+
+def test_parser_the_reader_keeps_the_exact_reply_and_the_attempt_that_parsed_and_never_dumps_them():
+    reading = VisionText(lines=[("a", None)], reply="exact reply", attempt="rescue")
+    assert (reading.reply, reading.attempt) == ("exact reply", "rescue")
+    assert reading.model_dump() == {"lines": [("a", None)]} and "exact reply" not in repr(reading)
+
+
+# SP-1's boxes through every turn of the preview (P-SP) ----------------------------------------------------------------------------------------------------------------
+
+def expected_box(box, size, rotation, scale):
+    """Where a pixel box of an image of `size` lies after the image is turned clockwise by `rotation` and scaled, found with Pillow (a different route than the frame's matrix):
+    the box is filled in a blank picture of the image's size, the picture is turned and resized, and the bounds of what is filled are read back."""
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rectangle([box[0], box[1], box[2] - 1, box[3] - 1], fill=255)
+    turned = {0: mask, 90: mask.transpose(Image.Transpose.ROTATE_270), 180: mask.transpose(Image.Transpose.ROTATE_180), 270: mask.transpose(Image.Transpose.ROTATE_90)}[rotation]
+    resized = turned.resize((round(turned.width * scale), round(turned.height * scale)), Image.Resampling.NEAREST)
+    return resized.getbbox()
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.5])
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_parser_sp1_every_box_maps_onto_the_preview_within_one_pixel(rotation, scale):
+    """P-SP: lines equal `_spans_reading`'s rows; every piece has a box and the page names its coordinate system; each box mapped to the preview lies within 1 px of SP-1's drawn box."""
+    sp1 = rsf.sp1()
+    size = sp1["image"].size
+    page = FORMAT_PARSERS["spans"](json.dumps(sp1["answer"]), frame=ImageFrame.of(size, rotation, scale))
+    golden = PARSER_ROWS["P-SP"]
+    assert [[line.id, line.text, line.indent] for line in page.lines] == golden["image"]["lines"]
+    assert page.coordinate_system == "image_pixels" and page.eligibility == "eligible" and len(page.pieces) == len(sp1["answer"]["spans"])
+    for piece, answered in zip(page.pieces, sp1["answer"]["spans"]):
+        assert piece.text == answered["text_content"] and list(piece.box) == [float(value) for value in answered["bbox_2d"]]
+        got = visual_box(page.to_preview, piece.box)
+        want = expected_box(answered["bbox_2d"], size, rotation, scale)
+        assert all(abs(a - b) <= 1 for a, b in zip(got, want)), (piece.text, got, want)
+    assert page.text_size > 0 and {line.id for line in page.layout_lines} == {line.id for line in page.lines}
+    assert sorted(piece_id for line in page.layout_lines for piece_id in line.piece_ids) == sorted(piece.id for piece in page.pieces)
+
+
+def test_parser_sp1_the_rows_are_the_texts_of_the_known_rows():
+    sp1 = rsf.sp1()
+    page = FORMAT_PARSERS["spans"](json.dumps(sp1["answer"]), frame=ImageFrame.of(sp1["image"].size))
+    known = [" ".join(cell["text"] for cell in row["cells"]) for row in sp1["known"]["rows"]]
+    assert [line.text for line in page.lines] == known
+
+
+def test_parser_spans_without_usable_boxes_have_none_and_a_mostly_unusable_page_is_untrusted():
+    nothing = json.dumps({"spans": [{"bbox_2d": [0, 0, 0, 0], "text_content": "a", "handwritten": False}, {"bbox_2d": [5, 5, 4, 4], "text_content": "b", "handwritten": False}]})
+    page = FORMAT_PARSERS["spans"](nothing, frame=ImageFrame.of((100, 100)))
+    assert page.coordinate_system is None and page.eligibility == "no_positions" and [line.text for line in page.lines] == ["a", "b"]
+    mostly = json.dumps({"spans": [{"bbox_2d": [0, 0, 50, 10], "text_content": "a", "handwritten": False}, {"text_content": "b", "bbox_2d": None, "handwritten": False},
+                                   {"text_content": "c", "bbox_2d": None, "handwritten": False}]})
+    page = FORMAT_PARSERS["spans"](mostly, frame=ImageFrame.of((100, 100)))
+    assert page.eligibility == "untrusted_positions" and page.position_review == "other" and len(page.pieces) == 1 and len(page.lines) == 3
+
+
+def test_parser_image_frame_turns_the_corners_clockwise():
+    frame = ImageFrame.of((200, 100), 90)
+    assert visual_box(frame.to_preview, (0, 0, 20, 10)) == (90.0, 0.0, 100.0, 20.0)  # the top-left corner goes to the top-right
+    assert visual_box(ImageFrame.of((200, 100), 180, 0.5, (3, 4)).to_preview, (0, 0, 20, 10)) == (93.0, 49.0, 103.0, 54.0)
+    with pytest.raises(ValueError):
+        ImageFrame.of((200, 100), 45)
+
+
+# --- SC-18: the parsers' pins (each format parser x main and rescue shape) -----------------------------------------------------------------------------------------------
+
+def test_pins_cover_each_format_parser_in_its_main_and_rescue_shape():
+    saved = {(producer, shape) for producer, shape, _ in rsf.pin_cases()}
+    assert {(parser.NAME, shape) for parser in FORMAT_PARSERS.values() for shape in ("main", "rescue")} <= saved
+    for parser in FORMAT_PARSERS.values():
+        golden = json.loads((rsf.PINS / parser.NAME / "main.json").read_text(encoding="utf-8"))
+        assert golden["producer"] == parser.NAME and golden["version"] == parser.VERSION
+
+
+def test_pins_a_changed_parser_output_under_the_same_version_string_fails_naming_the_pair(monkeypatch):
+    real = format_parsers.FormatParser.page
+    monkeypatch.setattr(format_parsers.FormatParser, "page", lambda self, *args: (lambda page: page.model_copy(update={"lines": page.lines[:-1]}))(real(self, *args)))
+    with pytest.raises(AssertionError) as raised:
+        rsf.check_pins()
+    message = str(raised.value)
+    assert "v7-lines-parser x main: the output changed and the version string (v7-lines-parser-1) did not" in message
+    assert "spans-parser x rescue:" in message
+
+
+def test_pins_a_new_parser_version_with_a_regenerated_golden_passes_and_without_one_names_the_pair(monkeypatch, tmp_path):
+    shutil.copytree(rsf.PINS, tmp_path / "pins")
+    monkeypatch.setattr(FORMAT_PARSERS["layout-text"], "VERSION", "layout-text-parser-2")
+    with pytest.raises(AssertionError, match=r"layout-text-parser x main: the golden names layout-text-parser-1, the producer is layout-text-parser-2"):
+        rsf.check_pins(tmp_path / "pins")
+    rsf.write_pins(tmp_path / "pins")
+    rsf.check_pins(tmp_path / "pins")
+    assert json.loads((tmp_path / "pins" / "layout-text-parser" / "rescue.json").read_text(encoding="utf-8"))["version"] == "layout-text-parser-2"
+    monkeypatch.undo()
+    rsf.check_pins()

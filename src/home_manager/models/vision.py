@@ -7,7 +7,6 @@ set to a shared GPU, that computer on the tailnet. Nothing else is ever accepted
 import base64
 from contextlib import contextmanager
 import json
-import re
 import threading
 from typing import Literal
 from urllib.parse import urlsplit
@@ -16,8 +15,20 @@ from pydantic import Field, ValidationError, field_validator, model_serializer, 
 
 from ..core import sandbox
 from ..core.paths import write_atomic
+
+# The parse helpers live in documents/format_parsers.py; the names the evals and tests import from here stay importable (docs/documents.md "Reading documents").
+from ..documents.format_parsers import (  # noqa: F401
+    BLANK_RESPONSE,
+    MAIN,
+    RESCUE,
+    check_lines,
+    parse_layout_text,
+    parse_lines,
+    parse_reply,
+    parse_spans,
+    v6_lines,
+)
 from ..documents.receipt_schema import Issue, ReceiptResult, Region, StrictModel, TextLine, VisionTables, code_transcript
-from ..documents.vision_layout import build_rows
 from ..documents.vision_tables import validate_tables
 from .model_client import DEFAULT_TEMPERATURE, is_tailnet_host, request_completion
 
@@ -126,22 +137,20 @@ class VisionText(StrictModel):
     rows: list[dict] = Field(default_factory=list, exclude=True)  # per final line: {"cells": [{"text", "box", "handwritten"}], "align"}
     spans: list[dict] = Field(default_factory=list, exclude=True)  # the pieces as answered
     notes: list[str] = Field(default_factory=list, exclude=True)
+    # The exact string the model returned for the attempt that parsed, and which attempt it was (docs/documents.md "Reading documents"); never stored in a dump or shown in a repr.
+    reply: str = Field(default="", exclude=True, repr=False)
+    attempt: Literal["main", "rescue"] = Field(default="main", exclude=True, repr=False)
 
     @field_validator("lines")
     @classmethod
     def nonblank(cls, value):
-        if not any(text.strip() for text, _ in value):
-            raise ValueError(BLANK_RESPONSE)
-        if sum(len(text) + 1 for text, _ in value) > 1_000_001:
-            raise ValueError("Model response is too long.")
-        return value
+        return check_lines(value)
 
     @property
     def full_text(self):
         return "\n".join(text for text, _ in self.lines)
 
 
-BLANK_RESPONSE = "Model response was blank."
 # FR-15: shared by the main prompt and the rescue prompt (docs/documents.md "Images (vision transcription)").
 # A visual line spans the page: a list of lines tempts a model to give the price at the right edge an entry of its own.
 LINE_RULES = (
@@ -152,22 +161,6 @@ LINE_RULES = (
     'Centered headings and footers are 0. Use indent for no other reason. Write each text without leading spaces. ')
 LINE_ITEM = {"type": "object", "properties": {"text": {"type": "string"}, "indent": {"type": "integer"}},
              "required": ["text", "indent"], "additionalProperties": False}
-
-
-def parse_lines(raw):
-    """The lines of a vision answer's "lines" value as (text, indent) pairs. Raises ValueError when it is not a usable list.
-    An indent that is not an integer from 0 to 2, or is missing, is unknown, never an error (FR-17)."""
-    if not isinstance(raw, list) or not raw:
-        raise ValueError("Wrong lines")
-    lines = []
-    for entry in raw:
-        if not isinstance(entry, dict) or not isinstance(entry.get("text"), str):
-            raise ValueError("Wrong line entry")
-        indent = entry.get("indent")
-        indent = indent if isinstance(indent, int) and not isinstance(indent, bool) and 0 <= indent <= 2 else None
-        # A line break inside a text makes several lines with the same indent.
-        lines += [(text, indent) for text in entry["text"].split("\n")]
-    return lines
 
 
 # Reading formats (evals only). The choice is process-wide, like model_client.recording, and never a VisionConfig field:
@@ -263,106 +256,43 @@ def _image_message(encoded):
                                         {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}}]}
 
 
-def _validated_tables(output, raw):
-    """v7's check of a reading's tables against its final lines, for the formats that ask for them."""
-    if raw is None:
-        output.table_issue = True
-        return
-    try:
-        local_lines = [TextLine(id=f"line-{index}", text=line, block_ids=[]) for index, (line, _) in enumerate(output.lines, 1)]
-        validate_tables(raw, local_lines)
-        output.tables = raw
-    except (ValueError, ValidationError):
-        output.table_issue = True
+def _reading(parsed, reply, attempt):
+    """The reading a parsed reply makes, with the exact reply text and the attempt that parsed."""
+    return VisionText(lines=parsed.lines, tables=parsed.tables, table_issue=parsed.table_issue, format=parsed.format, rows=parsed.rows, spans=parsed.spans,
+                      notes=parsed.notes, reply=reply, attempt=attempt)
 
 
-def _text_cells(text):
-    return {"cells": [{"text": text, "box": None, "handwritten": False}], "align": None}
+def _retry_failed(exc):
+    if BLANK_RESPONSE in str(exc):
+        raise ValueError(BLANK_RESPONSE) from None
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
 
 
-def v6_lines(full_text):
-    """A v6 answer's full_text as lines with the indent unknown, each without leading whitespace (D4)."""
-    lines = [(line.lstrip(), None) for line in full_text.split("\n")]
-    return lines, [_text_cells(text) for text, _ in lines]
-
-
-def parse_layout_text(full_text):
-    """(lines, rows) of a layout-text answer: a line's leading tabs are its indent (at most 2); the rest splits on runs of tabs
-    into cells (stripped, empty ones dropped); the text is the cells joined by single spaces."""
-    lines, rows = [], []
-    for line in full_text.split("\n"):
-        rest = line.lstrip("\t")
-        cells = [cell for cell in (part.strip() for part in re.split(r"\t+", rest)) if cell]
-        lines.append((" ".join(cells), min(len(line) - len(rest), 2)))
-        rows.append({"cells": [{"text": cell, "box": None, "handwritten": False} for cell in cells], "align": None})
-    return lines, rows
-
-
-def _transcribe_text(config, encoded, work, version, prompt, rescue_prompt, parse):
+def _transcribe_text(config, encoded, work, version, prompt, rescue_prompt, format):
     """v6-text and layout-text: a full_text answer with tables, and one text-only rescue in the same shape."""
     payload = {"max_tokens": 8192, "response_format": _schema(version[0], _text_schema(True)),
                "messages": [{"role": "system", "content": prompt}, _image_message(encoded)]}
     raw_response = request_completion(config, payload, work)
     try:
-        response = json.loads(raw_response)
-        if not isinstance(response, dict) or set(response) not in ({"full_text"}, {"full_text", "tables"}) or not isinstance(response["full_text"], str):
-            raise ValueError("Wrong transcription keys")
-        lines, rows = parse(response["full_text"])
-        output = VisionText(lines=lines, rows=rows)
+        return _reading(parse_reply(format, MAIN, raw_response), raw_response, MAIN)
     except (json.JSONDecodeError, KeyError, ValidationError, ValueError):
         fallback = {"max_tokens": 8192, "response_format": _schema(version[1], _text_schema(False)),
                     "messages": [{"role": "system", "content": rescue_prompt}, payload["messages"][1]]}
         try:
-            response = json.loads(request_completion(config, fallback, work))
-            if not isinstance(response, dict) or set(response) != {"full_text"} or not isinstance(response["full_text"], str):
-                raise ValueError("Wrong fallback keys")
-            lines, rows = parse(response["full_text"])
-            return VisionText(lines=lines, rows=rows, table_issue=True)
+            text = request_completion(config, fallback, work)
+            return _reading(parse_reply(format, RESCUE, text), text, RESCUE)
         except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
-            if BLANK_RESPONSE in str(exc):
-                raise ValueError(BLANK_RESPONSE) from None
-            raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
-    _validated_tables(output, response.get("tables"))
-    return output
+            _retry_failed(exc)
 
 
 def _transcribe_v6(config, encoded, work):
-    output = _transcribe_text(config, encoded, work, ("document_transcription", "document_text_fallback"), V6_PROMPT, V6_RESCUE_PROMPT, v6_lines)
-    output.format = "v6-text"
-    return output
+    return _transcribe_text(config, encoded, work, ("document_transcription", "document_text_fallback"), V6_PROMPT, V6_RESCUE_PROMPT, "v6-text")
 
 
 def _transcribe_layout_text(config, encoded, work):
     prompt = V6_PROMPT.replace(LAYOUT_TEXT_ANCHOR, LAYOUT_TEXT_ANCHOR + LAYOUT_TEXT_RULES, 1)
-    output = _transcribe_text(config, encoded, work, ("document_layout_text", "document_layout_text_fallback"), prompt,
-                              V6_RESCUE_PROMPT + LAYOUT_TEXT_RULES, parse_layout_text)
-    output.format = "layout-text"
-    return output
-
-
-def parse_spans(response):
-    """The pieces of a spans answer as (text, box as answered, handwritten); blank pieces are dropped. Raises ValueError for a
-    wrong shape, or BLANK_RESPONSE when no piece has any text."""
-    if not isinstance(response, dict) or set(response) != {"spans"} or not isinstance(response["spans"], list):
-        raise ValueError("Wrong spans")
-    pieces = []
-    for entry in response["spans"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("text_content"), str):
-            raise ValueError("Wrong span entry")
-        text = entry["text_content"].replace("\r", " ").replace("\n", " ").strip()
-        if text:
-            pieces.append((text, entry.get("bbox_2d"), entry.get("handwritten") is True))
-    if not pieces:
-        raise ValueError(BLANK_RESPONSE)
-    return pieces
-
-
-def _spans_reading(pieces):
-    rows, notes = build_rows(pieces)
-    return VisionText(lines=[(row.text, row.indent) for row in rows], format="spans", notes=notes,
-                      spans=[{"text": text, "box": box, "handwritten": handwritten} for text, box, handwritten in pieces],
-                      rows=[{"cells": [{"text": cell.text, "box": list(cell.box) if cell.box else None, "handwritten": cell.handwritten}
-                                       for cell in row.cells], "align": row.align} for row in rows])
+    return _transcribe_text(config, encoded, work, ("document_layout_text", "document_layout_text_fallback"), prompt,
+                            V6_RESCUE_PROMPT + LAYOUT_TEXT_RULES, "layout-text")
 
 
 def _transcribe_spans(config, encoded, work):
@@ -370,16 +300,15 @@ def _transcribe_spans(config, encoded, work):
                "messages": [{"role": "system", "content": SPANS_PROMPT}, _image_message(encoded)]}
     raw_response = request_completion(config, payload, work)
     try:
-        return _spans_reading(parse_spans(json.loads(raw_response)))
+        return _reading(parse_reply("spans", MAIN, raw_response), raw_response, MAIN)
     except (json.JSONDecodeError, KeyError, ValidationError, ValueError):
         fallback = {"max_tokens": 8192, "response_format": _schema("document_text_spans_fallback", SPANS_SCHEMA),
                     "messages": [{"role": "system", "content": SPANS_RESCUE_PROMPT}, payload["messages"][1]]}
         try:
-            return _spans_reading(parse_spans(json.loads(request_completion(config, fallback, work))))
+            text = request_completion(config, fallback, work)
+            return _reading(parse_reply("spans", RESCUE, text), text, RESCUE)
         except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
-            if BLANK_RESPONSE in str(exc):
-                raise ValueError(BLANK_RESPONSE) from None
-            raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+            _retry_failed(exc)
 
 
 FORMAT_READERS = {"v6-text": _transcribe_v6, "layout-text": _transcribe_layout_text, "spans": _transcribe_spans}
@@ -429,11 +358,8 @@ def transcribe(config: VisionConfig, image_path, work=None) -> VisionText:
                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}}]}]}
     raw_response = request_completion(config, payload, work)
     try:
-        response = json.loads(raw_response)
         # The old {"full_text"} shape is invalid here, so it gets the rescue call too (D25).
-        if not isinstance(response, dict) or set(response) not in ({"lines"}, {"lines", "tables"}):
-            raise ValueError("Wrong transcription keys")
-        output = VisionText(lines=parse_lines(response["lines"]))
+        return _reading(parse_reply(DEFAULT_FORMAT, MAIN, raw_response), raw_response, MAIN)
     except (json.JSONDecodeError, KeyError, ValidationError, ValueError):
         # One bounded rescue call. A model unable to produce nested table JSON can still preserve its lines.
         text_prompt = ('Return ONLY a JSON object with exactly one key: "lines". Transcribe all visible text '
@@ -446,26 +372,10 @@ def transcribe(config: VisionConfig, image_path, work=None) -> VisionText:
                                    "required": ["lines"], "additionalProperties": False}}},
                     "messages": [{"role": "system", "content": text_prompt}, payload["messages"][1]]}
         try:
-            response = json.loads(request_completion(config, fallback, work))
-            if not isinstance(response, dict) or set(response) != {"lines"}:
-                raise ValueError("Wrong fallback keys")
-            output = VisionText(lines=parse_lines(response["lines"]), table_issue=True)
+            text = request_completion(config, fallback, work)
+            return _reading(parse_reply(DEFAULT_FORMAT, RESCUE, text), text, RESCUE)
         except (json.JSONDecodeError, KeyError, ValidationError, ValueError) as exc:
-            if BLANK_RESPONSE in str(exc):
-                raise ValueError(BLANK_RESPONSE) from None
-            raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
-        return output
-    raw = response.get("tables")
-    if raw is None:
-        output.table_issue = True
-    else:
-        try:
-            local_lines = [TextLine(id=f"line-{index}", text=line, block_ids=[]) for index, (line, _) in enumerate(output.lines, 1)]
-            validate_tables(raw, local_lines)
-            output.tables = raw
-        except (ValueError, ValidationError):
-            output.table_issue = True
-    return output
+            _retry_failed(exc)
 
 
 def transcribe_preview(folder, config: VisionConfig, work=None):
