@@ -26,6 +26,7 @@ import re
 from statistics import median
 
 from .charge_tables import PHONE, Cell, extent_of, offset_of, rebuilt, shape, without_phones
+from .page_converters import pages_of
 from .pay_tables import (
     MAX_OFFSET,  # noqa: F401  (the page offset a continued table may sit at: `offset_of` applies it)
     column_sets,
@@ -41,6 +42,7 @@ from .pay_tables import (
     words_of,
 )
 from .pdf_layout import visual_box
+from .shared_page import SharedPage
 from .table_engine import (
     ALIGN,
     ALIGNMENTS,
@@ -234,9 +236,8 @@ def split_marks(view, line):
     """A mark joined to its amount (`12.99T`, one word) becomes the amount and the mark, two tokens over the word's two parts: the amount's box ends at its
     own last digit, so the column it sits in is the print's (FR-151). In the line's last run (after the label) a whole number joined to its mark (`601T`)
     splits the same way into an integer and the mark (OD-9); a joined word anywhere else (the label's `12AB`) is text."""
-    characters = view.layout.characters
-    matrix = view.layout.page_to_preview
-    by_id = {word.id: word for word in view.layout.words}
+    matrix = view.page.to_preview
+    by_id = {piece.id: piece for piece in view.page.pieces}
     changed, runs = False, []
     for number, found in enumerate(line.tokens):
         made = []
@@ -249,12 +250,12 @@ def split_marks(view, line):
                     whole = None
             match = match or whole
             word = by_id.get(token.word_ids[0]) if match else None
-            if match is None or word is None or whole is None and amount_of(match["amount"]) in (None, (None, None, None)) or len(word.character_indexes) != len(token.text):
+            if match is None or word is None or whole is None and amount_of(match["amount"]) in (None, (None, None, None)) or len(word.glyph_boxes or ()) != len(token.text):
                 made.append(token)
                 continue
             cut = len(match["amount"])
-            amount_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[:cut])
-            mark_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[cut:])
+            amount_box = union(visual_box(matrix, box) for box in word.glyph_boxes[:cut])
+            mark_box = union(visual_box(matrix, box) for box in word.glyph_boxes[cut:])
             first = (Token("integer", token.word_ids, amount_box, match["amount"], int(match["amount"])) if whole is not None
                      else Token("amount", token.word_ids, amount_box, match["amount"], amount_of(match["amount"])))
             made += [first, Token("text", token.word_ids, mark_box, match["mark"])]
@@ -707,15 +708,20 @@ def join_line(view, line, name, data, entry, line_id):
 
 
 def prepare(result):
-    """The pages of a saved reading tokenized and each line classified, once: (page number, view, lines, line index -> [class, data]) for a page the engine reads,
+    """`prepare_pages` of a saved reading's shared pages."""
+    return prepare_pages(pages_of(result))
+
+
+def prepare_pages(shared: list[SharedPage]):
+    """The shared pages tokenized and each line classified, once: (page number, view, lines, line index -> [class, data]) for a page the engine reads,
     None for another. A part's reading (`read(result, keep, prepared_pages)`) takes these again instead of tokenizing its pages (FR-167: the engine reads the file once);
     `read` copies the classes before it settles them, so one preparation serves every part."""
     pages = []
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in shared:
+        if page.coordinate_system is None:
             pages.append(None)
             continue
-        view = PageView(page.layout)
+        view = PageView(page)
         lines = [prepared(view, line) for line in tokenize_page(view)]
         klass, above = {}, None
         for line in lines:
@@ -726,19 +732,24 @@ def prepare(result):
 
 
 def read(result, keep=None, prepared_pages=None):
-    """Read a saved reading (`PDFResult`) into its item tables. Only `embedded_text` pages with a saved layout are read. keep: a function of a saved layout line
+    """Read a saved reading (`PDFResult`) into its item tables: its pages as shared pages (`read_pages`)."""
+    return read_pages(pages_of(result), keep, prepared_pages)
+
+
+def read_pages(shared, keep=None, prepared_pages=None):
+    """Read shared pages into their item tables. Only pages with positions are read. keep: a function of a saved layout line
     id, for the reading of one part of a file (FR-167): totals and the lines after them are settled on the lines it keeps alone (the rows and columns are still
     found on the whole page), and a page with none of its lines is read (the tables keep their ids) but closes nothing and continues no table into or out of the part.
     prepared_pages: `prepare(result)`, when the pages were prepared already."""
     pages, views, line_pages = [], {}, {}
-    for page, found in zip(result.pages, prepare(result) if prepared_pages is None else prepared_pages):
+    for page, found in zip(shared, prepare_pages(shared) if prepared_pages is None else prepared_pages):
         if found is None:
             pages.append(None)
             continue
         number, view, lines, klass = found
         views[number] = view
         owned = None if keep is None else {line.index for line in lines if any(keep(line_id) for line_id in view.lines([word.id for word in line.words]))}
-        line_pages.update({line.id: number for line in page.layout.lines})
+        line_pages.update({line.id: number for line in page.layout_lines})
         pages.append(Page(number, view, lines, {index: list(entry) for index, entry in klass.items()}, owned=owned))
     settle([page for page in pages if page is not None])
     made, previous, anchors, unplaced_by_page, after_total, serial = [], [], [], {}, [], [0]

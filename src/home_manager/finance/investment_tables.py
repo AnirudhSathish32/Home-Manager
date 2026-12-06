@@ -31,7 +31,7 @@ from typing import NamedTuple
 from ..core.money import EXPONENTS
 from ..documents import holding_tables
 from ..documents.holding_tables import COST_HEADS, GAIN_HEADS, PRICE_HEADS, QUANTITY_HEADS, THIS_PERIOD_HEADS, VALUE_HEADS, OtherTable
-from ..documents.layout_context import native_page
+from ..documents.page_converters import pages_of
 from .paystub_tables import PageMap, adapt_header, cell_of, evidence_index, page_number, spans_of
 
 VALUE_COLUMN = "value_column"
@@ -546,7 +546,7 @@ def build(raw, base, lines_of, line_pages, pages, currency, cited=None):
 # --- Entry points ----------------------------------------------------------------------------------------------------------
 
 def text_pages(evidence):
-    return {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None}
+    return {page.number for page in pages_of(evidence) if page.coordinate_system is not None}
 
 
 def read(evidence, currency=None):
@@ -555,7 +555,7 @@ def read(evidence, currency=None):
     prepared = holding_tables.prepare(evidence)
     raw = holding_tables.read(evidence, prepared_pages=prepared)
     lines_of, line_pages = evidence_index(evidence)
-    maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     base = {table.id: made for table in raw.tables if (made := adapt_base(table, maps)) is not None}
     return replace(build(raw, base, lines_of, line_pages, text_pages(evidence), currency), evidence=evidence, maps=maps, prepared=prepared)
 

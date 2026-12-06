@@ -62,8 +62,10 @@ from home_manager.documents import bill_split  # noqa: E402
 from home_manager.documents.charge_tables import account_holder_of  # noqa: E402
 from home_manager.documents.extraction import MAX_BILLS, item_currency  # noqa: E402
 from home_manager.documents.layout_context import evidence_lines, native_page, viewer_context  # noqa: E402
+from home_manager.documents.page_converters import shared_of  # noqa: E402
 from home_manager.documents.paystub_split import stub_parts  # noqa: E402
 from home_manager.documents.pdf_reader import complete_pdf, read_result, worker  # noqa: E402
+from home_manager.documents.shared_page import printed_grids  # noqa: E402
 from home_manager.finance import bill_tables, investment_tables, paystub_tables, receipt_tables, statement_rows, statement_tables  # noqa: E402
 from home_manager.finance.pdf_import import PageView, assign, is_heading, native_spec  # noqa: E402
 from home_manager.library.storage import digest_file  # noqa: E402
@@ -212,7 +214,7 @@ def bill_section(result):
                 print("no layout saved")
                 continue
             width = layout.preview_width
-            view = PageView(layout)
+            view = PageView(shared_of(page))
 
             def span(pair, width=width):
                 return "edge" if any(math.isinf(value) for value in pair) else f"{100 * pair[0] / width:.1f}–{100 * pair[1] / width:.1f}"
@@ -503,17 +505,17 @@ for page in result.pages:
     if layout is None:
         print("no layout saved")
         continue
-    view = PageView(layout)
+    view = PageView(shared_of(page))
     width, height = layout.preview_width, layout.preview_height
     print(f"flags: {', '.join(layout.issues) or 'none'}   text size: {view.size:.1f} px   native page: {native_page(page)}")
-    print(f"native tables: {len(layout.tables)}")
-    for table in layout.tables:
+    print(f"native tables: {len(printed_grids(shared_of(page)))}")
+    for table in printed_grids(shared_of(page)):
         spec = native_spec(view, table)
         cells = {(cell.row, cell.column): cell.text for cell in table.cells}
-        print(f"  {table.id.split('-layout-')[-1]}: {table.rows} rows × {table.columns} columns, "
+        print(f"  {table.id.split('-layout-')[-1]}: {table.row_count} rows × {table.column_count} columns, "
               f"transactions heading: {is_heading(spec.texts)}, roles: {spec.roles}")
-        for row in range(1, min(table.rows, 7)):
-            print(f"    row {row}: {[shape(cells.get((row, column), '')) for column in range(table.columns)]}")
+        for row in range(1, min(table.row_count, 7)):
+            print(f"    row {row}: {[shape(cells.get((row, column), '')) for column in range(table.column_count)]}")
     heading = next((index for index in range(len(view.rows)) if is_heading([text for text, _, _ in view.texts(index)])), None)
     if heading is None:
         print("transactions heading in the visual rows: none")
@@ -545,7 +547,7 @@ kinds = {table.id: table.kind for table in analysis.tables}
 print(f"rows Record takes from the printed columns: {len(kept)}")
 for row in kept:
     cells = {role: shape(getattr(row, role)) for role in ("date", "description", "amount")}
-    where = f"y {100 * min(PageView(result.pages[row.page - 1].layout).box[w][1] for w in row.word_ids) / result.pages[row.page - 1].layout.preview_height:.1f}%" if row.word_ids else "native cells"
+    where = f"y {100 * min(PageView(shared_of(result.pages[row.page - 1])).box[w][1] for w in row.word_ids) / result.pages[row.page - 1].layout.preview_height:.1f}%" if row.word_ids else "native cells"
     print(f"  page {row.page} {kinds[row.table_id]} row {row.row} ({where}): {cells}"
           + (f"   rejected: {masked(row.rejected)}" if row.rejected else ""))
 built = statement_rows.rebuild(result, statement_type="bank", period_start=f"{year}-01-01", period_end=f"{year}-12-31", currency="USD")
@@ -619,7 +621,7 @@ def engine_section():
         view = None
         for table, found in on_page:
             for row in (row for row in found if row.reject and table.kind == "transactions"):
-                view = view or PageView(layout)
+                view = view or PageView(shared_of(page))
                 print(f"  rejected row {row.row}: {masked(row.reject)}")
                 for index in sorted({view.row_of[word_id] for word_id in row.word_ids if word_id in view.row_of}):
                     print(f"    words: {[f'{form(text)} @{100 * left / width:.0f}–{100 * right / width:.0f}%' for text, left, right in view.texts(index)]}")

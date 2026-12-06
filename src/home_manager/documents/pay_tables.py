@@ -33,6 +33,7 @@ from .table_engine import (
     cluster,
     edge_of,
     in_zone,
+    pages_of,
     span,
     tokenize_page,
     union,
@@ -869,12 +870,12 @@ def read_block(number, view, bl, name, previous, made, boxes, serial, taken=froz
 def read(result):
     """Read a saved reading (`PDFResult`) into its pay tables. Only `embedded_text` pages with a saved layout are read."""
     views, made, boxes, unplaced, without, previous, stub = {}, [], [], [], [], [], {}
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in pages_of(result):
+        if page.coordinate_system is None:
             previous = []
             continue
         number = page.number
-        view = views[number] = PageView(page.layout)
+        view = views[number] = PageView(page)
         lines = [split_tails(line) for line in tokenize_page(view)]
         taken = find_boxes(number, view, lines, view.size * ALIGN, boxes)  # A summary box above side-by-side blocks spans both (FR-53, FR-75).
         blocks = blocks_of(view, lines, view.size * ALIGN)

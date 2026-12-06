@@ -1459,7 +1459,7 @@ def pay_layout_notes(evidence, pay, lines, text_pages=None):
     whose only issue is unresolved_columns is waived whether or not a charge table was found on it; a pay stub passes None."""
     pages = {line_page(line.id) for line in lines}
     waivable = pay.engine_pages | set(text_pages or ())
-    waived = {page.number for page in evidence.pages if page.number in waivable and page.layout is not None and page.layout.issues == ["unresolved_columns"]}
+    waived = {page.number for page in pages_of(evidence) if page.number in waivable and page.position_review == "columns_only"}
     found = []
     for issue in evidence.issues:
         number = re.match(r"Page (\d+)", issue.message)
@@ -1538,7 +1538,7 @@ def anchor_bill(header, rows, part, evidence, lines, rent=False):
     from .native_values import reference
     texts = {line.id: line.text for line in lines}
     position = {line.id: place for place, line in enumerate(lines)}
-    maps = {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: paystub_tables.PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     notes, guesses = [], []
     engine = {f"{table.id}-row-{row.row}": (row, found) for table, found in zip(part.reading.tables, part.roles) for row in table.rows}
     charges, special = [], {}
@@ -1803,7 +1803,7 @@ def anchor_items(header, rows, part, evidence, lines, kind, invoice=False):
     from .native_values import reference
     texts = {line.id: line.text for line in lines}
     position = {line.id: place for place, line in enumerate(lines)}
-    maps = {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: paystub_tables.PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     notes, guesses = [], []
     engine = {f"{table.id}-row-{row.row}": row for table in part.reading.tables for row in table.rows}
     found_roles = {table.id: roles for table, roles in zip(part.reading.tables, part.roles)}
@@ -2123,7 +2123,7 @@ def printed_number(text):
 
 def holding_maps(evidence):
     """The page maps of an investment statement's native text pages, by page number."""
-    return {page.number: paystub_tables.PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    return {page.number: paystub_tables.PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
 
 
 def cited_amount(part, maps, texts, anchor, name):
@@ -5916,8 +5916,7 @@ class ExtractionService:
                         log_failure(log, "pay table read", exc, run=run_id)
                         pay = PAY_FAILED
                 bills = None
-                if classification.document_type == "bill" and hasattr(evidence, "pages") and any(page.method == "embedded_text" and page.layout is not None
-                                                                                              for page in evidence.pages):
+                if classification.document_type == "bill" and hasattr(evidence, "pages") and any(page.coordinate_system is not None for page in pages_of(evidence)):
                     try:  # The bill engine reads the whole file once; any failure reads the bill like a photographed one with a note (FR-115).
                         ranges = self.user_split(run, parse, lines)[0]  # The user's own split scopes the bills' sections and signs, even inside a page (FR-130).
                         bills = bill_tables.read(evidence, [lines[first].id for first, _ in ranges] if ranges else None)
@@ -5925,16 +5924,14 @@ class ExtractionService:
                         log_failure(log, "bill table read", exc, run=run_id)
                         bills = BILL_FAILED
                 items = None
-                if classification.document_type in ("receipt", "bill") and hasattr(evidence, "pages") and any(page.method == "embedded_text" and page.layout is not None
-                                                                                                             for page in evidence.pages):
+                if classification.document_type in ("receipt", "bill") and hasattr(evidence, "pages") and any(page.coordinate_system is not None for page in pages_of(evidence)):
                     try:  # The item engine reads the whole file once; any failure reads the receipt (or an invoice) like a photographed one with a note (FR-165, FR-168).
                         items = receipt_tables.read(evidence)
                     except Exception as exc:
                         log_failure(log, "item table read", exc, run=run_id)
                         items = ITEMS_FAILED
                 holdings = None
-                if classification.document_type == "investment_statement" and hasattr(evidence, "pages") and any(page.method == "embedded_text" and page.layout is not None
-                                                                                                                  for page in evidence.pages):
+                if classification.document_type == "investment_statement" and hasattr(evidence, "pages") and any(page.coordinate_system is not None for page in pages_of(evidence)):
                     try:  # The holding engine reads the whole file once; any failure reads every part like a scanned statement with a note (FR-191).
                         holdings = investment_tables.read(evidence, item_currency(lines, home_currency))
                     except Exception as exc:
@@ -6095,12 +6092,12 @@ class ExtractionService:
         # P6.2: the item engine's path for this part of a receipt, as the bill's: a part with an item table is read from its columns; one with text pages and
         # none is read like a photographed receipt (with a note per page); one with no text page (a scan, a photo) is read as before, whatever happened to the
         # engine's reading of the other parts (FR-165: the failure note is for a part with printed columns).
-        layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if items is not None else set()
+        layout_pages = {page.number for page in pages_of(evidence) if page.coordinate_system is not None} if items is not None else set()
         text_part = bool(layout_pages & {line_page(line_id) for line_id in ids})
         failed = items is ITEMS_FAILED and text_part
         # P6.1: the holding engine's path for this part of an investment statement: a part with a holdings table is read from its columns; one with text pages and none is
         # read with the model's values and a note per page; one with no text page (a scan, a photo) is read as before; a failed engine reads every part like a scan.
-        holding_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if holdings is not None else set()
+        holding_pages = {page.number for page in pages_of(evidence) if page.coordinate_system is not None} if holdings is not None else set()
         holding_text = bool(holding_pages & {line_page(line_id) for line_id in ids})
         holdings_failed = holdings is HOLDINGS_FAILED and holding_text
         record_notes, guesses = ([PAY_FAILED_NOTE] if pay is PAY_FAILED else [BILL_FAILED_NOTE] if bill is BILL_FAILED else [ITEMS_FAILED_NOTE] if failed
@@ -6108,7 +6105,7 @@ class ExtractionService:
         reading_bill = bill if bill is not None and bill is not BILL_FAILED else None
         # P7.1: the bill engine's path for this part. A part with a charge table is read from its columns; one with text pages and none is read like a
         # photographed bill; one with no text page (a scan, a photo) is read as before.
-        text_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if reading_bill else set()
+        text_pages = {page.number for page in pages_of(evidence) if page.coordinate_system is not None} if reading_bill else set()
         bill_part = bill_tables.for_lines(reading_bill, ids) if reading_bill and text_pages & {line_page(line_id) for line_id in ids} else None
         from_columns = bill_part is not None and bool(bill_part.engine_pages)
         reading_items = items if items is not None and items is not ITEMS_FAILED else None
@@ -6148,7 +6145,7 @@ class ExtractionService:
             bill_part = from_columns = None
             invoice_read = True
             record_notes = [note for note in record_notes if note != BILL_FAILED_NOTE]
-            layout_pages = {page.number for page in evidence.pages if page.method == "embedded_text" and page.layout is not None} if invoice_items is not None else set()
+            layout_pages = {page.number for page in pages_of(evidence) if page.coordinate_system is not None} if invoice_items is not None else set()
             text_part = bool(layout_pages & {line_page(line_id) for line_id in ids})
             failed = invoice_items is ITEMS_FAILED and text_part
             if failed:

@@ -20,6 +20,7 @@ from statistics import median
 import pytest
 
 from home_manager.documents import pay_tables
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.table_engine import PageView
 from home_manager.finance import paystub_tables
 import paystub_engine_fixtures as pf
@@ -107,7 +108,7 @@ def assert_right_edges(result, number, edges, columns, rows=None):
     check to the page's visual rows from the first to before the second (a text can be printed in two places on one page)."""
     layout = fx.layout(result, number)
     scale = fx.scale(layout)
-    view = PageView(layout)
+    view = PageView(shared_of(result.pages[number - 1]))
     for edge, texts in zip(edges, columns):
         wanted = {text for text in texts if text}
         # A text can repeat in another column of the same rows (a leave balance equals another row's accrual), so take the words near this edge.
@@ -151,7 +152,7 @@ def test_pcheck_stk_prints_its_second_table_at_edges_400_and_500(tmp_path):
 
 def test_pcheck_ps_wrap_prints_the_second_label_line_on_its_own_visual_line_without_an_amount(tmp_path):
     result = reading_of(tmp_path, "PS-WRAP")
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     texts = [" ".join(word.text for word in row) for row in view.rows]
     at = next(index for index, text in enumerate(texts) if text.startswith("Federal Income 295.63"))
     assert texts[at + 1] == "Tax Withholding" and texts[at + 2].startswith("Social Security")
@@ -168,7 +169,7 @@ def test_pcheck_sbs_prints_the_right_block_labels_at_x_300(tmp_path):
 
 def test_pcheck_ps_other_prints_its_other_tables_below_net_pay_in_the_pay_tables_columns(tmp_path):
     result = reading_of(tmp_path, "PS-OTHER")
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     texts = [" ".join(word.text for word in row) for row in view.rows]
     assert texts[texts.index("Net Pay 2,051.89 25,672.69") + 1:-1] == [
         "Direct Deposit", "Account Amount", "Checking 1234 1,551.89", "Savings 5678 500.00", "Leave Accrued Used Balance",
@@ -341,7 +342,7 @@ def test_blocks_sbs_gives_two_tables_on_the_same_lines_each_with_only_its_own_wo
     for table, side in ((left, lambda x: x < 290), (right, lambda x: x >= 290)):
         for entry in (*table.rows, *table.totals):
             assert all(side(middle[word_id]) for word_id in entry.word_ids), entry.label
-    view = PageView(layout)
+    view = PageView(shared_of(result.pages[0]))
     visual = lambda table: {view.row_of[word_id] for entry in (*table.rows, *table.totals) for word_id in entry.word_ids}  # noqa: E731
     assert visual(left) & visual(right)  # The two tables are read from the same printed (visual) lines.
     assert reading.unplaced == []

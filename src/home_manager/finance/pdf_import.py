@@ -18,8 +18,9 @@ from types import SimpleNamespace
 from ..core.logs import log_failure
 from ..core.money import MoneyError, currency_code, to_minor
 from ..documents import table_engine
-from ..documents.pdf_layout import PDFTable
+from ..documents.page_converters import pages_of
 from ..documents.pdf_reader import PDF_VERSIONS, PDFResult, read_result
+from ..documents.shared_page import Grid, printed_grids
 from ..documents.table_engine import PageView, fits  # noqa: F401  (PageView moved to the engine; scripts and tests import it from here)
 from . import statement_tables
 from .tabular import DATE_FORMATS, HEADER_NAMES
@@ -278,18 +279,18 @@ def native_spec(view, table):
     """A native transactions table's columns, from the words of its row-0 cells."""
     items = []
     for cell in table.cells:
-        if cell.row == 0 and cell.word_ids:
-            boxes = [view.box[word_id] for word_id in cell.word_ids]
+        if cell.row == 0 and cell.piece_ids:
+            boxes = [view.box[word_id] for word_id in cell.piece_ids]
             items.append((cell.column, cell.text, min(box[0] for box in boxes), max(box[2] for box in boxes)))
     items.sort(key=lambda item: item[2])
     return make_spec([(text, left, right) for _, text, left, right in items], [column for column, _, _, _ in items])
 
 
-def native_rows(table: PDFTable, spec, view):
+def native_rows(table: Grid, spec, view):
     by_cell = {(cell.row, cell.column): cell for cell in table.cells}
     raws = []
-    for row in range(1, table.rows):
-        cells = [by_cell[(row, column)] for column in range(table.columns) if (row, column) in by_cell]
+    for row in range(1, table.row_count):
+        cells = [by_cell[(row, column)] for column in range(table.column_count) if (row, column) in by_cell]
 
         text = {role: by_cell[(row, spec.source[spec.columns[role]])].text if (row, spec.source[spec.columns[role]]) in by_cell else ""
                 for role in ROLES if role in spec.columns}
@@ -305,7 +306,7 @@ def table_extent(view, table):
     """The baselines of a native table's first and last rows that hold words."""
     rows = {}
     for cell in table.cells:
-        rows.setdefault(cell.row, []).extend(view.baseline[word_id] for word_id in cell.word_ids)
+        rows.setdefault(cell.row, []).extend(view.baseline[word_id] for word_id in cell.piece_ids)
     rows = {row: baselines for row, baselines in rows.items() if baselines}
     return (min(rows[min(rows)]), max(rows[max(rows)])) if rows else (0.0, 0.0)
 
@@ -334,16 +335,15 @@ def page_flags(result):
 def structure(result, flags, issues):
     """Every table of the reading, in page order, with its rows as printed (not yet read as dates and amounts)."""
     entries, chain = [], None
-    for page in result.pages:
+    for page in pages_of(result):
         number = page.number
-        if page.method != "embedded_text":
+        if page.source.path != "pdf":
             issues.append(ImportIssue(number, None, "scanned_page", f"Page {number} is a scanned page; no rows imported. Use Record for scanned statements."))
             continue
-        layout = page.layout
-        view = PageView(layout)
+        view = PageView(page)
         natives, others = [], []
-        for table in layout.tables:
-            names = [next((cell.text for cell in table.cells if cell.row == 0 and cell.column == column), "") for column in range(table.columns)]
+        for table in printed_grids(page):
+            names = [next((cell.text for cell in table.cells if cell.row == 0 and cell.column == column), "") for column in range(table.column_count)]
             (natives if is_heading([name for name in names if name]) else others).append((table, names))
         natives.sort(key=lambda item: table_extent(view, item[0])[0])
         page_entries, claimed, continuation = [], set(), False
@@ -354,7 +354,7 @@ def structure(result, flags, issues):
                 next_top = table_extent(view, natives[position + 1][0])[0] if position + 1 < len(natives) else None
                 raws = native_rows(table, spec, view)
                 margin = view.size * 0.25
-                number_below = table.rows
+                number_below = table.row_count
                 for index, baseline in enumerate(view.row_baseline):
                     if baseline - last <= margin or (next_top is not None and baseline >= next_top - margin):
                         continue
@@ -399,13 +399,13 @@ def structure(result, flags, issues):
             if heading is None and not page_entries:
                 issues.append(ImportIssue(number, None, "no_table", f"Page {number}: no transactions table found"))
         for table, names in others:
-            if any(view.row_of[word_id] in claimed for cell in table.cells for word_id in cell.word_ids):
+            if any(view.row_of[word_id] in claimed for cell in table.cells for word_id in cell.piece_ids):
                 continue  # Absorbed into the rebuilt table, or the native table's below-table rows (plan "Native tables").
             other = ImportTable(table.id, number, "other", None, [name for name in names if name], {}, [], 0, False, False)
             page_entries.append(Entry(other, [], None, table_extent(view, table)[0]))
         page_entries.sort(key=lambda entry: entry.top)
         holds = bool(natives) or any(entry.table.kind == "rebuilt" for entry in page_entries) or continuation
-        shown = [issue for issue in flags.get(number, []) if not (issue.code == "pdf_layout_review" and layout.issues == ["unresolved_columns"] and holds)]
+        shown = [issue for issue in flags.get(number, []) if not (issue.code == "pdf_layout_review" and page.position_review == "columns_only" and holds)]
         if shown and any(entry.raws for entry in page_entries):
             issues.append(ImportIssue(number, None, shown[0].code, shown[0].message))
             for entry in page_entries:
@@ -439,9 +439,9 @@ def printed_code(text):
 
 def last_fours(result):
     found = {}
-    for page in result.pages:
-        if page.method == "embedded_text" and page.layout:
-            matches = sorted((match.start(), match.group(1)) for pattern in LAST_FOUR for match in pattern.finditer(page.layout.raw_text))
+    for page in pages_of(result):
+        if page.coordinate_system is not None:
+            matches = sorted((match.start(), match.group(1)) for pattern in LAST_FOUR for match in pattern.finditer(page.text))
             for _, digits in matches:
                 found.setdefault(digits, page.number)
     return found
@@ -449,7 +449,7 @@ def last_fours(result):
 
 def document_currency(result, raws):
     """The code on a printed `Currency: XXX` line, else the one code that every amount cell carries (FR-11), else None."""
-    printed = {match.group(1).upper() for page in result.pages if page.method == "embedded_text" and page.layout for match in CURRENCY_LINE.finditer(page.layout.raw_text)}
+    printed = {match.group(1).upper() for page in pages_of(result) if page.coordinate_system is not None for match in CURRENCY_LINE.finditer(page.text)}
     if printed:
         return printed.pop() if len(printed) == 1 else None
     cells = [text for raw in raws for text in (raw.amount, raw.debit, raw.credit) if text.strip()]
@@ -528,7 +528,7 @@ def analyze_legacy(result: PDFResult, *, tables=None, year=None, date_format="au
     currency = currency_code(currency)
     if date_format != "auto" and date_format not in DATE_FORMATS:
         raise PDFImportError(f"Unknown date format {date_format}.")
-    if any(page.method == "embedded_text" and page.layout is None for page in result.pages):
+    if any(page.source.path == "pdf" and page.coordinate_system is None for page in pages_of(result)):
         blocked = ImportIssue(None, None, "reading_without_layout", NO_LAYOUT)
         return Analysis([], [], [blocked], dict(seen=0, parsed=0, rejected=0, left_out=0, pages_without_rows=len(result.pages)), [], {}, {}, None,
                         SIGN_DEFAULTS.get(account_type), sign or SIGN_DEFAULTS.get(account_type))
@@ -640,7 +640,7 @@ def analyze(result: PDFResult, *, tables=None, year=None, date_format="auto", si
     if date_format != "auto" and date_format not in DATE_FORMATS:
         raise PDFImportError(f"Unknown date format {date_format}.")
     default = SIGN_DEFAULTS.get(account_type)
-    if any(page.method == "embedded_text" and page.layout is None for page in result.pages):
+    if any(page.source.path == "pdf" and page.coordinate_system is None for page in pages_of(result)):
         blocked = ImportIssue(None, None, "reading_without_layout", NO_LAYOUT)
         return Analysis([], [], [blocked], dict(seen=0, parsed=0, rejected=0, left_out=0, pages_without_rows=len(result.pages)), [], {}, {}, None,
                         default, sign or default)
@@ -692,13 +692,13 @@ def as_analysis(reading, result, *, tables, needs_sign, default, sign, currency)
 
     def view_of(page):
         if page not in views:
-            views[page] = PageView(next(item.layout for item in result.pages if item.number == page))
+            views[page] = PageView(next(item for item in pages_of(result) if item.number == page))
         return views[page]
 
     def top_of(page, rows):
         """Where a piece starts on its page: the top baseline of the words of its rows' lines."""
         view = view_of(page)
-        lines = {line.id: line.word_ids for line in view.layout.lines}
+        lines = {line.id: line.piece_ids for line in view.page.layout_lines}
         baselines = [view.baseline[word] for row in rows for line in row["line_ids"] for word in lines.get(line, []) if word in view.baseline]
         return min(baselines) if baselines else 0.0
 
@@ -737,12 +737,12 @@ def as_analysis(reading, result, *, tables, needs_sign, default, sign, currency)
                                     [" ".join(column.labels) for column in table.columns if column.labels] or list(table.headings), {}, [], 0, False, False)
                 if not any(item.id == other.id for item in others):
                     others.append(other)
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in pages_of(result):
+        if page.coordinate_system is None:
             continue
-        for native in page.layout.tables:
+        for native in printed_grids(page):
             if native.id in reading.others and native.id not in claimed_native:
-                names = [next((cell.text for cell in native.cells if cell.row == 0 and cell.column == column), "") for column in range(native.columns)]
+                names = [next((cell.text for cell in native.cells if cell.row == 0 and cell.column == column), "") for column in range(native.column_count)]
                 others.append(ImportTable(native.id, page.number, "other", None, [name for name in names if name], {}, [], 0, False, False))
     for other in others:
         known[other.id] = "other"
@@ -767,16 +767,16 @@ def as_analysis(reading, result, *, tables, needs_sign, default, sign, currency)
     by_page = {}
     for piece in pieces:
         by_page.setdefault(piece.entry.page, []).append(piece)
-    for page in result.pages:
+    for page in pages_of(result):
         number = page.number
-        if page.method != "embedded_text":
+        if page.source.path != "pdf":
             issues.append(ImportIssue(number, None, "scanned_page", f"Page {number} is a scanned page; no rows imported. Use Record for scanned statements."))
             continue
         here = by_page.get(number, [])
         if not here:
             issues.append(ImportIssue(number, None, "no_table", NO_TABLE.format(page=number)))
             continue
-        shown = [issue for issue in flags.get(number, []) if not (issue.code == "pdf_layout_review" and page.layout.issues == ["unresolved_columns"])]
+        shown = [issue for issue in flags.get(number, []) if not (issue.code == "pdf_layout_review" and page.position_review == "columns_only")]
         if shown and any(piece.rows for piece in here):
             issues.append(ImportIssue(number, None, shown[0].code, shown[0].message))
             for piece in here:
@@ -851,14 +851,14 @@ def as_analysis(reading, result, *, tables, needs_sign, default, sign, currency)
 def money_words(view, table, roles, row):
     """The words a row prints in its money columns, left to right, as printed: what a row with more than one amount in a column shows."""
     zones = [column.zone for column in table.columns if column.kind == "amount" and roles.get(column.id) in ("in", "out", "signed")]
-    words = [word for word in view.layout.words if word.id in set(row.word_ids) and any(fits(view.box[word.id], zone) for zone in zones)]
+    words = [word for word in view.page.pieces if word.id in set(row.word_ids) and any(fits(view.box[word.id], zone) for zone in zones)]
     return " ".join(word.text for word in sorted(words, key=lambda word: view.box[word.id][0]))
 
 
 def other_top(view_of, item, result):
     """Where a table that is not a transactions table starts on its page, for the listing order."""
-    layout = next(page.layout for page in result.pages if page.number == item.page)
-    native = next((table for table in layout.tables if table.id == item.id), None)
+    shared = next(page for page in pages_of(result) if page.number == item.page)
+    native = next((table for table in printed_grids(shared) if table.id == item.id), None)
     if native is None:
         return 0.0
     view = view_of(item.page)

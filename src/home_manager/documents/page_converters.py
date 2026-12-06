@@ -94,8 +94,11 @@ def convert_layout(page, saved_version=None):
         pieces = []
         for word in layout.words:
             first = layout.characters[word.character_indexes[0]]
+            boxes = [layout.characters[index].bbox for index in word.character_indexes]
+            # A word with fewer characters than letters (a hand-built layout, never a read one) has no boxes to split at; the engines never split a word whose character count
+            # differs from its text, so leaving the boxes out changes nothing they read.
             pieces.append(Piece(id=word.id, text=word.text, box=word.bbox, baseline=first.origin, size=first.font_size,
-                                glyph_boxes=[layout.characters[index].bbox for index in word.character_indexes]))
+                                glyph_boxes=boxes if len(boxes) >= len(word.text) else None))
         glyphs = [char.font_size for char in layout.characters if char.bbox and not char.generated and char.text and not char.text.isspace()]
         if UNTRUSTED_ISSUES.intersection(issues):
             verdict = "untrusted_positions"

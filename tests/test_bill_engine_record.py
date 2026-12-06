@@ -30,6 +30,7 @@ from home_manager.finance.family_routing import FamilyRouting
 from home_manager.finance.ledger import Ledger
 import home_manager.library
 from model_server import vision_answer
+from reading_stages_fixtures import fake_shared_page
 from test_bills_ledger import WHO
 from test_extraction import MISSING
 from test_paystub_engine_record import Run, no_network, started  # noqa: F401  (no_network is autouse: C-net)
@@ -1006,8 +1007,8 @@ def test_sc114_a_text_page_with_no_charge_table_and_another_layout_issue_still_n
 
 def test_sc114_a_pay_stub_page_without_an_engine_table_keeps_its_layout_note():
     """The widening is the bill's: a pay stub (no text_pages) waives `unresolved_columns` only on a page its engine read a table on."""
-    page = SimpleNamespace(number=1, layout=SimpleNamespace(issues=["unresolved_columns"]))
-    evidence = SimpleNamespace(pages=[page], issues=[SimpleNamespace(code="pdf_layout_review", message="Page 1 PDF layout needs review: unresolved_columns.")])
+    page = fake_shared_page(position_review="columns_only")
+    evidence = SimpleNamespace(pages=[page], parser_version="pdf-pages-v4-indent", issues=[SimpleNamespace(code="pdf_layout_review", message="Page 1 PDF layout needs review: unresolved_columns.")])
     lines = [SimpleNamespace(id="page-1-layout-line-1")]
     pay = SimpleNamespace(engine_pages=set(), line_pages={1})
     assert extraction.pay_layout_notes(evidence, pay, lines) == ["Page 1 PDF layout needs review: unresolved_columns."]

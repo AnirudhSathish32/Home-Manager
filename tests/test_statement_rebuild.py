@@ -12,6 +12,7 @@ import json
 from home_manager.core.jobs import Work
 from home_manager.documents.extraction import ExtractionService
 from home_manager.documents.layout_context import native_page
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.pdf_reader import read_result
 from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.documents.receipt_service import ReceiptService
@@ -69,7 +70,7 @@ def heading_titles(result):
     found = []
     for entry in statement_rows.Reading(result).entries:
         if entry.spec is not None and entry.table.kind != "continuation":
-            view = statement_rows.PageView(fx.layout(result, entry.table.page))
+            view = statement_rows.PageView(shared_of(result.pages[entry.table.page - 1]))
             heading = statement_rows.heading_row(view, entry.top)
             found.append((entry.table.page, entry.table.kind, statement_rows.title_names_balance(view, heading)))
     return found
@@ -77,7 +78,7 @@ def heading_titles(result):
 
 def last_row_of_page(result, number=1):
     """The visual row of the page's last t1-like row: the one holding `12.34`."""
-    view = pdf_import.PageView(fx.layout(result, number))
+    view = pdf_import.PageView(shared_of(result.pages[number - 1]))
     return next(index for index, row in enumerate(view.rows) if any(word.text == "12.34" for word in row)), view
 
 
@@ -96,7 +97,7 @@ def test_pcheck_s_flag_raises_overlapping_text_and_unsupported_text_rotation_and
     assert {"overlapping_text", "unsupported_text_rotation"} <= set(fx.layout(result, 1).issues)
     assert native_page(result.pages[0]) is False and fx.layout(result, 1).tables == []
     assert "pdf_layout_review" in fx.page_issue_codes(result, 1)
-    view = pdf_import.PageView(fx.layout(result, 1))
+    view = pdf_import.PageView(shared_of(result.pages[0]))
     assert sum(1 for index in range(len(view.rows)) if pdf_import.is_heading([text for text, _, _ in view.texts(index)])) == 1  # One heading: S's.
 
 
@@ -166,7 +167,7 @@ def test_pcheck_d_the_daily_table_is_its_own_heading_under_a_title_that_names_a_
         directory = tmp_path / name
         directory.mkdir()
         result = read(directory, pages)
-        view = pdf_import.PageView(fx.layout(result, 1))
+        view = pdf_import.PageView(shared_of(result.pages[0]))
         headings = [index for index in range(len(view.rows)) if pdf_import.is_heading([text for text, _, _ in view.texts(index)])]
         assert len(headings) == 2 and [text for text, _, _ in view.texts(headings[1])] == ["Date", "Amount"]
         assert [text for text, _, _ in view.texts(headings[1] - 1)] == ["DAILY ENDING BALANCE"]
@@ -185,7 +186,7 @@ def test_pcheck_q_has_two_tables_one_on_each_page_and_the_same_line_in_both(tmp_
 
 def test_pcheck_x_the_rows_sit_as_the_contract_places_them(tmp_path):
     result = read(tmp_path, sf.x_pages())
-    view = pdf_import.PageView(fx.layout(result, 1))
+    view = pdf_import.PageView(shared_of(result.pages[0]))
     heading = next(i for i in range(len(view.rows)) if pdf_import.is_heading([t for t, _, _ in view.texts(i)]))
     spec = pdf_import.make_spec(view.texts(heading))
     amount = spec.columns["amount"]

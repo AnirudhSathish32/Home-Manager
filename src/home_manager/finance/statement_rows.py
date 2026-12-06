@@ -9,6 +9,7 @@ for. A row that cannot be placed is listed as an issue, never guessed.
 
 from datetime import date
 
+from ..documents.page_converters import pages_of
 from .pdf_import import BALANCE_NAMES, PageView, analyze_legacy, is_heading, make_spec, page_flags, read_shape, structure
 from .statement_dates import (  # noqa: F401  Moved; callers and tests import them from here.
     NO_LAYOUT_NOTE,
@@ -69,7 +70,7 @@ class Reading:
         issues = []
         self.entries = structure(result, page_flags(result), issues)
         self.by_id = {entry.table.id: entry for entry in self.entries}
-        self.views = {page.number: PageView(page.layout) for page in result.pages if page.method == "embedded_text"}
+        self.views = {page.number: PageView(page) for page in pages_of(result) if page.source.path == "pdf"}
         self.notes, self.excluded, self.own = [], set(), {}
         for entry in self.entries:
             if entry.spec is None:
@@ -132,7 +133,7 @@ def selected(result, currency, sign, date_format="auto"):
 
 def laid_out(result):
     """False when an `embedded_text` page has no saved layout (FR-23): the reading was made before layouts existed."""
-    return all(page.layout is not None for page in result.pages if page.method == "embedded_text")
+    return all(page.coordinate_system is not None for page in pages_of(result) if page.source.path == "pdf")
 
 
 def rebuilt_pages(result) -> set[int]:
@@ -206,7 +207,7 @@ def rebuild(result, *, statement_type, period_start, period_end, currency) -> Re
     pages = {row.page for row in rows}
     issues += [SECOND_HEADING.format(page=page) for page in reading.second_headings(pages)]
     issues += duplicates(recorded)
-    lines = {page.number: {line.id: line.text for line in page.layout.lines} for page in result.pages if page.method == "embedded_text"}
+    lines = {page.number: {line.id: line.text for line in page.layout_lines} for page in pages_of(result) if page.source.path == "pdf"}
     transactions = [{"posted_date": posted, "transaction_date": None, "description": row.description, "currency": row.currency,
                      "amount_minor": row.amount_minor,
                      "locator": {"rebuilt": True, "page": row.page, "table_id": row.table_id, "row": row.row, "balance_minor": row.balance_minor,

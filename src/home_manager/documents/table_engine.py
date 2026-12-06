@@ -25,7 +25,11 @@ import re
 from statistics import median
 
 from ..core.money import EXPONENTS
+from .page_converters import pages_of
 from .pdf_layout import point, visual_box
+from .shared_page import SharedPage, printed_grids
+
+ENGINES_VERSION = "table-engines-1"  # The table engines' version, as the stage record names it (docs/documents.md "Reading documents").
 
 ALIGN = 0.75  # OD-4: amounts line up when their edges are within this many font sizes of the group's median.
 RUN_GAP = 1.5  # A run is words closer than this many font sizes (the reader's own rule).
@@ -48,29 +52,31 @@ INFINITY = math.inf
 # --- Visual rows ---------------------------------------------------------------------------------------------------------
 
 class PageView:
-    """A native page's saved words grouped into visual rows (plan "Visual rows"): a word's baseline is its first character's
-    origin through page_to_preview, else the bottom of its box; a new row starts when a baseline differs by more than a quarter
-    of the font size from the first word of the row. This re-implements the reader's rule, which is a closure (pdf_layout.py)."""
+    """A shared page's pieces (a PDF page's words) grouped into visual rows (plan "Visual rows"): a piece's baseline is its first character's
+    origin through the page's mapping to the preview, else the bottom of its box; a new row starts when a baseline differs by more than a quarter
+    of the font size from the first piece of the row. This re-implements the reader's rule, which is a closure (pdf_layout.py). Built from a
+    shared page only (docs/documents.md "Reading documents")."""
 
-    def __init__(self, layout):
-        self.layout = layout
-        matrix = layout.page_to_preview
-        glyphs = [char for char in layout.characters if char.bbox and not char.generated and char.text and not char.text.isspace()]
-        self.size = max(1, median(char.font_size for char in glyphs) * math.hypot(matrix[0], matrix[1])) if glyphs else 1
-        self.box = {word.id: visual_box(matrix, word.bbox) for word in layout.words}
+    def __init__(self, page: SharedPage):
+        if not isinstance(page, SharedPage):
+            raise TypeError("A page view is built from a shared page.")
+        self.page = page
+        matrix = page.to_preview
+        pieces = page.pieces
+        self.size = max(1, page.text_size * math.hypot(matrix[0], matrix[1])) if page.text_size is not None else 1
+        self.box = {piece.id: visual_box(matrix, piece.box) for piece in pieces}
         self.baseline = {}
-        for word in layout.words:
-            origin = layout.characters[word.character_indexes[0]].origin
-            self.baseline[word.id] = point(matrix, *origin)[1] if origin else self.box[word.id][3]
+        for piece in pieces:
+            self.baseline[piece.id] = point(matrix, *piece.baseline)[1] if piece.baseline else self.box[piece.id][3]
         groups = []
-        for word in sorted(layout.words, key=lambda word: (self.baseline[word.id], self.box[word.id][0])):
-            if not groups or abs(self.baseline[word.id] - self.baseline[groups[-1][0].id]) > self.size * 0.25:
+        for piece in sorted(pieces, key=lambda piece: (self.baseline[piece.id], self.box[piece.id][0])):
+            if not groups or abs(self.baseline[piece.id] - self.baseline[groups[-1][0].id]) > self.size * 0.25:
                 groups.append([])
-            groups[-1].append(word)
+            groups[-1].append(piece)
         self.row_baseline = [self.baseline[group[0].id] for group in groups]
-        self.rows = [sorted(group, key=lambda word: self.box[word.id][0]) for group in groups]
-        self.row_of = {word.id: index for index, row in enumerate(self.rows) for word in row}
-        self.line_of = {word_id: line.id for line in layout.lines for word_id in line.word_ids}
+        self.rows = [sorted(group, key=lambda piece: self.box[piece.id][0]) for group in groups]
+        self.row_of = {piece.id: index for index, row in enumerate(self.rows) for piece in row}
+        self.line_of = {piece_id: line.id for line in page.layout_lines for piece_id in line.piece_ids}
 
     def runs(self, index):
         """A visual row's runs of words: a word closer than 1.5 font sizes to the one before it joins its run (plan "Heading texts")."""
@@ -962,11 +968,12 @@ class PageReading:
     others: list[str] = field(default_factory=list)  # Native reader tables no engine row, anchor or total cites.
 
 
-def read_page(number, layout_page, previous):
+def read_page(number, shared: SharedPage, previous):
     """The tables of one native page, with the previous page's open tables it may continue (plan P4, P6)."""
-    view = PageView(layout_page)
+    view = PageView(shared)
     lines = tokenize_page(view)
-    page = Page(number, view, lines, {word_id: cell.id for table in layout_page.tables for cell in table.cells for word_id in cell.word_ids})
+    printed = printed_grids(shared)
+    page = Page(number, view, lines, {piece_id: cell.id for table in printed for cell in table.cells for piece_id in cell.piece_ids})
     found = PageReading()
     bounds = [0, *cuts(view, lines), len(lines)]
     for lo, hi in zip(bounds, bounds[1:]):
@@ -1042,7 +1049,7 @@ def read_page(number, layout_page, previous):
             tokens = line.all_tokens()
             if line.index not in page.used and any(token.kind == "date" for token in tokens) and any(token.kind == "amount" for token in tokens):
                 found.unplaced.append(Unplaced(number, page.line_id(line.index), " ".join(word.text for word in line.words), "no_column"))
-    found.others = [table.id for table in layout_page.tables if not any(word_id in page.cited for cell in table.cells for word_id in cell.word_ids)]
+    found.others = [table.id for table in printed if not any(piece_id in page.cited for cell in table.cells for piece_id in cell.piece_ids)]
     return found
 
 
@@ -1073,17 +1080,21 @@ def finish(table, currency, amounts=True):
 # --- Entry point (FR-01) ---------------------------------------------------------------------------------------------------
 
 def read(result, currency=None, amounts=True):
-    """Read a saved reading (`PDFResult`) into its tables. Only `embedded_text` pages with a saved layout are read. With the
-    statement's `currency` (an ISO code), a row whose printed amount carries another code is rejected (FR-16); without it the code
-    stays on the amount token for the statement layer. With `amounts` False no row is rejected for its amounts (unreadable, another
-    currency): the statement layer does that, per column, once it knows which columns are money."""
+    """Read a saved reading (`PDFResult`) into its tables: its pages as shared pages (`read_pages`)."""
+    return read_pages(pages_of(result), currency, amounts)
+
+
+def read_pages(pages, currency=None, amounts=True):
+    """Read shared pages into their tables. Only pages with positions are read. With the statement's `currency` (an ISO code), a row whose printed
+    amount carries another code is rejected (FR-16); without it the code stays on the amount token for the statement layer. With `amounts` False no
+    row is rejected for its amounts (unreadable, another currency): the statement layer does that, per column, once it knows which columns are money."""
     reading = EngineReading([])
     previous = []
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in pages:
+        if page.coordinate_system is None:
             previous = []
             continue
-        found = read_page(page.number, page.layout, previous)
+        found = read_page(page.number, page, previous)
         reading.tables += found.created
         reading.summary_anchors += found.anchors
         reading.unplaced += found.unplaced

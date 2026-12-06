@@ -22,6 +22,7 @@ import pytest
 
 import bill_engine_fixtures as bf
 from home_manager.documents import charge_tables
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.table_engine import PageView
 from home_manager.finance import bill_tables
 from home_manager.finance.paystub_tables import PageMap
@@ -140,8 +141,7 @@ def test_pcheck_bl_phone_and_bl_rent_amounts_agree_on_their_right_edge(reader):
 
 
 def test_pcheck_the_rent_bill_keeps_its_amounts_in_runs_of_their_own_and_its_dot_leaders_in_the_labels(reader):
-    layout = fx.layout(reader("BL-RENT"), 1)
-    view = PageView(layout)
+    view = PageView(shared_of(reader("BL-RENT").pages[0]))
     runs = [[" ".join(word.text for word in run) for run in view.runs(index)] for index in range(len(view.rows))]
     assert ["Rent 10/01/2026 - 10/31/2026", "$1,450.00"] in runs
     assert ["Water Usage 08/15/2026 - 09/14/2026 3,200 GAL", "$38.42"] in runs
@@ -277,7 +277,7 @@ def test_sc102_step9_phone_number_titles_are_decided_at_engine_level_with_no_mod
 def test_sc102_step9_a_title_longer_than_eighty_characters_is_read_whole_and_recognised_by_its_number(reader):
     pages = bf.title_page(bf.LONG_TITLE, size=7)
     result = reader(pages)
-    assert abs(PageView(fx.layout(result, 1)).size / fx.scale(fx.layout(result, 1)) - 10) < 0.5  # The small title leaves the page's font size at 10.
+    assert abs(PageView(shared_of(result.pages[0])).size / fx.scale(fx.layout(result, 1)) - 10) < 0.5  # The small title leaves the page's font size at 10.
     table = charge_tables.read(result).tables[0]
     assert table.titles[0].text == bf.LONG_TITLE and table.titles[0].phone is True
     assert len(bf.LONG_TITLE[:80]) == 80 and bf.LONG_TITLE[:80] == "555-201-1111 " + "Z" * 67

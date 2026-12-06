@@ -29,7 +29,7 @@ from types import SimpleNamespace
 from ..core.money import EXPONENTS
 from ..documents import item_tables
 from ..documents.item_tables import MONEY_OFF_WORDS
-from ..documents.layout_context import native_page
+from ..documents.page_converters import pages_of
 from .paystub_tables import PageMap, adapt_header, cell_of, evidence_index, multiplies, page_number, spans_of
 from .splits import discount_off
 
@@ -439,7 +439,7 @@ def read(evidence, currency=None):
     prepared = item_tables.prepare(evidence)
     raw = item_tables.read(evidence, prepared_pages=prepared)
     lines_of, line_pages = evidence_index(evidence)
-    maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     base = {table.id: made for table in raw.tables if (made := adapt_base(table, maps)) is not None}
     return replace(build(raw, base, lines_of, line_pages, currency), evidence=evidence, maps=maps, prepared=prepared)
 

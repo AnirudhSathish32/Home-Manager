@@ -26,7 +26,8 @@ from types import SimpleNamespace
 
 from ..core.money import EXPONENTS
 from ..documents import pay_tables
-from ..documents.layout_context import native_page, project_page
+from ..documents.layout_context import project_page
+from ..documents.page_converters import pages_of, shared_of
 from ..documents.table_engine import value_of
 from .document_checks import product
 
@@ -413,6 +414,7 @@ class PageMap:
     """Where a native page's words are in the evidence the model is shown: a word is in a projected table's row (and cell), else in a layout line."""
 
     def __init__(self, page):
+        page = shared_of(page)
         lines, tables = project_page(page)
         self.text = {line.id: line.text for line in lines}
         self.order = [line.id for line in lines]
@@ -423,12 +425,12 @@ class PageMap:
                 for cell in row.cells:
                     for word_id in cell.word_ids:
                         self.line_of[word_id], self.cell_of[word_id] = row.line_id, cell
-        for line in page.layout.lines:
-            for word_id in line.word_ids:
+        for line in page.layout_lines:
+            for word_id in line.piece_ids:
                 self.layout_of[word_id] = line.id
                 if line.id in self.text:
                     self.line_of.setdefault(word_id, line.id)
-        self.words = {word.id: word.text for word in page.layout.words}
+        self.words = {piece.id: piece.text for piece in page.pieces}
 
     def lines(self, word_ids):
         return list(dict.fromkeys(self.line_of[word_id] for word_id in word_ids if word_id in self.line_of))
@@ -497,7 +499,7 @@ def adapt(pay, evidence):
     amount column (a blank quote when empty). Totals are rows too, flagged `total` with their `kind`. A row's line ids are the evidence lines (what the
     model is shown) that hold its words; `roles` maps a cell index to its role, and `overruled` holds the cells whose printed heading names the other
     period than the numbers decided (FR-58: that heading is not cited for the column). Only rows on pages Record reads as native text are kept."""
-    maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     distrusted = untrusted_pages(pay)
     for number in distrusted:
         maps.pop(number, None)
@@ -542,12 +544,12 @@ def spans_of(rows, maps):
 def evidence_index(evidence):
     """(layout line id to its evidence line id, the pages that have evidence lines) for the native pages of a reading."""
     lines_of, pages = {}, set()
-    for page in evidence.pages:
-        if page.method == "embedded_text" and page.layout is not None and native_page(page):
+    for page in pages_of(evidence):
+        if page.eligibility == "eligible":
             mapping = PageMap(page)
             pages |= {page.number for line_id in mapping.text}
-            for line in page.layout.lines:
-                found = mapping.line_of.get(line.word_ids[0])
+            for line in page.layout_lines:
+                found = mapping.line_of.get(line.piece_ids[0])
                 if found:
                     lines_of[line.id] = found
         else:
@@ -608,7 +610,7 @@ def box_cell(identity, token, row, column, mapping, row_words, line_ids):
 
 def adapt_boxes(pay, evidence):
     """Each box read as Record's cells: {box id: {"current"|"ytd": {gross, taxes, deductions, net: cell}}} (FR-75)."""
-    maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     found = {}
     for box in pay.boxes:
         if box.page not in maps:

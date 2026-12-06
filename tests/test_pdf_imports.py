@@ -21,6 +21,7 @@ import pytest
 
 from home_manager.app.api import create_app
 from home_manager.core.jobs import Work
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.finance import pdf_import
 from home_manager.finance.ledger import COUNTABLE
@@ -830,7 +831,7 @@ def test_analyzer_visual_rows_and_heading_texts_equal_every_native_table_in_the_
         directory.mkdir()
         result = read(directory, pages)
         for number in range(1, len(pages) + 1):
-            view = pdf_import.PageView(fx.layout(result, number))
+            view = pdf_import.PageView(shared_of(result.pages[number - 1]))
             rows = [[text for text, _, _ in view.texts(index)] for index in range(len(view.rows))]
             assert rows == fx.row_texts(result, number), (name, number)
             assert [[word.id for word in row] for row in view.rows] == [[word.id for word in row] for row in fx.visual_rows(result, number)], (name, number)

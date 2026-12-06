@@ -26,7 +26,9 @@ from types import SimpleNamespace
 from ..core.logs import log_failure
 from ..core.money import EXPONENTS, SYMBOLS, MoneyError, currency_code, to_minor
 from ..documents import table_engine
+from ..documents.page_converters import pages_of
 from ..documents.pdf_reader import PDF_VERSIONS, read_result
+from ..documents.shared_page import printed_grids
 from ..documents.table_engine import EngineTable, Unplaced
 from .paystub_tables import PageMap
 from .statement_dates import DUPLICATE, NO_LAYOUT_NOTE, PERIOD_SLACK, Rebuild, duplicate_pairs, placed, read_period
@@ -483,9 +485,10 @@ class Reader:
         self.choices = choices or {}
         self.prior = prior_order
         self.default = OUT_DEFAULT if self.card else IN_DEFAULT if self.statement_type == "bank" else None
-        self.lines = {page.number: {line.id: (position, line.text) for position, line in enumerate(page.layout.lines)}
-                      for page in result.pages if page.method == "embedded_text" and page.layout is not None}
-        self.cell_words = {cell.id: set(cell.word_ids) for page in result.pages if page.layout is not None for table in page.layout.tables for cell in table.cells}
+        shared = pages_of(result)
+        self.lines = {page.number: {line.id: (position, line.text) for position, line in enumerate(page.layout_lines)}
+                      for page in shared if page.coordinate_system is not None}
+        self.cell_words = {cell.id: set(cell.piece_ids) for page in shared if page.coordinate_system is not None for table in printed_grids(page) for cell in table.cells}
         self.engine = table_engine.read(result, amounts=False)
         self.tables = copy.deepcopy(self.engine.tables)
         self.summary_anchors = copy.deepcopy(self.engine.summary_anchors)
@@ -1063,7 +1066,7 @@ class Reader:
 
 def laid_out(result):
     """False when an `embedded_text` page has no saved layout (FR-23): the reading was made before layouts existed."""
-    return all(page.layout is not None for page in result.pages if page.method == "embedded_text")
+    return all(page.coordinate_system is not None for page in pages_of(result) if page.source.path == "pdf")
 
 
 def engine_pages(result) -> set[int]:
@@ -1139,7 +1142,7 @@ def viewer_tables(reading, result):
     with their word ids; blank on a page that prints none), then the rows in printed order without the rejected ones (a candidate balance line is `total`).
     Cell i is column i; `roles` by cell index is `date` / `description` for a date / text column, else the role the reading decided (`other` when none).
     Pure: a function of the reading and the saved layouts `result` holds (docs/documents.md; plan P5 "Statements")."""
-    pages = {page.number: page for page in result.pages if page.method == "embedded_text" and page.layout is not None}
+    pages = {page.number: page for page in pages_of(result) if page.coordinate_system is not None}
     views, maps, texts, shown = {}, {}, {}, []
     by_id = {table.id: table for table in reading.tables}
     for table in reading.tables:
@@ -1154,8 +1157,8 @@ def viewer_tables(reading, result):
             if not rows or page not in pages:
                 continue
             if page not in views:
-                views[page], maps[page] = table_engine.PageView(pages[page].layout), PageMap(pages[page])
-                texts[page] = {word.id: word.text for word in pages[page].layout.words}
+                views[page], maps[page] = table_engine.PageView(pages[page]), PageMap(pages[page])
+                texts[page] = {piece.id: piece.text for piece in pages[page].pieces}
             view, mapping, text = views[page], maps[page], texts[page]
             shift = offsets.get(page, 0)  # The engine's own offset of this page: its columns are the table's moved by it.
             first = min((view.row_of[word] for row in rows for word in row.word_ids if word in view.row_of), default=len(view.rows))

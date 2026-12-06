@@ -27,7 +27,8 @@ from types import SimpleNamespace
 from ..core.money import EXPONENTS
 from ..documents import bill_split, charge_tables
 from ..documents.charge_tables import CREDIT_SECTION, ChargeTotal
-from ..documents.layout_context import evidence_lines, native_page
+from ..documents.layout_context import evidence_lines
+from ..documents.page_converters import pages_of
 from ..documents.table_engine import value_of
 from .document_checks import decimal
 from .paystub_tables import PageMap, adapt_header, cell_of, evidence_index, multiplies, page_number, spans_of
@@ -315,7 +316,7 @@ def adapt(tables, roles, evidence):
     row is `(id "<table>-row-<r>", line_id, line_ids, cells, total, label, section, title_line_id, title_phone, page, money_off)` and a total is a row with
     `total` set. A row's line ids are the evidence lines (what the model is shown) that hold its words, the label's first (a wrapped label lists both);
     `roles` maps a cell index to its role. Only rows on pages Record reads as native text are kept."""
-    maps = {page.number: PageMap(page) for page in evidence.pages if page.method == "embedded_text" and page.layout is not None and native_page(page)}
+    maps = {page.number: PageMap(page) for page in pages_of(evidence) if page.eligibility == "eligible"}
     made = []
     for table, found in zip(tables, roles):
         entries = sorted([*((row, False) for row in table.rows), *((total, True) for total in table.totals)], key=lambda entry: entry[0].row)

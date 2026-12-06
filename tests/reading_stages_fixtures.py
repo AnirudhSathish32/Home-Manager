@@ -676,3 +676,61 @@ def handoff_differences(result, payload, golden):
             expected = golden_item(node, index)
             differences.extend(f"page {entry['number']} {key}: differs" for key, value in entry.items() if base.bounded(value, depth=5) != golden_part(expected, key))
     return differences
+
+
+# --- SL-04: a minimal shared page for the tests that fake one (plan P12, H1) --------------------------------------------------------------------------------------------
+
+def fake_shared_page(number=1, position_review="columns_only"):
+    """A minimal valid `SharedPage` with positions (no pieces, no lines) and the given position review, for a test that used to fake a page with a
+    `SimpleNamespace` layout: `eligibility` is `eligible`, the mapping to the preview is the identity."""
+    from home_manager.documents.shared_page import SharedPage, Source
+    return SharedPage(number=number, source=Source(reader="pdf_text", path="pdf", producer="pdf-converter", producer_version="pdf-converter-1"), text="", lines=[],
+                      coordinate_system="pdf_canvas", to_preview=(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), position_review=position_review, eligibility="eligible")
+
+
+def shared_page_view(page):
+    """`PageView` of a page's shared page, in the shape of `reading_stages_baseline.page_view` (rows hold piece ids, a PDF word's id verbatim): CK-STATIC.1a(iii)."""
+    from home_manager.documents.page_converters import shared_of
+    from home_manager.documents.table_engine import PageView
+    view = PageView(shared_of(page))
+    return {"rows": [[piece.id for piece in row] for row in view.rows], "baseline": view.baseline, "box": view.box, "size": view.size, "row_baseline": view.row_baseline,
+            "line_of": view.line_of, "row_of": view.row_of}
+
+
+def bounded_differences(now, golden, path=(), ignore=lambda path: False):
+    """The paths where two `reading_stages_baseline.bounded` captures differ, going down through the parts both keep and skipping the paths `ignore` names."""
+    if now == golden:
+        return []
+    if isinstance(now, dict) and isinstance(golden, dict) and "parts" in now and "parts" in golden:
+        return [found for key in sorted({*now["parts"], *golden["parts"]}) if not ignore((*path, key))
+                for found in bounded_differences(now["parts"].get(key), golden["parts"].get(key), (*path, key), ignore)]
+    return [path]
+
+
+def internal_views(path):
+    """The one part of a finance layer's reading the characterization holds that is not a recorded output: `prepared`, the engine's tokenized pages with their `PageView`s, which
+    CH-1 dumped attribute by attribute (a view's `layout`, a line's words, as the PDF reader's own models). The views' own rows, baselines and sizes are compared through the
+    pages' `page_view` (CK-STATIC.1a(iii)), and every row and cell the layers record through the parts beside it."""
+    return len(path) == 3 and path[0] == "finance" and path[2] == "prepared"
+
+
+def pdf_differences(result, payload, golden, currency="USD", statement_type="bank"):
+    """The differences between everything that reads a loaded PDF reading now (the saved result, the pages and their `PageView`s, the handoff and viewer reads, the five engines
+    and the seven finance layers) and `golden` (one CH-1 case's `read`): a list of paths, empty when every item is equal (SC-14.1). Only `internal_views` is not compared."""
+    from unittest import mock
+    base = baseline()
+    with mock.patch.object(base, "page_view", shared_page_view):
+        now = base.bounded_case(base.capture_pdf(result, payload, currency, statement_type))
+    return ["/".join(path) for key in sorted({*now, *golden}) for path in bounded_differences(now.get(key), golden.get(key), (key,), internal_views)]
+
+
+def record_differences(model, kind, index, golden):
+    """The differences between a generator case's Record now (`reading_stages_baseline.recorded`: the run, its evidence links, the ledger rows and every request body) and
+    `golden` (CH-1's `record` of the case), as a list of the keys that differ."""
+    from unittest import mock
+
+    import table_finder_baseline as tfb
+    base = baseline()
+    with mock.patch.object(tfb, "capture", base.recording_capture):
+        now = json.loads(base.canonical(base.recorded(model, kind, index)))
+    return [f"record.{key}: differs" for key in sorted({*now, *golden}) if now.get(key) != golden.get(key)]

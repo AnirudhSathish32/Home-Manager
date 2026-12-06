@@ -191,8 +191,6 @@ ALLOWED = {
     (D + "table_engine.py", "read_page"): IDENTITY,
     (F + "statement_tables.py", "Reader.__init__"): IDENTITY,
     # The old statement reader, until "Remove the old statement path" deletes it.
-    (F + "pdf_import.py", MODULE): OLD_READER,
-    (F + "pdf_import.py", "native_rows"): OLD_READER,
     (F + "pdf_import.py", "structure"): OLD_READER,
     ("scripts/statement_diagnose.py", MODULE): OLD_READER,
     # PDF import's display-only "not a transactions table" entries for printed tables no row used.

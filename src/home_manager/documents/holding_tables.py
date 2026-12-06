@@ -26,6 +26,7 @@ import re
 from statistics import median
 
 from .bill_split import ACCOUNT_GROUP, GAP
+from .page_converters import pages_of
 from .pay_tables import (
     MAX_OFFSET,  # noqa: F401  (the page offset a continued table may sit at: `offset_of` applies it)
     column_sets,
@@ -301,22 +302,21 @@ def rebuilt(line, tokens):
 def split_marks(view, line, letters):
     """A footnote mark joined to an amount (`1,423.94*`, one word) becomes the amount and the mark, two tokens over the word's two parts, so the amount's box ends at
     its own last digit (FR-178). A letter `a` - `e` is a mark only when `letters` lists its word (the column's other values carry none)."""
-    characters = view.layout.characters
-    matrix = view.layout.page_to_preview
-    by_id = {word.id: word for word in view.layout.words}
+    matrix = view.page.to_preview
+    by_id = {piece.id: piece for piece in view.page.pieces}
     changed, runs = False, []
     for found in line.tokens:
         made = []
         for token in found:
             match = FOOTNOTE.match(token.text) if token.kind == "text" and len(token.word_ids) == 1 else None
             word = by_id.get(token.word_ids[0]) if match else None
-            if (match is None or word is None or amount_of(match["amount"]) in (None, (None, None, None)) or len(word.character_indexes) != len(token.text)
+            if (match is None or word is None or amount_of(match["amount"]) in (None, (None, None, None)) or len(word.glyph_boxes or ()) != len(token.text)
                     or match["mark"] in "abcde" and token.word_ids[0] not in letters):
                 made.append(token)
                 continue
             cut = len(match["amount"])
-            amount_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[:cut])
-            mark_box = union(visual_box(matrix, characters[index].bbox) for index in word.character_indexes[cut:])
+            amount_box = union(visual_box(matrix, box) for box in word.glyph_boxes[:cut])
+            mark_box = union(visual_box(matrix, box) for box in word.glyph_boxes[cut:])
             made += [Token("amount", token.word_ids, amount_box, match["amount"], amount_of(match["amount"])), Token("text", token.word_ids, mark_box, match["mark"])]
             changed = True
         runs.append(made)
@@ -486,11 +486,11 @@ def prepare(result):
     """The pages of a saved reading tokenized, once: (page number, view, lines) for a page the engine reads, None for another. A part's reading (`read(result, keep,
     prepared_pages)`) takes these again instead of tokenizing its pages (the engine reads the file once)."""
     pages = []
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in pages_of(result):
+        if page.coordinate_system is None:
             pages.append(None)
             continue
-        view = PageView(page.layout)
+        view = PageView(page)
         raw = tokenize_page(view)
         letters = lettered_marks(view, raw)
         pages.append((page.number, view, [prepared(view, line, letters) for line in raw]))
@@ -938,13 +938,13 @@ def read(result, keep=None, prepared_pages=None, preamble_pages=None):
     preamble_pages: the pages whose rows are the household table, when the caller knows them (a part reading keeps the preamble's lines but prints one key only);
     else they are the pages before the first account key line when the file prints two or more."""
     out, views, line_pages, found_pages, keys = Out(), {}, {}, [], []
-    for page, found in zip(result.pages, prepare(result) if prepared_pages is None else prepared_pages):
+    for page, found in zip(pages_of(result), prepare(result) if prepared_pages is None else prepared_pages):
         if found is None:
             found_pages.append(None)
             continue
         number, view, lines = found
         views[number] = view
-        line_pages.update({line.id: number for line in page.layout.lines})
+        line_pages.update({line.id: number for line in page.layout_lines})
         owned = None if keep is None else {line.index for line in lines if any(keep(line_id) for line_id in view.lines([word.id for word in line.words]))}
         if owned is not None and not owned:
             found_pages.append(None)

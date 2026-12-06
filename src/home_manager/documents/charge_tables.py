@@ -19,6 +19,7 @@ from decimal import Decimal
 import re
 from statistics import median
 
+from .page_converters import pages_of
 from .pay_tables import (
     MAX_OFFSET,
     column_sets,
@@ -696,19 +697,19 @@ def read_page(number, view, lines, previous, made, serial):
 def read(result):
     """Read a saved reading (`PDFResult`) into its charge tables. Only `embedded_text` pages with a saved layout are read."""
     views, made, previous, anchors, late_ids, held, line_pages = {}, [], [], [], [], {}, {}
-    for page in result.pages:
-        if page.method != "embedded_text" or page.layout is None:
+    for page in pages_of(result):
+        if page.coordinate_system is None:
             previous = []
             continue
         number = page.number
-        view = views[number] = PageView(page.layout)
+        view = views[number] = PageView(page)
         lines = [split_tails(without_phones(merge_usage(line))) for line in tokenize_page(view)]
         still, found, late_here, lost = read_page(number, view, lines, previous, made, [0])
         previous = still
         anchors += found
         late_ids += late_here
         held[number] = lost
-        line_pages.update({line.id: number for line in page.layout.lines})
+        line_pages.update({line.id: number for line in page.layout_lines})
     for order, anchor in enumerate(anchors):
         anchor.order = order
     tables = [finish(builder, views) for builder in made]

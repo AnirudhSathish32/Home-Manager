@@ -18,6 +18,7 @@ import socket
 import pytest
 
 from home_manager.documents import item_tables
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.table_engine import ALIGN, PageView, edge_of
 from home_manager.finance import receipt_tables
 from home_manager.finance.paystub_tables import PageMap
@@ -161,7 +162,7 @@ def test_sc146_step2_a_row_cites_the_words_of_its_own_line_and_its_label_leaves_
     first = table.rows[0]
     assert [words[word_id] for word_id in first.word_ids] == ["071057174", "RUFFLES", "4.29", "BF"]
     assert [words[word_id] for word_id in first.code_word_ids] == ["071057174"] and [words[word_id] for word_id in first.mark_word_ids] == ["BF"]
-    view = PageView(result.pages[0].layout)
+    view = PageView(shared_of(result.pages[0]))
     for row in table.rows:  # A row cites the saved lines its own words sit in, then each joined line (FR-166).
         assert row.line_ids == list(dict.fromkeys([*view.lines(row.word_ids), *(item.line_id for item in row.joined)])), row.label
     assert [len(item.joined) for item in table.rows] == [0, 1, 1] and all(row.line_ids[-1] == row.joined[-1].line_id for row in table.rows[1:])
@@ -545,7 +546,7 @@ def test_word_list_a_wrapped_label_line_joins_its_row_and_is_never_an_item(reade
 
 def recounted(result, number):
     """The page's label-and-amount lines recounted from the saved words, independently of the reader (tests/receipt_engine_fixtures.py)."""
-    view = PageView(result.pages[number - 1].layout)
+    view = PageView(shared_of(result.pages[number - 1]))
     rows = [[(word.text, view.box[word.id][0], view.box[word.id][2]) for word in row] for row in view.rows]
     return len(rf.label_and_amount_lines(rows, view.size))
 

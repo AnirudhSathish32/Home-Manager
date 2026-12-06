@@ -19,6 +19,7 @@ import tempfile
 import pytest
 
 from home_manager.documents import holding_tables
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.table_engine import ALIGN, PageView
 import investment_engine_fixtures as inf
 import pdf_import_fixtures as fx
@@ -134,7 +135,7 @@ def test_pcheck_each_amount_column_agrees_on_its_edge(reader, name):
 def test_pcheck_the_flat_statement_has_unaligned_amounts(reader):
     """IN-FLAT's three dollar amounts' right edges differ pairwise by more than the engine's column tolerance (0.75 of a 10 pt font)."""
     result = reader("IN-FLAT")
-    view = PageView(result.pages[0].layout)
+    view = PageView(shared_of(result.pages[0]))
     scale = fx.scale(result.pages[0].layout)
     edges = [view.box[word.id][2] / scale for row in view.rows for word in row if word.text.startswith("$")]
     assert len(edges) == 3
@@ -311,7 +312,7 @@ def test_sc172_step1_a_row_cites_the_words_of_its_own_line_and_each_joined_line(
     bond = table.rows[2]
     assert [words[word_id] for word_id in bond.word_ids] == ["SYNTH", "BOND", "INDEX", "FUND", "SYBX", "152.347", "23.4567", "3,573.56", "3,600.00", "-26.44", "19.9%"]
     assert [words[word_id] for word_id in bond.symbol_word_ids] == ["SYBX"] and [words[word_id] for word_id in bond.label_word_ids] == ["SYNTH", "BOND", "INDEX", "FUND"]
-    view = PageView(result.pages[0].layout)
+    view = PageView(shared_of(result.pages[0]))
     assert bond.line_ids == list(dict.fromkeys([*view.lines(bond.word_ids), bond.joined[0].line_id]))
 
 
@@ -559,7 +560,7 @@ def test_fr181_the_word_lists_live_in_one_place_and_equal_the_spec(reader):
 
 def recounted(result, number):
     """The page's label-and-amount lines recounted from the saved words, independently of the reader (tests/investment_engine_fixtures.py)."""
-    view = PageView(result.pages[number - 1].layout)
+    view = PageView(shared_of(result.pages[number - 1]))
     rows = [[(word.text, view.box[word.id][0], view.box[word.id][2]) for word in row] for row in view.rows]
     return len(inf.label_and_amount_lines(rows, view.size))
 

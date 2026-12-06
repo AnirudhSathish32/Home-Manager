@@ -24,6 +24,7 @@ from types import SimpleNamespace
 import pytest
 
 from home_manager.documents import table_engine
+from home_manager.documents.page_converters import shared_of
 from home_manager.documents.table_engine import PageView, read, read_tokens
 from home_manager.finance import pdf_import, statement_dates, statement_rows
 from home_manager.finance import statement_tables as stt
@@ -106,17 +107,17 @@ def test_pcheck_every_page_is_native_text_and_the_reader_states_only_the_expecte
 def test_pcheck_wf_prints_its_heading_on_two_visual_lines_and_the_old_header_rules_build_no_transactions_table(tmp_path):
     result = reading_of(tmp_path, "WF")
     assert fx.native_transactions_tables(result, 1) == []
-    view = PageView(fx.layout(result, 1))
-    rows = {text: view.row_of[word.id] for word in view.layout.words for text in ("Deposits/", "Additions") if word.text == text}
+    view = PageView(shared_of(result.pages[0]))
+    rows = {text: view.row_of[word.id] for word in view.page.pieces for text in ("Deposits/", "Additions") if word.text == text}
     assert rows["Additions"] - rows["Deposits/"] == 1
-    below = [word for word in view.layout.words if view.row_of[word.id] >= 6]  # The six lines above come first.
+    below = [word for word in view.page.pieces if view.row_of[word.id] >= 6]  # The six lines above come first.
     assert {view.row_of[word.id] for word in below if word.text in ("Check", "Ending", "daily")} == {rows["Deposits/"]}
     assert {view.row_of[word.id] for word in below if word.text in ("Date", "Number", "Description", "Subtractions", "balance")} == {rows["Additions"]}
 
 
 def test_pcheck_wf_bare_prints_no_heading_word_below_its_lines_above(tmp_path):
     result = reading_of(tmp_path, "WF-bare")
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     below = [word.text for index in range(6, len(view.rows)) for word in view.rows[index]]
     assert not {"Date", "Number", "Description", "Check", "Additions", "Subtractions", "Deposits/", "Withdrawals/", "balance", "daily"} & set(below)
     assert len(view.rows) == 6 + 7 + 1  # The six lines above, seven rows and the footer.
@@ -126,7 +127,7 @@ def test_pcheck_dm_has_twenty_visual_lines_with_a_date_at_x_40(tmp_path):
     result = reading_of(tmp_path, "DM")
     layout = fx.layout(result, 1)
     scale = fx.scale(layout)
-    view = PageView(layout)
+    view = PageView(shared_of(result.pages[0]))
     dated = [word for word in layout.words if word.text in {row[0] for row in tf.DM_ROWS} and view.row_of[word.id] >= 6]  # Below the six lines above.
     assert len(dated) == 20 and len({view.row_of[word.id] for word in dated}) == 20
     assert all(abs(fx.word_box(layout, word)[0] / scale - 40) <= 1.5 for word in dated)
@@ -168,7 +169,7 @@ def test_pcheck_right_aligned_amounts_share_a_right_edge_within_half_a_point(tmp
     layout = fx.layout(result, number)
     scale = fx.scale(layout)
     for edge, column in zip(edges, texts):
-        view = PageView(layout)
+        view = PageView(shared_of(result.pages[number - 1]))
         printed = [word for word in layout.words if word.text in {text for text in column if text} and view.row_of[word.id] >= 5]  # Below the lines above.
         assert printed
         rights = [fx.word_box(layout, word)[2] / scale for word in printed]
@@ -178,7 +179,7 @@ def test_pcheck_right_aligned_amounts_share_a_right_edge_within_half_a_point(tmp
 
 def test_pcheck_od_leaves_the_date_cell_of_rows_two_four_and_five_empty(tmp_path):
     result = reading_of(tmp_path, "OD")
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     dated = [index for index, row in enumerate(view.rows) if row[0].text.count("/") == 1]
     first = dated[0]
     assert [index - first for index in dated] == [0, 2, 5]
@@ -187,7 +188,7 @@ def test_pcheck_od_leaves_the_date_cell_of_rows_two_four_and_five_empty(tmp_path
 
 def test_pcheck_wr_split_prints_the_date_line_without_an_amount_and_the_memo_line_below_r7(tmp_path):
     result = reading_of(tmp_path, "WR-split")
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     texts = [" ".join(word.text for word in row) for row in view.rows]
     at = texts.index("11/25/2026 DEPOSIT SYNTH")
     assert texts[at + 1].startswith("MOBILE CHECK") and "250.00" in texts[at + 1] and "2,007.66" in texts[at + 1]
@@ -462,7 +463,7 @@ def dated_amount_lines(result, pages):
 
 def accounted(result, reading):
     """(page, visual row) -> what accounts for the line: a row, a rejected row, an anchor, a total, another table's row or an unplaced line."""
-    views = {number: PageView(page.layout) for number, page in enumerate(result.pages, 1)}
+    views = {number: PageView(shared_of(page)) for number, page in enumerate(result.pages, 1)}
     found = {}
 
     def put(page, index, kind):
@@ -774,11 +775,11 @@ def test_description_above_wr_above_reads_the_same_rows_as_wr_with_every_line_ci
     assert [len(row.line_ids) for row in table.rows] == [lines + 1 for lines in tf.WR_LINES]  # Its description lines and its date line: WR's lines, plus the date line apart.
     assert all(row.reject is None and row.carried_from is None for row in table.rows)
     assert [column.labels for column in amount_columns(table)] == [["Withdrawals"], ["Deposits"], ["Balance"]]  # The heading is still found above the first description.
-    view = PageView(fx.layout(result, 1))
+    view = PageView(shared_of(result.pages[0]))
     for number, row in enumerate(table.rows):
         visual = sorted({view.row_of[word_id] for word_id in row.word_ids})
         assert visual == list(range(visual[0], visual[0] + len(tf.WR_ROWS[number][2]) + 2))  # The description lines, then the date line, one after another.
-        assert view.row_of[next(word.id for word in view.layout.words if word.id in row.word_ids and word.text == tf.WR_ROWS[number][0])] == visual[-1]
+        assert view.row_of[next(word.id for word in view.page.pieces if word.id in row.word_ids and word.text == tf.WR_ROWS[number][0])] == visual[-1]
 
 
 def test_description_above_is_not_used_when_the_first_date_line_has_the_heading_above_it(tmp_path):
