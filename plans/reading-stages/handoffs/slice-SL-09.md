@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: 8fe1cff
-end_head: 27119ca   # the docs commit; this handoff is committed in the same commit
-commit: 27119ca
+end_head: b7d7b95   # the docs commit; this handoff was corrected in a follow-up commit
+commit: b7d7b95
 changed_files:
   - docs/documents.md                                   # committed: what is built (see below)
   - docs/open-work.md                                   # EDITED, NOT COMMITTED: every SL-09 hunk overlaps a user hunk
