@@ -181,77 +181,78 @@ class ReceiptService:
 
     def run(self, run_id, work=None, timeout=180):
         work = work or Work.detached()
-        try:
-            work.check()
-            run = self.get(run_id)
-            artifact_bytes = sum(safe_path(path).stat().st_size for path in self.root.glob("*/*") if path.is_file())
-            if artifact_bytes > 2 * 1024**3 - PDF_RUN_RESERVATION:
-                raise ValueError("Receipt extraction storage limit reached (2 GiB). No new parsing run was started.")
-            folder = self.folder(run_id)
-            folder.mkdir(exist_ok=True)
-            source = self.store.blob_path(run["blob_hash"])
-            if digest_file(source) != run["blob_hash"]:
-                raise ValueError("Preserved image failed its integrity check. No parsing was performed.")
-            self.state(run_id, "running")
-            # No API token, OAuth credentials or inherited proxy environment.
-            env = {key: value for key, value in os.environ.items() if key.upper() in ("SYSTEMROOT", "WINDIR", "PATH", "COMSPEC")}
-            env.update({"TEMP": str(folder), "TMP": str(folder), "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2"})
-            vision = run["options"].get("vision")
-            is_pdf = run["parser_version"] == PDF_VERSION
-            if run["parser_version"] in PDF_VERSIONS and not is_pdf:
-                raise ValueError("Create a new PDF reading to use the current layout parser; historical results remain available.")
-            if not is_pdf and (not vision or not vision.get("model")):
-                raise ValueError("This legacy run cannot be executed. Create a new run with a configured vision model.")
-            vision = VisionConfig.model_validate(vision or {})
-            identity = None
-            if vision.model:
-                # Record the weights actually used, which may differ from those seen at enqueue.
-                identity = resolve_identity(self.store, vision)
-                with self.store.connection() as db:
-                    db.execute("UPDATE parse_runs SET model_identity=? WHERE id=?", (identity, run_id))
-            rotation = str(run["options"]["clockwise_rotation"])
-            keeper = reading_stages.ReplyKeeper(folder, run_id, vision.model)
-            if run["parser_version"] in GROUP_VERSIONS:
-                # A combined document: each page image is prepared by its own bounded child, then transcribed.
-                readings = []
-                for number, digest in enumerate(run["options"]["pages"], 1):
-                    page_source = self.store.blob_path(digest)
-                    if digest_file(page_source) != digest:
-                        raise ValueError("A page of this combined document failed its integrity check. No parsing was performed.")
-                    page = safe_path(folder / f"page-{number}")
-                    page.mkdir(exist_ok=True)
-                    self.child("home_manager.documents.receipt_worker", page_source, page, rotation, env, work, timeout)
-                    with work.attribute("transcription", run_id, run["parser_version"], identity):
-                        transcribe_preview(page, vision, work, keeper, number)
-                    shutil.copyfile(page / "preview.png", folder / f"page-{number}.png")
-                    readings.append(ReceiptResult.model_validate_json((page / "result.json").read_bytes()))
-                combine_pages(folder, run["options"]["pages"], readings)
+        with reading_stages.active_run(run_id):
+            try:
                 work.check()
+                run = self.get(run_id)
+                artifact_bytes = sum(safe_path(path).stat().st_size for path in self.root.glob("*/*") if path.is_file())
+                if artifact_bytes > 2 * 1024**3 - PDF_RUN_RESERVATION:
+                    raise ValueError("Receipt extraction storage limit reached (2 GiB). No new parsing run was started.")
+                folder = self.folder(run_id)
+                folder.mkdir(exist_ok=True)
+                source = self.store.blob_path(run["blob_hash"])
+                if digest_file(source) != run["blob_hash"]:
+                    raise ValueError("Preserved image failed its integrity check. No parsing was performed.")
+                self.state(run_id, "running")
+                # No API token, OAuth credentials or inherited proxy environment.
+                env = {key: value for key, value in os.environ.items() if key.upper() in ("SYSTEMROOT", "WINDIR", "PATH", "COMSPEC")}
+                env.update({"TEMP": str(folder), "TMP": str(folder), "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2"})
+                vision = run["options"].get("vision")
+                is_pdf = run["parser_version"] == PDF_VERSION
+                if run["parser_version"] in PDF_VERSIONS and not is_pdf:
+                    raise ValueError("Create a new PDF reading to use the current layout parser; historical results remain available.")
+                if not is_pdf and (not vision or not vision.get("model")):
+                    raise ValueError("This legacy run cannot be executed. Create a new run with a configured vision model.")
+                vision = VisionConfig.model_validate(vision or {})
+                identity = None
+                if vision.model:
+                    # Record the weights actually used, which may differ from those seen at enqueue.
+                    identity = resolve_identity(self.store, vision)
+                    with self.store.connection() as db:
+                        db.execute("UPDATE parse_runs SET model_identity=? WHERE id=?", (identity, run_id))
+                rotation = str(run["options"]["clockwise_rotation"])
+                keeper = reading_stages.ReplyKeeper(folder, run_id, vision.model)
+                if run["parser_version"] in GROUP_VERSIONS:
+                    # A combined document: each page image is prepared by its own bounded child, then transcribed.
+                    readings = []
+                    for number, digest in enumerate(run["options"]["pages"], 1):
+                        page_source = self.store.blob_path(digest)
+                        if digest_file(page_source) != digest:
+                            raise ValueError("A page of this combined document failed its integrity check. No parsing was performed.")
+                        page = safe_path(folder / f"page-{number}")
+                        page.mkdir(exist_ok=True)
+                        self.child("home_manager.documents.receipt_worker", page_source, page, rotation, env, work, timeout)
+                        with work.attribute("transcription", run_id, run["parser_version"], identity):
+                            transcribe_preview(page, vision, work, keeper, number)
+                        shutil.copyfile(page / "preview.png", folder / f"page-{number}.png")
+                        readings.append(ReceiptResult.model_validate_json((page / "result.json").read_bytes()))
+                    combine_pages(folder, run["options"]["pages"], readings)
+                    work.check()
+                    reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
+                    self.publish(run_id)
+                    return
+                self.child("home_manager.documents.pdf_reader" if is_pdf else "home_manager.documents.receipt_worker", source, folder, rotation, env, work, timeout)
+                with work.attribute("transcription", run_id, run["parser_version"], identity):
+                    if is_pdf:
+                        complete_pdf(folder, vision, run["blob_hash"], work, keeper)
+                    else:
+                        transcribe_preview(folder, vision, work, keeper)
+                work.check()  # A cancellation request always wins over late publication.
                 reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
                 self.publish(run_id)
-                return
-            self.child("home_manager.documents.pdf_reader" if is_pdf else "home_manager.documents.receipt_worker", source, folder, rotation, env, work, timeout)
-            with work.attribute("transcription", run_id, run["parser_version"], identity):
-                if is_pdf:
-                    complete_pdf(folder, vision, run["blob_hash"], work, keeper)
-                else:
-                    transcribe_preview(folder, vision, work, keeper)
-            work.check()  # A cancellation request always wins over late publication.
-            reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
-            self.publish(run_id)
-        except Cancelled as exc:
-            self.state(run_id, "cancelled", str(exc))
-            self.discard(run_id)
-        except subprocess.TimeoutExpired:
-            self.state(run_id, "failed", "Receipt parsing exceeded 180 seconds. Try an individual receipt or a smaller scan.")
-            self.discard(run_id)
-        except Exception as exc:
-            log_failure(log, "text reading", exc, run=run_id)
-            message = ("Parser/model output failed validation. No result was published." if isinstance(exc, ValidationError)
-                       else str(exc) if isinstance(exc, ValueError)
-                       else "Local receipt parsing failed. Check image integrity, available memory and disk access.")
-            self.state(run_id, "failed", message[:1200])
-            self.discard(run_id)
+            except Cancelled as exc:
+                self.state(run_id, "cancelled", str(exc))
+                self.discard(run_id)
+            except subprocess.TimeoutExpired:
+                self.state(run_id, "failed", "Receipt parsing exceeded 180 seconds. Try an individual receipt or a smaller scan.")
+                self.discard(run_id)
+            except Exception as exc:
+                log_failure(log, "text reading", exc, run=run_id)
+                message = ("Parser/model output failed validation. No result was published." if isinstance(exc, ValidationError)
+                           else str(exc) if isinstance(exc, ValueError)
+                           else "Local receipt parsing failed. Check image integrity, available memory and disk access.")
+                self.state(run_id, "failed", message[:1200])
+                self.discard(run_id)
 
     def discard(self, run_id):
         """A run that did not publish keeps no raw replies or stage record: removed in the step that sets its status (docs/documents.md "Reading documents")."""

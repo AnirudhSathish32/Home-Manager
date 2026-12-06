@@ -26,6 +26,7 @@ from ..core.logs import log_failure
 from ..core.money import currency_code, money
 from ..core.paths import DirectoryLock, PathError, safe_path, separate_folder, validate_managed, write_atomic
 from ..core.trace import figure, ref
+from ..documents import reading_stages
 from ..documents.extraction import BILL_KINDS, RECEIPT_KINDS, ExtractionService
 from ..documents.grouping import Groups
 from ..documents.reasoning import ReasoningConfig, ReasoningService
@@ -1143,6 +1144,7 @@ class Manager:
                     extractions = ExtractionService(store, receipts)
                     for service in (receipts, reasoning, batches, extractions):
                         service.recover()
+                    reading_stages.sweep(store)  # The only place leftovers of a run that did not publish are removed besides its own handler (docs/documents.md "Reading documents").
                 if persist:
                     write_atomic(self.settings_file, json.dumps({"managed_directory": str(managed)}))
             except BaseException:

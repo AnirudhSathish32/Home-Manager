@@ -1,14 +1,17 @@
 """Kept raw replies and the per-reading stage record (docs/documents.md "Reading documents").
 
 A successful vision attempt's reply is written to the reading's run folder as soon as it parses, before `result.json`. A reading that publishes gets one
-stage record beside them. A run that does not publish removes its own files in its own failure handler (`discard`). Nothing here is shown on any page or in
+stage record beside them. A run that does not publish removes its own files in its own failure handler (`discard`); a crash or a failed removal leaves them for `sweep`, which runs only when a library opens
+(OD-7, OD-9: `recover()` removes nothing). Nothing here is shown on any page or in
 any API response: `record` and `raw_replies` are for code and tests. Reply text never enters a log line, an error, the record or a status.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import logging
 import re
+import threading
 
 from ..core.paths import safe_path, write_atomic
 from ..models.vision import READING_FORMATS, VISION_VERSION, active_format
@@ -201,3 +204,57 @@ def discard(folder, run_id):
             failure = failure or exc
     if failure is not None:
         log.warning("raw replies not removed run=%s error=%s", run_id, type(failure).__name__)
+
+
+# --- Runs active in this process, and the library-open sweep (FR-23, FR-24; OD-7, OD-9) -----------------------------------------------------------------------------
+
+class ActiveRuns:
+    """The ids of the runs being read by any thread of this process: a set under a lock."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.ids: set[str] = set()
+
+    def add(self, run_id):
+        with self.lock:
+            self.ids.add(run_id)
+
+    def remove(self, run_id):
+        with self.lock:
+            self.ids.discard(run_id)
+
+    def snapshot(self):
+        with self.lock:
+            return frozenset(self.ids)
+
+
+ACTIVE = ActiveRuns()
+
+
+@contextmanager
+def active_run(run_id):
+    """`run_id` is active in this process for the block: from the start of `ReceiptService.run` until its handler has finished, on whichever thread runs it."""
+    ACTIVE.add(run_id)
+    try:
+        yield
+    finally:
+        ACTIVE.remove(run_id)
+
+
+def sweep(store, active=None):
+    """Remove the raw replies and stage record of every `failed`, `cancelled` or `interrupted` run that is not active in this process (`active`: the ids to skip; by default the
+    runs active now, looked at again before each removal). Called only when a library opens, after `recover()` (docs/documents.md "Reading documents"); it never touches a `queued`,
+    `running`, `succeeded` or `partial` run or any other file, is idempotent, and never raises: a failed removal is logged by `discard` (run id and error class) and retried at the next open."""
+    try:
+        with store.connection() as db:
+            run_ids = [row[0] for row in db.execute("SELECT id FROM parse_runs WHERE status IN ('failed','cancelled','interrupted')")]
+        for run_id in run_ids:
+            if run_id in (ACTIVE.snapshot() if active is None else active):
+                continue
+            try:
+                folder = folder_of(store, run_id)
+            except ValueError:
+                continue
+            discard(folder, run_id)
+    except Exception as exc:  # noqa: BLE001 - the library opens without its sweep
+        log.warning("reading sweep stopped error=%s", type(exc).__name__)

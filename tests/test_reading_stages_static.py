@@ -6,6 +6,9 @@ holds the engine's column layout, not a `PDFLayout`). A stale exemption fails th
 page: every call passes an expression the scan traces to one, and a `PDFLayout` is refused at run time.
 
 The cleanup scan (CK-STATIC.6) belongs to the slice that adds it; this file holds the scans of the move itself and, from SL-05, the shadow engine's (SC-11.4, `-k shadow`).
+
+SL-07 adds the cleanup scan (CK-STATIC.6, `-k cleanup`): nothing that removes the raw replies or the stage record is reachable from `ReceiptService.recover` or from the batch error
+handlers, and the library-open sweep has one caller.
 """
 
 import ast
@@ -422,3 +425,244 @@ def test_shadow_the_scan_sees_each_way_to_refer_to_the_entry_point():
 
 def test_shadow_the_eval_suite_is_not_part_of_the_app_and_no_static_file_names_it():
     assert not [path for path in STATIC.rglob("*") if path.is_file() and SHADOW_ENTRY in path.read_text(encoding="utf-8", errors="ignore")]
+
+
+# --- CK-STATIC.6: nothing that removes replies or the record is reachable from `recover()` or the batch error handlers (FR-24, OD-9) -----------------------------------------
+
+STAGES = "documents.reading_stages"
+SWEEP, DISCARD, RUN_DISCARD = f"{STAGES}:sweep", f"{STAGES}:discard", "documents.receipt_service:ReceiptService.discard"
+# What removes: the two functions of `reading_stages` and the service's wrapper; their callers are `ReceiptService.run` (its three failure handlers), the wrapper, the sweep and the one
+# library-open call. A function that is none of these reaching one of the four is a failure.
+REMOVERS = {SWEEP, DISCARD, RUN_DISCARD}
+ALLOWED_CALLERS = {
+    "documents.receipt_service:ReceiptService.run": "the failing run's own handlers (OD-7)",
+    RUN_DISCARD: "the wrapper over the removal function, for `run`'s handlers",
+    SWEEP: "the sweep over the removal function",
+    "app.manager:Manager.open_library": "the library-open sweep, after the services' `recover()` calls (OD-9)",
+}
+# A call named like a remover or an entry that reaches one, on a receiver the scan cannot resolve: (function, expression) -> why it is not one.
+NOT_REMOVERS = {
+    ("documents.reading_stages:ActiveRuns.remove", "self.ids.discard"): "`set.discard` on the set of active ids",
+    ("documents.extraction:bill_dates", "years.discard"): "`set.discard` on a set of years",
+    ("documents.extraction:guess_groups", "undecided.discard"): "`set.discard` on a set of indexes",
+}
+# Unresolved calls named `run` inside what `recover()` reaches: not `ReceiptService.run`.
+NOT_RUN = {("finance.statement_tables:read", "Reader(...).run"): "the statement reader's own `run`, not a reading's"}
+DANGEROUS = {"discard", "sweep", "open_library"}
+
+
+class CallGraph:
+    """Functions of `modules` ({dotted module name: (source, is_package)}) and the calls between them that can be resolved by name: `f()` in the module or imported, `self.m()` in the class,
+    `module.f()` of an imported module. A call on any other receiver is not followed and is listed as unresolved, by its attribute name."""
+
+    def __init__(self, modules):
+        self.funcs, self.by_name, self.imports = {}, {}, {}
+        for module, (source, is_package) in modules.items():
+            tree = ast.parse(source)
+            imports = self.imports.setdefault(module, {})
+            package = module.split(".") if is_package else module.split(".")[:-1]
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    base = ".".join(package[:len(package) - (node.level - 1)] + ([node.module] if node.module else [])) if node.level else (node.module or "")
+                    base = base.removeprefix("home_manager.")
+                    for alias in node.names:
+                        imports[alias.asname or alias.name] = (base, alias.name)
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        imports[(alias.asname or alias.name).split(".")[0]] = (alias.name.removeprefix("home_manager."), None)
+            self.collect(tree, module, None, "")
+
+    def collect(self, node, module, cls, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                self.collect(child, module, child.name, f"{prefix}{child.name}.")
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                name = f"{module}:{prefix}{child.name}"
+                self.funcs[name] = (child, module, cls)
+                self.by_name.setdefault(child.name, []).append(name)
+                self.collect(child, module, cls, f"{prefix}{child.name}.")
+            else:
+                self.collect(child, module, cls, prefix)
+
+    def resolve(self, call, module, cls):
+        """The functions a call goes to, or None when its receiver is not a name the scan can follow."""
+        target, imports = call.func, self.imports[module]
+        if isinstance(target, ast.Name):
+            if target.id in imports:
+                base, name = imports[target.id]
+                return [found for found in (f"{base}:{name}", f"{base}:{name}.__init__") if name and found in self.funcs]
+            return [found for found in (f"{module}:{target.id}", f"{module}:{target.id}.__init__") if found in self.funcs]
+        if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+            owner = target.value.id
+            if owner in ("self", "cls") and cls:
+                found = f"{module}:{cls}.{target.attr}"
+                return [found] if found in self.funcs else []
+            if owner in imports:
+                base, name = imports[owner]
+                found = f"{base}.{name}:{target.attr}" if name else f"{base}:{target.attr}"
+                return [found] if found in self.funcs else []
+        return None
+
+    def calls(self, name):
+        node, module, cls = self.funcs[name]
+        return [(call, self.resolve(call, module, cls)) for call in ast.walk(node) if isinstance(call, ast.Call)]
+
+    def reach(self, starts, loose=()):
+        """(every function reachable from `starts` through resolved calls, the unresolved calls met as {(function, expression)}). `loose`: calls (made directly by a root, e.g. a handler's body)
+        whose unresolved receiver is followed to every method of that name."""
+        seen, unresolved, stack = set(), set(), list(starts)
+        for call, module, cls in loose:
+            found = self.resolve(call, module, cls)
+            if found is None and isinstance(call.func, ast.Attribute):
+                found = [name for name in self.by_name.get(call.func.attr, []) if "." in name.split(":")[1]]
+            stack += found or []
+        while stack:
+            name = stack.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            for call, found in self.calls(name):
+                if found is None:
+                    if isinstance(call.func, ast.Attribute):
+                        unresolved.add((name, shape(call.func)))
+                else:
+                    stack += found
+        return seen, unresolved
+
+    def handler_calls(self, name):
+        """The calls inside the `except` handlers of one function, with the module and class they are made in."""
+        node, module, cls = self.funcs[name]
+        return [(call, module, cls) for handler in ast.walk(node) if isinstance(handler, ast.ExceptHandler) for call in ast.walk(handler) if isinstance(call, ast.Call)]
+
+
+def source_graph():
+    return CallGraph({(path.relative_to(SRC).parent.as_posix().replace("/", ".") if path.name == "__init__.py" else relative(path).removesuffix(".py").replace("/", ".")):
+                      (path.read_text(encoding="utf-8"), path.name == "__init__.py") for path in source_files()})
+
+
+def shape(expression):
+    """`ast.unparse` of a call's target with the arguments of any call inside it elided: `Reader(...).run`."""
+    class Elide(ast.NodeTransformer):
+        def visit_Call(self, node):
+            return ast.Call(func=self.visit(node.func), args=[ast.Constant(value=...)], keywords=[])
+    return ast.unparse(Elide().visit(expression))
+
+
+def removal_callers(graph):
+    """{function: [expression]} of every call that goes to a remover or is named like one on a receiver the scan cannot resolve."""
+    found = {}
+    for name in graph.funcs:
+        for call, targets in graph.calls(name):
+            expression = shape(call.func)
+            leaf = expression.rsplit(".", 1)[-1]
+            if (targets and REMOVERS & set(targets)) or (targets is None and leaf in DANGEROUS):
+                found.setdefault(name, []).append(expression)
+    return found
+
+
+def removal_findings(graph, roots, loose):
+    """What a scan from `roots` (and the calls in `loose`) finds that it should not: a remover or one of its callers reached, or a call named like a remover or `run` on an unresolved receiver."""
+    seen, unresolved = graph.reach(roots, loose)
+    findings = [f"reaches {name}" for name in sorted(seen & (REMOVERS | set(ALLOWED_CALLERS) | {"documents.receipt_service:ReceiptService.run"}))]
+    findings += [f"{name}: {expression} (unresolved)" for name, expression in sorted(unresolved)
+                 if expression.rsplit(".", 1)[-1] in DANGEROUS | {"run"} and (name, expression) not in NOT_REMOVERS and (name, expression) not in NOT_RUN]
+    return findings
+
+
+RECOVER = "documents.receipt_service:ReceiptService.recover"
+BATCH_HANDLERS = ["documents.receipt_batch:ReceiptBatches.enqueue", "documents.receipt_batch:ReceiptBatches.run"]
+
+
+def test_cleanup_the_removers_have_only_the_listed_callers_and_the_sweep_one_library_open_caller():
+    graph = source_graph()
+    for name in REMOVERS:
+        assert name in graph.funcs, name
+    callers = {name: [expression for expression in expressions if (name, expression) not in NOT_REMOVERS] for name, expressions in removal_callers(graph).items()}
+    callers = {name: expressions for name, expressions in callers.items() if expressions}
+    assert callers == {"documents.receipt_service:ReceiptService.run": ["self.discard"] * 3, RUN_DISCARD: ["reading_stages.discard"],
+                       SWEEP: ["discard"], "app.manager:Manager.open_library": ["reading_stages.sweep"]}
+    assert set(callers) == set(ALLOWED_CALLERS), "a listed caller no longer calls a remover, or a new one does"
+    # The sweep is called from `open_library`, inside the branch that runs the services' `recover()` for a store that was just opened.
+    node, _, _ = graph.funcs["app.manager:Manager.open_library"]
+    [branch] = [item for item in ast.walk(node) if isinstance(item, ast.If) and ast.unparse(item.test) == "store is not previous"
+                and any(isinstance(call, ast.Call) and ast.unparse(call.func) == "service.recover" for call in ast.walk(item))]
+    names = [ast.unparse(item.func) for item in sorted((item for item in ast.walk(branch) if isinstance(item, ast.Call)), key=lambda item: (item.lineno, item.col_offset))]
+    assert names.index("reading_stages.sweep") > max(index for index, name in enumerate(names) if name == "service.recover")
+    assert names.count("reading_stages.sweep") == 1
+
+
+def test_cleanup_stale_exemptions_fail():
+    graph = source_graph()
+    callers = removal_callers(graph)
+    for (name, expression), reason in NOT_REMOVERS.items():
+        assert expression in callers.get(name, []), f"{name} no longer calls {expression}: {reason}"
+    seen, unresolved = graph.reach([RECOVER])
+    for key, reason in NOT_RUN.items():
+        assert key in unresolved, f"{key} is no longer reached from recover(): {reason}"
+
+
+def test_cleanup_nothing_that_removes_replies_or_the_record_is_reachable_from_recover():
+    graph = source_graph()
+    assert RECOVER in graph.funcs
+    assert removal_findings(graph, [RECOVER], []) == []
+    seen, _ = graph.reach([RECOVER])
+    assert "documents.receipt_service:ReceiptService.publish" in seen and len(seen) > 20, "the scan reaches the code `recover()` runs"
+
+
+def test_cleanup_nothing_that_removes_replies_or_the_record_is_reachable_from_the_batch_error_handlers():
+    graph = source_graph()
+    for name in BATCH_HANDLERS:
+        loose = graph.handler_calls(name)
+        assert loose, f"{name} has no except handler: the scan would be empty"
+        assert removal_findings(graph, [], loose) == [], name
+        # What the handlers call is `recover()`: the scan follows it from there.
+        seen, _ = graph.reach([], loose)
+        assert RECOVER in seen
+
+
+def test_cleanup_the_scan_finds_a_remover_reachable_from_recover_or_a_handler():
+    source = {"documents.service": ("""
+from . import reading_stages
+class ReceiptService:
+    def recover(self):
+        self.publish()
+    def publish(self):
+        self.clean()
+    def clean(self):
+        reading_stages.sweep(self.store)
+""", False), "documents.reading_stages": ("def sweep(store):\n    pass\ndef discard(folder, run_id):\n    pass\n", False),
+        "documents.batch": ("""
+class Batches:
+    def run(self):
+        try:
+            pass
+        except Exception:
+            self.receipts.recover()
+            self.receipts.discard(1)
+""", False)}
+    graph = CallGraph(source)
+    assert graph.funcs.keys() == {"documents.service:ReceiptService.recover", "documents.service:ReceiptService.publish", "documents.service:ReceiptService.clean",
+                                  "documents.reading_stages:sweep", "documents.reading_stages:discard", "documents.batch:Batches.run"}
+    seen, _ = graph.reach(["documents.service:ReceiptService.recover"])
+    assert STAGES + ":sweep" in seen
+    assert removal_findings(graph, ["documents.service:ReceiptService.recover"], []) == [f"reaches {SWEEP}"]
+    # A handler's call to a remover on a receiver the scan cannot follow is a finding too (it is followed by name, one level).
+    assert removal_findings(graph, [], graph.handler_calls("documents.batch:Batches.run"))
+    assert removal_callers(graph) == {"documents.service:ReceiptService.clean": ["reading_stages.sweep"], "documents.batch:Batches.run": ["self.receipts.discard"]}
+
+
+def test_cleanup_only_the_stages_module_names_the_reply_files_and_removes_them():
+    pattern = re.compile(r"raw-reply|stage-record")
+    named = {}
+    for path in source_files():
+        for node in ast.walk(parse(path)):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and pattern.search(node.value):
+                named.setdefault(relative(path), []).append(node.lineno)
+    assert set(named) == {"documents/reading_stages.py"}, named
+    # Inside it, a file is removed only by `discard` and by the two writers clearing their own `.pending` leftover.
+    tree = parse(SRC / "documents" / "reading_stages.py")
+    scopes = scopes_of(tree)
+    removing = {scopes[node] for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and (node.func.attr in ("unlink", "rmtree") or ast.unparse(node.func) == "os.remove")}
+    assert removing == {"ReplyKeeper.keep", "write_record", "discard"}
+    # No other module removes a folder or a file of a run: a run's folder is removed only by Trash, which is not reading_stages.
+    assert not [relative(path) for path in source_files() if relative(path) in ("documents/receipt_batch.py",) and re.search(r"unlink|rmtree|os\.remove", path.read_text(encoding="utf-8"))]

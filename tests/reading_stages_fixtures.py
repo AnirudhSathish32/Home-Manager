@@ -768,3 +768,79 @@ def parser_pin_cases():
     frame = format_parsers.ImageFrame.of(PIN_FRAME_SIZE, 90, 0.5)
     return [(parser.NAME, attempt, lambda parser=parser, name=name, attempt=attempt: [parser(PIN_REPLIES[(name, attempt)], attempt=attempt, frame=frame if name == "spans" else None)])
             for name, parser in format_parsers.FORMAT_PARSERS.items() for attempt in ("main", "rescue")]
+
+
+# --- SL-07: doubles for the concurrency and recovery scenarios (SC-20 - SC-22) -----------------------------------------------------------------------------------------
+
+WAIT = 10  # seconds: every wait in a thread test has this timeout, so a hang fails the test instead of blocking it
+
+
+class Crash(BaseException):
+    """A crash outside `ReceiptService.run`'s handlers (`except Exception`): the row stays `running` and the folder keeps what was written (contract Doubles "Crash")."""
+
+
+class Thread(threading.Thread):
+    """A thread that keeps whatever ends it, `BaseException` included, and is joined with a timeout (`finish`)."""
+
+    def __init__(self, name, target):
+        super().__init__(name=name, daemon=True)
+        self.target, self.error = target, None
+
+    def run(self):
+        try:
+            self.target()
+        except BaseException as exc:  # noqa: BLE001 - the test inspects it
+            self.error = exc
+
+    def finish(self):
+        """Join (at most WAIT seconds, failing the test if the thread is still running) and return the error that ended it, or None."""
+        self.join(WAIT)
+        assert not self.is_alive(), f"thread {self.name} did not finish in {WAIT} s"
+        return self.error
+
+
+class Gate:
+    """The `response_gate` of `local_model` with a say in the order. The model server calls `wait` for each vision request, after recording it; the n-th request to arrive is held until the
+    test has admitted at least n of them. With `Served` as the model's `raw_outputs`, replies are given in arrival order and the test can wait for each to be taken. Never sleeps."""
+
+    def __init__(self):
+        self.condition, self.arrived, self.admitted, self.served = threading.Condition(), 0, 0, 0
+
+    def wait(self, timeout=None):
+        with self.condition:
+            self.arrived += 1
+            ticket = self.arrived
+            self.condition.notify_all()
+            self.condition.wait_for(lambda: ticket <= self.admitted, timeout)
+
+    def admit(self, count):
+        with self.condition:
+            self.admitted = count
+            self.condition.notify_all()
+
+    def set(self):
+        """What the model fixture's teardown calls on a `response_gate`: let every request through."""
+        self.admit(10**6)
+
+    def wait_arrived(self, count):
+        with self.condition:
+            assert self.condition.wait_for(lambda: self.arrived >= count, WAIT), f"fewer than {count} requests reached the model in {WAIT} s"
+
+    def wait_served(self, count):
+        with self.condition:
+            assert self.condition.wait_for(lambda: self.served >= count, WAIT), f"fewer than {count} replies were given in {WAIT} s"
+
+
+class Served(list):
+    """The replies a model double gives in call order; each one taken tells its `gate`."""
+
+    def __init__(self, gate, replies):
+        super().__init__(replies)
+        self.gate = gate
+
+    def pop(self, *position):
+        reply = super().pop(*position)
+        with self.gate.condition:
+            self.gate.served += 1
+            self.gate.condition.notify_all()
+        return reply
