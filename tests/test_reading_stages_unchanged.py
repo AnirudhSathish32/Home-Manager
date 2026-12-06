@@ -5,6 +5,7 @@ things from the code as it is and compares. This slice's part: the handoff, view
 engines' and finance layers' items belong to the slice that moves them, and the photo and PDF readings of the later slices add theirs here.
 """
 
+import ast
 import contextlib
 import json
 from pathlib import Path
@@ -306,13 +307,57 @@ def test_photo_the_reader_builds_from_every_parser_row_reply_what_it_built_befor
 
 # --- SL-06: the record and the replies are shown nowhere (CK-API.3, .4) ----------------------------------------------------------------------------------------------------
 
+APP = Path(__file__).resolve().parent.parent / "src" / "home_manager" / "app"
+# CK-API.3 (FR-15, OD-1): the record's and the replies' file names, `RECORD_FILE` and the read function `raw_replies` appear nowhere under `app/`; `app/static/` does not even name the module.
+FILE_NAMES = ("raw-reply", "stage-record", "raw_replies", "RECORD_FILE")
+READ_NAMES = {"raw_replies", "RECORD_FILE", "OWN_FILE"}
+# The one use of the module from `app/` (FR-24, OD-9): (file, expression) -> why. Each is found exactly once, so a stale entry fails like the allowlist of tests/test_table_finder_sites.py.
+SWEEP_ALLOWED = {
+    ("manager.py", "from ..documents import reading_stages"): "the import of the module whose sweep `open_library` calls",
+    ("manager.py", "reading_stages.sweep("): "the library-open sweep, right after the `recover()` loop (FR-24, OD-9)",
+}
+
+
+def uses_of_the_stages_module(path):
+    """Every way the Python file at `path` could reach the record, the replies or the module: [(expression, why it is not allowed)] for what is not just an English word `record`."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    attributes = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "reading_stages"}
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            module = getattr(node, "module", None) or ""
+            if "reading_stages" in module or any("reading_stages" in alias.name for alias in node.names):
+                found.append(ast.unparse(node))  # includes `from ..documents.reading_stages import record` and any `as` rename
+            found.extend(f"{alias.name} imported" for alias in node.names if alias.name in READ_NAMES)
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "reading_stages":
+            found.append(f"reading_stages.{node.attr}" + ("(" if id(node) in called else ""))
+        elif isinstance(node, ast.Name) and node.id == "reading_stages" and id(node) not in attributes:
+            found.append("reading_stages (used as a value)")
+        elif isinstance(node, ast.Name) and node.id in READ_NAMES:
+            found.append(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr in READ_NAMES:
+            found.append(ast.unparse(node))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and any(name in node.value for name in (*FILE_NAMES, "reading_stages")):
+            found.append(f"the string {node.value!r}")
+    return found
+
+
 def test_api_ck_api_3_nothing_under_app_names_the_record_the_replies_or_the_function_that_reads_them():
-    """The static files and the app's Python never mention the record or reply file names or `reading_stages` (FR-15, OD-1)."""
-    source = Path(__file__).resolve().parent.parent / "src" / "home_manager" / "app"
-    names = ("raw-reply", "stage-record", "raw_replies", "reading_stages", "RECORD_FILE")
-    hits = [f"{path.relative_to(source)}: {name}" for path in source.rglob("*") if path.is_file() and path.suffix in (".js", ".html", ".css", ".py")
-            for name in names if name in path.read_text(encoding="utf-8")]
+    """`app/static/` names neither file, the module nor the read functions; `app/` Python names neither file, `RECORD_FILE`, `raw_replies` or `reading_stages.record`, and uses the module only as the allowed sweep.
+
+    The Python is read as a syntax tree, so the English word "record" (a ledger record, a local called `record`) is not a hit: only a reference reached through `reading_stages`, an import from it or one
+    of the names that exist only there. The text of every `app/` file (comments too) is still checked for the two file names.
+    """
+    static = APP / "static"
+    hits = [f"static/{path.relative_to(static)}: {name}" for path in static.rglob("*") if path.is_file()
+            for name in (*FILE_NAMES, "reading_stages") if name.encode() in path.read_bytes()]
+    hits += [f"{path.relative_to(APP)}: {name}" for path in APP.rglob("*.py") if "__pycache__" not in path.parts and "static" not in path.parts
+             for name in FILE_NAMES if name in path.read_text(encoding="utf-8")]
+    used = sorted((path.relative_to(APP).as_posix(), expression) for path in APP.rglob("*.py") if "__pycache__" not in path.parts and "static" not in path.parts
+                  for expression in uses_of_the_stages_module(path))
     assert hits == []
+    assert used == sorted(SWEEP_ALLOWED), "only the FR-24 sweep may use the module from app/, once each: " + repr(used)
 
 
 def test_api_ck_api_4_the_read_function_returns_the_record_and_the_reply_of_a_photo_and_none_for_an_earlier_run(local_model):
