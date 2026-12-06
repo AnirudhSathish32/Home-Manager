@@ -155,7 +155,25 @@ slices:
       - "C-GONE helper skips result.json: today's code leaves result.json (with line text) in a run that fails or is cancelled after writing it"
       - "autouse fixture in test_reading_stages_unchanged.py makes CH-2 folder listings ignore raw-reply/stage-record files; those are checked by name in test_reading_stages.py"
   SL-07:
-    status: todo
+    status: done
+    start_head: 5ae289f
+    end_head: 07075f2
+    commits: [c3d339d, 07075f2]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-07-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-07.md
+    verification:
+      - "recovery + concurrency + leaks + static -> 53 passed (orchestrator rerun); recovery + concurrency again -> 22 passed (orchestrator repeat)"
+      - "pytest tests/test_reading_stages_unchanged.py -k 'photo or pdf' -q -> 32 passed, 9 deselected (orchestrator rerun)"
+      - "six-file regression list from the SL-07 row -> 116 passed, 1 skipped (capture writer) (orchestrator rerun)"
+      - "worker: recovery/concurrency 3 full runs, 12 threaded tests 5 more runs, all green; four hand mutations each caught"
+      - "SC-14.4 reference data unchanged; no migration; manager.py = sweep after recover() only; receipt_service.run wrapped in active_run (diff -w one line); plan hash unchanged"
+    notes_for_review:
+      - "sweep(active=None) re-reads ACTIVE before each removal instead of one snapshot"
+      - "SC-22 path R: ReceiptBatches.run swallows the synthetic error, so the test asserts the batch is interrupted instead of a re-raise (path E re-raises)"
+      - "SC-22-V4 is unit level (sweep called directly with this process's active set)"
+      - "CK-STATIC.6 resolves calls by name over a closed, listed set of removers"
   SL-08:
     status: todo
   SL-09:
