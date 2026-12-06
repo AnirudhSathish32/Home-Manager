@@ -31,14 +31,27 @@ route_backs:
 uncommitted_user_files: [docs/open-work.md]  # never stage whole; SL-09 commits only its own hunks
 slices:
   SL-01:
-    status: blocked
-    blocked_by: "E1: CH-3 premise fails at b98b017 - R-HUGE/R-EDGE (1 MiB replies) exceed the 64 KiB SSE line limit (models/model_stream.py:74-76) because tests/model_server.py sends a reply as one data: line; baseline script exits 1, no data written. Needs a human choice A/B/C (handoff) and a contract amendment."
-    commits: [89556d8, c5fa656]
-    verified_by_orchestrator: "model_stream.py:74-76 readline(65537) limit and model_server.py:133 single data: line confirmed"
-    start_head: 11bf791
+    attempts:
+      - start_head: 11bf791
+        task: node:delegated-task:command%3Amcp%3A9480635e-af2a-4a35-ab6a-629493a76f23%3Adelegate-task%3Areading-stages-implement-SL-01-r1
+        result: blocked (E1, resolved by the option B amendment at 8c25cb7)
+        commits: [89556d8, c5fa656]
+    start_head: 8c25cb7
+    end_head: 6947d0e
+    commits: [0b8cdce, 6947d0e]  # 0b8cdce writes tests/reading_stages_data/ (the SC-14.4 reference commit)
     provider: claude
     model: claude-sonnet-5-5
-    task: node:delegated-task:command%3Amcp%3A9480635e-af2a-4a35-ab6a-629493a76f23%3Adelegate-task%3Areading-stages-implement-SL-01-r1
+    task: node:delegated-task:command%3Amcp%3A9a2e4ccc-d843-4129-a356-9bf1727e4cf4%3Adelegate-task%3Areading-stages-implement-SL-01-r2
+    handoff: plans/reading-stages/handoffs/slice-SL-01.md
+    verification:
+      - ".venv/bin/python -I tests/reading_stages_baseline.py /tmp/rs-orch-verify/out -> exit 0 (orchestrator rerun, ~35 min)"
+      - "diff -r tests/reading_stages_data /tmp/rs-orch-verify/out -> exit 0, no differences (76 files)"
+      - ".venv/bin/python -m pytest tests/test_pdf.py tests/test_document_groups.py tests/test_regions.py -q -> 19 passed"
+      - "git diff --quiet b98b017 HEAD -- src evals scripts -> exit 0; tests diff = the two SL-01 files + reading_stages_data only"
+      - "plan hash e5d3a083cd8c unchanged"
+    open_issues:
+      - ".gitattributes lacks a -text line for tests/reading_stages_data/** (outside every slice; asked the human)"
+    status: done
   SL-02:
     status: todo
   SL-03:
