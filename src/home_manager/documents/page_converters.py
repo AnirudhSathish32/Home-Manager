@@ -10,11 +10,14 @@ model. This module is one of the few allowed to read a `PDFLayout` (tests/test_r
 it does not know raises `ConversionError`: a saved reading is never converted by guessing (docs/documents.md "Reading documents").
 """
 
+import logging
 from statistics import median
 import weakref
 
 from .receipt_schema import TextLine
 from .shared_page import Block, Grid, GridCell, Piece, PositionedLine, SharedPage, Source
+
+log = logging.getLogger(__name__)
 
 PDF_CONVERTER = "pdf-converter"
 PDF_CONVERTER_VERSION = "pdf-converter-1"
@@ -175,3 +178,10 @@ def pages_of(evidence):
     if hasattr(evidence, "pages"):
         return [shared_of(page, evidence.parser_version) for page in evidence.pages]
     return convert_saved_image(evidence)
+
+
+def reading_unavailable(run_id, exc):
+    """What a reading that cannot be converted is refused with (docs/documents.md "Reading documents"): the log line names the run, the stage and the converter
+    with its version; the error names the reading and the stage and holds no page text (a `ConversionError` carries none)."""
+    log.warning("reading conversion failed run=%s stage=converter converter=%s version=%s", run_id, exc.converter, exc.version)
+    return ValueError(f"This reading can't be shown: stage converter failed for reading {run_id}.")

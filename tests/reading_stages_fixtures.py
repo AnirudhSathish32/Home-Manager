@@ -620,3 +620,59 @@ def check_pins(directory=PINS):
         elif golden != made:
             failures.append(f"{producer} x {saved}: the output changed and the version string ({made['version']}) did not")
     assert not failures, "version pins failed:\n" + "\n".join(failures)
+
+
+# --- SL-03: what the handoff, viewer and search read, compared with the committed characterization (CK-TYPE.6, SC-09, SC-14.1) -------------------------------------------------
+
+def baseline():
+    """`reading_stages_baseline` as a module (its capture functions), with `table_finder_baseline` left as it was: importing the script replaces that module's `capture`."""
+    import table_finder_baseline as tfb
+    original = tfb.capture
+    try:
+        import reading_stages_baseline as module
+    finally:
+        tfb.capture = original
+    return module
+
+
+def golden_part(node, key):
+    """One part of a bounded golden node (`reading_stages_baseline.bounded`): a small value is kept whole, a large one keeps its parts."""
+    return node["parts"][key] if isinstance(node, dict) and "parts" in node else node[key]
+
+
+def golden_item(node, index):
+    return node["items"][index] if isinstance(node, dict) and "items" in node else node[index]
+
+
+def handoff_pages(result):
+    """What `reading_stages_baseline.page_captures` holds of each page, without the `PageView` (that is the engines' slice): method, line ids, `native_page`, `project_page`."""
+    from home_manager.documents.layout_context import native_page, project_page
+    base = baseline()
+    found = []
+    for page in result.pages:
+        entry = {"number": page.number, "method": page.method, "line_ids": [line.id for line in page.lines], "native_page": native_page(page),
+                 "layout_issues": list(page.layout.issues) if page.layout else None, "layout_tables": len(page.layout.tables) if page.layout else None,
+                 "vision_tables": len(page.vision_tables.tables) if page.vision_tables else 0}
+        if page.layout is not None:
+            lines, tables = project_page(page)
+            entry["project_page"] = {"lines": [line.model_dump() for line in lines], "tables": base.plain(tables)}
+        found.append(entry)
+    return found
+
+
+HANDOFF_KEYS = ("evidence_lines", "evidence_tables", "context_tables", "citation_lines", "viewer_context", "saved_lines")
+
+
+def handoff_differences(result, payload, golden):
+    """The differences between what the handoff, viewer and search read of a loaded reading now and `golden` (one CH-1 case's or CH-4 reading's capture): a list of
+    "key: ..." strings, empty when every item is equal. `payload`: the JSON the reading was loaded from."""
+    base = baseline()
+    now = base.evidence_captures(result, payload)
+    differences = [f"{key}: differs" for key in HANDOFF_KEYS if base.bounded(now[key], depth=3) != golden[key]]
+    if hasattr(result, "pages"):
+        pages = handoff_pages(result)
+        node = golden["pages"]
+        for index, entry in enumerate(pages):
+            expected = golden_item(node, index)
+            differences.extend(f"page {entry['number']} {key}: differs" for key, value in entry.items() if base.bounded(value, depth=5) != golden_part(expected, key))
+    return differences

@@ -2131,7 +2131,7 @@ def create_app(control: Path | None = None, token: str | None = None,
     @app.get("/api/receipt-runs/{run_id}")
     def receipt_result(run_id: str):
         store()
-        return manager().receipts.get(run_id)
+        return manager().receipts.view(run_id)
 
     @app.get("/api/receipt-runs/{run_id}/preview")
     def receipt_preview(run_id: str):

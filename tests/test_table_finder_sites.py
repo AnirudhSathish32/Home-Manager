@@ -181,7 +181,6 @@ ALLOWED = {
     (D + "page_converters.py", WHOLE_FILE): READER,
     (D + "shared_page.py", WHOLE_FILE): READER,
     # The evidence lines a model reads and cites keep today's ids and text (FR-203).
-    (D + "layout_context.py", "native_page"): LINES,
     (D + "layout_context.py", "project_page"): LINES,
     (D + "layout_context.py", "evidence_lines"): LINES,
     (D + "layout_context.py", "evidence_tables"): LINES,

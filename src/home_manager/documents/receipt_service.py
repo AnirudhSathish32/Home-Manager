@@ -22,6 +22,7 @@ from ..library.text_index import index_quietly
 from ..models.model_client import resolve_identity
 from ..models.vision import VISION_VERSION, VisionConfig, transcribe_preview
 from .grouping import Groups
+from .page_converters import ConversionError, pages_of, reading_unavailable
 from .pdf_layout import PDF_EVIDENCE_BYTES, PDF_PREVIEW_BYTES, PDF_RUN_RESERVATION
 from .pdf_reader import GROUP_VERSION, GROUP_VERSIONS, LAYOUT_PDF_VERSIONS, PDF_VERSION, PDF_VERSIONS, PDFResult, combine_pages, complete_pdf, read_result
 from .receipt_schema import ReceiptResult
@@ -80,7 +81,8 @@ class ReceiptService:
                        (run_id, selected["hash"], parser, options, now(), now(), identity))
         return run_id, True
 
-    def get(self, run_id):
+    def load(self, run_id):
+        """The run's row as `get` returns it, and the reading it holds (None while it has no result)."""
         with self.store.connection() as db:
             row = db.execute("SELECT * FROM parse_runs WHERE id=?", (run_id,)).fetchone()
         if row is None:
@@ -89,14 +91,32 @@ class ReceiptService:
         result["options"] = json.loads(result.pop("options_json"))
         payload = result.pop("result_json")
         result["result"] = json.loads(payload) if payload else None
+        evidence = None
         if result["result"]:
             evidence = read_result(result["result"])
             result["result"] = evidence.model_dump()
             result["result"]["lines"] = [line.model_dump() for line in evidence.lines]
             if isinstance(evidence, PDFResult):
                 from .layout_context import viewer_context
-                result["result"]["layout_context"] = viewer_context(evidence)
+                try:
+                    result["result"]["layout_context"] = viewer_context(evidence)
+                except ConversionError:
+                    pass  # `get` has ~30 callers that never show the context; `view` is what refuses an unconvertible reading (docs/documents.md "Reading documents")
         result["model_runs"] = self.store.model_runs(run_id)
+        return result, evidence
+
+    def get(self, run_id):
+        """The run as stored. It never refuses a reading for failing to convert; the context of an unconvertible PDF reading is left out."""
+        return self.load(run_id)[0]
+
+    def view(self, run_id):
+        """`get`, for showing the reading: a reading that cannot be converted to the shared page is refused with a `ValueError` naming the stage."""
+        result, evidence = self.load(run_id)
+        if evidence is not None:
+            try:
+                pages_of(evidence)
+            except ConversionError as exc:
+                raise reading_unavailable(run_id, exc) from None
         return result
 
     def history(self, document_id, digest=None):

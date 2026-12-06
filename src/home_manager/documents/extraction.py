@@ -57,6 +57,7 @@ from .item_tables import CODE_DIGITS, COUNT_LINE, NEVER_MARKS, NOT_CODES, refere
 from .item_tables import POSITIONAL as ITEM_POSITIONAL
 from .item_tables import anchor_kind as item_anchor_kind
 from .layout_context import context_tables, evidence_lines, native_page, project_page
+from .page_converters import ConversionError, pages_of, reading_unavailable
 from .paystub_split import stub_parts
 from .pdf_reader import read_result
 from .reasoning import EvidenceQuote, ReasoningConfig, require_transcription
@@ -5896,6 +5897,10 @@ class ExtractionService:
                 db.execute("UPDATE extraction_runs SET status='running',model_identity=?,updated_at=? WHERE id=?", (identity, now(), run_id))
             parse = self.receipts.get(run["parse_run_id"])
             evidence = read_result(parse["result"])
+            try:  # A reading that cannot be converted fails here, naming the reading and the stage and holding none of its text (FR-06).
+                pages_of(evidence)
+            except ConversionError as exc:
+                raise reading_unavailable(run["parse_run_id"], exc) from None
             require_transcription(evidence)
             lines = [line for line in evidence_lines(evidence) if line.text.strip()]
             with work.attribute("extraction", run_id, EXTRACTION_VERSION, identity):
