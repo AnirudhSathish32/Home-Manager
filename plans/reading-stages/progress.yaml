@@ -175,6 +175,21 @@ slices:
       - "SC-22-V4 is unit level (sweep called directly with this process's active set)"
       - "CK-STATIC.6 resolves calls by name over a closed, listed set of removers"
   SL-08:
-    status: todo
+    status: done
+    start_head: f387b5d
+    end_head: 7ca9177
+    commits: [6a43536, 7ca9177]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-08-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-08.md
+    verification:
+      - "pytest tests/test_reading_stages_retention.py -q -> 9 passed (orchestrator rerun; worker 3x)"
+      - "pytest tests/test_backup.py tests/test_trash.py tests/test_family_hub.py -q -> 46 passed (orchestrator rerun)"
+      - "tests-only slice: changed files = retention test + handoff; no src change; no leak found; plan hash unchanged"
+    notes_for_review:
+      - "SC-17 compares TP-1's Record as failed on both sides (no statement-grade reasoning stub); PH-1 carries the successful-Record proof"
+      - "'unique version strings' = the three new stage versions; pre-existing saved-reading constants excluded"
+      - "extra: trash retry case and a planted-leak self-check for the backup assertions"
   SL-09:
     status: todo
