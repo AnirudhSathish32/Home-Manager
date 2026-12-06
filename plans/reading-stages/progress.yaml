@@ -206,6 +206,15 @@ slices:
       - "orchestrator: user's open-work diff saved before SL-09 at ~/.cache/hm-reading-stages/user-open-work-before-SL09.diff; afterwards 37 of the user's added lines differ: the feature-1 block and two chain bullets that P13 drops; all other user lines intact"
     open_issues:
       - "docs/open-work.md feature edits overlap the user's first uncommitted hunk, so they are NOT committed (per the SL-09 row); the human commits that file"
+  SL-10:
+    status: done  # fixes for code review round 1 (R1-R4)
+    start_head: d02c2f0
+    commit: 090fa49
+    handoff: plans/reading-stages/handoffs/slice-SL-10.md
+    verified: "orchestrator: scope matches handoff; tests/reading_stages_data unchanged since d02c2f0 (SC-14.4); plan hash e5d3a083cd8c; rerun test_reading_stages, _saved, _retention, _static, test_evals, test_reasoning, test_layout_consumers, test_table_finder_sites -> 240 passed"
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3Ac83cd81e-82e8-4ff1-bcdd-991832762cd8%3Adelegate-task%3Areading-stages-implement-SL-10-r1
 final_verification:
   status: done
   run_1:
@@ -224,3 +233,23 @@ final_verification:
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
     browser: "run_1 (a014a52) 24 passed; the fix changed one unit test only"
     logs: ~/.cache/hm-reading-stages/final2-full.log
+validation:
+  status: done
+  report: plans/reading-stages/validation.md  # commit d02c2f0
+  result: "items 1-3, 5-7 PASS; SC-10.6 observed (400 toast, no text; tabs say 'Not read yet'/'Nothing is recorded'); one low friction finding in docs/bugs.md; stub model server (LM Studio not running); some leftover states staged on a stopped throwaway instance"
+code_review:
+  risk: "HIGH (risk-gate --base b98b017: approved_plan_high_risk, changed_files/lines_over_limit, large data files)"
+  rounds:
+    - round: 1
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      independence: model-family
+      task: node:delegated-task:command%3Amcp%3Ac83cd81e-82e8-4ff1-bcdd-991832762cd8%3Adelegate-task%3Areading-stages-review-code-r1
+      status: done
+      verdict: "REQUEST CHANGES: 0 BLOCKER, 1 MAJOR, 3 MINOR; all notes_for_review items accepted except SL-06 (2) -> R3 and SL-08 (1) -> R4"
+      findings:
+        - {id: R1, severity: MAJOR, req: FR-13, where: "documents/reading_stages.py:113 (_photo_pages)", what: "photo replies with pipe tables lose their stage record: restore_text_tables adds text_separators tables on load, the parser gives none, the comparison raises, FR-17 skips the record", orchestrator_verified: true, disposition: fix in SL-10}
+        - {id: R2, severity: MINOR, req: FR-04, where: "layout_context.py:60,63; reasoning.py:125", what: "image handoff and the legacy reasoning path read result.lines, bypassing the shared page (an unconvertible reading still reaches the model there)", disposition: fix in SL-10}
+        - {id: R3, severity: MINOR, req: "FR-18 / C-GONE", where: "tests/test_reading_stages.py:217", what: "gone() skips result.json entirely, so a reply-only leak there passes", disposition: fix in SL-10}
+        - {id: R4, severity: MINOR, req: "FR-19 / SC-17.3", where: "tests/test_reading_stages_retention.py:151,418", what: "TP-1 Record fails on both sides; no successful PDF Record proven after restore/share", disposition: fix in SL-10}
