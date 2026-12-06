@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: d02c2f0
-end_head: COMMIT
-commit: COMMIT
+end_head: 090fa49
+commit: 090fa49
 changed_files:
   - src/home_manager/documents/reading_stages.py     # R1
   - src/home_manager/documents/layout_context.py     # R2
