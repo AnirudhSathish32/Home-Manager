@@ -1,0 +1,32 @@
+FOLDER d1600bd39b7f416fa29cb0e75f4f93b1
+   prepared.json 951 b6ed73a4bc28682b
+   preview.png 52300 2acc84597241e714
+   raw-reply-page-1-rescue.txt 1344 2d0f31620d4d38b9
+   result.json 4704 a324035f4c79d07c
+   stage-record.json 787 66baef2553160c52
+  RECORD page 1 path photo region None {}
+      {'attempt': 'rescue', 'model_id': 'synthetic-vision', 'name': 'image_reader', 'prompt_version': 'receipt-vision-v7-indent', 'raw_reply': {'bytes': 1344, 'file': 'raw-reply-page-1-rescue.txt', 'status': 'kept'}, 'status': 'ran', 'version': 'receipt-vision-v7-indent'}
+      {'name': 'format_parser', 'status': 'ran', 'version': 'v7-lines-parser-1'}
+      {'name': 'shared_page', 'status': 'ran', 'version': '1'}
+      {'name': 'table_engine', 'reason': 'no_positions', 'status': 'not_run'}
+      {'name': 'handoff', 'status': 'ran', 'version': 'handoff-1'}
+      {'name': 'reasoning', 'reason': 'runs_at_extraction', 'status': 'not_run'}
+DB succeeded receipt-vision-v7-indent error= None options= {"clockwise_rotation": 0, "vision": {"base_url": "http://127.0.0.1:18234/v1", "model": "synthetic-vision", "organize_after_scan": true}}
+  result_json contains stage : False
+  result_json contains raw_reply : False
+  result_json contains raw-reply : False
+  result_json contains shared_page : False
+  result_json contains format_parser : False
+  result_json contains converter : False
+  result_json contains handoff : False
+  result_json contains table_engine : False
+  result_json top keys ['blocks', 'clockwise_rotation', 'codes', 'coordinate_space', 'coverage', 'engine', 'exif_orientation', 'extracted_text', 'fields', 'folder', 'height', 'image_format', 'input_hash', 'issues', 'lines', 'model_hashes', 'model_text', 'ocr_text', 'original_height', 'original_width', 'parser_version', 'regions', 'schema_version', 'title', 'transcription_method', 'vision_tables', 'width']
+API 200 ['blob_hash', 'created_at', 'error', 'id', 'model_identity', 'model_runs', 'options', 'parser_version', 'preview_hash', 'result', 'status', 'updated_at']
+  api contains stage : False
+  api contains raw_reply : False
+  api contains raw-reply : False
+  api contains shared_page : False
+  api contains format_parser : False
+  api contains table_engine : False
+  api contains converter : False
+cmp rescue file vs served stub: IDENTICAL

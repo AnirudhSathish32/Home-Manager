@@ -238,3 +238,14 @@ Adding a budget brings up a drop down menu that appears in the middle of the scr
 - Expected: The page still shows the earlier proposed record (or says an earlier record still stands): the failed run published nothing and removed nothing, and the confirmation, both trades and their holdings are still in the database.
 - Actual: The header says 'Home Manager couldn't record this document ... Nothing from this document was published.' and the Record tab says 'Nothing is recorded from this document yet.' while investment_confirmations still holds the proposed confirmation with its two trades (verified by database read). Seen on a re-run of a recorded document, not a feature regression: the page follows the latest run. Observed during pdf-table-engine-table-finder validation.
 - Evidence: /tmp/hm-validate/root/evidence/sc190c-failed-run-cf-grid.png
+
+<!-- finding:d0a3ebaa696f1f20 -->
+### #/documents/ID: reading that can't be converted says 'Not read yet' and 'Nothing is recorded' beside a Done, recorded reading
+- Date: 2026-12-06 (seed 2026-12-06)
+- Agent: claude-validate-reading-stages
+- Page: http://127.0.0.1:8775/#/documents/33
+- Kind: friction · Severity: low
+- Steps: 1. Read a photo and record it (document 33). 2. Make its saved reading unconvertible: set its saved parser_version to an unknown string (receipt-vision-v99-unknown) in a throwaway instance, as SL-03's test does. 3. Open the document page and its Text, Tables and History tabs.
+- Expected: The page says this reading can't be shown, in the tabs as well as in a toast, or still shows the earlier record; More actions > Extract again explains why it is unavailable.
+- Actual: GET /api/receipt-runs/{id} returns the FR-06 400 and the page shows only a dismissable toast ('This reading can't be shown: stage converter failed for reading <id>.'). The Text tab says 'Not read yet. The text appears here once the document is read.', the Tables tab 'Not read yet', History 'Nothing is recorded from this document yet, so nothing has changed.', the Record tab is empty, Extract again is disabled, while the Saved readings list says 'Done - recorded'. No text of the reading is shown.
+- Evidence: /tmp/hm-rs/root/evidence/sc10-6-tab-history.png

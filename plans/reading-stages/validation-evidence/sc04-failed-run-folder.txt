@@ -1,0 +1,1 @@
+SC-04 folder of the failed run bc034f6c: prepared.json preview.png ; error: {"error": "Model output did not contain valid full text after a text-only retry."}

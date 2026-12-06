@@ -1,0 +1,14 @@
+backup: home-manager-backup-2026-12-06T152829-3941b74a
+files by top folder:
+      8 extracted
+      1 inventory.sqlite3
+      1 inventory.sqlite3-shm
+      1 inventory.sqlite3-wal
+     37 Library
+      1 manifest.json
+     34 originals
+files under extracted/ by name:
+      8 preview.png
+raw-reply*/stage-record* files in backup: 0
+grep -r for ZQX-RAW|stage-record|raw-reply|runs_at_extraction|format_parser in all backup bytes: 0 files
+live library at the same time holds 6 raw replies and 7 stage records

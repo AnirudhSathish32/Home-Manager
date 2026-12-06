@@ -1,0 +1,17 @@
+doc 31 parse_result_json: IDENTICAL
+doc 31 parse_status: IDENTICAL
+doc 31 parser_version: IDENTICAL
+doc 31 options: IDENTICAL
+doc 31 extraction: IDENTICAL
+doc 31 api_receipt_run: IDENTICAL
+doc 31 api_status: IDENTICAL
+doc 31 api_document: IDENTICAL
+doc 32 parse_result_json: IDENTICAL
+doc 32 parse_status: IDENTICAL
+doc 32 parser_version: IDENTICAL
+doc 32 options: IDENTICAL
+doc 32 extraction: IDENTICAL
+doc 32 api_receipt_run: IDENTICAL
+doc 32 api_status: IDENTICAL
+doc 32 api_document: IDENTICAL
+ALL IDENTICAL

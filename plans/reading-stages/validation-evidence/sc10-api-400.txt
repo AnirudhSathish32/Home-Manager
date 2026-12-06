@@ -1,0 +1,2 @@
+GET /api/receipt-runs/c5c322a5... ->
+400 "{\"detail\":\"This reading can't be shown: stage converter failed for reading c5c322a5235f4758beac9d4623f5bb3a.\"}"

@@ -1,0 +1,7 @@
+Reply-only marker ZQX-RAW-* : files under the instance root (excluding the backup) containing it:
+library/extracted/d1600bd39b7f416fa29cb0e75f4f93b1/raw-reply-page-1-rescue.txt
+library/extracted/95cdc5226e83437dab0c76014078aa54/raw-reply-page-1-main.txt
+library/extracted/d9d0869fe0274a6588f9a01720327b82/raw-reply-page-1-main.txt
+logs (home-manager.log, server.log) lines with ZQX-RAW/LINE/SECRET: /tmp/hm-rs/root/server.log:0 /tmp/hm-rs/root/control/logs/home-manager.log:0 
+model request payloads containing ZQX-RAW: 0
+UI routes scanned (processing, documents, 37, 36, 35, 33, today, settings): no ZQX-RAW; receipt-run API bodies with ZQX-RAW: 0 of 11

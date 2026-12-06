@@ -1,0 +1,32 @@
+FOLDER d9d0869fe0274a6588f9a01720327b82
+   prepared.json 951 9c99f3feedc84b2e
+   preview.png 5608 0f8ce150f0e32770
+   raw-reply-page-1-main.txt 1355 f4e6067dc54a32d2
+   result.json 4518 a4b90f9e3edf9895
+   stage-record.json 783 7134a65739e074c6
+  RECORD page 1 path photo region None {}
+      {'attempt': 'main', 'model_id': 'synthetic-vision', 'name': 'image_reader', 'prompt_version': 'receipt-vision-v7-indent', 'raw_reply': {'bytes': 1355, 'file': 'raw-reply-page-1-main.txt', 'status': 'kept'}, 'status': 'ran', 'version': 'receipt-vision-v7-indent'}
+      {'name': 'format_parser', 'status': 'ran', 'version': 'v7-lines-parser-1'}
+      {'name': 'shared_page', 'status': 'ran', 'version': '1'}
+      {'name': 'table_engine', 'reason': 'no_positions', 'status': 'not_run'}
+      {'name': 'handoff', 'status': 'ran', 'version': 'handoff-1'}
+      {'name': 'reasoning', 'reason': 'runs_at_extraction', 'status': 'not_run'}
+DB succeeded receipt-vision-v7-indent error= None options= {"clockwise_rotation": 0, "vision": {"base_url": "http://127.0.0.1:18234/v1", "model": "synthetic-vision", "organize_after_scan": true}}
+  result_json contains stage : False
+  result_json contains raw_reply : False
+  result_json contains raw-reply : False
+  result_json contains shared_page : False
+  result_json contains format_parser : False
+  result_json contains converter : False
+  result_json contains handoff : False
+  result_json contains table_engine : False
+  result_json top keys ['blocks', 'clockwise_rotation', 'codes', 'coordinate_space', 'coverage', 'engine', 'exif_orientation', 'extracted_text', 'fields', 'folder', 'height', 'image_format', 'input_hash', 'issues', 'lines', 'model_hashes', 'model_text', 'ocr_text', 'original_height', 'original_width', 'parser_version', 'regions', 'schema_version', 'title', 'transcription_method', 'vision_tables', 'width']
+API 200 ['blob_hash', 'created_at', 'error', 'id', 'model_identity', 'model_runs', 'options', 'parser_version', 'preview_hash', 'result', 'status', 'updated_at']
+  api contains stage : False
+  api contains raw_reply : False
+  api contains raw-reply : False
+  api contains shared_page : False
+  api contains format_parser : False
+  api contains table_engine : False
+  api contains converter : False
+cmp raw reply vs served stub bytes: IDENTICAL (1355 bytes, sha256 f4e6067dc54a32d2)

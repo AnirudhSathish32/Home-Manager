@@ -1,0 +1,30 @@
+FOLDER d8d3bff8a82e4f31941b11387f132b89
+   page-1.png 107411 7dd4bb2b08d1b9ec
+   pages.json 138834 d6d604fa84c668a2
+   result.json 125855 f6330ada5636611a
+   stage-record.json 590 fc219dafaddda171
+  RECORD page 1 path pdf region None {}
+      {'name': 'pdf_extraction', 'status': 'ran', 'version': 'pdf-pages-v4-indent'}
+      {'name': 'converter', 'status': 'ran', 'version': 'pdf-converter-1'}
+      {'name': 'shared_page', 'status': 'ran', 'version': '1'}
+      {'name': 'table_engine', 'status': 'eligible', 'version': 'table-engines-1'}
+      {'name': 'handoff', 'status': 'ran', 'version': 'handoff-1'}
+      {'name': 'reasoning', 'reason': 'runs_at_extraction', 'status': 'not_run'}
+DB succeeded pdf-pages-v4-indent error= None options= {"clockwise_rotation": 0, "vision": {"base_url": "http://127.0.0.1:18234/v1", "model": "synthetic-vision", "organize_after_scan": true}}
+  result_json contains stage : False
+  result_json contains raw_reply : False
+  result_json contains raw-reply : False
+  result_json contains shared_page : False
+  result_json contains format_parser : False
+  result_json contains converter : False
+  result_json contains handoff : False
+  result_json contains table_engine : False
+  result_json top keys ['input_hash', 'issues', 'lines', 'page_hashes', 'pages', 'parser_version', 'transcription_method']
+API 200 ['blob_hash', 'created_at', 'error', 'id', 'model_identity', 'model_runs', 'options', 'parser_version', 'preview_hash', 'result', 'status', 'updated_at']
+  api contains stage : False
+  api contains raw_reply : False
+  api contains raw-reply : False
+  api contains shared_page : False
+  api contains format_parser : False
+  api contains table_engine : False
+  api contains converter : False
