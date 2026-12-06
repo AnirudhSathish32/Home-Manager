@@ -206,3 +206,21 @@ slices:
       - "orchestrator: user's open-work diff saved before SL-09 at ~/.cache/hm-reading-stages/user-open-work-before-SL09.diff; afterwards 37 of the user's added lines differ: the feature-1 block and two chain bullets that P13 drops; all other user lines intact"
     open_issues:
       - "docs/open-work.md feature edits overlap the user's first uncommitted hunk, so they are NOT committed (per the SL-09 row); the human commits that file"
+final_verification:
+  status: done
+  run_1:
+    head: a014a52
+    sl04_deferred_static: ".venv/bin/python -m pytest tests/test_reading_stages_static.py -q -> exit 0, 20 passed"
+    sl04_deferred_unchanged: ".venv/bin/python -m pytest tests/test_reading_stages_unchanged.py -k 'pdf or pageview or versions' -q -> exit 0, 29 passed, 12 deselected"
+    browser: "RUN_BROWSER_TESTS=1 five browser files -> exit 0, 24 passed"
+    full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 55 failed, 7150 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
+    compared_to_baseline: "68 failing ids = the 67 baseline ids + 1 new: test_reading_stages_unchanged.py::test_api_ck_api_3_... (SL-06's test forbids `reading_stages` anywhere in app/, but SL-07's planned sweep call in manager.py uses it); 0 fixed. SL-04's 25 engine/finance files: no failure outside the baseline."
+    logs: ~/.cache/hm-reading-stages/final-full.log, final-browser.log, final-sl04-static.log, final-sl04-unchanged.log
+  fix_task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-fix-ckapi3-r1
+  fix: "96fc544 - CK-API.3 test narrowed to allow only the FR-24 sweep import and call in manager.py (test only; mutation-checked); handoff plans/reading-stages/handoffs/fix-ck-api-3.md"
+  run_2:
+    head: 96fc544
+    full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 7151 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
+    compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
+    browser: "run_1 (a014a52) 24 passed; the fix changed one unit test only"
+    logs: ~/.cache/hm-reading-stages/final2-full.log
