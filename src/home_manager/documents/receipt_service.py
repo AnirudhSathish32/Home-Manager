@@ -21,6 +21,7 @@ from ..library.storage import Store, digest_file, now
 from ..library.text_index import index_quietly
 from ..models.model_client import resolve_identity
 from ..models.vision import VISION_VERSION, VisionConfig, transcribe_preview
+from . import reading_stages
 from .grouping import Groups
 from .page_converters import ConversionError, pages_of, reading_unavailable
 from .pdf_layout import PDF_EVIDENCE_BYTES, PDF_PREVIEW_BYTES, PDF_RUN_RESERVATION
@@ -209,6 +210,7 @@ class ReceiptService:
                 with self.store.connection() as db:
                     db.execute("UPDATE parse_runs SET model_identity=? WHERE id=?", (identity, run_id))
             rotation = str(run["options"]["clockwise_rotation"])
+            keeper = reading_stages.ReplyKeeper(folder, run_id, vision.model)
             if run["parser_version"] in GROUP_VERSIONS:
                 # A combined document: each page image is prepared by its own bounded child, then transcribed.
                 readings = []
@@ -220,31 +222,44 @@ class ReceiptService:
                     page.mkdir(exist_ok=True)
                     self.child("home_manager.documents.receipt_worker", page_source, page, rotation, env, work, timeout)
                     with work.attribute("transcription", run_id, run["parser_version"], identity):
-                        transcribe_preview(page, vision, work)
+                        transcribe_preview(page, vision, work, keeper, number)
                     shutil.copyfile(page / "preview.png", folder / f"page-{number}.png")
                     readings.append(ReceiptResult.model_validate_json((page / "result.json").read_bytes()))
                 combine_pages(folder, run["options"]["pages"], readings)
                 work.check()
+                reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
                 self.publish(run_id)
                 return
             self.child("home_manager.documents.pdf_reader" if is_pdf else "home_manager.documents.receipt_worker", source, folder, rotation, env, work, timeout)
             with work.attribute("transcription", run_id, run["parser_version"], identity):
                 if is_pdf:
-                    complete_pdf(folder, vision, run["blob_hash"], work)
+                    complete_pdf(folder, vision, run["blob_hash"], work, keeper)
                 else:
-                    transcribe_preview(folder, vision, work)
+                    transcribe_preview(folder, vision, work, keeper)
             work.check()  # A cancellation request always wins over late publication.
+            reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
             self.publish(run_id)
         except Cancelled as exc:
             self.state(run_id, "cancelled", str(exc))
+            self.discard(run_id)
         except subprocess.TimeoutExpired:
             self.state(run_id, "failed", "Receipt parsing exceeded 180 seconds. Try an individual receipt or a smaller scan.")
+            self.discard(run_id)
         except Exception as exc:
             log_failure(log, "text reading", exc, run=run_id)
             message = ("Parser/model output failed validation. No result was published." if isinstance(exc, ValidationError)
                        else str(exc) if isinstance(exc, ValueError)
                        else "Local receipt parsing failed. Check image integrity, available memory and disk access.")
             self.state(run_id, "failed", message[:1200])
+            self.discard(run_id)
+
+    def discard(self, run_id):
+        """A run that did not publish keeps no raw replies or stage record: removed in the step that sets its status (docs/documents.md "Reading documents")."""
+        try:
+            folder = self.folder(run_id)
+        except ValueError:
+            return
+        reading_stages.discard(folder, run_id)
 
     @staticmethod
     def child(module, source, folder, rotation, env, work, timeout):

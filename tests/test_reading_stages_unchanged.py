@@ -302,3 +302,46 @@ def test_photo_the_reader_builds_from_every_parser_row_reply_what_it_built_befor
         if found:
             wrong[row_id] = found
     assert wrong == {}
+
+
+# --- SL-06: the record and the replies are shown nowhere (CK-API.3, .4) ----------------------------------------------------------------------------------------------------
+
+def test_api_ck_api_3_nothing_under_app_names_the_record_the_replies_or_the_function_that_reads_them():
+    """The static files and the app's Python never mention the record or reply file names or `reading_stages` (FR-15, OD-1)."""
+    source = Path(__file__).resolve().parent.parent / "src" / "home_manager" / "app"
+    names = ("raw-reply", "stage-record", "raw_replies", "reading_stages", "RECORD_FILE")
+    hits = [f"{path.relative_to(source)}: {name}" for path in source.rglob("*") if path.is_file() and path.suffix in (".js", ".html", ".css", ".py")
+            for name in names if name in path.read_text(encoding="utf-8")]
+    assert hits == []
+
+
+def test_api_ck_api_4_the_read_function_returns_the_record_and_the_reply_of_a_photo_and_none_for_an_earlier_run(local_model):
+    from home_manager.documents import reading_stages
+    base = rsf.baseline()
+    main = rsf.replies()["R-MAIN"]
+    with base.library() as (store, root):
+        doc = base.add_document(store, "ph1.png", rsf.INPUT_FILES["receipt.png"])
+        run_id, service = base.read(store, local_model, doc, raw=[main])
+        found = reading_stages.record(store, run_id)
+        assert found["run_id"] == run_id and found["pages"][0]["path"] == "photo"
+        assert reading_stages.raw_replies(store, run_id) == [{"page": 1, "region": None, "attempt": "main", "status": "kept", "bytes": main.encode("utf-8")}]
+        for path in service.folder(run_id).iterdir():  # a run made before the feature: neither file
+            if reading_stages.OWN_FILE.fullmatch(path.name):
+                path.unlink()
+        assert reading_stages.record(store, run_id) is None and reading_stages.raw_replies(store, run_id) == []
+
+
+# --- SL-06: the run folder now also holds the feature's own files ------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def without_the_stage_files(monkeypatch):
+    """The characterization's run-folder listings (CH-2, CH-3) were taken before the feature wrote a raw reply and a stage record beside `result.json`. A listing here leaves those two
+    kinds of file out; test_reading_stages.py asserts them, name by name, against CH-3's listing plus exactly the new files (C-FOLDER). No assertion of this file is changed."""
+    from home_manager.documents import reading_stages
+    base = rsf.baseline()
+    real = base.listing
+
+    def listing(folder):
+        return {name: size for name, size in real(folder).items() if "/" in name or not reading_stages.OWN_FILE.fullmatch(name)}
+
+    monkeypatch.setattr(base, "listing", listing)

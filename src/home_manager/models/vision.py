@@ -378,7 +378,9 @@ def transcribe(config: VisionConfig, image_path, work=None) -> VisionText:
             _retry_failed(exc)
 
 
-def transcribe_preview(folder, config: VisionConfig, work=None):
+def transcribe_preview(folder, config: VisionConfig, work=None, replies=None, page=1):
+    """Read the prepared image (or each of its pieces of paper) into `result.json`. `replies` (a documents.reading_stages.ReplyKeeper) is handed each reading as soon as it
+    parses, before `result.json`; `page` names the page its replies belong to (docs/documents.md "Reading documents")."""
     prepared = ReceiptResult.model_validate_json((folder / "prepared.json").read_bytes())
     regions = [region.model_copy() for region in prepared.regions]
     parts: list[Region | None] = list(regions) or [None]
@@ -389,6 +391,8 @@ def transcribe_preview(folder, config: VisionConfig, work=None):
             if work and region:
                 work.check()
             readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+            if replies is not None:
+                replies.keep(page, region.number if region else None, readings[-1])
     except ValidationError as exc:
         # Validation errors may quote private model output; never copy them into logs/status.
         raise ValueError("Model output did not match the full-text schema. No result was published.") from exc

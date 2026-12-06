@@ -66,8 +66,9 @@ def read_result(value):
     return restore_text_tables(ReceiptResult.model_validate(value))
 
 
-def complete_pdf(folder, config, digest, work=None):
-    """Embedded text where trustworthy; vision only for pages that need it. Pages are never omitted."""
+def complete_pdf(folder, config, digest, work=None, replies=None):
+    """Embedded text where trustworthy; vision only for pages that need it. Pages are never omitted.
+    `replies` (a documents.reading_stages.ReplyKeeper) is handed each vision reading as soon as it parses, before `result.json`."""
     from ..models.vision import transcribe
     manifest_path = folder / "pages.json"
     if manifest_path.stat().st_size > PDF_EVIDENCE_BYTES:
@@ -87,6 +88,8 @@ def complete_pdf(folder, config, digest, work=None):
                 if work:
                     work.check()
                 texts.append(transcribe(config, folder / (f"page-{number}-region-{region.number}.png" if region else f"page-{number}.png"), work))
+                if replies is not None:
+                    replies.keep(number, region.number if region else None, texts[-1])
                 if texts[-1].table_issue:
                     issues.append(Issue(code="vision_table_invalid", message=f"Page {number} table structure could not be validated; review table values against the source page."))
                 if texts[-1].notes:
