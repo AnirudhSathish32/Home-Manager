@@ -72,7 +72,25 @@ slices:
       - "CK-TYPE.3 printed-table checks use paystub case 0: TP-1 (statement/bill case 0) has no printed table, unlike the contract says"
       - "tests/reading_stages_fixtures.py edited (append-only) though not in the SL-02 row; P12 places check_pins there"
   SL-03:
-    status: todo
+    status: done
+    start_head: 21469bb
+    end_head: 09d282b
+    commits: [ee66cf5, 09d282b]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3A9a0f7114-0364-4c3a-98cb-caa202d92ba7%3Adelegate-task%3Areading-stages-implement-SL-03-r1  # hit a rate limit once; T3 resumed it automatically
+    handoff: plans/reading-stages/handoffs/slice-SL-03.md
+    verification:
+      - ".venv/bin/python -m pytest tests/test_reading_stages_saved.py tests/test_shared_page.py -q -> 84 passed (orchestrator rerun)"
+      - ".venv/bin/python -m pytest tests/test_reading_stages_unchanged.py -k 'handoff or api' -q -> 13 passed (orchestrator rerun)"
+      - "nine-file regression command from the SL-03 row -> 172 passed (orchestrator rerun)"
+      - "SC-14.4 reference data unchanged; test_table_finder_sites.py = H2 removal of the native_page entry only; fixtures append-only; plan hash e5d3a083cd8c unchanged"
+    notes_for_review:
+      - "SC-10-V1 corruption uses an unknown parser_version (the plan's cell-cites-missing-line example cannot be saved: ReceiptResult validates on load)"
+      - "CK-TYPE.6 lives in test_reading_stages_saved.py (test_shared_page.py is SL-02's file)"
+      - "new public ReceiptService.load; get logs nothing on conversion failure (only view and the extraction run log)"
+      - "importing tests/reading_stages_baseline.py replaces table_finder_baseline.capture; the fixtures' baseline() helper restores it"
+      - "SC-09.4 'stages.record none / raw_replies empty' checked only as no raw-reply*/stage-record* files until SL-06 adds those functions"
   SL-04:
     status: todo
   SL-05:
