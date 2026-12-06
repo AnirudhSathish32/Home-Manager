@@ -233,6 +233,12 @@ final_verification:
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
     browser: "run_1 (a014a52) 24 passed; the fix changed one unit test only"
     logs: ~/.cache/hm-reading-stages/final2-full.log
+  run_3:
+    head: df6a714
+    reason: "after code review fixes (SL-10, 090fa49)"
+    full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 7159 passed, 268 skipped, 1 deselected, 20 errors in 1h32m"
+    compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
+    logs: ~/.cache/hm-reading-stages/final3-full.log
 validation:
   status: done
   report: plans/reading-stages/validation.md  # commit d02c2f0
