@@ -253,3 +253,12 @@ code_review:
         - {id: R2, severity: MINOR, req: FR-04, where: "layout_context.py:60,63; reasoning.py:125", what: "image handoff and the legacy reasoning path read result.lines, bypassing the shared page (an unconvertible reading still reaches the model there)", disposition: fix in SL-10}
         - {id: R3, severity: MINOR, req: "FR-18 / C-GONE", where: "tests/test_reading_stages.py:217", what: "gone() skips result.json entirely, so a reply-only leak there passes", disposition: fix in SL-10}
         - {id: R4, severity: MINOR, req: "FR-19 / SC-17.3", where: "tests/test_reading_stages_retention.py:151,418", what: "TP-1 Record fails on both sides; no successful PDF Record proven after restore/share", disposition: fix in SL-10}
+    - round: 2
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      independence: model-family
+      task: node:delegated-task:command%3Amcp%3A7706a8ab-f331-4f05-9fd8-21321ca1a504%3Adelegate-task%3Areading-stages-review-code-r2
+      scope: "fix hunks d02c2f0..090fa49 plus R1-R4"
+      status: done
+      verdict: "APPROVE: R1-R4 resolved, no new findings (100 passed on the changed test files; old-code substitutions 7 expected failures + 1 guard; R4 mutation 2 failures; R2 request bytes identical on 13 synthetic saved-version cases, PDF path already projected before the changed branch)"
