@@ -326,16 +326,18 @@ def group_reading(model, raw, record_stub=None):
             manager.close()
 
 
-def ch3(model):
-    """CH-3 for every input of the contract's scenarios (the plan's P11 `ch3.json`)."""
+def ch3(model, chunked):
+    """CH-3 for every input of the contract's scenarios (the plan's P11 `ch3.json`). `chunked` is the `chunked_model` double (E1): it delivers R-HUGE, R-EDGE and, once,
+    R-MAIN (the neutrality premise); every other reply goes through `model` (`local_model`'s server)."""
     replies = rsf.replies()
     photo = copy_to(INPUT_FILES["receipt.png"])
     found = {"PH-1/R-MAIN": reading_case(model, "ph1.png", photo, raw=[replies["R-MAIN"]], record_stub=lambda texts: rsf.ph1_reasoning_stub()),
              "PH-1/R-BAD+R-RESCUE": reading_case(model, "ph1.png", photo, raw=[replies["R-BAD"], replies["R-RESCUE"]]),
              "PH-1/R-TABLE-INVALID": reading_case(model, "ph1.png", photo, raw=[rsf.table_bad_reply()]),
              "PH-1/R-BAD+R-BAD": reading_case(model, "ph1.png", photo, raw=[replies["R-BAD"], replies["R-BAD"]]),
-             "PH-1/R-HUGE": reading_case(model, "ph1.png", photo, raw=[replies["R-HUGE"]]),
-             "PH-1/R-EDGE": reading_case(model, "ph1.png", photo, raw=[replies["R-EDGE"]]),
+             "PH-1/R-MAIN via chunked_model": reading_case(chunked, "ph1.png", photo, raw=[replies["R-MAIN"]]),
+             "PH-1/R-HUGE": reading_case(chunked, "ph1.png", photo, raw=[replies["R-HUGE"]]),
+             "PH-1/R-EDGE": reading_case(chunked, "ph1.png", photo, raw=[replies["R-EDGE"]]),
              "MX-1": reading_case(model, "mx1.pdf", rsf.write_mx1, raw=[rsf.mx1_reply()]),
              "SC3-PDF": reading_case(model, "sc3.pdf", rsf.write_sc3, raw=rsf.sc3_replies()),
              "RG-1": reading_case(model, "rg1.png", rsf.write_rg1, raw=rsf.rg1_replies())}
@@ -407,7 +409,8 @@ def ch2_format_inputs(model, folder):
             now = {"requests": requests, "result": mask_port(result), "options": mask_port(options)}
             equal[kind] = all(now[part] == CAPTURES[kind][part].read_text(encoding="utf-8") for part in now)
             [parse] = [row for row in manager.receipts.history(manager.store.documents()["items"][0]["id"]) if row["parser_version"] == version]
-            found[kind] = {"result_json": json.loads(result), "options": json.loads(options), "vision_requests": json.loads(requests), "line_ids": [line["id"] for line in json.loads(result).get("lines", [])]}
+            found[kind] = {"result_json": json.loads(now["result"]), "options": json.loads(now["options"]), "vision_requests": json.loads(requests),  # the port masked, as in `now`
+                           "line_ids": [line["id"] for line in json.loads(result).get("lines", [])]}
         finally:
             manager.close()
     return found, equal
@@ -1021,6 +1024,11 @@ def premises(data, equal):
     check("CH-3 SC-04: R-BAD then R-BAD fails with today's message", both["status"] == "failed" and both["error"] == "Model output did not contain valid full text after a text-only retry.",
           (both["status"], both["error"]))
     main = ch3["PH-1/R-MAIN"]
+    neutral = ch3["PH-1/R-MAIN via chunked_model"]
+    check("CH-3 E1: PH-1 with R-MAIN delivered by chunked_model is read", neutral["status"] == "succeeded", (neutral["status"], neutral["error"]))
+    check("CH-3 E1: chunked_model is neutral (its stripped result_json equals PH-1 R-MAIN through local_model)",
+          neutral["status"] == "succeeded" and neutral["row"]["result"] == main["row"]["result"], "differs or not read")
+    check("CH-3 E1: chunked_model is neutral (the same requests, the same line ids)", neutral["vision_requests"] == main["vision_requests"] and neutral["line_ids"] == main["line_ids"], "differs")
     for name in ("PH-1/R-HUGE", "PH-1/R-EDGE"):
         case = ch3[name]
         check(f"CH-3 {name} is read", case["status"] == "succeeded", (case["status"], case["error"]))
@@ -1055,7 +1063,8 @@ def collect(model, quick=False, progress=lambda text: None):
     rsf.check_inputs()
     stubs = {}
     progress("CH-3")
-    ch3_data = ch3(model)
+    with rsf.chunked_model() as chunked:
+        ch3_data = ch3(model, chunked)
     progress("CH-2")
     ch2_data, equal = ch2(model, stubs)
     progress("CH-4")

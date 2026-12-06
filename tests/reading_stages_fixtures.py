@@ -13,15 +13,21 @@ MX-1 (a mixed PDF), SC3-PDF (three scanned pages), RG-1 (two receipts in one pho
 
 import contextlib
 import copy
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler
 import json
 import re
+import socket
+import threading
 
 from PIL import Image, ImageDraw
 
 from dining_receipt_fixtures import BREAKFAST_INDENTS, BREAKFAST_TEXTS, breakfast_stub
 from evals import receipt_layouts
 from home_manager.documents.receipt_service import ReceiptService
-from model_server import spans_answer
+from home_manager.models import residency
+from home_manager.models.vision import VisionConfig
+from model_server import ModelServer, spans_answer
 from reading_format_fixtures import INPUT_FILES, INPUT_HASHES, mask_port
 import table_engine_generator as statement_gen
 from test_pdf import STATEMENT, make_pdf
@@ -40,6 +46,87 @@ def line_marker(case):
 def raw_marker(case):
     """Text that is in the reply bytes but never in the reading: a failed attempt's reply, or a duplicate leading "lines" key shadowed by the real one."""
     return f"ZQX-RAW-{case}"
+
+
+# --- chunked_model (contract Doubles, Amendment 2026-12-05 (E1)) -------------------------------------------------------------------------------------------------
+
+CHUNK_CHARACTERS = 8_000
+
+
+def chunks_of(reply, size=CHUNK_CHARACTERS):
+    """`reply` split on character boundaries into consecutive chunks of at most `size` characters (an empty reply is one empty chunk)."""
+    return [reply[start:start + size] for start in range(0, len(reply), size)] or [""]
+
+
+def start_chunked_model():
+    """(state, stop) for a loopback stub that serves each reply as several SSE content-delta events, `stop` on the last only, then `[DONE]`.
+
+    `tests/model_server.py` sends a reply as one SSE line and the client refuses any line over 65,536 bytes, so a reply over about 64 KiB (R-HUGE, R-EDGE) cannot pass
+    it. This double is used ONLY for R-HUGE, R-EDGE and CH-3's R-MAIN neutrality premise. Otherwise it answers as `local_model` does: the same `models` and
+    `model_meta` (so the same model identity), every request body in `state["requests"]`, a `config` on its own loopback port, replies from `state["raw_outputs"]`
+    in call order (else `json.dumps(state["output"])`), `finish_reason` from `state["finish_reason"]` on the last chunk."""
+    state = {"requests": [], "finish_reason": "stop", "status": 200,
+             "models": ["synthetic-vision", "synthetic-reasoning", "test-reasoning", "reasoner"],
+             "model_meta": {"size": 4_000_000_000, "n_params": 9_000_000_000},
+             "output": {"lines": [], "tables": []}}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def setup(self):
+            self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            super().setup()
+
+        def respond(self, status, body, content_type):
+            head = f"HTTP/1.0 {status} {HTTPStatus(status).phrase}\r\nContent-Type: {content_type}\r\nContent-Length: {len(body)}\r\n\r\n"
+            try:
+                self.wfile.write(head.encode("latin-1") + body)  # one write, as model_server does (docs/development.md "Windows loopback resets")
+            except OSError:
+                pass
+
+        def do_GET(self):
+            if self.path != "/v1/models":
+                self.respond(404, b"", "application/json")
+                return
+            self.respond(200, json.dumps({"object": "list", "data": [
+                {"id": model, "object": "model", "owned_by": "synthetic", "created": 0, "meta": state["model_meta"]}
+                for model in state["models"]]}).encode(), "application/json")
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            state["requests"].append(body)
+            state["path"] = self.path
+            state["headers"] = dict(self.headers)
+            raw = state["raw_outputs"].pop(0) if state.get("raw_outputs") else json.dumps(state["output"])
+            pieces = chunks_of(raw)
+            events = [{"choices": [{"finish_reason": state["finish_reason"] if number == len(pieces) else None, "delta": {"content": piece}}]}
+                      for number, piece in enumerate(pieces, 1)]
+            stream = "".join("data: " + json.dumps(event) + "\n\n" for event in events) + "data: [DONE]\n\n"
+            self.respond(state["status"], stream.encode(), "text/event-stream")
+
+    residency._unsupported.clear()
+    residency.configure(True)
+    server = ModelServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    state["config"] = VisionConfig(base_url=f"http://127.0.0.1:{server.server_port}/v1", model="synthetic-vision")
+
+    def stop():
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    return state, stop
+
+
+@contextlib.contextmanager
+def chunked_model():
+    """The `chunked_model` double for a `with` block (a pytest fixture in a test file can wrap it); its server is stopped on exit."""
+    state, stop = start_chunked_model()
+    try:
+        yield state
+    finally:
+        stop()
 
 
 # --- Stripped fields (spec "Nondeterministic outputs"; plan P11) -----------------------------------------------------------------------------------------------
