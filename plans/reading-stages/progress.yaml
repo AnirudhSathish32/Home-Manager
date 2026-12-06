@@ -115,7 +115,27 @@ slices:
       - "pay_tables imports pages_of via table_engine to keep an existing imports-pin assertion unchanged"
       - "tests/reading_stages_baseline.py page_view still calls PageView(page.layout): the once-run script is stale after SL-04"
   SL-05:
-    status: todo
+    status: done
+    start_head: 0537693
+    end_head: 219a885
+    commits: [4a86098, 219a885]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3Afb8738f2-4949-4c80-b50f-ad196ebd6178%3Adelegate-task%3Areading-stages-implement-SL-05-r1
+    handoff: plans/reading-stages/handoffs/slice-SL-05.md
+    verification:
+      - "pytest tests/test_shared_page.py tests/test_reading_stages_shadow.py tests/test_reading_stages_static.py -q -> 114 passed (orchestrator rerun)"
+      - "pytest tests/test_reading_stages_unchanged.py -k photo -q -> 3 passed (orchestrator rerun)"
+      - "eight-file vision/eval regression list from the SL-05 row -> 173 passed (orchestrator rerun)"
+      - "worker: all 62 CH-2 image cases, 3 format captures, 3 rescue cases equal ch2.json; parsers.json 12/12 rows equal"
+      - "SC-14.4 reference data unchanged; existing-test edits still only the H1/H2 files; no VERSION constant changed in models/vision.py; plan hash unchanged"
+    sc_11: "rows found: SP-1 spans page eligible; shadow_engine_rows -> 0 table_engine rows, 6 item_tables rows (one is 'Amount: $52.76' read as an item); engines not tuned"
+    notes_for_review:
+      - "parsers take an optional table_start for region numbering"
+      - "spans pieces assigned to rows by smallest containing cell box (vision_layout.py unchanged)"
+      - "spans page with most pieces unpositioned -> untrusted_positions"
+      - "FormatError is a ValueError with fixed text, raised from None"
+      - "SL-06: format_parser stage record should read FORMAT_PARSERS['v7-lines'].NAME/.VERSION; P13 docs must cover parsers and shadow engine"
   SL-06:
     status: todo
   SL-07:
