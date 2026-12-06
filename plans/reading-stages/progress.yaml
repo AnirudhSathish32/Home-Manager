@@ -137,7 +137,23 @@ slices:
       - "FormatError is a ValueError with fixed text, raised from None"
       - "SL-06: format_parser stage record should read FORMAT_PARSERS['v7-lines'].NAME/.VERSION; P13 docs must cover parsers and shadow engine"
   SL-06:
-    status: todo
+    status: done
+    start_head: d71deb8
+    end_head: 2cb22c7
+    commits: [b4c18da, 2cb22c7]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: node:delegated-task:command%3Amcp%3Afb8738f2-4949-4c80-b50f-ad196ebd6178%3Adelegate-task%3Areading-stages-implement-SL-06-r1  # hit a rate limit once; T3 resumed it automatically
+    handoff: plans/reading-stages/handoffs/slice-SL-06.md
+    verification:
+      - "pytest tests/test_reading_stages.py tests/test_reading_stages_storage.py -q -> 41 passed (orchestrator rerun)"
+      - "pytest tests/test_reading_stages_unchanged.py -k 'api or ck_api or photo or pdf' -q -> 35 passed, 6 deselected (orchestrator rerun)"
+      - "eight-file regression list from the SL-06 row -> 105 passed, 1 skipped (capture writer) (orchestrator rerun)"
+      - "SC-14.4 reference data unchanged; no new existing-test edits beyond H1/H2; new log lines carry run id + exception type only; no app/ or library/ change; plan hash unchanged"
+    notes_for_review:
+      - "SC-04-V2 cancels when page 2's child starts instead of holding with response_gate (same end state)"
+      - "C-GONE helper skips result.json: today's code leaves result.json (with line text) in a run that fails or is cancelled after writing it"
+      - "autouse fixture in test_reading_stages_unchanged.py makes CH-2 folder listings ignore raw-reply/stage-record files; those are checked by name in test_reading_stages.py"
   SL-07:
     status: todo
   SL-08:
