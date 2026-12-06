@@ -16,6 +16,7 @@ import copy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 import json
+import pathlib
 import re
 import socket
 import threading
@@ -24,6 +25,7 @@ from PIL import Image, ImageDraw
 
 from dining_receipt_fixtures import BREAKFAST_INDENTS, BREAKFAST_TEXTS, breakfast_stub
 from evals import receipt_layouts
+from home_manager.documents import page_converters
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.models import residency
 from home_manager.models.vision import VisionConfig
@@ -482,6 +484,7 @@ def bind_hash(saved, blob_hash):
 def install(store, document, saved, status="succeeded"):
     """Write one saved reading straight into a library, in the shape the old code wrote: a `parse_runs` row (and no run folder content): returns its run id."""
     import uuid
+
     from home_manager.library.storage import now
     run_id = uuid.uuid4().hex
     options = {"clockwise_rotation": 0, "vision": {}}
@@ -498,3 +501,122 @@ def check_inputs():
     """The committed inputs are the committed bytes (the contract's premise before anything is captured)."""
     from reading_format_fixtures import sha256_of
     assert {name: sha256_of(path) for name, path in INPUT_FILES.items()} == INPUT_HASHES
+
+
+# --- Version pins (FR-20, SC-18): golden shared pages, one per (producer, saved version or shape) ----------------------------------------------------------------------
+#
+# Each golden names the producer and the version string of the producer that made it. `check_pins()` makes every pin again with the real producers and fails, naming the
+# (producer, saved version) pair, when a golden's version is not the producer's current one or when the output differs. An output may change only with a new version string
+# and a golden written again by `write_pins()`; that is a deliberate act (tests/test_shared_page.py "pins").
+
+PINS = pathlib.Path(__file__).resolve().parent / "reading_stages_data" / "pins"
+PIN_GENERATORS = ("statement", "bill", "paystub", "receipt", "investment")
+PIN_PDF_VERSIONS = ("pdf-pages-v3-layout", "pdf-pages-v4-indent")
+PIN_IMAGE_VERSIONS = ("receipt-vision-v4", "receipt-vision-v5-text", "receipt-vision-v6-tables", "receipt-vision-v7-indent",
+                      "receipt-images-v1", "receipt-images-v2-tables", "receipt-images-v3-indent", "receipt-ocr-v1")
+PIN_PRODUCERS = {"pdf-converter": lambda: page_converters.PDF_CONVERTER_VERSION, "saved-image-converter": lambda: page_converters.SAVED_IMAGE_CONVERTER_VERSION}
+_PIN_SOURCES = {}
+
+
+def read_pdf_pages(pages):
+    """`make_pdf` pages (a generator case's, or a string for a text page) read by the real PDF reader with no model, in a temporary folder with no library: the loaded `PDFResult`."""
+    import tempfile
+
+    from home_manager.documents.pdf_reader import complete_pdf, read_result, worker
+    from home_manager.library.storage import digest_file
+    with tempfile.TemporaryDirectory(prefix="hm-pins-") as temporary:
+        folder = pathlib.Path(temporary)
+        make_pdf(folder / "fixture.pdf", pages)
+        worker(str(folder / "fixture.pdf"), folder)
+        complete_pdf(folder, config=None, digest=digest_file(folder / "fixture.pdf"))
+        return read_result(json.loads((folder / "result.json").read_text(encoding="utf-8")))
+
+
+def generator_reading(kind, index=0):
+    """One generator case read by `read_pdf_pages`."""
+    import importlib
+    generator = importlib.import_module({"statement": "table_engine_generator"}.get(kind, f"{kind}_engine_generator"))
+    return read_pdf_pages(generator.layout(index).pages)
+
+
+def pin_sources():
+    """The readings the pins are made from: {name: loaded `PDFResult` or `ReceiptResult`}. The text PDFs are the generators' case 0; every other reading is one of the
+    thirteen saved readings of SC-09 (`saved_readings`) with its blob hash bound, loaded as every later load sees it (`read_result`)."""
+    if not _PIN_SOURCES:
+        from home_manager.documents.pdf_reader import read_result
+        tp1 = generator_reading("statement")
+        _PIN_SOURCES.update({f"generator-{kind}": generator_reading(kind) for kind in PIN_GENERATORS})
+        vision_text = _text_page(2, ["Scanned page", "Coffee 14.50"])
+        vision_text.update(method="vision_model")
+        mixed = {"parser_version": "pdf-pages-v4-indent", "input_hash": "1" * 64, "page_hashes": [], "transcription_method": "pdf_pages",
+                 "pages": [_text_page(1, ["Statement", "Total 3.00"]), vision_text], "issues": []}
+        for name, saved in saved_readings(lambda source: {"tp1": tp1.model_dump(mode="json"), "mx1": mixed}[source]).items():
+            bind_hash(saved, "0" * 64)
+            _PIN_SOURCES[name] = read_result(copy.deepcopy(saved["result"]))
+    return _PIN_SOURCES
+
+
+def with_version(result, version):
+    """The same reading as saved under another PDF version string (the layout is the same shape in v3 and v4)."""
+    return result.model_copy(update={"parser_version": version})
+
+
+def saved_image_pages(reading):
+    """The shared pages the saved-image converter gives a reading: an image reading as a whole, or a PDF reading's image pages (every page of a group)."""
+    if hasattr(reading, "pages"):
+        return [page_converters.convert_saved_image_page(page, reading.parser_version) for page in reading.pages if page.method == "vision_model"]
+    return page_converters.convert_saved_image(reading)
+
+
+def pin_cases():
+    """[(producer, saved version or shape, make)] where `make()` is the list of shared pages the producer gives the reading."""
+    cases = []
+    for version in PIN_PDF_VERSIONS:
+        for kind in PIN_GENERATORS:
+            cases.append(("pdf-converter", f"{version}.{kind}",
+                          lambda kind=kind, version=version: [page_converters.convert_layout(page, version) for page in pin_sources()[f"generator-{kind}"].pages]))
+    for version in ("pdf-pages-v1", "pdf-pages-v2-tables"):
+        cases.append(("pdf-converter", version, lambda version=version: [page_converters.convert_layout(page, version) for page in pin_sources()[version].pages]))
+    for version in PIN_IMAGE_VERSIONS:
+        cases.append(("saved-image-converter", version, lambda version=version: saved_image_pages(pin_sources()[version])))
+    cases.append(("saved-image-converter", "pdf-pages-v4-indent.vision-page", lambda: saved_image_pages(pin_sources()["pdf-v4-vision-page"])))
+    return cases
+
+
+def pin_golden(producer, saved, make):
+    pages = make()
+    assert pages, f"{producer} x {saved}: the pin has no page"
+    return {"producer": producer, "version": PIN_PRODUCERS[producer](), "saved": saved, "pages": json.loads(json.dumps([page.model_dump(mode="json") for page in pages]))}
+
+
+def pin_path(directory, producer, saved):
+    return pathlib.Path(directory) / producer / f"{saved}.json"
+
+
+def write_pins(directory=PINS):
+    """Write every golden again from today's producers: run only when an output deliberately changed (with its new version string)."""
+    for producer, saved, make in pin_cases():
+        path = pin_path(directory, producer, saved)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(pin_golden(producer, saved, make), sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8", newline="")
+
+
+def check_pins(directory=PINS):
+    """Make every pin again with the real producers; AssertionError naming each failing (producer, saved version) pair: no golden, a golden naming another version
+    than the producer's current one, or a different output under the same version string."""
+    failures = []
+    for producer, saved, make in pin_cases():
+        path = pin_path(directory, producer, saved)
+        if not path.is_file():
+            failures.append(f"{producer} x {saved}: no golden file")
+            continue
+        try:
+            golden, made = json.loads(path.read_text(encoding="utf-8")), pin_golden(producer, saved, make)
+        except Exception as error:  # noqa: BLE001 - a producer that raises on a pinned reading is a failed pin, named
+            failures.append(f"{producer} x {saved}: {type(error).__name__} while making or reading the pin")
+            continue
+        if golden.get("producer") != producer or golden.get("version") != made["version"]:
+            failures.append(f"{producer} x {saved}: the golden names {golden.get('version')}, the producer is {made['version']}")
+        elif golden != made:
+            failures.append(f"{producer} x {saved}: the output changed and the version string ({made['version']}) did not")
+    assert not failures, "version pins failed:\n" + "\n".join(failures)

@@ -33,6 +33,7 @@ PATTERNS = {
     "table_grid": re.compile(r"\btable_grid\b"),
     "PDFTable": re.compile(r"\bPDFTable\b"),
     "PDFCell": re.compile(r"\bPDFCell\b"),
+    "printed_grids(": re.compile(r"\bprinted_grids\("),  # the one helper that reaches a `pdf_text` grid of a shared page (specs/reading-stages, plan H2)
 }
 
 MODULE = "<module>"
@@ -176,6 +177,9 @@ ALLOWED = {
     # The reader: the layout model and `reconstruct`, which find the printed tables. (Plan P7 also lists `documents/pdf_reader.py` whole file: it holds no
     # reading pattern at START_HEAD or now, so it has no entry; the stale-entry check below would fail on it. Reported to the orchestrator, not dropped silently.)
     (D + "pdf_layout.py", WHOLE_FILE): READER,
+    # The shared page's converter and type build, filter and name the grid (specs/reading-stages, plan H2): `printed_grids` is the only way out.
+    (D + "page_converters.py", WHOLE_FILE): READER,
+    (D + "shared_page.py", WHOLE_FILE): READER,
     # The evidence lines a model reads and cites keep today's ids and text (FR-203).
     (D + "layout_context.py", "native_page"): LINES,
     (D + "layout_context.py", "project_page"): LINES,
