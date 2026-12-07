@@ -1,8 +1,9 @@
-"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-28). Tests: `marker`, `intake`, `boundary`."""
+"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-23, SC-28). Tests: `marker`, `intake`, `boundary`, `sc28`, `sc23`."""
 
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -10,8 +11,10 @@ import zipfile
 import pytest
 
 from evals import intake, synthetic
+from evals import run as eval_run
 from evals.corpus import Corpus
 from evals.stages import paths
+from model_server import vision_answer
 import stage_replay_fixtures as fx
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -302,3 +305,152 @@ def test_boundary_writer_refuses_a_stages_symlink_that_leaves_the_run_folder(tmp
     assert (result.status, result.reason) == ("missing", "write_failed")
     assert list(outside.iterdir()) == []
     assert paths.ArtifactWriter(run_folder).write("stages/v-other/x.txt", b"fine").status == "ran"  # another folder in the same run is unaffected
+
+
+# --- SC-28, capture half: nothing is written outside the run folder (FR-36) --------------------------------------------------------------------------------------
+
+PLACEMENT = "inside the repository checkout"
+
+
+def silent(_):
+    return None
+
+
+def sub_of(syn, path):
+    """FX-SUB as a marked corpus of its own at `path` (outside any fake checkout unless `path` says otherwise)."""
+    return fx.make_sub(syn.root, path)
+
+
+def vision_stubs(server, corpus):
+    server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+
+
+def refused_run(corpus, server, repo, *watched, **options):
+    """C-REFUSE: the capture run raises the placement ValueError, with no marker or path in its message and no file written under `watched` or the checkout."""
+    before = [fx.tree(path) for path in (repo, *watched)]
+    with pytest.raises(ValueError, match=PLACEMENT) as refused:
+        eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, repo_root=repo, **options)
+    assert str(repo) not in str(refused.value) and str(corpus.root) not in str(refused.value) and not fx.markers_in(str(refused.value))
+    assert [fx.tree(path) for path in (repo, *watched)] == before
+
+
+def test_sc28_1_capture_refuses_a_corpus_reached_through_a_link_inside_the_checkout(syn, repo, tmp_path, local_model):
+    corpus = sub_of(syn, tmp_path / "outside-corpus")
+    link(repo / "link-corpus", corpus.root)
+    vision_stubs(local_model, corpus)
+    refused_run(Corpus(repo / "link-corpus"), local_model, repo, corpus.root)
+    assert not (corpus.root / "results").exists()
+
+
+def test_sc28_2_capture_writes_nothing_through_a_stage_folder_linked_out_of_the_run_folder(syn, repo, tmp_path, local_model, monkeypatch):
+    corpus = sub_of(syn, tmp_path / "corpus")
+    case_id = corpus.cases(("admitted",), "all")[0].id  # the scan receipt: one photo case, with a stubbed vision reply
+    only = [case_id]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    local_model["by_schema"] = {"document_transcription": [fx.vision_reply(case_id), fx.vision_reply(case_id)]}
+    config = fx.config_for(local_model)
+    plain = eval_run.run(fx.make_nomark(corpus.root, tmp_path / "plain"), config, split="all", case_ids=only, network_guard=False, echo=silent)
+
+    def plant():  # called once the run folder exists, before the first case: the case's stage folder becomes a link to `outside`
+        [folder] = (corpus.root / "results").iterdir()
+        (folder / "stages" / paths.enc("synthetic")).mkdir(parents=True)
+        link(folder / "stages" / paths.enc("synthetic") / case_id, outside)
+        return "planted"
+
+    monkeypatch.setattr(eval_run, "git_revision", plant)
+    said = []
+    folder = eval_run.run(corpus, config, split="all", case_ids=only, network_guard=False, echo=said.append, repo_root=repo)
+    assert list(outside.iterdir()) == []  # nothing was written through the link
+    assert said[-1] == "Stages captured: 1 variant/case/repeat folders, 7 missing (index_write_failed: 7)."  # no index could be written: counted, not hidden
+    assert fx.strip_lines((folder / "results.jsonl").read_text()) == fx.strip_lines((plain / "results.jsonl").read_text())  # the grade is as without capture
+    assert (folder / "stages" / paths.enc("synthetic") / case_id).is_symlink()
+
+
+def test_sc28_4_capture_into_a_marked_corpus_under_runtime_succeeds_and_stays_in_its_run_folder(syn, repo, tmp_path, local_model):
+    corpus = Corpus(shutil.copytree(syn.root, repo / ".runtime" / "synthetic-corpus", symlinks=True))
+    ids = fx.sub_ids(corpus)
+    vision_stubs(local_model, fx.make_sub(syn.root, tmp_path / "scratch"))
+    before = dict(fx.tree(repo))
+    folder = eval_run.run(corpus, fx.config_for(local_model), split="all", case_ids=ids, network_guard=False, echo=silent, repo_root=repo)
+    after = dict(fx.tree(repo))
+    prefix = f".runtime/synthetic-corpus/results/{folder.name}/"
+    assert {path for path in after if path not in before} and all(path.startswith(prefix) for path in after if path not in before)
+    assert all(after[path] == digest for path, digest in before.items())  # nothing existing changed
+    assert (folder / "stages").is_dir() and len(list((folder / "stages" / "v-synthetic").iterdir())) == len(ids)
+
+
+def test_sc28_5_capture_refuses_a_marked_corpus_outside_runtime(syn, repo, tmp_path, local_model):
+    corpus = Corpus(shutil.copytree(sub_of(syn, tmp_path / "scratch").root, repo / "tests" / "synthetic-corpus", symlinks=True))
+    vision_stubs(local_model, corpus)
+    refused_run(corpus, local_model, repo)
+
+
+@pytest.mark.parametrize("where", ["tests/donated-corpus", ".runtime/donated-corpus"])
+def test_sc28_6_capture_refuses_a_donated_corpus_anywhere_in_the_checkout(donated, repo, local_model, where):
+    corpus = Corpus(shutil.copytree(donated.root, repo / where, symlinks=True))
+    local_model["outputs"] = fx.donated_outputs()
+    refused_run(corpus, local_model, repo, capture_stages=True)
+    assert not (corpus.root / "results").exists()
+
+
+def test_sc28_7_capture_refuses_a_results_folder_linked_into_the_checkout(syn, repo, tmp_path, local_model):
+    corpus = Corpus(shutil.copytree(sub_of(syn, tmp_path / "scratch").root, repo / ".runtime" / "synthetic-corpus", symlinks=True))
+    (repo / "tests" / "out").mkdir()
+    link(corpus.root / "results", repo / "tests" / "out")
+    vision_stubs(local_model, corpus)
+    refused_run(corpus, local_model, repo)
+    assert list((repo / "tests" / "out").iterdir()) == []
+
+
+def test_sc28_8_runtime_ignored():
+    """The documented location of a synthetic corpus is git-ignored, so step 4's artifacts can never be committed. It reads .gitignore only."""
+    try:
+        found = subprocess.run(["git", "check-ignore", "-q", ".runtime/synthetic-corpus"], cwd=ROOT, capture_output=True, timeout=60)
+    except OSError:
+        pytest.skip("git is not available")
+    if found.returncode == 128:
+        pytest.skip("not a git work tree")
+    assert found.returncode == 0
+
+
+# --- SC-23.1: what a capture run prints on a donated corpus is counts only (FR-31) --------------------------------------------------------------------------------
+
+def test_sc23_1_capture_output_on_a_donated_corpus_is_counts_only(tmp_path, local_model, capsys, monkeypatch):
+    corpus = fx.make_donated(tmp_path / fx.MARK_DIRECTORY, tmp_path / "work", local_model)
+    marked, markers = fx.seed_marked("donor-a", ["PRIVATE LINE ONE 1.00", "PRIVATE LINE TWO 2.00"])
+    config = tmp_path / "models.toml"
+    config.write_text(f'[server]\nbase_url = "{local_model["config"].base_url}"\n\n[[candidate]]\nname = "synthetic"\nvision = "synthetic-vision"\n'
+                      'reasoning = "synthetic-reasoning"\n', encoding="utf-8")
+    monkeypatch.setattr(eval_run, "install_network_guard", lambda: None)
+    local_model["outputs"] = [vision_answer(marked), *fx.donated_outputs()[1:]]
+    said = []
+    folder = eval_run.run(corpus, fx.config_for(local_model), network_guard=False, echo=said.append, capture_stages=True)
+    case_ids = [case.id for case in corpus.cases(("admitted",), "all")]
+    stages = [path for path in (folder / "stages").rglob("*") if path.is_file()]
+    assert any(markers[0].encode() in path.read_bytes() for path in stages)  # the control: the marker is in the saved reader artifact
+    local_model["outputs"] = [vision_answer(marked), *fx.donated_outputs()[1:]]
+    assert eval_run.main(["--corpus", str(corpus.root), "--config", str(config), "--capture-stages"]) == 0
+    heard = capsys.readouterr()
+    for text in ("\n".join(said), heard.out, heard.err):
+        assert not fx.markers_in(text) and "PRIVATE" not in text and fx.MARK_DIRECTORY not in text and str(tmp_path) not in text
+        assert not any(case_id in text for case_id in case_ids) and not fx.CASE_ID.search(text)
+    assert said[-1].startswith("Stages captured:") and re.fullmatch(r"\[\d+/\d+\] \w+", said[0])
+    assert "Stages captured: 1 variant/case/repeat folders" in heard.out and heard.out.splitlines()[-1].startswith("Done. Run ")
+
+
+def test_sc23_1_capture_output_hides_an_exception_message_from_a_patched_stage(tmp_path, local_model, monkeypatch):
+    corpus = fx.make_donated(tmp_path / fx.MARK_DIRECTORY, tmp_path / "work", local_model)
+    local_model["outputs"] = fx.donated_outputs()
+
+    def broken(*_):
+        raise RuntimeError("PRIVATE-case-patched-1 in " + str(tmp_path))
+
+    monkeypatch.setattr(eval_run, "table_readers", broken)
+    said = []
+    folder = eval_run.run(corpus, fx.config_for(local_model), network_guard=False, echo=said.append, capture_stages=True)
+    assert "\n".join(said).startswith("[1/") and not fx.markers_in("\n".join(said)) and str(tmp_path) not in "\n".join(said)
+    [line] = [json.loads(text) for text in (folder / "results.jsonl").read_text().splitlines()]
+    assert line["status"] == "error" and line["details"] == {"error": "RuntimeError"}
+    [index] = list((folder / "stages").rglob("stages.json"))
+    assert not fx.markers_in(index.read_bytes())

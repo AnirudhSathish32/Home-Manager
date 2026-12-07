@@ -57,6 +57,8 @@ from .graders import (
     table_reader,
 )
 from .guard import GuardError, check_server, install_network_guard
+from .stages.capture import CaseCapture
+from .stages.paths import check_placement, check_variants
 
 RUN_FORMAT = "home-manager-eval-run/1"
 LABEL = re.compile(r"[A-Za-z0-9._:/@+-]{1,80}")
@@ -155,6 +157,11 @@ def candidate_sampling(candidate, sampling):
     return {**(sampling or {}), **({"schema_enforced": False} if candidate.get("schema_enforced") is False else {})}
 
 
+def candidate_sampling_of(candidate, config):
+    """What every request of the candidate's variant sends: the stage index's `sampling`."""
+    return effective_sampling(candidate_sampling(candidate, config.get("sampling")))
+
+
 def effective_sampling(sampling):
     """What every request of the run sends, for run.json and the summary."""
     return {"temperature": sampling.get("temperature", DEFAULT_TEMPERATURE), "seed": sampling.get("seed"),
@@ -196,16 +203,16 @@ def budget_retried(attempts):
     return any((attempt.get("params") or {}).get("max_tokens") == 16384 for attempt in attempts)
 
 
-def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None):
+def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None):
     """One case through capture, reading and extraction in a throwaway library, with every model attempt recorded.
 
     Returns (status, record, details, outputs). details counts each stage's attempts and correction turns, names the
     failure kind of a stage that failed, and says whether the model's first answers were all valid. outputs holds every
-    answer's text, for --keep-outputs only.
+    answer's text, for --keep-outputs only. `capture` (a stages.capture.CaseCapture) copies each stage out of the library before it is deleted.
     """
     attempts = []
     with recording(attempts.append), format_context(candidate):
-        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts)
+        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture)
     stages = {stage: [attempt for attempt in attempts if attempt["task"] == stage] for stage in ("transcription", "extraction")}
     details["attempts"] = {stage: attempt_counts(items) for stage, items in stages.items() if items}
     details["budget_retry"] = budget_retried(stages["transcription"])
@@ -539,8 +546,8 @@ def grade_case(case, answers, record, details):
     return grades
 
 
-def pipeline(case, candidate, base_url, timeout, sampling, attempts):
-    """Capture, reading and extraction for one case. Returns (status, record, details)."""
+def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=None):
+    """Capture, reading and extraction for one case. Returns (status, record, details). `capture` is handed the library before it is closed."""
     def failed(status, stage, run, details):
         error = run.get("error") or ""
         kind = failure_kind(error, [attempt for attempt in attempts if attempt["task"] == stage])
@@ -618,6 +625,8 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts):
                 return "no_record", None, details
             return "ok", [result["normalized"]] if listed else result["normalized"], details
         finally:
+            if capture is not None:
+                capture.from_library(manager, attempts)  # Never raises; the library still exists here.
             manager.close()
 
 
@@ -641,12 +650,18 @@ def load_models(candidate, base_url):
 
 
 def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=True, probe=True, echo=print, dry_run=False, keep_outputs=False,
-        compare_schema=False, formats=None):
-    """Run every candidate over the chosen cases, once per reading format when formats are named. Returns the run folder, or None for a dry run."""
+        compare_schema=False, formats=None, capture_stages=False, repo_root=None):
+    """Run every candidate over the chosen cases, once per reading format when formats are named. Returns the run folder, or None for a dry run.
+
+    The stages of every case are saved under the run folder (docs/evals.md "Stage capture and replay") when the corpus is the synthetic one (always) or `capture_stages`
+    is set. `repo_root` is the checkout the placement rule judges (default: this one); tests pass a folder of their own."""
     formats = check_formats(formats)  # Before the guard and any model call.
     config = {**config, "candidates": format_variants(config["candidates"], formats)}
     if compare_schema:
         config = {**config, "candidates": schema_variants(config["candidates"])}
+    capture = corpus.synthetic or capture_stages  # A synthetic corpus always captures (FR-03); a donated one only when asked.
+    if capture:
+        check_variants([candidate["name"] for candidate in config["candidates"]])  # Before any write.
     if network_guard:
         install_network_guard()
     if not 1 <= repeat <= 10:
@@ -690,11 +705,15 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     # Microseconds, so runs started in the same second still sort in order for the regression diff.
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + secrets.token_hex(3)
     folder = corpus.root / "results" / run_id
+    if capture:
+        check_placement(corpus, folder, repo_root)  # FR-36: refused before `results/` or the run folder is made.
     folder.mkdir(parents=True)
     manifest = {"format": RUN_FORMAT, "run_id": run_id, "started_at": utc(), "finished_at": None, "split": split, "repeat": repeat,
                 "cases": len(cases), "git": git_revision(), "extraction_version": EXTRACTION_VERSION, "vision_version": VISION_VERSION,
                 "base_url": base_url, "sampling": effective_sampling(config.get("sampling", {})), "formats": formats,
                 "decision": config.get("decision") or decision_rules(None), "candidates": []}
+    if capture:
+        manifest["capture"] = {"stages": True, "mode": "capture"}
     for candidate in config["candidates"]:
         manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate),
                                        "identity": {"vision": identity(base_url, candidate["vision"]),
@@ -703,24 +722,37 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     total = len(cases) * len(config["candidates"]) * repeat
     done = 0
     outputs_file = open(folder / "outputs.jsonl", "a", encoding="utf-8") if keep_outputs else None
+    measures_file = open(folder / "stage-measures.jsonl", "a", encoding="utf-8") if capture else None
+    captured, missing_stages = 0, {}
+    private = capture and not corpus.synthetic  # A donated corpus: the terminal gets counts only (FR-31).
     try:
         with open(folder / "results.jsonl", "a", encoding="utf-8") as results:
-            for candidate in config["candidates"]:
+            for candidate, described in zip(config["candidates"], manifest["candidates"]):
                 load_error = load_models(candidate, base_url)
                 for index in range(repeat):
                     for case in cases:
                         done += 1
                         outputs = []
+                        stages = CaseCapture(folder, candidate["name"], case, index, identity=described["identity"], reading_format=candidate_format(candidate),
+                                             sampling=candidate_sampling_of(candidate, config)) if capture else None
                         if load_error:
                             status, record, details = "load_fail", None, {"failure": "load_fail", "error": load_error}
                         else:
                             try:
                                 status, record, details, outputs = run_case(case, candidate, base_url, config.get("timeout_seconds", CASE_TIMEOUT),
-                                                                            candidate_sampling(candidate, config.get("sampling")))
+                                                                            candidate_sampling(candidate, config.get("sampling")), stages)
                             except GuardError:
                                 raise
                             except Exception as exc:  # One broken case never stops the run; its category is reported.
                                 status, record, details = "error", None, {"error": type(exc).__name__}
+                        if stages is not None:
+                            captured += 1
+                            for _stage, (state, reason) in stages.finish(status, record).items():
+                                if state == "missing":
+                                    missing_stages[reason] = missing_stages.get(reason, 0) + 1
+                            measures_file.write(json.dumps({"run_id": run_id, "candidate": candidate["name"], "run_index": index, "case_id": case.id,
+                                                            "measures": {}}) + "\n")
+                            measures_file.flush()
                         answers = case.answers()
                         grades = grade_case(case, answers, record, details) if status in ("ok", "split") else None
                         line = {"run_id": run_id, "candidate": candidate["name"], "reading_format": candidate_format(candidate),
@@ -736,14 +768,20 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                             outputs_file.write(json.dumps({"run_id": run_id, "candidate": candidate["name"], "run_index": index, "case_id": case.id,
                                                            "attempts": outputs}, ensure_ascii=False) + "\n")
                             outputs_file.flush()
-                        echo(f"[{done}/{total}] {candidate['name']} {case.id} {status}")
+                        echo(f"[{done}/{total}] {status}" if private else f"[{done}/{total}] {candidate['name']} {case.id} {status}")
     finally:
         if outputs_file:
             outputs_file.close()
+        if measures_file:
+            measures_file.close()
     manifest["finished_at"] = utc()
     write_json(folder / "run.json", manifest)
     from .report import rebuild
     rebuild(corpus, folder)
+    if capture:  # After every existing line, counts only (FR-31).
+        lost = sum(missing_stages.values())
+        echo(f"Stages captured: {captured} variant/case/repeat folders, {lost} missing"
+             + (f" ({', '.join(f'{reason}: {count}' for reason, count in sorted(missing_stages.items()))})" if lost else "") + ".")
     return folder
 
 
@@ -757,17 +795,23 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="Check the server, models and cases, print what would run, and stop.")
     parser.add_argument("--keep-outputs", action="store_true", help="Also write outputs.jsonl: every model answer as text. Private.")
     parser.add_argument("--compare-schema", action="store_true", help="Also run each candidate with the JSON schema only in the prompt.")
+    parser.add_argument("--capture-stages", action="store_true", help="Save every stage of every case under the run folder (private: it holds the documents' text). "
+                        "A synthetic corpus always does.")
     parser.add_argument("--formats", help="Comma-separated reading formats: each candidate runs once per format, as <candidate>@<format>. "
                         "Known: " + ", ".join(READING_FORMATS) + ". Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
         folder = run(Corpus(args.corpus), load_config(args.config), args.split, args.repeat, args.cases, dry_run=args.dry_run,
-                     keep_outputs=args.keep_outputs, compare_schema=args.compare_schema,
+                     keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages,
                      formats=args.formats.split(",") if args.formats is not None else None)
     except (ValueError, OSError, GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if folder is None:
+        return 0
+    corpus = Corpus(args.corpus)
+    if args.capture_stages and not corpus.synthetic:  # Counts, stage names, reasons and run ids only on a donated corpus (FR-31).
+        print(f"Done. Run {folder.name}; report and summary are in the corpus's results folder.")
         return 0
     print(f"Done. Report: {folder / 'report.md'}\nShareable summary (counts only): {folder / 'summary.json'}")
     return 0

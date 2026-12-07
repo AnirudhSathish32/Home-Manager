@@ -1,14 +1,24 @@
-"""specs/stage-replay-evals capture checks on synthetic data only. This slice: `encoding`, `writer`, `index` and `request_body` (the storage layer under capture)."""
+"""specs/stage-replay-evals capture checks on synthetic data only. Tests: `encoding`, `writer`, `index`, `request_body` (the storage layer under capture), `sc01`, `sc02`."""
 
 import json
 import os
+from pathlib import Path
+import re
+import shutil
 
 from pydantic import ValidationError
 import pytest
 
+from evals import run as eval_run
+from evals.corpus import Corpus
 from evals.stages import index as stage_index
 from evals.stages import paths
+from home_manager.documents.layout_context import HANDOFF_VERSION, context_tables, evidence_lines
+from home_manager.documents.pdf_reader import PDFPage, read_result
+from home_manager.documents.shared_page import SHARED_PAGE_VERSION, SharedPage
+from home_manager.documents.table_engine import ENGINES_VERSION
 from home_manager.models.model_client import recording
+from model_server import vision_answer
 import stage_replay_fixtures as fx
 from test_sampling import ask
 
@@ -389,3 +399,413 @@ def test_request_body_leaves_the_other_attempt_keys_as_they_were(local_model):
     assert set(attempts[0]) == {"work_id", "task", "owner_id", "prompt_version", "text", "follow_up", "finish_reason", "status", "error_category", "params",
                                 "metrics", "request_body"}
     assert attempts[0]["params"] == {"temperature": 0.1, "seed": None, "max_tokens": 64, "schema_enforced": True}
+
+
+# --- SC-01 / SC-02: a synthetic corpus captures every stage; a donated one only with the flag -------------------------------------------------------------------
+
+STUDIES = ("reader", "parser", "shared_page", "engine", "handoff", "reasoning", "final")
+TIMINGS = {"prompt_n": 321, "predicted_n": 12}
+RUN_ID = fx.RUN_ID
+
+
+def listing(folder):
+    return sorted(path.name for path in folder.iterdir())
+
+
+def case_folder(folder, variant, case_id, index=0):
+    return folder / "stages" / paths.enc(variant) / case_id / str(index)
+
+
+def index_of(folder, variant, case_id, index=0):
+    return stage_index.load(case_folder(folder, variant, case_id, index) / "stages.json")
+
+
+def results_of(folder):
+    return [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def manifest_of(folder):
+    return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
+
+def silent(_):
+    return None
+
+
+@pytest.fixture(scope="module")
+def syn(tmp_path_factory):
+    return fx.make_synthetic(tmp_path_factory.mktemp("syn") / "corpus")
+
+
+@pytest.fixture(scope="module")
+def cap(syn, tmp_path_factory):
+    """FX-CAP: a capture run over FX-SUB, `repeat=2`, the scan receipt read by a stubbed vision reply and every extraction left to the stub's default (which no
+    extraction accepts, so each PDF's extraction is two recorded attempts). Yields a record of what the run and the server saw."""
+    root = tmp_path_factory.mktemp("cap")
+    corpus = fx.make_sub(syn.root, root / "sub")
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus, repeat=2)}
+        server["timings"] = TIMINGS
+        said = []
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", repeat=2, network_guard=False, echo=said.append)
+        yield {"corpus": corpus, "folder": folder, "said": said, "server": server, "replies": list(fx.stub_outputs(corpus, repeat=2))}
+
+
+def test_sc01_1_a_synthetic_corpus_captures_without_a_flag(cap):
+    folder, manifest = cap["folder"], manifest_of(cap["folder"])
+    assert (folder / "stages").is_dir() and manifest["capture"] == {"stages": True, "mode": "capture"} and manifest["finished_at"]
+    assert {path.name for path in folder.iterdir()} == {"run.json", "results.jsonl", "report.md", "summary.json", "stages", "stage-measures.jsonl"}
+    assert cap["said"][-1].startswith("Stages captured: 10 variant/case/repeat folders, 0 missing")  # after every existing line
+    assert all(line.startswith("[") for line in cap["said"][:-1])
+
+
+def test_sc01_2_every_case_and_repeat_has_an_index_that_validates(cap):
+    folder, manifest = cap["folder"], manifest_of(cap["folder"])
+    cases = cap["corpus"].cases(("admitted",), "all")
+    assert listing(folder / "stages") == ["v-synthetic"]
+    assert listing(folder / "stages" / "v-synthetic") == sorted(case.id for case in cases)
+    for case in cases:
+        assert listing(folder / "stages" / "v-synthetic" / case.id) == ["0", "1"]
+        for run_index in (0, 1):
+            found = index_of(folder, "synthetic", case.id, run_index)
+            assert (found.variant, found.case_id, found.run_index, found.split, found.used_for_tuning) == ("synthetic", case.id, run_index, case.info.split, False)
+            assert found.mode == "capture" and list(found.stages) == list(STUDIES)
+            assert found.identity.model_dump(exclude_none=True) == manifest["candidates"][0]["identity"]
+            assert found.sampling.model_dump() == manifest["sampling"]
+            assert (found.source_kind, found.document_type) == (case.info.source_kind, case.info.document_type)
+            assert found.versions.handoff == HANDOFF_VERSION and found.versions.shared_page == str(SHARED_PAGE_VERSION) and found.versions.engine == ENGINES_VERSION
+            for unit in found.units:
+                assert (unit.preprocessing is not None and len(unit.transform) == 6) == (unit.path == "photo")
+            for stage in found.stages.values():
+                assert stage.status in ("ran", "not_run", "missing") and (stage.status == "ran") == (stage.reason is None)
+            assert not [stage for stage, entry in found.stages.items() if entry.status == "missing"]
+
+
+def test_sc01_3_the_reader_parser_and_shared_page_artifacts_of_each_unit(cap):
+    folder = cap["folder"]
+    scan = next(case for case in cap["corpus"].cases(("admitted",), "all") if case.info.source_kind == "scan")
+    for run_index in (0, 1):
+        where = case_folder(folder, "synthetic", scan.id, run_index)
+        found = index_of(folder, "synthetic", scan.id, run_index)
+        assert [(unit.page, unit.region, unit.path, unit.attempt) for unit in found.units] == [(1, None, "photo", "main")]
+        assert found.units[0].preprocessing.image_size == (1000, 744) and found.units[0].transform == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        assert (where / "reader" / "page-1-main.txt").read_bytes() == json.dumps(cap["replies"][run_index]).encode()  # the reply, exact bytes
+        parsed = json.loads((where / "parser" / "page-1.json").read_text())
+        assert [line[0] for line in parsed["lines"]] == [line["text"] for line in cap["replies"][run_index]["lines"]] and parsed["format"] == "v7-lines"
+        page = json.loads((where / "shared_page" / "page-1.json").read_text())
+        assert SharedPage.model_validate(page["app"]).version == SHARED_PAGE_VERSION and page["positioned"] is None
+    for case in cap["corpus"].cases(("admitted",), "all"):
+        if case.info.source_kind != "native_pdf":
+            continue
+        found = index_of(folder, "synthetic", case.id)
+        where = case_folder(folder, "synthetic", case.id)
+        assert {unit.path for unit in found.units} == {"pdf"} and len(found.units) == case.info.pages
+        for unit in found.units:
+            PDFPage.model_validate_json((where / "reader" / f"page-{unit.page}.json").read_bytes())
+            assert SharedPage.model_validate_json((where / "parser" / f"page-{unit.page}.json").read_bytes()).number == unit.page
+            shared = json.loads((where / "shared_page" / f"page-{unit.page}.json").read_text())
+            assert SharedPage.model_validate(shared["app"]).version == SHARED_PAGE_VERSION and shared["positioned"] is None
+        assert read_result(json.loads((where / "parser" / "reading.json").read_bytes())).parser_version  # the reading as the app saved it
+
+
+def test_sc01_4_the_engine_artifacts_or_the_reason_they_did_not_run(cap):
+    folder, ran = cap["folder"], 0
+    for case in cap["corpus"].cases(("admitted",), "all"):
+        found, where = index_of(folder, "synthetic", case.id), case_folder(folder, "synthetic", case.id)
+        for unit in found.stages["engine"].units:
+            if case.info.source_kind != "native_pdf":
+                assert (unit.status, unit.reason) == ("not_run", "no_positions")  # a v7-lines photo page has no boxes
+            elif unit.status == "ran":
+                ran += 1
+                artifact = json.loads((where / unit.file).read_text())
+                assert artifact["engine"] == ENGINES_VERSION and set(artifact["rows"]) == {"table_engine", "item_tables"}
+            else:
+                assert unit.status == "not_run" and unit.reason in ("untrusted_positions", "model_tables_preferred", "engine_unsupported", "no_positions")
+    assert ran >= 2
+
+
+def test_sc01_5_the_handoff_is_what_the_app_gives_the_reasoning_model(cap):
+    folder = cap["folder"]
+    for case in cap["corpus"].cases(("admitted",), "all"):
+        where = case_folder(folder, "synthetic", case.id, 1)
+        handoff = json.loads((where / "handoff" / "handoff.json").read_text())
+        reading = read_result(json.loads((where / "parser" / "reading.json").read_bytes()))
+        assert handoff["version"] == HANDOFF_VERSION
+        assert [(line["id"], line["text"]) for line in handoff["lines"]] == [(line.id, line.text) for line in evidence_lines(reading)]
+        assert handoff["tables"] == [table.model_dump(mode="json") for table in context_tables(reading)]
+        assert handoff["characters"] == len("\n".join(line["text"] for line in handoff["lines"])) and handoff["prompt_tokens"] == TIMINGS["prompt_n"]
+
+
+def test_sc01_6_each_reasoning_attempt_holds_the_exact_request_bytes_and_the_reply(cap):
+    folder, server = cap["folder"], cap["server"]
+    sent = [body for _, body in server["raw_requests"] if b"image_url" not in body]  # chat requests, in order
+    kept, replies = [], []
+    for run_index in (0, 1):  # the run loops over repeats, then cases
+        for case in cap["corpus"].cases(("admitted",), "all"):
+            where = case_folder(folder, "synthetic", case.id, run_index) / "reasoning"
+            numbers = sorted(int(name.split("-")[1].split(".")[0]) for name in listing(where) if name.endswith(".request.json"))
+            assert numbers == list(range(1, len(numbers) + 1)) and numbers
+            for number in numbers:
+                kept.append((where / f"attempt-{number}.request.json").read_bytes())
+                replies.append((where / f"attempt-{number}.reply.txt").read_bytes())
+    assert kept == sent
+    assert set(replies) == {json.dumps(server["output"]).encode()}
+
+
+def test_sc01_9_every_repeat_is_a_result_line(cap):
+    lines = results_of(cap["folder"])
+    cases = cap["corpus"].cases(("admitted",), "all")
+    assert sorted((line["case_id"], line["run_index"]) for line in lines) == sorted((case.id, index) for case in cases for index in (0, 1))
+    assert "pass^2" in (cap["folder"] / "report.md").read_text(encoding="utf-8")
+    measures = [json.loads(text) for text in (cap["folder"] / "stage-measures.jsonl").read_text().splitlines()]
+    assert sorted((line["case_id"], line["run_index"]) for line in measures) == sorted((case.id, index) for case in cases for index in (0, 1))
+    assert all(set(line) == {"run_id", "candidate", "run_index", "case_id", "measures"} and RUN_ID.fullmatch(line["run_id"]) for line in measures)
+
+
+def test_sc01_a_full_synthetic_corpus_has_one_folder_per_case(syn, tmp_path):
+    corpus = Corpus(shutil.copytree(syn.root, tmp_path / "all", symlinks=True))
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent)
+    cases = corpus.cases(("admitted",), "test")
+    assert len(cases) == 68 and listing(folder / "stages" / "v-synthetic") == sorted(case.id for case in cases)
+    for case in cases:
+        found = index_of(folder, "synthetic", case.id)
+        assert found.case_id == case.id and (found.split, found.used_for_tuning) == ("test", False) and all(entry.status != "missing" for entry in found.stages.values())
+
+
+def single(syn, root, case_id=None):
+    """A marked corpus holding the scan receipt of FX-SUB (or `case_id`)."""
+    return fx.make_sub(syn.root, root, [case_id or fx.sub_ids(syn)[0]])
+
+
+def test_sc01_7_final_holds_the_normalized_record_and_the_review_status(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    with fx.recording_model() as server:
+        server["outputs"] = fx.donated_outputs()
+        server["timings"] = TIMINGS
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent)
+    [line] = results_of(folder)
+    assert line["status"] == "ok"
+    final = json.loads((case_folder(folder, "synthetic", line["case_id"]) / "final" / "final.json").read_text())
+    assert final["status"] == "ok" and len(final["records"]) == 1 and final["records"][0]["merchant"]
+    assert final["review_status"] in ("verified", "needs_review") and isinstance(final["review_reasons"], list)
+    found = index_of(folder, "synthetic", line["case_id"])
+    assert [(name, entry.status) for name, entry in found.stages.items()] == [(name, "ran" if name != "engine" else "not_run") for name in STUDIES]
+
+
+def test_sc01_v1_a_reasoning_rescue_keeps_both_attempts_in_order(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    outputs = fx.donated_outputs()
+    outputs.insert(1, {"not": "a classification"})  # the first reasoning reply is invalid; the correction turn gets the valid one
+    with fx.recording_model() as server:
+        server["outputs"] = outputs
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent)
+        sent = [body for _, body in server["raw_requests"] if b"image_url" not in body]
+    [line] = results_of(folder)
+    where = case_folder(folder, "synthetic", line["case_id"]) / "reasoning"
+    assert line["status"] == "ok" and line["details"]["first_try_valid"] is False
+    assert (where / "attempt-1.reply.txt").read_bytes() == json.dumps({"not": "a classification"}).encode()
+    assert (where / "attempt-2.reply.txt").read_bytes() == json.dumps(fx.donated_outputs()[1]).encode()
+    assert [(where / f"attempt-{number}.request.json").read_bytes() for number in (1, 2)] == sent[:2]
+    assert b'"role":"assistant"' in sent[1].replace(b'": "', b'":"') or b'"assistant"' in sent[1]
+    final = json.loads((case_folder(folder, "synthetic", line["case_id"]) / "final" / "final.json").read_text())
+    assert final["status"] == "ok"
+
+
+def test_sc01_v3_each_region_has_its_own_reader_parser_and_shared_page(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "reg", [fx.sub_ids(syn)[0]])
+    case_id = fx.add_regions(corpus)
+    replies = fx.rg1_replies()
+    with fx.recording_model() as server:
+        server["raw_outputs"] = list(replies)  # each reply is a ready-made JSON string, one per region, in call order
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", case_ids=[case_id], network_guard=False, echo=silent)
+    found = index_of(folder, "synthetic", case_id)
+    where = case_folder(folder, "synthetic", case_id)
+    assert [(unit.page, unit.region, unit.attempt) for unit in found.units] == [(1, 1, "main"), (1, 2, "main")]
+    for number, reply in enumerate(replies, 1):
+        assert (where / "reader" / f"page-1-region-{number}-main.txt").read_bytes() == reply.encode()
+        assert (where / "parser" / f"page-1-region-{number}.json").is_file() and (where / "shared_page" / f"page-1-region-{number}.json").is_file()
+    assert not (where / "reader" / "page-1-main.txt").exists() and not (where / "shared_page" / "page-1.json").exists()
+    assert found.units[0].transform != found.units[1].transform  # each region's frame starts at its own corner of the preview
+    for number in (1, 2):
+        page = json.loads((where / "shared_page" / f"page-1-region-{number}.json").read_text())["app"]
+        assert SharedPage.model_validate(page).lines  # the region's slice of the saved reading's lines
+    assert sum(len(json.loads((where / "shared_page" / f"page-1-region-{number}.json").read_text())["app"]["lines"]) for number in (1, 2)) == len(
+        json.loads((where / "handoff" / "handoff.json").read_text())["lines"])
+
+
+FORMAT_REPLIES = {"v7-lines": ("document_transcription", lambda lines: vision_answer(lines)),
+                  "spans": ("document_text_spans", lambda lines: fx.spans_reply("", lines)),
+                  "v6-text": ("document_transcription", lambda lines: {"full_text": "\n".join(lines)}),
+                  "layout-text": ("document_layout_text", lambda lines: {"full_text": "\n".join(lines)})}
+
+
+def test_sc01_v5_one_folder_per_variant_and_every_reader_format_keeps_its_bytes(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    lines = fx.truth_lines(case_id)
+    replies = {name: make(lines) for name, (_, make) in FORMAT_REPLIES.items()}
+    schemas = {}
+    for name, (schema, _) in FORMAT_REPLIES.items():
+        schemas.setdefault(schema, []).append(replies[name])  # v7-lines is asked before v6-text: the order of `formats`
+    with fx.recording_model() as server:
+        server["by_schema"] = schemas
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent, formats=list(FORMAT_REPLIES))
+    names = [f"synthetic@{name}" for name in FORMAT_REPLIES]
+    assert listing(folder / "stages") == sorted(paths.enc(name) for name in names)
+    for name, variant in zip(FORMAT_REPLIES, names):
+        found = index_of(folder, variant, case_id)
+        assert paths.dec(paths.enc(variant)) == found.variant == variant
+        where = case_folder(folder, variant, case_id)
+        assert (where / "reader" / "page-1-main.txt").read_bytes() == json.dumps(replies[name]).encode()  # the exact reply of every format
+        assert json.loads((where / "parser" / "page-1.json").read_text())["format"] == name
+        positioned = json.loads((where / "shared_page" / "page-1.json").read_text())["positioned"]
+        assert (positioned is not None) == (name == "spans")
+        assert found.stages["parser"].status == "ran"
+    assert len({tuple(listing(folder / "stages" / paths.enc(variant))) for variant in names}) == 1  # each variant has its own folder of the same cases
+
+
+def test_sc01_v5_compare_schema_gives_each_variant_its_own_folder(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [fx.vision_reply(case_id), fx.vision_reply(case_id)]}
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent, compare_schema=True)
+    assert listing(folder / "stages") == sorted([paths.enc("synthetic"), paths.enc("synthetic@no-schema")])
+    assert index_of(folder, "synthetic@no-schema", case_id).sampling.schema_enforced is False
+    assert index_of(folder, "synthetic", case_id).sampling.schema_enforced is True
+
+
+def test_sc01_a_variant_name_too_long_for_a_folder_is_refused_before_anything_is_written(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    before = fx.tree_of(corpus)
+    with fx.recording_model() as server:
+        config = fx.config_for(server, name="n" * 130)
+        with pytest.raises(ValueError, match="too long"):
+            eval_run.run(corpus, config, network_guard=False, echo=silent)
+    assert fx.tree_of(corpus) == before
+
+
+@pytest.fixture
+def donated(tmp_path, local_model):
+    return fx.make_donated(tmp_path / "don", tmp_path / "work", local_model)
+
+
+def contents(folder):
+    """The strip-and-mask view of a run folder that tests/stage_replay_data/ch/ch1.json holds."""
+    seen = {}
+    out = {"files": listing(folder), "results": fx.strip_lines(read(folder, "results.jsonl"), seen), "summary": fx.strip_summary(read(folder, "summary.json"), seen),
+           "report": unlatency(fx.mask_report(read(folder, "report.md"), seen))}
+    if (folder / "outputs.jsonl").exists():
+        out["outputs"] = fx.strip_lines(read(folder, "outputs.jsonl"), seen)
+    return out
+
+
+def read(folder, name):
+    return (folder / name).read_text(encoding="utf-8")
+
+
+def unlatency(text):
+    """CH-1's report.md keeps the "Time per document" figures the fixtures' mask does not cover (they differ run to run); both sides lose them here."""
+    return re.sub(r"median \d+(?:\.\d+)? s, 95th percentile \d+(?:\.\d+)? s", "median <s>, 95th percentile <s>", text)
+
+
+CH1 = json.loads((Path(__file__).parent / "stage_replay_data" / "ch" / "ch1.json").read_text(encoding="utf-8"))
+
+
+def test_sc02_a_donated_corpus_without_the_flag_is_what_it_was(donated, local_model):
+    config = fx.config_for(local_model)
+    for label, keep in (("plain", False), ("keep_outputs", True)):
+        local_model["outputs"] = fx.donated_outputs()
+        folder = eval_run.run(donated, config, network_guard=False, echo=silent, keep_outputs=keep)
+        assert not (folder / "stages").exists() and not (folder / "stage-measures.jsonl").exists() and "capture" not in manifest_of(folder)
+        found = contents(folder)
+        expected = {key: unlatency(CH1[label][key]) if key == "report" else CH1[label][key] for key in found}
+        assert found == expected  # the file names, stripped results.jsonl and summary.json, masked report.md (CH-1)
+
+
+def test_sc02_a_donated_corpus_with_the_flag_captures_and_changes_no_grade(donated, local_model):
+    config = fx.config_for(local_model)
+    local_model["outputs"] = fx.donated_outputs()
+    plain = eval_run.run(donated, config, network_guard=False, echo=silent)
+    local_model["outputs"] = fx.donated_outputs()
+    said = []
+    flagged = eval_run.run(donated, config, network_guard=False, echo=said.append, capture_stages=True)
+    assert manifest_of(flagged)["capture"] == {"stages": True, "mode": "capture"}
+    cases = donated.cases(("admitted",), "test")
+    assert listing(flagged / "stages" / "v-synthetic") == sorted(case.id for case in cases)
+    for case in cases:
+        assert index_of(flagged, "synthetic", case.id).split == "test"
+    seen = {}
+    assert fx.strip_lines(read(flagged, "results.jsonl"), seen) == fx.strip_lines(read(plain, "results.jsonl"), dict(seen))
+    assert said[-1] == "Stages captured: 1 variant/case/repeat folders, 0 missing." or said[-1].startswith("Stages captured: 1 ")
+    assert all(not fx.CASE_ID.search(line) and "synthetic" not in line for line in said)  # counts only: no case id, no candidate
+
+
+def test_sc02_the_command_line_flag_captures(donated, local_model, tmp_path, capsys, monkeypatch):
+    config = tmp_path / "models.toml"
+    config.write_text(f'[server]\nbase_url = "{local_model["config"].base_url}"\n\n[[candidate]]\nname = "synthetic"\nvision = "synthetic-vision"\n'
+                      'reasoning = "synthetic-reasoning"\n', encoding="utf-8")
+    monkeypatch.setattr(eval_run, "install_network_guard", lambda: None)
+    local_model["outputs"] = fx.donated_outputs()
+    assert eval_run.main(["--corpus", str(donated.root), "--config", str(config), "--capture-stages"]) == 0
+    out = capsys.readouterr()
+    [folder] = sorted((donated.root / "results").iterdir())
+    assert (folder / "stages").is_dir() and index_of(folder, "synthetic", donated.cases(("admitted",), "test")[0].id).mode == "capture"
+    assert str(donated.root) not in out.out + out.err and not fx.CASE_ID.search(out.out + out.err)
+    assert f"Done. Run {folder.name};" in out.out and "Stages captured: 1 " in out.out
+
+
+def test_sc02_5_an_unmarked_synthetic_corpus_does_not_capture_without_the_flag(syn, tmp_path):
+    marked = single(syn, tmp_path / "one")
+    case_id = marked.cases(("admitted",), "all")[0].id
+    unmarked = fx.make_nomark(marked.root, tmp_path / "plain")
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [fx.vision_reply(case_id), fx.vision_reply(case_id)]}
+        captured = eval_run.run(marked, fx.config_for(server), network_guard=False, echo=silent)
+        plain = eval_run.run(unmarked, fx.config_for(server), network_guard=False, echo=silent)
+    assert not (plain / "stages").exists() and (captured / "stages").is_dir()
+    assert fx.strip_lines(read(captured, "results.jsonl")) == fx.strip_lines(read(plain, "results.jsonl"))  # capture changes no result line
+    assert fx.strip_summary(read(captured, "summary.json")) == fx.strip_summary(read(plain, "summary.json"))
+
+
+def sent(reply):
+    """The bytes the stub server sends for a ready-made JSON reply."""
+    return json.dumps(json.loads(reply)).encode()
+
+
+def test_sc01_v3_a_pdf_with_a_text_page_and_a_scanned_page_and_an_all_scanned_pdf(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub")
+    mx, sc3 = fx.add_mx(corpus), fx.add_sc3(corpus)
+    replies = {mx: [fx.mx1_reply()], sc3: fx.sc3_valid_replies()}
+    with fx.recording_model() as server:
+        # Keyed by schema so the extraction requests that follow take none of them; the stub sends `json.dumps` of each reply.
+        server["by_schema"] = {"document_transcription": [json.loads(reply) for case_id in sorted(replies) for reply in replies[case_id]]}  # run order: cases sort by id
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", case_ids=[mx, sc3], network_guard=False, echo=silent)
+    found = index_of(folder, "synthetic", mx)
+    assert [(unit.page, unit.path, unit.attempt) for unit in found.units] == [(1, "pdf", None), (2, "photo", "main")]
+    where = case_folder(folder, "synthetic", mx)
+    assert (where / "reader" / "page-1.json").is_file() and (where / "reader" / "page-2-main.txt").read_bytes() == sent(fx.mx1_reply())
+    assert [(unit.status, unit.reason) for unit in found.stages["engine"].units][1] == ("not_run", "no_positions")  # the scanned page has no boxes
+    found = index_of(folder, "synthetic", sc3)
+    where = case_folder(folder, "synthetic", sc3)
+    assert [(unit.page, unit.path) for unit in found.units] == [(1, "photo"), (2, "photo"), (3, "photo")]
+    for number, reply in enumerate(replies[sc3], 1):
+        assert (where / "reader" / f"page-{number}-main.txt").read_bytes() == sent(reply)
+        assert SharedPage.model_validate(json.loads((where / "shared_page" / f"page-{number}.json").read_text())["app"]).number == number
+    assert all(entry.status != "missing" for entry in found.stages.values())
+
+
+def test_sc01_a_spans_page_with_boxes_has_its_positioned_page_and_a_shadow_engine_artifact(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_text_spans": [fx.spans_reply(case_id)]}
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent, formats=["spans"])
+    found = index_of(folder, "synthetic@spans", case_id)
+    where = case_folder(folder, "synthetic@spans", case_id)
+    positioned = SharedPage.model_validate(json.loads((where / "shared_page" / "page-1.json").read_text())["positioned"])
+    assert positioned.coordinate_system == "image_pixels" and positioned.to_preview == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    assert [(unit.status, unit.reason) for unit in found.stages["engine"].units] == [("ran", None)]
+    assert set(json.loads((where / "engine" / "page-1.json").read_text())["rows"]) == {"table_engine", "item_tables"}
