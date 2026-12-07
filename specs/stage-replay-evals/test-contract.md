@@ -451,9 +451,16 @@ Cleanup: `tmp_path`.
 Requirement IDs: FR-28, FR-30
 Environment: FX-SYN; FX-CAP.
 Actions/checkpoints:
-1. Capture `run(..., dry_run=True, repeat=2)` (synthetic, so capture implied) → echo reports cases, repeats, stages to
-   capture and model calls; CH-3's lines still present unchanged; C-TREE unchanged; zero requests.
-2. Vision-only capture dry run → zero chat calls reported.
+1. Capture `run(..., dry_run=True, repeat=2, capture_stages=True)` (capture explicitly requested) → echo reports cases,
+   repeats, stages to capture and model calls; CH-3's lines still present unchanged, capture lines after them; C-TREE
+   unchanged; zero requests.
+1a. Capture `run(..., dry_run=True)` with no `capture_stages`/`vision_only`, with and without
+   `formats=["v7-lines","spans"]`, using CH-3's recording settings (default `repeat` (1), no `compare_schema`,
+   `config_for(local_model)`, echo port-masked by `stage_replay_fixtures`' PORT rule) → echo lines equal
+   `ch3.json["plain"]` / `ch3.json["formats"]` exactly (same lines, same order, nothing appended); C-TREE unchanged;
+   zero requests.
+2. Vision-only capture dry run (`vision_only=True`, no `capture_stages`) → capture lines printed; zero chat calls
+   reported.
 3. For each replay stage (`parser`, `pdf`, `shared_page`, `engine`, `handoff`, `reasoning`) `dry_run=True` → echo reports
    cases, repeats, candidate variants, stages to recompute, artifacts missing, incompatible and not applicable (with an
    FX-CAP copy holding 1 missing, 1 incompatible → `1` and `1`; `not applicable` = the text-PDF pages for `parser`, the
@@ -538,9 +545,9 @@ Cleanup: `tmp_path`.
 Requirement IDs: FR-33
 Environment: FX-SUB with no prior run; then FX-CAP B on FX-SUB.
 Actions/checkpoints:
-1. Capture `dry_run=True`, no prior capture → artifact count = variants × cases × repeats × pages × stages written
+1. Capture `dry_run=True, capture_stages=True`, no prior capture → artifact count = variants × cases × repeats × pages × stages written
    (computed in the test from FX-SUB's page counts and the capture's stage list); size reads "size unknown".
-2. After B exists: capture dry run → size = Σ over stages of (B's mean file size for that stage × that stage's count),
+2. After B exists: capture dry run with `capture_stages=True` → size = Σ over stages of (B's mean file size for that stage × that stage's count),
    computed in the test from B's files.
 3. Parser replay dry run on B → count covers only recomputed stages (parser, shared page, engine, handoff); size from B's
    means for those stages.
@@ -661,7 +668,7 @@ Requirement IDs: FR-29
 | FR-25 | SC-15, SC-07.2, SC-14.5, SC-21, SC-27 | test_stage_replay_privacy.py |
 | FR-26 | SC-16 | test_stage_replay_privacy.py |
 | FR-27 | SC-17 | test_stage_replay_replay.py |
-| FR-28 | SC-18 | test_stage_replay_replay.py |
+| FR-28 | SC-18 | test_stage_replay_capture.py, test_stage_replay_replay.py |
 | FR-29 | CK-DOCS | test_stage_replay_docs.py + validation |
 | FR-30 | SC-01-V4, SC-12-V1, SC-18.2 | test_stage_replay_capture.py |
 | FR-31 | SC-23, CK-PRIV.3 | test_stage_replay_privacy.py |

@@ -1,18 +1,18 @@
 {
   "feature": "stage-replay-evals",
   "spec": {
-    "sha256": "6cbbc1b84130e0af42b626cbb2e8fbefc26dd59f7104f19676369bb076d5aeac",
+    "sha256": "7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-06T16:10:15-05:00",
+    "approved_at": "2026-12-07T01:31:24-05:00",
     "approved_via": "agent",
-    "permission": "approve the spec, wait for the review pass to come back approved then go implement"
+    "permission": "Yes, re-approve and resume (E2: Only when flagged)"
   },
   "plan": {
-    "sha256": "da7294f75b1e797139cf82edd100399143d5b2665d384c1757bfab001cbdb7b7",
+    "sha256": "a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-06T21:02:59-05:00",
+    "approved_at": "2026-12-07T01:31:24-05:00",
     "approved_via": "agent",
-    "permission": "Yes, re-approve and resume (E1: Keep printed truth)",
-    "spec_sha256": "6cbbc1b84130e0af42b626cbb2e8fbefc26dd59f7104f19676369bb076d5aeac"
+    "permission": "Yes, re-approve and resume (E2: Only when flagged)",
+    "spec_sha256": "7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8"
   }
 }

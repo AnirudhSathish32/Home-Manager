@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: stage-replay-evals
-plan_sha256: da7294f75b1e797139cf82edd100399143d5b2665d384c1757bfab001cbdb7b7  # re-approved 2026-12-06 after E1 (delegated: "Yes, re-approve and resume"); first approval ee35a695e264
-session_plan_hash: da7294f75b1e797139cf82edd100399143d5b2665d384c1757bfab001cbdb7b7
-spec_sha256: 6cbbc1b84130e0af42b626cbb2e8fbefc26dd59f7104f19676369bb076d5aeac  # delegated: "approve the spec, wait for the review pass ..."
+plan_sha256: a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41  # re-approved 2026-12-07 after E2 (delegated: "Yes, re-approve and resume"); earlier da7294f75b1e (E1), ee35a695e264
+session_plan_hash: a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41
+spec_sha256: 7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8  # re-approved 2026-12-07 after E2 (delegated); earlier 6cbbc1b84130
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: d20e91e
 start_head: a2fc6ed  # metadata-only commit after d20e91e; evals/src/tests identical
@@ -19,6 +19,12 @@ human_decisions:
   review_pass_4: "authorized"
 human_decisions_pending: []
 route_backs:
+  - id: E2
+    what: "SL-05: capture dry-run lines on every synthetic dry run break exact assertions tests/test_evals.py:1338,1345 (SC-19)"
+    decided: 2026-12-06
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Only when flagged: capture dry-run report printed only with --capture-stages / --vision-only; contract SC-18.1/SC-25 amended. Re-approval delegated ('Yes, re-approve and resume')."
+    status: resolved; spec/contract/plan amended (review pass 7), re-approved
   - id: E1
     what: "SL-02 P6 STOP check: synthetic text-PDF f2ecd79187d36774 extracts 7 heading lines vs 2 printed truth lines"
     decided: 2026-12-06
@@ -83,7 +89,7 @@ slices:
       regression test_evals + test_reading_stages_unchanged 102 passed. No diff in src/specs/approvals/docs/plan/ch/decision.py/fixtures/test_evals.py;
       plan hash unchanged. R-2: test_evals.py 61 passed in 133.0 s at d5ebc7c vs 134.0 s at 1f74810 (no slowdown).
     notes_for_later: "CH-1 report keeps 'Time per document' line; later CH-1 comparisons must mask it (handoff). docs citation 'Stage capture and replay' created by SL-12."
-  SL-05: {status: todo}
+  SL-05: {status: blocked, blocked_on: E2, handoff_commit: e330b7e, start_head: 9838fe5, task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r1"}
   SL-06: {status: todo}
   SL-07: {status: todo}
   SL-08: {status: todo}

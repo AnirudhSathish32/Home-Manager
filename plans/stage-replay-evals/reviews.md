@@ -133,3 +133,29 @@ substitution branch.
 | E1-r2 | MINOR | P7 reader measure still used the old `grade_reading(expected_rows(...), …)` signature | Fixed by orchestrator: `grade_reading({"rows": expected_rows(truth page)}, …)` (plan.md:291) |
 
 Final status: **READY** for plan re-approval.
+
+## Plan update — route-back E2 from SL-05 (2026-12-06)
+SL-05 stopped (SL05-E1): appending capture dry-run lines (FR-28/FR-33) to every synthetic dry run breaks the exact-output
+assertions at `tests/test_evals.py:1338` and `:1345`, which SC-19 forbids changing. Human decision: "Only when flagged" —
+the capture dry-run report is printed only when capture is explicitly requested (`--capture-stages`/`capture_stages=True`
+or `--vision-only`/`vision_only=True`); an unflagged synthetic dry run prints exactly CH-3's lines; actual synthetic
+capture stays implied (FR-03 unchanged); replay dry runs unchanged. Changes: spec FR-28, FR-33 (and its test text),
+SC-18 and SC-25 rows; contract SC-18.1 and SC-25.1 – .2 pass `capture_stages=True`, new SC-18.1a (unflagged dry run with
+and without `formats` equals CH-3 exactly), SC-18.2 states `vision_only=True` alone prints capture lines; plan
+where-to-look dry-run note, Capture interface bullet, P11, SL-05 row, SL-04 slice note. Spec bundle changes, so spec and
+plan need re-approval. Not independently re-reviewed.
+
+## Pass 7 — 2026-12-07 (narrow review of E2 amendment)
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh, max_subs 0; recorded as
+`subagent-review-plan-7`). Verdict: PASS WITH MINORS (0 BLOCKER, 0 MAJOR, 3 MINOR, 2 INFO). Spec, contract and plan
+agree; SC-18.1a passable against `ch3.json` "plain" and "formats"; existing `test_evals.py` assertions unaffected.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| E2-1 | MINOR | SC-18.1a did not pin CH-3's recording settings | Fixed by orchestrator in test-contract SC-18.1a |
+| E2-2 | MINOR | SL-05 `-k` filter might miss SC-18 tests | Fixed: filter adds `sc18`; SC-18 test names contain `sc18` |
+| E2-3 | MINOR | Plan/progress record old spec hash | Fixed at re-approval |
+| E2-4 | INFO | FR-28 traceability row listed replay file only | Fixed: capture.py, replay.py |
+| E2-5 | INFO | Docs could note disk estimate needs `--dry-run --capture-stages` | For SL-12 (passed in its brief) |
+
+Final status: **READY** for spec and plan re-approval.
