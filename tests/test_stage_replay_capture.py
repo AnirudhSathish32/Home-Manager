@@ -849,17 +849,24 @@ def failing_replace(case_id, *, index):
 
 
 def without_stages(text):
-    """summary.json without the new `stages` block: a failed write legitimately changes those counts, nothing else."""
+    """summary.json without the capture-only blocks: `stages` and `scorecard` (SL-06, built from stage-measures.jsonl, which an un-captured run does not
+    have, and whose counts follow the stages a failed write left missing). A failed write legitimately changes those counts, nothing else."""
     found = fx.strip_summary(text)
     for candidate in found["candidates"].values():
         candidate.pop("stages", None)
+        candidate.pop("scorecard", None)
     return found
 
 
 def without_stage_block(text):
-    """report.md (masked) without the new stage-capture block, blank runs collapsed."""
-    out, skipping = [], False
+    """report.md (masked) without the capture-only blocks (the stage-capture block, and the `## Per-stage scorecard` and `## Vision candidates` sections of SL-06,
+    which are built from stage-measures.jsonl and follow the stages a failed write left missing), blank runs collapsed."""
+    out, skipping, section = [], False, False
     for line in unlatency(fx.mask_report(text)).splitlines():
+        if line.startswith("## "):  # A scorecard section runs to the next level-2 heading; its `###` tables belong to it.
+            section = line.startswith(("## Per-stage scorecard", "## Vision candidates"))
+        if section:
+            continue
         if line.startswith("**Stage capture**"):
             skipping = True
         elif skipping and (line.startswith("|") or not line.strip()):

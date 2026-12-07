@@ -41,3 +41,29 @@ Every measure is `{"n": errors, "of": denominator}` or a word `not_checked | uns
 - Shared page, engine, handoff measures and where-to-look are SL-07; their report tables here show status counts only.
 - A/B (`better/worse`) will need the error-versus-right direction: `RIGHT_MEASURES`.
 - `docs/evals.md` documents none of this yet (SL-12); code cites `docs/evals.md "Stage capture and replay"`.
+
+## Attempt 2 (fix)
+
+```yaml
+slice: SL-06
+result: ready_for_verification
+provider: claude
+model: claude-sonnet-5-5
+model_family: anthropic
+helper_subagents: 0
+start_head: e6e2542
+checks:
+  - command: ".venv/bin/python -m pytest tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py tests/test_stage_replay_measures.py -q"
+    exit_code: 0     # 245 passed
+  - command: ".venv/bin/python -m pytest tests/test_evals.py tests/test_eval_tasks.py -q"
+    exit_code: 0     # 88 passed
+escalations: []
+```
+
+**Failing before the fix (3, all in `tests/test_stage_replay_capture.py`):** `test_sc02_5_…`, `test_sc04_2_…`, `test_sc04_v5_…`. The privacy and replay files were green.
+
+**Cause.** The SL-04 comparison helpers `without_stages` (summary.json) and `without_stage_block` (report.md) removed only the capture-only `stages` counts and the `**Stage capture**` table. SL-06 added two more capture-only outputs built from `stage-measures.jsonl`: the per-candidate `scorecard` in summary.json and the `## Per-stage scorecard` (and, with 2+ variants, `## Vision candidates…`) sections in report.md. An un-captured run has no `stage-measures.jsonl`, so it has neither (SC-02.5). In SC-04 a failed artifact write leaves stages `missing`, so those stages' measures become `not_checked` and the counts differ, as the `stages` counts already legitimately do. The code is right; the test helpers were stale.
+
+**Contract check.** SC-02.1 requires summary equality only for the donated, un-captured run (CH-1), which has no capture and is unaffected. SC-02.5 and SC-04 require unchanged result lines (`results.jsonl`, still compared exactly). SC-04-V5 says `report.md` and `summary.json` count X as `missing: index_write_failed`, i.e. capture counts are expected to change. Nothing requires scorecard equality, so no code change.
+
+**Fix (tests only, `tests/test_stage_replay_capture.py`).** `without_stages` also pops `scorecard`. `without_stage_block` also skips the `## Per-stage scorecard` and `## Vision candidates` sections (to the next `## ` heading). Comments say why. Result lines, all other summary keys and all other report text are still compared exactly.
