@@ -1,0 +1,93 @@
+# Plan reviews: stage-replay-evals
+
+## Pass 1 — 2026-12-06
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (route `via=subagent`, recorded as
+`subagent-review-plan-1`). Verdict: REVISE (1 BLOCKER, 7 MAJOR, 7 MINOR, 1 INFO).
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| F-01 | BLOCKER | Reader artifact from `reading_stages.raw_replies`, which returns `[]` for non-`v7-lines` variants (`write_record` re-parses with the v7 parser, `reading_stages.py:117`, and is skipped) | Fixed: P5 reads `REPLY_FILE` files from `folder_of(store, run_id)` directly; missing-unit reasons from recorded transcription attempts; SL-04 tests every format. Verified `reading_stages.py:117,147-161,187-191` |
+| F-02 | MAJOR | Captured photo shared page (saved-image converter, restored tables) ≠ replay's `FormatParser.page` → spurious A/B differences | Fixed: P3 `app` page is always the app's converter on the saved reading (region slices via `saved_image_page`); P9.3 parser replay rebuilds the reading as `transcribe_preview` does and loads it with `read_result`; identity checkpoint (byte-equal artifacts, A/B all `same`) is SL-08's first, STOP test |
+| F-03 | MAJOR | `report.markdown` ranks via `decide()` unless a format run → reasoning replays and known-good variants get ranked | Fixed: P8 `stage_run`/`stage_decision`; `decision_rows` drops `@known-good`; `decision.py` unchanged |
+| F-04 | MAJOR | Measures in `results.jsonl` `details["stages"]` break SC-02.4 / FR-05 equality | Fixed: measures in `stage-measures.jsonl` (P3, P7), filtered by `withdraw` (P12), read by `rebuild` |
+| F-05 | MAJOR | Two `-k` in one pytest command; only the last applies | Fixed: one `-k` per command throughout the slice table |
+| F-06 | MAJOR | README's synthetic corpus at `.runtime\synthetic-corpus` is inside the checkout; FR-03 + FR-36 refuse it | Fixed at plan level and raised to the human: SL-12 moves the README examples outside the checkout; "Decisions for the human" says an exception would be a spec change (FR-36). Not a spec contradiction: FR-36 is explicit |
+| F-07 | MAJOR | `pdf` replay through the subprocess child can't be patched; extraction defect E can't be planted at capture | Fixed: `pdf_reader.worker` in-process for replay/known-good (verified `pdf_reader.py:156`); E at capture is a fixture (FX-PDF-E, rewritten original), slice note P-E |
+| F-08 | MAJOR | Allowlist entries scheduled in SL-10 but needed from SL-05 on (`check_summary` in `summary()`, `report.py:422`) | Fixed: each slice allowlists the keys it writes (P8 "Who adds which summary keys"); SL-10 only FR-35 label rules and leak tests |
+| F-09 | MINOR | Resolved-path check alone misses SC-28.1's in-repo symlink | Fixed: P10 checks the given absolute path (`Corpus.given`) and the resolved one |
+| F-10 | MINOR | SC-28 not in any slice command | Fixed: SL-04 (capture half), SL-08 (replay half) |
+| F-11 | MINOR | `docs/open-work.md` edits are committed now (`d20e91e`); FR-29 needs item 2 removed | Fixed: SL-12 edits it with the hunk rule (P13) |
+| F-12 | MINOR | Empty reasoning model reaches `check_server`/`check_connection`/`identity`; vision-only runs as previous run | Fixed: P5 filters all three and `load_models`; `previous_run` skips vision-only runs |
+| F-13 | MINOR | `extra="forbid"` vs `from`; `not_applicable` listed twice | Fixed: P4 schema lists `from`; enum lists made consistent (`incompatible` as a `missing` reason in replay indexes) |
+| F-14 | MINOR | Known-good mechanism under-specified | Fixed: new P9a |
+| F-15 | MINOR | `organize_after_scan` must be off for capture-only seeding | Fixed: P9.4 and P9a set `organize_after_scan=False` |
+| F-16 | INFO | `stage_versions` keys collide with `LABEL_KEYS`; long replay names; size | Fixed: `check_summary` walk rule for `stage_versions` first (P8); pair names failing `LABEL` refused before writing (P9.5); size already raised to the human |
+
+Spec issues the reviewer listed, and how they are handled (none needs a spec change to proceed):
+1. FR-36 vs SC-28.1: satisfiable together by checking both paths (F-09). Not a contradiction.
+2. README synthetic workflow vs FR-03 + FR-36: a consequence of the approved spec, raised to the human at plan approval (F-06).
+3. FR-27 "with its message" vs FR-31 "no case id": resolved in R-5 (same wording; a count instead of ids on an unmarked corpus).
+4. FR-33's formula multiplies per-document stages by pages: kept exactly as specified, labelled "artifact units" (P11).
+
+## Pass 2 — 2026-12-06
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh; recorded as
+`subagent-review-plan-2`). Verdict: REVISE (0 BLOCKER, 4 MAJOR, 5 MINOR, 3 INFO). Pass-1 F-01 – F-06, F-09 – F-15
+confirmed fixed; F-07, F-08, F-16 partly (carried into N-01, N-02). No spec defect found.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| N-01 | MAJOR | `pdf_reader.worker` writes `pages.json`, not `result.json`; `complete_pdf` builds the `PDFResult` and transcribes scanned pages | Fixed: P9.3 runs `worker` in-process, drops `vision_model` entries, calls the app's `complete_pdf` (no `transcribe` with text pages only), merges the chain's scanned pages; SC-11.4's E patch wraps `worker`. Verified `pdf_reader.py:69-118,156` |
+| N-02 | MAJOR | `stage_versions` written in SL-08 but its `check_summary` rule only in SL-10 | Fixed: rule and `STAGE_VERSION_LABELS` move to SL-08; SL-10 keeps only `unlabelled` and leak tests |
+| N-03 | MAJOR | Rebuild defined only for image readings; scanned-PDF pages built by `complete_pdf`, groups by `combine_pages`; frame size without `prepared.json` | Fixed: P9.3 rebuild per reading type (image, scanned PDF page; groups cannot occur in evals → `incompatible`); frame from `preview.png`/`page-N.png`/region recorded in the index; FX-MX (text + scanned page, `write_mx1`) added to the identity checkpoint (FX-CAP-F, all four formats) |
+| N-04 | MAJOR | `reading.json` form unspecified; `get()` adds `lines`/`layout_context`, strict `PDFResult` rejects them | Fixed: P5 captures the run folder's `result.json` bytes; loads go through `read_result`; seeding writes the bytes back. Verified `receipt_service.py:95-103,162-163`, `pdf_reader.py:63-66` |
+| N-05 | MINOR | Vision-only `reasoning: ""` fails `check_summary` | Fixed: summary writes `null` (SL-05) |
+| N-06 | MINOR | `load_fail` cases have no index → wrongly `index_write_failed` | Fixed: P5 writes a `not_produced` index for them (SL-05) |
+| N-07 | MINOR | `previous_run` doesn't skip known-good runs | Fixed: P5/P8 skip `known_good` mode too |
+| N-08 | MINOR | P9.2 splits on `+`, contradicting R-6 | Fixed: P9.2 uses `baseline_variant` only |
+| N-09 | MINOR | Per-page engine call differs from the app's whole-document read | Fixed: engines run once over all eligible pages with the case currency; rows split by page |
+| N-10 | INFO | `STATUSES` append slice mismatch | Fixed: SL-08 |
+| N-11 | INFO | `too_large` can't be tied to a unit from attempts | Fixed: the app's stage record decides when present; attempts are the fallback |
+| N-12 | INFO | Identity checkpoint needs a four-format capture | Fixed: FX-CAP-F named in P9.3 and the test-environment section |
+
+## Pass 3 — 2026-12-06 (last allowed pass)
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh; recorded as
+`subagent-review-plan-3`). Verdict: REVISE (0 BLOCKER, 1 MAJOR, 6 MINOR). N-02 – N-12 confirmed fixed; N-01 partly
+(M-01). No spec defect found.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| M-01 | MAJOR | `pdf` replay drops `vision_model` entries before `complete_pdf`, but `PDFResult.page_order` needs pages 1..n and `min_length=1` → scanned-first and all-scanned PDFs fail; issue merge undefined | Fixed in the plan after the pass (verified `pdf_reader.py:40,43-48,72`): full manifest through the app's `complete_pdf` with `vision.transcribe` swapped, for that call only, for a stand-in that parses the chain's kept reply (no server contact; none kept → `missing: not_in_chain`); FX-SC3 (`write_sc3`, scanned-first) added to the identity checkpoint and SC-11.8. **Not independently re-reviewed** (3-pass budget spent) |
+| m-1 | MINOR | R-6 still says split on last `+` | Fixed: R-6 says `baseline_variant` only |
+| m-2 | MINOR | Replay `run.json` key list misses keys `rebuild` reads | Fixed: P9.5 lists every key `summary`/`markdown` read |
+| m-3 | MINOR | `mx1_reply()` is v7-lines only | Fixed: FX-MX and FX-SC3 captured with `v7-lines` only, stated |
+| m-4 | MINOR | `enqueue` default identity queries the server about the vision model | Fixed: `identity=None` (verified `receipt_service.py:66-67`) |
+| m-5 | MINOR | `pdf` replay of an image original | Fixed: `not_applicable` without calling `worker` |
+| m-6 | MINOR | Known-good has no `reading.json` to rebuild from | Fixed: the app's `transcribe_preview` on the child's prepared folder inside the same `transcribe` swap |
+
+Final status: **NOT READY** under the plan-feature loop rule (a MAJOR remained at the end of pass 3). M-01's fix is in
+the plan but needs one more independent review pass before plan approval is requested.
+
+## Plan update before pass 4 — spec re-approved (bundle `6cbbc1b84130…`)
+FR-36 / SC-28 changed (contract SC-28.4 – .8): a marked synthetic corpus may live in the checkout under `.runtime/`.
+Plan changes: spec sha updated; "Decisions for the human" now says the README's `.runtime\synthetic-corpus` stays (the
+pass-1 F-06 move outside the checkout is dropped); P10 rewritten as `check_placement` (given + resolved corpus root,
+marker, fixed `.runtime/` check, resolved run folder); P5, P9.1, P13, privacy section, SL-03/04/08/12 rows, a new
+"SC-28 tests" slice note (SC-28.4 – .8 in SL-04/SL-08, `test_sc28_8_runtime_ignored`), coverage matrix.
+
+## Pass 4 — 2026-12-06 (one extra pass, authorized by the human)
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh; recorded as
+`subagent-review-plan-4`). Scope: M-01 fix, m-1 – m-6, the FR-36 update. Verdict: PASS WITH MINORS (0 BLOCKER, 0 MAJOR,
+4 MINOR, 2 INFO). M-01 confirmed fixed (`complete_pdf` and `transcribe_preview` look up `transcribe` at call time,
+`pdf_reader.py:72`, `vision.py:395`; stand-in uses `vision._reading`). m-1 – m-6 hold. FR-36 / SC-28 mapping matches the
+spec. The reviewer could not run `gate.py check` (no `python` on PATH); the planner ran it: APPROVED `6cbbc1b84130`.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| m4-1 | MINOR | P9.3 `complete_pdf(temp, config, digest)` leaves `digest` unnamed; a wrong value fails `page_order`'s `source_hash` check | Fixed: `digest = storage.digest_file(<case original>)` (verified `pdf_reader.py:69`, `receipt_service.py:237`, `storage.py:207`) |
+| m4-2 | MINOR | FX-SC3 stub replies unnamed; `sc3_replies()` makes page 3 R-BAD → no reading | Fixed: three `valid_reply("SC3-P<n>", …)`, `sc3_replies()` excluded (verified `reading_stages_fixtures.py:229,247-249,303`); "scanned-first" → "all-scanned (page 1 scanned)" (i-2) |
+| m4-3 | MINOR | SC-28.7 replay half can't keep `tests/out` empty; refusal could come from a missing `run.json` | Fixed: replay baseline moved into `tests/out`, its C-TREE unchanged; .1, .4 – .7 refusals assert the P10 message |
+| m4-4 | MINOR | `repo_root` default resolved → A == R; a mapped/`subst` drive symlink escapes SC-28.1 in production | Fixed: default `abspath(Path(evals.__file__).parent.parent)` unresolved, `R = realpath(A)` |
+| i-1 | INFO | `-k "replay and sc28"` also matches the module name `test_stage_replay_privacy` → over-selects | Accepted: harmless superset (capture halves already pass by SL-08); the suggested `_replay_` also matches the module name |
+| i-2 | INFO | FX-SC3 is all-scanned, not scanned-first | Wording fixed (with m4-2) |
+
+Final status: **READY** for human plan approval (no BLOCKER/MAJOR after pass 4; all MINORs fixed).
