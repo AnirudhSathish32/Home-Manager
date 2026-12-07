@@ -1,0 +1,35 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: stage-replay-evals
+plan_sha256: ee35a695e264f24b168f2e25423a7365f22f9b2150edcde207b0e7fe27c316bc  # delegated: "approve the plan and implement slices" (2026-12-06)
+session_plan_hash: ee35a695e264f24b168f2e25423a7365f22f9b2150edcde207b0e7fe27c316bc
+spec_sha256: 6cbbc1b84130e0af42b626cbb2e8fbefc26dd59f7104f19676369bb076d5aeac  # delegated: "approve the spec, wait for the review pass ..."
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
+planned_at_head: d20e91e
+start_head: a2fc6ed  # metadata-only commit after d20e91e; evals/src/tests identical
+baseline_failures: plans/stage-replay-evals/baseline-failures.txt
+baseline_run:
+  full_suite: >-
+    Reused, not rerun (human: "reuse that file"): git diff --stat 47a9624 HEAD -- src tests evals scripts pyproject.toml
+    is empty; reading-stages full suite at 47a9624 matched plans/reading-stages/baseline-failures.txt (0 new, 0 fixed), copied here.
+human_decisions:
+  OD-1..OD-5: "defaults ok"
+  R1..R5: "all accepted"
+  gaps: "use proposals"
+  FR-36: "synthetic runs live inside the repo (.runtime/)"
+  review_pass_4: "authorized"
+human_decisions_pending: []
+route_backs: []
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
+  SL-08: {status: todo}
+  SL-09: {status: todo}
+  SL-10: {status: todo}
+  SL-11: {status: todo}
+  SL-12: {status: todo}
+final_verification: pending
