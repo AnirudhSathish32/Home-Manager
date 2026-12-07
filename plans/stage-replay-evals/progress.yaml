@@ -56,7 +56,19 @@ slices:
       Orchestrator rerun on 81de9fb: privacy -k "marker or intake" 7 passed; measures -k truth 11 passed;
       regression test_evals + test_eval_tasks + test_reading_stages_unchanged 129 passed; CH baseline script exit 0, tests/ unchanged;
       no diff in specs/approvals/docs/src/plan/ch; plan hash da7294f75b1e unchanged.
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    start_head: 3b331c6
+    end_head: 9ca4100
+    commits: [e03574f, 9ca4100]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-03-r1"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-03.md
+    verification: >-
+      Orchestrator rerun on 9ca4100: capture -k "encoding or writer or index or request_body" 100 passed; privacy -k boundary 27 passed;
+      regression test_sampling + test_reading_stages_unchanged + test_reading_stages_leaks 59 passed. src diff is model_client.py only (H1, 3 lines);
+      no diff in specs/approvals/docs/plan/ch/decision.py/reading_stages_unchanged; plan hash da7294f75b1e unchanged.
   SL-04: {status: todo}
   SL-05: {status: todo}
   SL-06: {status: todo}
