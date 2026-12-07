@@ -7,6 +7,7 @@ does not report `unsupported`, one the stage does not have `not applicable`: eac
 
 from collections import Counter
 import json
+import re
 import statistics
 
 from . import measures as stage_measures
@@ -14,7 +15,10 @@ from . import measures as stage_measures
 SCORECARD = "Per-stage scorecard"
 VISION_CANDIDATES = "Vision candidates at the reading boundary"
 NO_RANKING = "No model is ranked."
-GROUPS = (("reader", "photo"), ("reader", "text_pdf"), ("parser", None), ("final", None))
+GROUPS = (("reader", "photo"), ("reader", "text_pdf"), ("parser", None), ("shared_page", None), ("engine", None), ("handoff", None), ("shadow", None),
+          ("boundary", None), ("final", None), ("outcome", None))
+WHERE_TO_LOOK = "Where to look"
+CASE_ID = re.compile(r"[0-9a-f]{16}")
 LABELS = {
     "lines_missing": "Lines missing", "lines_extra": "Lines extra", "out_of_order": "Lines out of order", "rows_split": "Rows split", "rows_merged": "Rows merged",
     "money_off_row": "Money off its row", "money_wrong": "Money wrong", "money_missing": "Money missing", "text_characters_wrong": "Characters wrong",
@@ -23,11 +27,27 @@ LABELS = {
     "text_missing": "Words missing from the parse", "text_added": "Words added by the parse", "order": "Order changed", "boxes_transformed": "Boxes transformed wrongly",
     "fields_wrong": "Checked fields wrong", "rows_missing": "Rows missing", "rows_extra": "Rows extra", "wrong_money_values": "Wrong money values",
     "wrong_column_values": "Money values from another field", "citation_failures": "Documents with a citation failure", "review_flags": "Sent to review",
-    "processing_failures": "Processing failures", "latency": "Time per document"}
+    "processing_failures": "Processing failures", "latency": "Time per document",
+    "lines_omitted": "Lines omitted", "lines_changed": "Lines changed", "lines_added": "Lines added", "indent_changed": "Indent changed", "cells_changed": "Cells changed",
+    "characters": "Size in characters", "tokens": "Size in prompt tokens", "citations_unresolved": "Citations that resolve to no shared-page line",
+    "lines_unplaced": "Amount lines with no engine row", "amounts_misplaced": "Amount lines placed with other amounts", "answer_amounts_unplaced": "Answers' amounts no engine row holds",
+    "rows_found": "Engine rows found", "shadow_right": "Shadow engine right", "shadow_wrong": "Shadow engine wrong", "not_placed": "Answer rows the shadow engine did not place",
+    "engine_only_right": "Right in the engine only", "model_only_right": "Right in the model only", "both_right": "Right in both", "both_wrong": "Wrong in both",
+    "at_pdf_extraction": "Counted at the PDF extraction", "at_converter": "Counted at the converter and shared page", "at_engine": "Counted at the engine",
+    "at_handoff_reasoning": "Counted at the handoff and reasoning", "not_passed": "Documents that did not pass"}
 STAGE_TABLES = (("Reader (photo)", "reader", "photo", stage_measures.READER_MEASURES),
                 ("Reader (text-PDF extraction)", "reader", "text_pdf", stage_measures.TEXT_PDF_MEASURES),
                 ("Parser fidelity", "parser", None, stage_measures.FIDELITY_MEASURES))
 STATUS_STAGES = (("Shared page", "shared_page"), ("Engine", "engine"), ("Handoff", "handoff"))
+STAGE_MEASURES = {"shared_page": stage_measures.SHARED_PAGE_MEASURES, "engine": stage_measures.ENGINE_MEASURES, "handoff": stage_measures.HANDOFF_MEASURES}
+EXTRA_TABLES = (("Shadow engine on positioned photo pages (the app does not use it)", "shadow", stage_measures.SHADOW_MEASURES),
+                ("Amount lines of text PDFs, counted at each boundary", "boundary", stage_measures.BOUNDARY_MEASURES))
+SIZES = stage_measures.SIZE_MEASURES
+# What a case lists under "Where to look": a count of the stage's own errors above zero. Sizes, the shadow engine (which feeds no record), the rows' sides and the
+# review and time measures are not differences of a stage from its input or from the answers.
+DIFFERENCE_STAGES = (("reader", "photo", "Reader (photo)"), ("reader", "text_pdf", "Reader (text-PDF extraction)"), ("parser", None, "Parser"),
+                     ("shared_page", None, "Shared page"), ("engine", None, "Engine"), ("handoff", None, "Handoff"), ("final", None, "Final result"))
+NOT_DIFFERENCES = set(SIZES) | {"review_flags", "latency", "box_overlap", "rows_found"}
 
 
 def read_measures(folder):
@@ -52,7 +72,10 @@ def read_measures(folder):
                 continue
             kept = {name: stage_measures.tidy(value) for name, value in source.items() if name in stage_measures.MEASURE_NAMES}
             clean[(stage, group)] = {name: value for name, value in kept.items() if value is not None}
-        found.append({"candidate": line["candidate"], "measures": clean})
+        case_id, run_index = line.get("case_id"), line.get("run_index")
+        found.append({"candidate": line["candidate"], "measures": clean,
+                      "case_id": case_id if isinstance(case_id, str) and CASE_ID.fullmatch(case_id) else None,
+                      "run_index": run_index if isinstance(run_index, int) and not isinstance(run_index, bool) else 0})
     return found
 
 
@@ -70,6 +93,8 @@ def aggregate(lines):
                     cell["words"][value] += 1
                 elif "seconds" in value:
                     cell["values"].append(value["seconds"])
+                elif "size" in value:
+                    cell["values"].append(value["size"])
                 else:
                     cell["n"] += value["n"]
                     cell["of"] += value["of"]
@@ -90,6 +115,9 @@ def cell_text(name, cell):
     elif name == "box_overlap":
         if cell["values"]:
             parts.append(f"{statistics.median(cell['values']):g}% of the drawn box")
+    elif name in SIZES:
+        if cell["values"]:
+            parts.append(f"median {statistics.median(cell['values']):g}, largest {max(cell['values']):g} ({len(cell['values'])} documents)")
     elif cell["cases"]:
         parts.append(f"{cell['n']} of {cell['of']}")
     for word, label in ((stage_measures.NOT_CHECKED, "not checked"), (stage_measures.UNSUPPORTED, "unsupported"), (stage_measures.NOT_APPLICABLE, "not applicable")):
@@ -128,12 +156,59 @@ def scorecard_markdown(manifest, lines, stages=None):
         rows = [(LABELS[measure], [cell_text(measure, found[name].get((stage, group), {}).get(measure)) for name in names]) for measure in measure_names]
         out += [f"### {title}", ""] + table(names, rows) + [""]
     for title, stage in STATUS_STAGES:
-        out += [f"### {title}", ""] + table(names, [("Documents by status", [status_cells(stages[name][stage]) if stages and name in stages else "—" for name in names])]) + [""]
+        rows = [("Documents by status", [status_cells(stages[name][stage]) if stages and name in stages else "—" for name in names])]
+        rows += [(LABELS[measure], [cell_text(measure, found[name].get((stage, None), {}).get(measure)) for name in names]) for measure in STAGE_MEASURES[stage]
+                 if any((stage, None) in found[name] for name in names)]
+        out += [f"### {title}", ""] + table(names, rows) + [""]
+    for title, stage, measure_names in EXTRA_TABLES:
+        if any((stage, None) in found[name] for name in names):
+            out += [f"### {title}", ""] + table(names, [(LABELS[measure], [cell_text(measure, found[name].get((stage, None), {}).get(measure)) for name in names])
+                                                          for measure in measure_names]) + [""]
     final_rows = [(LABELS[measure], [cell_text(measure, found[name].get(("final", None), {}).get(measure)) for name in names]) for measure in stage_measures.FINAL_MEASURES]
+    final_rows.append((LABELS["not_passed"], [cell_text("not_passed", found[name].get(("outcome", None), {}).get("not_passed")) for name in names]))
     status = [(f"{label} documents by status", [status_cells(stages[name][stage]) if stages and name in stages else "—" for name in names])
               for label, stage in (("Reasoning", "reasoning"), ("Final result", "final"))]
     out += ["### Reasoning and final result", ""] + table(names, status + final_rows) + [""]
-    return out
+    return out + where_to_look_markdown(manifest, lines)
+
+
+def differences(measures):
+    """The stages of one case whose own measure shows a difference: [(stage title, [(measure label, n, of)])], in chain order."""
+    found = []
+    for stage, group, title in DIFFERENCE_STAGES:
+        cells = measures.get((stage, group), {})
+        shown = [(LABELS[name], value["n"], value["of"]) for name, value in cells.items()
+                 if isinstance(value, dict) and "n" in value and value["n"] > 0 and name not in NOT_DIFFERENCES]
+        if shown:
+            found.append((title, shown))
+    return found
+
+
+def where_to_look_markdown(manifest, lines):
+    """The `## Where to look` section (private: case ids): for each case that did not pass, or that was not graded and shows a difference, every stage whose own measure
+    differs, with its counts. It lists what differs and counts it; it never names one stage as the reason (FR-23): several can differ at once."""
+    wanted = [candidate["name"] for candidate in manifest["candidates"]]
+    out = []
+    for name in wanted:
+        entries = []
+        for line in lines:
+            if line["candidate"] != name or line.get("case_id") is None:
+                continue
+            outcome = line["measures"].get(("outcome", None), {}).get("not_passed")
+            if isinstance(outcome, dict) and outcome["n"] == 0:
+                continue  # A document that passed is not listed.
+            found = differences(line["measures"])
+            if not found and not (isinstance(outcome, dict) and outcome["n"]):
+                continue
+            shown = "; ".join(f"{title}: " + ", ".join(f"{label} {n} of {of}" for label, n, of in cells) for title, cells in found) or "none of the stages' own measures differ"
+            entries.append(f"- `{line['case_id']}` (repeat {line['run_index'] + 1}). Stages where this case differs: {shown}.")
+        if entries:
+            out += ([f"### {name}", ""] if len(wanted) > 1 else []) + sorted(entries) + [""]
+    if not out:
+        return []
+    return ["## " + WHERE_TO_LOOK, "",
+            "Private: this list holds case ids. Each document that did not pass, or was not graded and differs, is listed with every stage whose own measure differs from its "
+            "input or from the truth or the answers, and the counts. Several stages can differ at once; the list counts each and does not rank them.", ""] + out
 
 
 def vision_candidates_markdown(manifest, lines):
@@ -187,4 +262,4 @@ def scorecard_summary(lines, count_cell):
 
 def scorecard_keys():
     """The summary keys the scorecard adds (for `allowed_keys`)."""
-    return {"scorecard", "photo", "text_pdf", "n", *stage_measures.WORDS} | (set(stage_measures.MEASURE_NAMES) - {"latency"})
+    return {"scorecard", "photo", "text_pdf", "n", "shadow", "boundary", "outcome", *stage_measures.WORDS} | (set(stage_measures.MEASURE_NAMES) - {"latency"})

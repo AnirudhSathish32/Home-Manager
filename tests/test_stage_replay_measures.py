@@ -1,23 +1,33 @@
 """specs/stage-replay-evals measures against truth, on synthetic data only (test-contract.md SC-09, SC-10, CK-TRUTH). Tests: `truth`, `sc09` (parser fidelity on committed
 fixtures), `sc10` (the per-stage scorecard of a capture run), `vision_candidates` (SC-06-V3)."""
 
+import copy
 import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
 
+from PIL import Image, ImageDraw
 import pytest
 
 from evals import report as eval_report
 from evals import run as eval_run
 from evals import synthetic
-from evals.corpus import Corpus
+from evals.corpus import Corpus, write_json
 from evals.layout_grading import grade_reading
+from evals.stages import capture as capture_module
 from evals.stages import measures as measures_module
 from evals.stages import report as stage_report
 from evals.stages import truth as truth_module
+from evals.stages.measures import Artifacts, case_measures, norm
+from evals.stages.paths import enc
+from home_manager.core.answers import Answers
+from home_manager.documents import layout_context, page_converters, table_engine
 from home_manager.documents.format_parsers import FORMAT_PARSERS, ImageFrame, parse_reply
+from home_manager.documents.format_parsers import FORMAT_PARSERS as REAL_PARSERS
+from home_manager.documents.receipt_schema import TextLine
+import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -424,7 +434,7 @@ def test_sc10_summary_holds_only_counts_and_words_and_suppresses_small_cells(sco
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     eval_report.check_summary(summary)
     card = summary["candidates"]["synthetic"]["scorecard"]
-    assert set(card) <= {"reader", "parser", "final"} and set(card["reader"]) == {"photo", "text_pdf"}
+    assert set(card) <= {"reader", "parser", "shared_page", "engine", "handoff", "shadow", "boundary", "final", "outcome"} and set(card["reader"]) == {"photo", "text_pdf"}
     # The planted defects are single counts, so they are suppressed rather than printed; a measure with no error has no `n`.
     assert card["reader"]["photo"]["lines_missing"]["n"] == {"suppressed": True} and card["reader"]["photo"]["lines_missing"]["of"] >= 3
     assert "n" not in card["reader"]["photo"]["money_wrong"] and card["reader"]["photo"]["money_wrong"]["of"] >= 3
@@ -438,7 +448,8 @@ def test_sc10_the_measures_file_holds_counts_and_words_only(scored):
     def walk(value, key=None):
         if isinstance(value, dict):
             for name, item in value.items():
-                assert name in allowed | {"reader", "parser", "final", "photo", "text_pdf", "n", "of", "seconds"}, name
+                assert name in allowed | {"reader", "parser", "shared_page", "engine", "handoff", "shadow", "boundary", "final", "outcome", "photo", "text_pdf", "n", "of",
+                                          "seconds", "size"}, name
                 walk(item, name)
         else:
             assert isinstance(value, (int, float)) or value in measures_module.WORDS, (key, value)
@@ -535,3 +546,400 @@ def test_sc10_a_donated_style_capture_without_truth_checks_nothing_it_cannot(syn
     assert set(line["measures"]["reader"]["photo"].values()) == {"not_checked"}
     assert line["measures"]["parser"]["text_missing"]["n"] == 0
     assert "PRIVATE" not in (folder / "report.md").read_text(encoding="utf-8")
+
+
+# --- SC-11 (capture half), SC-12, SC-14: the shared page, engine, shadow engine, boundary and where-to-look measures ------------------------------------------------------
+# Synthetic data and the loopback model double only. Text-PDF captures here are vision-only (FR-30): no reasoning model, so a final result never adds a count of its own.
+
+MONEY = re.compile(r"\d[\d,]*\.\d{2}")
+BOUNDARIES = measures_module.BOUNDARY_MEASURES
+
+
+def aligned_pdf(corpus, document_type, skip=()):
+    """The first aligned text-PDF case of `document_type` that is not one of `skip` and not the pinned text-layer mismatch (P6)."""
+    pinned = set(json.loads(PIN.read_text(encoding="utf-8")))
+    return next(case.id for case in corpus.cases(("admitted",), "all") if case.info.source_kind == "native_pdf" and "aligned" in case.info.tags
+                and case.info.document_type == document_type and case.id not in skip and case.id not in pinned)
+
+
+def drop_amount_copy(corpus, source_id, name, text):
+    """A copy of an aligned text-PDF case whose PDF is rewritten without the amount item of the page-1 line printed as `text`, its truth untouched: that truth line is then absent
+    from the extraction (the extraction defect E, plan P-E). Returns the new case id."""
+    source = corpus.case(source_id)
+    pages = copy.deepcopy(fx.documents_by_case()[source_id]["layout"])
+    rows = {}
+    for item in pages[0]["items"]:
+        rows.setdefault(item[1], []).append(item)
+    items = next(items for items in rows.values() if truth_module.printed_lines({"items": items}) == [text])
+    victim = max((item for item in items if MONEY.search(item[2])), key=lambda item: item[0])
+    pages[0]["items"] = [item for item in pages[0]["items"] if tuple(item) != tuple(victim)]
+    case_id = hashlib.sha256(f"stage-replay-fixture:{name}:{source_id}".encode()).hexdigest()[:16]
+    folder = corpus.case_folder(source.info.donor, case_id)
+    shutil.copytree(source.folder, folder, symlinks=True)
+    synthetic.write_layout_pdf(pages, folder / "original.pdf")
+    write_json(folder / "case.json", source.info.model_copy(update={"case_id": case_id}).model_dump())
+    return case_id
+
+
+def vision_only_run(corpus, **options):
+    """A vision-only capture run of `corpus` (every case, split all), with the stub server answering nothing a text PDF needs."""
+    with fx.recording_model() as server:
+        server["by_schema"] = options.pop("by_schema", {})
+        return eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, vision_only=True, **options)
+
+
+def stage_folder(folder, case_id, variant="synthetic", index=0):
+    return folder / "stages" / enc(variant) / case_id / str(index)
+
+
+def amount_lines(case):
+    return [line["text"] for page in truth_module.read_truth(case)["pages"] for line in page["lines"] if line["amounts"]]
+
+
+def placed_lines(folder, case_id):
+    """The texts of the page-1 amount lines the engine placed in a case's capture, in order: a line it read as a row, not a balance or a total."""
+    artifacts = Artifacts(stage_folder(folder, case_id))
+    found = []
+    for at in sorted(artifacts.units_of("engine")):
+        if artifacts.index.units[at].page != 1:
+            continue
+        page = artifacts.json(artifacts.units_of("shared_page")[at])["app"]
+        texts = {line["id"]: line["text"] for line in page["layout_lines"]}
+        for row in measures_module.engine_rows(artifacts, at):
+            if row["line_ids"] and MONEY.search(texts.get(row["line_ids"][0], "")) and texts[row["line_ids"][0]] not in found:
+                found.append(texts[row["line_ids"][0]])
+    return found
+
+
+@pytest.fixture(scope="module")
+def planted_corpus(syn, tmp_path_factory):
+    """The corpus of the four planted defects: G (an aligned bank statement), H (another), C (an aligned card statement), E (a copy of C's statement without the amount of the line C
+    changes, so the converter patch does not fire on it) and V1 (a copy of G's statement without its last placed amount, so E and G both apply to it)."""
+    root = tmp_path_factory.mktemp("planted")
+    g = aligned_pdf(syn, "bank_statement")
+    h = aligned_pdf(syn, "bank_statement", skip=(g,))
+    c = aligned_pdf(syn, "credit_card_statement")
+    corpus = fx.make_sub(syn.root, root / "corpus", [g, h, c])
+    first = vision_only_run(corpus)  # the sources alone: which amount lines the engine places (a balance or a total is not one)
+    e = drop_amount_copy(corpus, c, "e", placed_lines(first, c)[0])
+    v1 = drop_amount_copy(corpus, g, "v1", placed_lines(first, g)[-1])
+    corpus = Corpus(corpus.root)
+    return {"corpus": corpus, "g": g, "h": h, "c": c, "e": e, "v1": v1, "baseline": vision_only_run(corpus)}
+
+
+def boundary_counts(folder, case_id):
+    return {name: value for name, value in measures_by_case(folder)[case_id]["boundary"].items()}
+
+
+def delta(patched, base, group, name, case, source):
+    """n of `name` in the patched run's case minus the baseline run's `source` case (the same document without the planted defect)."""
+    after = measures_by_case(patched)[case][group][name]
+    before = measures_by_case(base)[source][group][name]
+    assert after["of"] == before["of"], (group, name)
+    return after["n"] - before["n"]
+
+
+def one_target(corpus, case_id, text, others):
+    """`text` is on no other case of `others`: a planted defect keyed by it hits one case only."""
+    assert not any(text in amount_lines(corpus.case(other)) + [line["text"] for page in truth_module.read_truth(corpus.case(other))["pages"] for line in page["lines"]]
+                   for other in others if other != case_id)
+
+
+def test_sc11_capture_1_each_planted_defect_is_counted_at_its_own_boundary_with_denominators(planted_corpus, monkeypatch):
+    p = planted_corpus
+    corpus, base = p["corpus"], p["baseline"]
+    targets = {"g": placed_lines(base, p["g"])[0], "h": placed_lines(base, p["h"])[0], "c": placed_lines(base, p["c"])[0]}
+    named = [p["g"], p["h"], p["c"]]
+    for key, text in targets.items():
+        one_target(corpus, p[key], text, [p["g"], p["h"], p["c"]])  # G's text also sits on V1 (its copy) on purpose; C's line is the one E's copy lacks
+    real_convert, real_engine, real_project = page_converters.convert_layout, table_engine.read_pages, layout_context.project_page
+
+    def convert(page, saved_version=None):  # (C) the converter changes the text of one amount line
+        shared = real_convert(page, saved_version)
+        if any(line.text == targets["c"] for line in shared.lines):
+            shared = shared.model_copy(update={"lines": [line.model_copy(update={"text": line.text + " x"}) if line.text == targets["c"] else line for line in shared.lines]})
+        return shared
+
+    def read(pages, *args, **kwargs):  # (G) the engine leaves one present line unplaced: the row of the target line is dropped
+        reading = real_engine(pages, *args, **kwargs)
+        ids = {line.id for page in pages for line in (page.layout_lines or page.lines) if line.text == targets["g"]}
+        for table in reading.tables:
+            table.rows = [row for row in table.rows if not ids.intersection(row.line_ids)]
+        return reading
+
+    def project(page):  # (H) the handoff omits one line of the shared page
+        lines, tables = real_project(page)
+        return [line for line in lines if norm(line.text.replace(" | ", " ")) != norm(targets["h"])], tables
+
+    monkeypatch.setattr(page_converters, "convert_layout", convert)
+    monkeypatch.setattr(table_engine, "read_pages", read)
+    monkeypatch.setattr(layout_context, "project_page", project)
+    patched = vision_only_run(corpus)
+    monkeypatch.undo()
+    for key, boundary in (("g", "at_engine"), ("h", "at_handoff_reasoning"), ("c", "at_converter"), ("e", "at_pdf_extraction")):
+        source = p["c"] if key == "e" else p[key]
+        for name in BOUNDARIES:
+            expected = 1 if name == boundary else 0
+            assert delta(patched, base, "boundary", name, p[key], source) == expected, (key, name)
+        truth_lines = len(amount_lines(corpus.case(p[key])))
+        assert all(value["of"] == truth_lines for value in measures_by_case(patched)[p[key]]["boundary"].values())  # amount lines only, the same denominator
+    assert measures_by_case(patched)[p["h"]]["handoff"]["lines_omitted"]["n"] == 1  # SC-11.2: H is also the FR-16 handoff measure, `omitted: 1`
+    assert measures_by_case(base)[p["h"]]["handoff"]["lines_omitted"]["n"] == 0
+    assert delta(patched, base, "shared_page", "lines_changed", p["c"], p["c"]) == 1
+    assert measures_by_case(patched)[p["g"]]["engine"]["lines_unplaced"]["n"] == measures_by_case(base)[p["g"]]["engine"]["lines_unplaced"]["n"] + 1
+    for case_id in named:  # the three defects of the parent process leave the other measures of a case they are not planted on alone
+        assert case_id in measures_by_case(patched)
+    report = (patched / "report.md").read_text(encoding="utf-8")
+    assert "### Amount lines of text PDFs, counted at each boundary" in report and "Counted at the converter and shared page" in report
+    eval_report.check_summary(json.loads((patched / "summary.json").read_text(encoding="utf-8")))
+    # SC-11-V1: a case with E and G both counts at both boundaries and where-to-look lists both stages
+    assert delta(patched, base, "boundary", "at_pdf_extraction", p["v1"], p["g"]) == 1 and delta(patched, base, "boundary", "at_engine", p["v1"], p["g"]) == 1
+    entry = next(line for line in report.split(f"## {stage_report.WHERE_TO_LOOK}")[1].split("\n## ")[0].splitlines() if p["v1"] in line)
+    assert "Reader (text-PDF extraction):" in entry and "Engine:" in entry
+    assert not CAUSAL.search(report.split(f"## {stage_report.SCORECARD}")[1].split("\n## ")[0] + report.split(f"## {stage_report.WHERE_TO_LOOK}")[1].split("\n## ")[0])
+
+
+def test_sc11_capture_3_a_handoff_citation_that_resolves_to_no_shared_page_line_is_counted_with_the_citations_offered(syn, tmp_path, monkeypatch):
+    case_id = aligned_pdf(syn, "bank_statement")
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [case_id])
+    real = capture_module.evidence_lines
+    monkeypatch.setattr(capture_module, "evidence_lines", lambda reading: [*real(reading), TextLine(id="page-9-line-99", text="Planted citation", block_ids=[])])
+    folder = vision_only_run(corpus)
+    handoff = json.loads((stage_folder(folder, case_id) / "handoff" / "handoff.json").read_text(encoding="utf-8"))
+    offered = len(handoff["lines"]) + sum(len(row["cells"]) for table in handoff["tables"] for row in [*table["header_rows"], *table["rows"]])
+    measures = measures_by_case(folder)[case_id]["handoff"]
+    assert measures["citations_unresolved"] == {"n": 1, "of": offered} and measures["lines_added"]["n"] == 1
+    assert "Citations that resolve to no shared-page line | 1 of " + str(offered) in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_sc11_capture_7_sizes_are_reported_for_the_shared_page_and_the_handoff_and_tokens_only_when_known(syn, tmp_path):
+    case_id = fx.sub_ids(syn)[0]
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [case_id])
+    with fx.recording_model() as server:
+        server["outputs"] = fx.donated_outputs()
+        server["timings"] = {"prompt_n": 321, "predicted_n": 12}
+        known = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent)
+    found = measures_by_case(known)[case_id]
+    handoff = json.loads((stage_folder(known, case_id) / "handoff" / "handoff.json").read_text(encoding="utf-8"))
+    assert found["handoff"]["characters"] == {"size": handoff["characters"]} and handoff["characters"] == len("\n".join(line["text"] for line in handoff["lines"]))
+    assert found["handoff"]["tokens"] == {"size": 321}
+    page = json.loads((stage_folder(known, case_id) / "shared_page" / "page-1.json").read_text(encoding="utf-8"))["app"]
+    assert found["shared_page"]["characters"] == {"size": len("\n".join(line["text"] for line in page["lines"]))}
+    unknown = vision_only_run(corpus, by_schema={"document_transcription": fx.stub_outputs(corpus)})
+    assert measures_by_case(unknown)[case_id]["handoff"]["tokens"] == "not_checked" and isinstance(measures_by_case(unknown)[case_id]["handoff"]["characters"], dict)
+    assert "Size in prompt tokens | median 321" in (known / "report.md").read_text(encoding="utf-8")
+    summary = (known / "summary.json").read_text(encoding="utf-8")
+    assert '"characters"' not in summary and '"tokens"' not in summary  # sizes describe a run; the shareable summary keeps counts of errors only
+
+
+def test_sc11_capture_shared_page_and_handoff_measure_their_input_not_the_truth(syn, tmp_path):
+    """FR-16: a photo reads zero changes through an unchanged chain, and a planted shared-page change counts as changed (a line, not the truth)."""
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [fx.sub_ids(syn)[0]])
+    folder = vision_only_run(corpus, by_schema={"document_transcription": fx.stub_outputs(corpus)})
+    [line] = measure_lines(folder)
+    for group in ("shared_page", "handoff"):
+        for name in ("lines_omitted", "lines_changed", "lines_added"):
+            assert line["measures"][group][name]["n"] == 0 and line["measures"][group][name]["of"] > 0, (group, name)
+    assert line["measures"]["shared_page"]["cells_changed"] == "unsupported"
+
+
+# --- SC-12: the engines on PDFs and the shadow engine on a spans photo -----------------------------------------------------------------------------------------------------
+
+def test_sc12_1_aligned_pdfs_keep_every_reader_count_and_the_statement_comparison_of_ch2(syn, tmp_path):
+    import stage_replay_baseline as baseline
+    ch2 = json.loads((ROOT / "tests" / "stage_replay_data" / "ch" / "ch2.json").read_text(encoding="utf-8"))
+    corpus = Corpus(shutil.copytree(syn.root, tmp_path / "all", symlinks=True, ignore=shutil.ignore_patterns("results")))
+    aligned = [case.id for case in corpus.cases() if "aligned" in case.info.tags and case.info.source_kind == "native_pdf"]
+    with fx.recording_model() as server:
+        folder = eval_run.run(corpus, fx.config_for(server), case_ids=aligned, network_guard=False, echo=silent, formats=["v7-lines", "spans"])
+    lines = results_of(folder)
+    assert {line["candidate"] for line in lines} == {"synthetic@v7-lines", "synthetic@spans"}
+    for line in lines:
+        assert {key: line["details"][key] for key in baseline.READER_KEYS if key in line["details"]} == ch2["details"][line["case_id"]]
+    assert fx.mask_report(baseline.statement_section((folder / "report.md").read_text(encoding="utf-8"))) == ch2["statement_section"]
+
+
+def add_sp1(corpus, rows):
+    """A photo case of SP-1's pieces (evals/receipt_layouts.py) drawn on one plain white page (SP-1's own picture is a photograph the reader splits into two pieces of
+    paper, which this test does not need), with `rows` [(description, minor units)] as its answers' rows."""
+    sp1 = rsf.sp1()
+    template = fx.first_receipt(corpus)
+
+    def write(path):
+        page = Image.new("RGB", sp1["image"].size, "white")
+        draw = ImageDraw.Draw(page)
+        for span in sp1["answer"]["spans"]:
+            draw.text(tuple(span["bbox_2d"][:2]), span["text_content"], fill="black")
+        page.save(path)
+
+    case_id = fx.add_case(corpus, "sp1", write, template, suffix="png", source_kind="scan", pages=1)
+    folder = Corpus(corpus.root).case(case_id).folder
+    answers = json.loads((folder / "answers.json").read_text(encoding="utf-8"))
+    answers["rows"] = [{"description": description, "line_total_minor": amount} for description, amount in rows]
+    write_json(folder / "answers.json", Answers.model_validate(answers).model_dump(mode="json"))
+    return case_id, sp1
+
+
+PLANTED = [("Bottled Water", 395), ("Coffee", 1495), ("Georgia Peach Stack", 1870), ("Better Than No Y'all Biscuits (3)", 760), ("Bottled Water", 400), ("Pancake Special", 999)]
+MODEL = [("Bottled Water", 395), ("Coffee", 1495), ("Georgia Peach Stack", 1807), ("Better Than No Y'all Biscuits (3)", 760), ("Bottled Water", 410)]
+
+
+def spans_capture(syn, tmp_path, name="shadow", **options):
+    corpus = fx.make_sub(syn.root, tmp_path / name, [fx.sub_ids(syn)[0]])
+    case_id, sp1 = add_sp1(corpus, PLANTED)
+    corpus = Corpus(corpus.root)
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_text_spans": [sp1["answer"]]}
+        server["outputs"] = options.pop("outputs", [])
+        folder = eval_run.run(corpus, fx.config_for(server), case_ids=[case_id], network_guard=False, echo=silent, formats=["spans"], probe=False, **options)
+    return corpus, case_id, folder
+
+
+def test_sc12_2_the_shadow_engine_against_the_model_and_the_answers_counts_exactly_what_was_planted(syn, tmp_path):
+    corpus, case_id, folder = spans_capture(syn, tmp_path, vision_only=True)
+    variant = "synthetic@spans"
+    artifacts = Artifacts(stage_folder(folder, case_id, variant))
+    assert artifacts.index.stages["engine"].status == "ran" and artifacts.index.stages["final"].status == "not_run"
+    # No model ran: write the final record a model that answered MODEL would have left, beside the real capture (the reasoning stub of the contract carries these amounts).
+    final = {"status": "ok", "records": [{"items": [{"description": description, "line_total_minor": amount} for description, amount in MODEL]}], "review_status": "verified",
+             "review_reasons": []}
+    (artifacts.folder / "final").mkdir()
+    write_json(artifacts.folder / "final" / "final.json", final)
+    index = json.loads((artifacts.folder / "stages.json").read_text(encoding="utf-8"))
+    index["stages"]["final"] = {"status": "ran", "reason": None, "units": [{"unit": None, "status": "ran", "reason": None, "file": "final/final.json",
+                                                                           "bytes": (artifacts.folder / "final" / "final.json").stat().st_size}]}
+    (artifacts.folder / "stages.json").write_text(json.dumps(index), encoding="utf-8")
+    found = case_measures(corpus.case(case_id), artifacts.folder, {"status": "ok", "grades": None, "details": {}})["shadow"]
+    assert {name: value["n"] for name, value in found.items()} == {"shadow_right": 3, "shadow_wrong": 2, "not_placed": 1, "engine_only_right": 1, "model_only_right": 1,
+                                                                   "both_right": 2, "both_wrong": 1}
+    assert all(value["of"] == 6 for value in found.values())
+    assert set(found) == set(measures_module.SHADOW_MEASURES)
+
+
+def test_sc12_v1_a_vision_only_capture_reports_the_shadow_against_the_answers_and_every_model_count_as_not_checked(syn, tmp_path):
+    corpus, case_id, folder = spans_capture(syn, tmp_path, vision_only=True)
+    shadow = measures_by_case(folder)[case_id]["shadow"]
+    assert {name: shadow[name]["n"] for name in ("shadow_right", "shadow_wrong", "not_placed")} == {"shadow_right": 3, "shadow_wrong": 2, "not_placed": 1}
+    for name in ("engine_only_right", "model_only_right", "both_right", "both_wrong"):
+        assert shadow[name] == "not_checked"
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "### Shadow engine on positioned photo pages" in report and "Right in both | not checked 1 case" in report
+    eval_report.check_summary(json.loads((folder / "summary.json").read_text(encoding="utf-8")))
+
+
+def test_sc12_3_a_v7_lines_photo_page_is_counted_under_no_positions_and_never_as_correct_or_wrong(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [fx.sub_ids(syn)[0]])
+    folder = vision_only_run(corpus, by_schema={"document_transcription": fx.stub_outputs(corpus)})
+    [line] = measure_lines(folder)
+    assert set(line["measures"]["engine"].values()) == {"not_applicable"} and "shadow" not in line["measures"]
+    index = json.loads((stage_folder(folder, line["case_id"]) / "stages.json").read_text(encoding="utf-8"))
+    assert index["stages"]["engine"]["status"] == "not_run" and index["stages"]["engine"]["reason"] == "no_positions"
+    assert "not run (no_positions) 1" in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_sc12_4_a_page_the_engine_refuses_is_counted_under_untrusted_positions(syn, tmp_path, monkeypatch):
+    real = REAL_PARSERS["spans"]
+
+    class Refused:
+        VERSION = real.VERSION
+
+        def __call__(self, *args, **kwargs):
+            return real(*args, **kwargs).model_copy(update={"eligibility": "untrusted_positions"})
+
+    monkeypatch.setattr(capture_module, "FORMAT_PARSERS", {**REAL_PARSERS, "spans": Refused()})
+    corpus, case_id, folder = spans_capture(syn, tmp_path, vision_only=True)
+    index = json.loads((stage_folder(folder, case_id, "synthetic@spans") / "stages.json").read_text(encoding="utf-8"))
+    assert index["stages"]["engine"]["status"] == "not_run" and index["stages"]["engine"]["reason"] == "untrusted_positions"
+    assert set(measures_by_case(folder)[case_id]["shadow"].values()) == {"not_applicable"}
+    assert "not run (untrusted_positions) 1" in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_sc12_5_nothing_from_the_shadow_engine_reaches_a_record(syn, tmp_path, monkeypatch):
+    from test_extraction import receipt_summary
+
+    def refuse(page):
+        raise ValueError("disabled")
+
+    _, case_id, with_shadow = spans_capture(syn, tmp_path, "with", outputs=fx.reasoning_outputs(receipt_summary()))
+    monkeypatch.setattr(capture_module, "shadow_engine_rows", refuse)
+    _, _, without = spans_capture(syn, tmp_path, "without", outputs=fx.reasoning_outputs(receipt_summary()))
+    assert fx.strip_lines(read_text(with_shadow, "results.jsonl")) == fx.strip_lines(read_text(without, "results.jsonl"))
+    for variant_folder in ("final", "reasoning"):
+        left, right = stage_folder(with_shadow, case_id, "synthetic@spans") / variant_folder, stage_folder(without, case_id, "synthetic@spans") / variant_folder
+        assert sorted(path.name for path in left.glob("*")) == sorted(path.name for path in right.glob("*"))
+        for path in left.glob("*"):
+            assert path.read_bytes() == (right / path.name).read_bytes(), path.name
+
+
+def read_text(folder, name):
+    return (folder / name).read_text(encoding="utf-8")
+
+
+# --- SC-14: where to look ----------------------------------------------------------------------------------------------------------------------------------------------
+
+STAGE_TITLES = re.compile(r"(Reader \(photo\)|Reader \(text-PDF extraction\)|Parser|Shared page|Engine|Handoff|Final result):")
+
+
+def listed_stages(report, case_id):
+    section = report.split(f"## {stage_report.WHERE_TO_LOOK}")[1].split("\n## ")[0]
+    entries = [line for line in section.splitlines() if f"`{case_id}`" in line]
+    assert len(entries) == 1, case_id
+    return STAGE_TITLES.findall(entries[0])
+
+
+def test_sc14_1_to_3_the_two_stage_case_lists_both_stages_the_one_stage_case_one_and_a_passing_case_none(syn, tmp_path, monkeypatch):
+    pinned = set(json.loads(PIN.read_text(encoding="utf-8")))
+    photo = [case for case in fx.photo_cases(syn) if case.id not in pinned][:3]
+    corpus = fx.make_sub(syn.root, tmp_path / "three", [case.id for case in photo])
+    two, one, passing = (case.id for case in photo)
+    replies = []
+    for case in photo:
+        lines = list(fx.truth_lines(case.id))
+        if case.id in (two, one):
+            lines.pop(2)  # the reader drops one (interior) line
+        replies.append(fx.vision_reply(case.id, lines))
+    others = {text for case in photo if case.id != two for text in fx.truth_lines(case.id)}
+    last = next(text for text in reversed(fx.truth_lines(two)) if text not in others and text != fx.truth_lines(two)[2])  # a line only the two-stage case prints
+    real = capture_module.evidence_lines
+    monkeypatch.setattr(capture_module, "evidence_lines", lambda reading: [line for line in real(reading) if line.text != last])  # the handoff omits another
+    folder = vision_only_run(corpus, by_schema={"document_transcription": replies})
+    monkeypatch.undo()
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert listed_stages(report, two) == ["Reader (photo)", "Handoff"]
+    assert listed_stages(report, one) == ["Reader (photo)"]
+    section = report.split(f"## {stage_report.WHERE_TO_LOOK}")[1].split("\n## ")[0]
+    assert passing not in section  # SC-14.3
+    assert "Stages where this case differs:" in section
+    scorecard = report.split(f"## {stage_report.SCORECARD}")[1].split("\n## ")[0]
+    assert not CAUSAL.search(section) and not CAUSAL.search(scorecard)  # SC-14.2
+    assert not CAUSAL.search(report.split(f"## {stage_report.WHERE_TO_LOOK}")[0].split(f"## {stage_report.SCORECARD}")[1])
+    summary = (folder / "summary.json").read_text(encoding="utf-8")
+    assert two not in summary and one not in summary and "Stages where" not in summary  # SC-14.5: report.md only
+    eval_report.check_summary(json.loads(summary))
+
+
+def test_sc14_4_on_a_donated_corpus_the_answers_and_the_previous_stage_are_what_it_is_judged_against(tmp_path, local_model, monkeypatch):
+    from test_extraction import receipt_summary, value
+    corpus = fx.make_donated(tmp_path / "don", tmp_path / "work", local_model)
+    local_model["outputs"] = fx.donated_outputs(receipt_summary(total=value("26.00", 7, "Total 25.00")))  # the reasoning output differs from the answers
+    real = capture_module.evidence_lines
+    monkeypatch.setattr(capture_module, "evidence_lines", lambda reading: list(real(reading))[:-1])  # the handoff differs from its shared page
+    folder = eval_run.run(corpus, fx.config_for(local_model), network_guard=False, echo=silent, capture_stages=True)
+    monkeypatch.undo()
+    [case] = corpus.cases(("admitted",), "test")
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert listed_stages(report, case.id) == ["Handoff", "Final result"]
+    assert measures_by_case(folder)[case.id]["reader"]["photo"]["lines_missing"] == "not_checked"  # no truth was used
+    assert not CAUSAL.search(report.split(f"## {stage_report.WHERE_TO_LOOK}")[1].split("\n## ")[0])
+    summary = (folder / "summary.json").read_text(encoding="utf-8")
+    assert case.id not in summary
+    eval_report.check_summary(json.loads(summary))
+
+
+def test_sc14_a_case_that_passed_is_never_listed_and_a_report_without_differences_has_no_section():
+    manifest = {"candidates": [{"name": "c"}]}
+    clean = [{"candidate": "c", "case_id": "a" * 16, "run_index": 0, "measures": {("outcome", None): {"not_passed": {"n": 0, "of": 1}},
+                                                                                  ("handoff", None): {"lines_omitted": {"n": 2, "of": 9}}}}]
+    assert stage_report.where_to_look_markdown(manifest, clean) == []  # it passed: whatever its stages show, it is not listed
+    clean[0]["measures"][("outcome", None)] = {"not_passed": {"n": 1, "of": 1}}
+    assert "Handoff: Lines omitted 2 of 9" in "\n".join(stage_report.where_to_look_markdown(manifest, clean))
