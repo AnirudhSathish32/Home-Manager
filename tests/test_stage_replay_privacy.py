@@ -1,4 +1,4 @@
-"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK). This slice: `marker` and `intake`."""
+"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-28). Tests: `marker`, `intake`, `boundary`."""
 
 import json
 from pathlib import Path
@@ -11,6 +11,7 @@ import pytest
 
 from evals import intake, synthetic
 from evals.corpus import Corpus
+from evals.stages import paths
 import stage_replay_fixtures as fx
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,3 +123,182 @@ def test_marker_a_corpus_without_it_is_not_synthetic_even_with_donor_synthetic_c
     assert {case.info.donor for case in copy.cases(("admitted",), "all")} == {"synthetic"}
     with pytest.raises(ValueError, match="not a synthetic corpus"):
         synthetic.create(copy.root)
+
+
+# --- SC-28 unit level: the placement rule and the artifact writer (FR-36, plan P10) -------------------------------------------------------------------------------
+
+RUN_ID = "20260101T000000000000Z-abcdef"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A fake checkout with `tests/` and the git-ignored `.runtime/` folders; nothing here touches the real checkout."""
+    root = tmp_path / "repo"
+    (root / "tests").mkdir(parents=True)
+    (root / ".runtime").mkdir()
+    return root
+
+
+def corpus_at(path, marked):
+    corpus = Corpus.create(path)
+    return fx.mark_synthetic(corpus) if marked else corpus
+
+
+def link(path, target):
+    try:
+        path.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+
+
+def judged(corpus, repo_root):
+    """(allowed, message): the placement rule on the corpus's own `results/<run id>` folder."""
+    try:
+        paths.check_placement(corpus, corpus.root / "results" / RUN_ID, repo_root=repo_root)
+    except ValueError as exc:
+        return False, str(exc)
+    return True, ""
+
+
+def assert_refused(corpus, repo_root, *watched):
+    before = [fx.tree(path) for path in watched]
+    allowed, message = judged(corpus, repo_root)
+    assert not allowed and "inside the repository checkout" in message and ".runtime/" in message
+    assert str(repo_root) not in message and str(corpus.root) not in message  # no path in the message
+    assert [fx.tree(path) for path in watched] == before  # the check itself writes nothing
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_boundary_placement_a_corpus_outside_the_checkout_is_allowed(tmp_path, repo, marked):
+    corpus = corpus_at(tmp_path / "corpus", marked)
+    assert judged(corpus, repo) == (True, "")
+    assert judged(corpus_at(tmp_path / "repo-sibling", marked), repo) == (True, "")  # a sibling whose name starts like the checkout's is not inside it
+    assert judged(corpus_at(tmp_path / "repo2", marked), repo) == (True, "")
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_boundary_placement_a_checkout_inside_the_corpus_is_not_refused(tmp_path, marked):
+    host = corpus_at(tmp_path / "host", marked)
+    checkout = host.root / "repo"
+    (checkout / ".runtime").mkdir(parents=True)
+    assert judged(host, checkout) == (True, "")
+
+
+def test_boundary_placement_a_marked_corpus_under_runtime_is_allowed(repo):
+    corpus = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    assert judged(corpus, repo) == (True, "")
+    assert judged(corpus_at(repo / ".runtime" / "deeper" / "still", True), repo) == (True, "")
+    paths.check_placement(corpus, corpus.root / "results" / RUN_ID, repo_root=str(repo))  # a string works as well as a Path
+
+
+def test_boundary_placement_an_unmarked_corpus_under_runtime_is_refused(repo):
+    assert_refused(corpus_at(repo / ".runtime" / "donated-corpus", False), repo, repo)
+
+
+@pytest.mark.parametrize("marked", [True, False])
+@pytest.mark.parametrize("where", ["tests/corpus", "corpus", "tests/deeper/corpus", ".runtime-not/corpus", ".runtimes"])
+def test_boundary_placement_any_other_place_in_the_checkout_is_refused(repo, marked, where):
+    assert_refused(corpus_at(repo / where, marked), repo, repo)
+
+
+def test_boundary_placement_the_checkout_itself_is_refused(repo):
+    assert_refused(corpus_at(repo, True), repo, repo)
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_boundary_placement_a_symlink_inside_the_checkout_to_an_outside_corpus_is_refused(tmp_path, repo, marked):
+    outside = corpus_at(tmp_path / "outside-corpus", marked)
+    link(repo / "link-corpus", outside.root)
+    for place in (repo / "link-corpus", repo / ".runtime" / "link-corpus"):
+        if place.parent != repo:
+            link(place, outside.root)
+        assert_refused(Corpus(place), repo, repo, outside.root)
+
+
+def test_boundary_placement_a_symlink_elsewhere_in_the_checkout_to_a_runtime_corpus_is_refused(repo):
+    real = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    link(repo / "tests" / "shortcut", real.root)
+    assert judged(real, repo) == (True, "")  # reached directly it is fine
+    assert_refused(Corpus(repo / "tests" / "shortcut"), repo, repo)  # reached through a link outside `.runtime/` it is not
+    link(repo / "top-link", real.root)
+    assert_refused(Corpus(repo / "top-link"), repo, repo)
+
+
+def test_boundary_placement_an_outside_link_to_a_runtime_corpus_is_judged_by_where_it_really_is(tmp_path, repo):
+    marked = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    unmarked = corpus_at(repo / ".runtime" / "donated-corpus", False)
+    link(tmp_path / "marked-link", marked.root)
+    link(tmp_path / "unmarked-link", unmarked.root)
+    assert judged(Corpus(tmp_path / "marked-link"), repo) == (True, "")
+    assert_refused(Corpus(tmp_path / "unmarked-link"), repo, repo)
+
+
+def test_boundary_placement_a_runtime_that_is_itself_a_symlink_refuses_every_corpus_below_it(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    link(repo / ".runtime", elsewhere)
+    corpus = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    assert corpus.root == elsewhere / "synthetic-corpus"
+    assert_refused(corpus, repo, repo, elsewhere)
+    (repo / "tests").mkdir()
+    (repo / ".runtime").unlink()
+    link(repo / ".runtime", repo / "tests")  # a link that stays inside the checkout, to somewhere that is not `.runtime/`
+    assert_refused(corpus_at(repo / ".runtime" / "synthetic-corpus", True), repo, repo)
+
+
+def test_boundary_placement_the_run_folder_is_judged_after_its_links_are_resolved(tmp_path, repo):
+    corpus = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    (repo / "tests" / "out").mkdir()
+    link(corpus.root / "results", repo / "tests" / "out")
+    assert_refused(corpus, repo, repo)
+    (corpus.root / "results").unlink()
+    link(corpus.root / "results", repo / ".runtime" / "elsewhere")  # a marked corpus's results may go to another place under `.runtime/`
+    (repo / ".runtime" / "elsewhere").mkdir()
+    assert judged(corpus, repo) == (True, "")
+    (corpus.root / "results").unlink()
+    outside = tmp_path / "outside-results"
+    outside.mkdir()
+    link(corpus.root / "results", outside)  # and out of the checkout altogether
+    assert judged(corpus, repo) == (True, "")
+
+
+def test_boundary_placement_results_linked_into_the_checkout_from_an_outside_corpus_are_refused(tmp_path, repo):
+    for marked in (True, False):
+        corpus = corpus_at(tmp_path / f"corpus-{marked}", marked)
+        (repo / "tests" / f"out-{marked}").mkdir()
+        link(corpus.root / "results", repo / "tests" / f"out-{marked}")
+        assert_refused(corpus, repo, repo)
+    unmarked = corpus_at(tmp_path / "corpus-runtime", False)
+    link(unmarked.root / "results", repo / ".runtime")
+    assert_refused(unmarked, repo, repo)  # an unmarked corpus's artifacts never go under `.runtime/` either
+
+
+def test_boundary_placement_judges_the_default_checkout_when_none_is_given(tmp_path):
+    assert paths.repository_root() == str(ROOT) and Path(paths.repository_root()).is_absolute()
+    corpus = corpus_at(tmp_path / "corpus", False)
+    paths.check_placement(corpus, corpus.root / "results" / RUN_ID)  # outside the real checkout: allowed
+    here = Corpus.__new__(Corpus)
+    here.given, here.root = ROOT / "tests" / "unmarked", tmp_path
+    with pytest.raises(ValueError, match="inside the repository checkout"):
+        paths.check_placement(here, tmp_path / "results" / RUN_ID)  # given inside the real checkout: refused on the path alone, before any marker is read
+
+
+def test_boundary_placement_compares_whole_path_parts():
+    assert paths.under("/a/b", "/a/b") and paths.under("/a/b/c/d", "/a/b")
+    assert not paths.under("/a/bc", "/a/b") and not paths.under("/a", "/a/b") and not paths.under("a/b", "/a/b")
+
+
+def test_boundary_writer_refuses_a_stages_symlink_that_leaves_the_run_folder(tmp_path, repo):
+    corpus = corpus_at(repo / ".runtime" / "synthetic-corpus", True)
+    run_folder = corpus.root / "results" / RUN_ID
+    (run_folder / "stages").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link(run_folder / "stages" / paths.enc("synthetic"), outside)
+    paths.check_placement(corpus, run_folder, repo_root=repo)  # the run folder is placed fine; the writer is what keeps each write inside it
+    result = paths.ArtifactWriter(run_folder).write(f"stages/{paths.enc('synthetic')}/{'0123456789abcdef'}/0/reader/page-1-main.txt", b"private")
+    assert (result.status, result.reason) == ("missing", "write_failed")
+    assert list(outside.iterdir()) == []
+    assert paths.ArtifactWriter(run_folder).write("stages/v-other/x.txt", b"fine").status == "ran"  # another folder in the same run is unaffected

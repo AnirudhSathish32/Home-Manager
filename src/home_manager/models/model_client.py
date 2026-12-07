@@ -217,7 +217,7 @@ def recording(callback):
             _recorders.remove(callback)
 
 
-def _record_attempt(work, payload, text, metrics):
+def _record_attempt(work, payload, text, metrics, body=None):
     with _recorders_lock:
         recorders = list(_recorders)
     if not recorders:
@@ -229,7 +229,7 @@ def _record_attempt(work, payload, text, metrics):
                "finish_reason": metrics["finish_reason"], "status": metrics["status"], "error_category": metrics["error_category"],
                "params": {key: payload.get(key) for key in ("temperature", "seed", "max_tokens")}
                | {"schema_enforced": "response_format" in payload},
-               "metrics": metrics}
+               "metrics": metrics, "request_body": body}  # The exact bytes sent; only eval recorders ever see them.
     for recorder in recorders:
         try:
             recorder(attempt)
@@ -391,7 +391,7 @@ def _exchange(config, path, payload, accept, reader, work, invalid_message):
     work.record(metrics)
     # Recorders always see the raw reply as text.
     seen = text if error is not None or isinstance(text, str) else json.dumps(text, ensure_ascii=False)
-    _record_attempt(work, payload, seen if error is None else None, metrics)
+    _record_attempt(work, payload, seen if error is None else None, metrics, body)
     if mapped is not None:
         raise mapped from (error if mapped is not error else None)
     return text
