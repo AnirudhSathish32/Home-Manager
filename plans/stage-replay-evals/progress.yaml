@@ -39,7 +39,23 @@ slices:
       Orchestrator rerun on eef42c3: tests/stage_replay_baseline.py exit 0 and left tests/ unchanged (deterministic);
       pytest tests/test_evals.py -k "dry_run or synthetic_corpus" 3 passed; git diff ed5a58c HEAD -- evals src specs approvals docs empty;
       plan hash unchanged. Orchestrator added tests/stage_replay_data/** -text to .gitattributes (worker note 5).
-  SL-02: {status: blocked, blocked_on: E1, wip: uncommitted in evals/, start_head: 4548da5, task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r1"}
+  SL-02:
+    status: done
+    attempts:
+      - start_head: 4548da5
+        task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r1"
+        result: blocked (E1, resolved by plan amendment at 561b7aa); uncommitted WIP kept for attempt 2
+    start_head: 561b7aa
+    end_head: 81de9fb
+    commits: [81de9fb]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r2"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-02.md
+    verification: >-
+      Orchestrator rerun on 81de9fb: privacy -k "marker or intake" 7 passed; measures -k truth 11 passed;
+      regression test_evals + test_eval_tasks + test_reading_stages_unchanged 129 passed; CH baseline script exit 0, tests/ unchanged;
+      no diff in specs/approvals/docs/src/plan/ch; plan hash da7294f75b1e unchanged.
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}
