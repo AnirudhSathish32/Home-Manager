@@ -1,7 +1,7 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: stage-replay-evals
-plan_sha256: ee35a695e264f24b168f2e25423a7365f22f9b2150edcde207b0e7fe27c316bc  # delegated: "approve the plan and implement slices" (2026-12-06)
-session_plan_hash: ee35a695e264f24b168f2e25423a7365f22f9b2150edcde207b0e7fe27c316bc
+plan_sha256: da7294f75b1e797139cf82edd100399143d5b2665d384c1757bfab001cbdb7b7  # re-approved 2026-12-06 after E1 (delegated: "Yes, re-approve and resume"); first approval ee35a695e264
+session_plan_hash: da7294f75b1e797139cf82edd100399143d5b2665d384c1757bfab001cbdb7b7
 spec_sha256: 6cbbc1b84130e0af42b626cbb2e8fbefc26dd59f7104f19676369bb076d5aeac  # delegated: "approve the spec, wait for the review pass ..."
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: d20e91e
@@ -18,7 +18,13 @@ human_decisions:
   FR-36: "synthetic runs live inside the repo (.runtime/)"
   review_pass_4: "authorized"
 human_decisions_pending: []
-route_backs: []
+route_backs:
+  - id: E1
+    what: "SL-02 P6 STOP check: synthetic text-PDF f2ecd79187d36774 extracts 7 heading lines vs 2 printed truth lines"
+    decided: 2026-12-06
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Keep printed truth; known-good uses truth lines for mismatched text-PDF pages; STOP check becomes a pinned mismatch report. Plan re-approval delegated ('Yes, re-approve and resume')."
+    status: resolved; plan amended (review passes 5-6), re-approved
 slices:
   SL-01:
     status: done
@@ -33,7 +39,7 @@ slices:
       Orchestrator rerun on eef42c3: tests/stage_replay_baseline.py exit 0 and left tests/ unchanged (deterministic);
       pytest tests/test_evals.py -k "dry_run or synthetic_corpus" 3 passed; git diff ed5a58c HEAD -- evals src specs approvals docs empty;
       plan hash unchanged. Orchestrator added tests/stage_replay_data/** -text to .gitattributes (worker note 5).
-  SL-02: {status: todo}
+  SL-02: {status: blocked, blocked_on: E1, wip: uncommitted in evals/, start_head: 4548da5, task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r1"}
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}

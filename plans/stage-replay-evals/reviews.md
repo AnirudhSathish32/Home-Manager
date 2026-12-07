@@ -91,3 +91,45 @@ spec. The reviewer could not run `gate.py check` (no `python` on PATH); the plan
 | i-2 | INFO | FX-SC3 is all-scanned, not scanned-first | Wording fixed (with m4-2) |
 
 Final status: **READY** for human plan approval (no BLOCKER/MAJOR after pass 4; all MINORs fixed).
+
+## Plan update — route-back E1 from SL-02 (2026-12-06)
+SL-02's P6 STOP check failed on synthetic text-PDF case `f2ecd79187d36774` (two-line heading extracted as 7 lines vs 2
+printed; 29 other PDFs equal). Human decision: "Keep printed truth". Plan changes: Decisions bullet; P6 (STOP check →
+`text_layer_mismatches` report with the pinned set `tests/stage_replay_data/truth/text_pdf_mismatches.json`; dependency
+note: FR-19 boundary is amount lines only, heading lines have none, verified with `parse_amounts`); P7 reader and
+where-to-look notes; P9a (known-good text-PDF pages differing from truth are read from truth: `pages.json` `text` and
+`layout.raw_text` replaced before `complete_pdf`); R-4; SL-02/SL-09 rows; coverage matrix FR-15/19/20. Spec bundle
+unchanged (`6cbbc1b84130`, APPROVED). No test-contract checkpoint conflicts found.
+
+## Pass 5 — 2026-12-06 (amendment E1 only, one pass as instructed)
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh; recorded as
+`subagent-review-plan-5`). Verdict: REVISE (0 BLOCKER, 1 MAJOR, 2 MINOR, 4 INFO). No contract checkpoint becomes
+impossible (SC-10.4, SC-11.1, SC-12.1, SC-13.2, SC-14, CK-TRUTH checked); substitution feasible (`PDFLayout` checks only
+`raw_text` length, `pdf_layout.py:126-238`; `convert_layout` text = `layout.raw_text`, `page_converters.py:110`).
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| E1-1 | MAJOR | Plan said FX-SUB/FX-PDF-E use `f2ecd…`; `Corpus.cases` sorts by id so both use `676b7e8b027d200b`; `sc13` on FX-SUB would never exercise truth substitution | Fixed (verified `evals/corpus.py:132-140`): P6 dependency note corrected; P7 note: FX-SYN adds pinned counts, FX-SUB zero, FX-PDF-E its one dropped line; SL-09 `sc13` runs on FX-SUB plus every pinned case (ids from the pin file). **Not independently re-reviewed** (one pass authorized) |
+| E1-2 | MINOR | `grade_reading(expected_rows(...), lines)` signature wrong | Fixed: `grade_reading({"rows": …}, {"format": "v7-lines", "lines": [[line, None] …]})` (verified `layout_grading.py:287`) |
+| E1-3 | MINOR | Pin lists only non-zero-count pages; P9a substitutes on any `splitlines()` difference | Fixed: pin lists every page the P9a comparison flags, even all-zero |
+| E1-i4 | INFO | `embedded_tables` on truth lines might raise `pdf_table_ambiguous` | Fixed: R-4 makes it an SL-09 STOP |
+| E1-i5 | INFO | No contract checkpoint conflict | Noted |
+| E1-i6 | INFO | No leftover zero-error assumptions | Noted |
+| E1-i7 | INFO | Exact pin is pdfium-build sensitive | R-4 notes a deliberate pin update may be needed on another build |
+
+Final status: **NOT READY** — a MAJOR was found in the single authorized pass; its fix is in the plan but has not been
+independently re-reviewed. One more narrow review pass (E1-1 only) is needed before plan re-approval.
+
+## Pass 6 — 2026-12-06 (narrow re-review of E1-1 fix)
+Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (fresh, max_subs 0; recorded as
+`subagent-review-plan-6`). Verdict: PASS WITH MINORS (0 BLOCKER, 0 MAJOR, 2 MINOR). Verified by running the WIP fixtures
+on a temp synthetic corpus: FX-SUB/FX-PDF-E use `676b7e8b027d200b`; the only text-layer mismatch over all 30 PDFs is
+`f2ecd79187d36774` p1 (missing 2, extra 7), equal to the planned pin; `sc13` on FX-SUB + pinned ids exercises P9a's
+substitution branch.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| E1-r1 | MINOR | P6 still called `f2ecd…` "the first aligned bank statement" (it is third in case order) | Fixed by orchestrator (plan.md:264) |
+| E1-r2 | MINOR | P7 reader measure still used the old `grade_reading(expected_rows(...), …)` signature | Fixed by orchestrator: `grade_reading({"rows": expected_rows(truth page)}, …)` (plan.md:291) |
+
+Final status: **READY** for plan re-approval.

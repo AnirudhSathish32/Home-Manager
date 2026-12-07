@@ -26,6 +26,10 @@ transport; any of these wrong leaks or keeps a donor's data.
   donated (unmarked) corpus anywhere in the checkout, and a marked one anywhere in the checkout outside `.runtime/`, are
   refused before writing (P10).
 
+- **Printed truth kept (route-back E1 from SL-02, decided 2026-12-06: "Keep printed truth").** Truth stays the printed
+  lines; the one text-PDF page whose text layer differs (`f2ecd79187d36774`) is a reported `pdf_extraction` reader error,
+  pinned in a fixture so drift shows; known-good runs read such pages from truth (P6, P9a, R-4). No spec or contract change.
+
 ## Verified repository integration points
 Read at `df6a714`; HEAD is now `d20e91e` (a `docs/open-work.md`-only commit; `git diff df6a714 d20e91e -- evals src tests` is empty):
 - `evals/run.py` `run()` (643 – 747): variants are built by `format_variants`/`schema_variants` (132, 111); `run_id` and
@@ -254,20 +258,43 @@ results/<run_id>/
   **printed lines**: the page's items grouped by equal `y` (descending), each group's texts in `x` order joined by one
   space — not the bare item list `document["lines"]` holds. `truth.json` is written with no use of the generator's
   `rng`, so every other byte of the corpus is unchanged (`tests/reading_stages_baseline.py` calls `write_case` directly
-  on an unmarked corpus, which stays valid). SL-02 adds a STOP check: for every synthetic text-PDF case, the current PDF
-  extraction's lines (via `pdf_reader.worker` in a temp folder) score zero reader errors against `truth.json`; FR-19's
-  boundary counts and SC-13.2 depend on it. A failure there is brought to the human, not worked around. `rows` for `grade_reading` are
-  derived from the lines (`{"cells": [{"text"}], "indent": 0, "align": None, "amounts": …}`) by `evals/stages/truth.py`
-  `expected_rows(page)`.
+  on an unmarked corpus, which stays valid). `rows` for `grade_reading` are derived from the lines
+  (`{"cells": [{"text"}], "indent": 0, "align": None, "amounts": …}`) by `evals/stages/truth.py` `expected_rows(page)`.
+- **Truth stays what is printed (human decision at the SL-02 route-back, 2026-12-06).** The app's text-layer extraction
+  does not always give the printed lines: on case `f2ecd79187d36774` (an aligned bank statement, third in case order, `heading="known2"`,
+  a two-line column heading at y=708 and y=696) pdfium's `get_text_bounded` returns the heading per cell, 7 lines where 2
+  are printed (`grade_reading` of that page: missing 2, extra 7, out of order 0, split 0, merged 0); the other 29 text-PDF
+  cases equal truth line for line. Truth is not bent to match the extraction, and the case and generator are unchanged
+  (CH-4). That split is a real `pdf_extraction` reader error and every synthetic capture reports it as one.
+- **Text-PDF truth mismatch report (replaces the former SL-02 STOP check).** `evals/stages/truth.py`
+  `text_layer_mismatches(corpus)` runs `pdf_reader.worker` on every synthetic text-PDF case in a temp folder and, per page
+  whose `text.splitlines()` differs from the truth lines (the same comparison P9a substitutes on; a page listed even when
+  every count is 0, e.g. a whitespace-only difference), returns `{case_id: {page: {missing, extra, out_of_order, split,
+  merged}}}` (counts from `grade_reading({"rows": expected_rows(truth page)}, {"format": "v7-lines", "lines": [[line, None]
+  for line in text.splitlines()]})`, `evals/layout_grading.py:287`; no text). It is a report, not a gate. SL-02's
+  `truth` test pins the current set in `tests/stage_replay_data/truth/text_pdf_mismatches.json`, exactly
+  `{"f2ecd79187d36774": {"1": {"missing": 2, "extra": 7, "out_of_order": 0, "split": 0, "merged": 0}}}`, and asserts
+  equality, so new drift (a new mismatching case or page, a changed count) or a fix (the case starts matching) fails the
+  test and must be looked at; the pin is updated only on purpose with the reason in the commit. CER is not pinned (a
+  float). The pin is read by later tests that need the expected reader counts of a mismatching page (P7, P9a, SL-07).
+- **What depends on it.** FR-19's boundary counts are per truth line *with an amount*; both printed heading lines and
+  all 7 extracted pieces have none (`layout_grading.parse_amounts` → `[]`, checked), so the known mismatch adds no
+  boundary count anywhere. FX-SUB and FX-PDF-E do not contain this case: `Corpus.cases` sorts by case id
+  (`evals/corpus.py:132-140`), so their "first aligned bank statement" is `676b7e8b027d200b` (whose text layer equals
+  truth); SC-11's "one count each" is unaffected either way. The reader measure of a
+  text-PDF page (P7) does show it. SC-13.2 is met by P9a's truth substitution, not by the text layer matching.
 - `receipt_layout` task cases are not documents-corpus cases, so they get no truth file (CK-TRUTH.2).
 
 ### P7 Measures (`evals/stages/measures.py`), per variant/case/repeat, counts only
 Computed at capture and replay time and stored in `stage-measures.jsonl` (P3; counts and enums only, never text), never
 in `results.jsonl`; `rebuild` aggregates them. Each measure is `{"n": int, "of": int}` or `"not_checked"`/`"unsupported"`/`"not_applicable"`.
-- **reader** (synthetic, FR-14): photo units → `grade_reading(expected_rows(truth page), {"format", "lines", "rows", "spans"})`
+- **reader** (synthetic, FR-14): photo units → `grade_reading({"rows": expected_rows(truth page)}, {"format", "lines", "rows", "spans"})`
   counts (missing, extra, out of order, split, merged, money on own row, indent, cells; boxes via `box_overlap` when truth
   boxes are known) and `transcription.grade` CER/key lines; text-PDF → missing/extra lines of the extraction vs truth. No
-  truth (unmarked corpus) → `not_checked`.
+  truth (unmarked corpus) → `not_checked`. The scorecard's reader table keeps photo and text-PDF rows apart, so SC-10.4's
+  planted photo counts are not mixed with the pinned text-PDF mismatch (P6); a test expecting text-PDF reader counts on
+  FX-SYN adds the pinned counts for `f2ecd79187d36774` rather than zero; FX-SUB expects zero and FX-PDF-E exactly its one
+  dropped line (neither contains the pinned case).
 - **parser fidelity** (FR-13): `fidelity(reply, attempt, format, parsed, frame=None, expected_frame=None)` → text missing
   (reply text tokens absent from the parsed lines), text added, order (inversions), boxes usable (spans with a box that
   `usable()` rejects), boxes transformed (piece box mapped by the shared page's `to_preview` vs the frame the fixture
@@ -291,7 +318,9 @@ in `results.jsonl`; `rebuild` aggregates them. Each measure is `{"n": int, "of":
 - **where-to-look** (FR-23): for each failing case (`case_pass` false, or a stage diverges on an unmarked corpus without
   grades), the stages whose measure shows any divergence, with their counts. Wording: "Stages where this case differs:",
   "counted at"; a test scans for `caused|cause|root cause|because of|due to|attributed` (case-insensitive) in the
-  section and the scorecard.
+  section and the scorecard. Because the reader measure of `f2ecd79187d36774` always diverges (P6), a failing
+  run of that case lists `reader` too; SC-14's named one- and two-stage cases are chosen outside P6's pinned mismatch set
+  (the test reads the pin), so their expected stage lists are exactly the planted ones.
 
 ### P8 Reports (`evals/stages/report.py`, called by `evals/report.rebuild`)
 - `report.md` gains, when the run has `stages/` or `replay_of`: **Per-stage scorecard** (one table per stage with
@@ -441,9 +470,15 @@ Per case: photo pages → a `v7-lines` reply built from `truth.json` (`{"lines":
 with `json.dumps`) is the reader artifact; the reading is made by the app's own `vision.transcribe_preview` on the
 folder the no-model `receipt_worker` child prepared (`prepared.json`, `preview.png`, regions), inside P9.3's
 `replayed_vision` swap with the truth reply as the stand-in's answer (no `parser/reading.json` exists for known-good); for a non-faded PNG with known boxes a `spans` reply from the truth
-boxes gives the `positioned` page (shadow engine). Text-PDF pages → the case's own text-layer reading (`pdf_reader.worker`
-in-process, no model), its fidelity to truth reported like any reading (zero errors expected per P6's STOP check); its
-shared pages are the converter's. The reading then goes through `seed.extract` with the candidate's reasoning model,
+boxes gives the `positioned` page (shadow engine). Text-PDF pages → `pdf_reader.worker` in-process (no model) into a
+temp folder, then per page: if the page's `text.splitlines()` equals its truth lines, the text-layer reading is kept as
+is; otherwise (today only `f2ecd79187d36774` page 1, P6) the **truth lines are the reading**: that `pages.json` entry's
+`text` and its `layout.raw_text` are both replaced by the truth lines joined with `\n` before the app's `complete_pdf`
+runs, so `lines` and `embedded_tables` come from truth and the converter's shared-page `text` (= `layout.raw_text`,
+`page_converters.py:110`) equals its input; the layout's words, positioned lines, blocks and printed tables stay the
+PDF's (the engine still reads real positions). `complete_pdf` and `convert_layout` are the app's, unchanged; its shared
+pages are the converter's. The known-good report section gives "Text-PDF pages read from truth: n of m" (a count). So the known-good reader and converter measures read zero
+errors on every text-PDF page (SC-13.2), while capture runs keep reporting the real extraction error (P6). The reading then goes through `seed.extract` with the candidate's reasoning model,
 and every later stage is captured and measured as in P5. The report labels the variant "Known-good input (not ranked)"
 and `decision_rows` leaves it out (P8).
 
@@ -541,14 +576,14 @@ Python is `.venv/bin/python` (written `PY` below). Each command carries at most 
 | ID | FR/SC covered | Dependencies | Files/changes | Verification command / evidence |
 |---|---|---|---|---|
 | SL-01 | CH-1 – CH-4 (oracles for FR-03, FR-17, Invariants); fixtures FX-SYN/SUB/DON/NOMARK/REG/STUB/MARK, FX-PDF-E (P-E below), FX-MX and FX-SC3 (P9.3) and the byte-recording wrapper | none (precondition: `git diff --quiet d20e91e HEAD -- evals src tests`) | `tests/stage_replay_fixtures.py` (fixtures; `recording_model`: a `local_model` variant built in this module whose handler keeps each POST body's raw bytes before `json.loads`; `tests/model_server.py` untouched); `tests/stage_replay_baseline.py` (script writing CH-1 – CH-3 to `tests/stage_replay_data/ch/` with the contract's strip/mask rules); `tests/stage_replay_data/ch/*` committed. **No `evals/` or `src/` change.** STOP if CH capture fails | `PY -I tests/stage_replay_baseline.py` (exit 0); `git diff --quiet d20e91e -- evals src`; `PY -m pytest tests/test_evals.py -q -k "dry_run or synthetic_corpus"` |
-| SL-02 | FR-04, FR-15; SC-03 (+V1, V2), SC-10.1 – .2, CK-MARK, CK-TRUTH; P6's text-PDF truth STOP check | SL-01 | `evals/corpus.py` (`Corpus.synthetic`, `Corpus.given`); `evals/synthetic.py` (marker, refusal, `truth.json`); `evals/intake.py` `add` refusals; `evals/stages/__init__.py`, `evals/stages/truth.py` (`read_truth`, `expected_rows`, printed lines of layout PDFs); tests in `tests/test_stage_replay_privacy.py` (`marker`, `intake`) and `tests/test_stage_replay_measures.py` (`truth`) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "marker or intake"`; `PY -m pytest tests/test_stage_replay_measures.py -q -k truth`; regression `PY -m pytest tests/test_evals.py tests/test_eval_tasks.py tests/test_reading_stages_unchanged.py -q` |
+| SL-02 | FR-04, FR-15; SC-03 (+V1, V2), SC-10.1 – .2, CK-MARK, CK-TRUTH; P6's text-PDF truth mismatch report (pinned set, not a gate) | SL-01 | `evals/corpus.py` (`Corpus.synthetic`, `Corpus.given`); `evals/synthetic.py` (marker, refusal, `truth.json`); `evals/intake.py` `add` refusals; `evals/stages/__init__.py`, `evals/stages/truth.py` (`read_truth`, `expected_rows`, printed lines of layout PDFs, `text_layer_mismatches`); `tests/stage_replay_data/truth/text_pdf_mismatches.json` (the pin, P6); tests in `tests/test_stage_replay_privacy.py` (`marker`, `intake`) and `tests/test_stage_replay_measures.py` (`truth`, incl. the mismatch-set equality test) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "marker or intake"`; `PY -m pytest tests/test_stage_replay_measures.py -q -k truth`; regression `PY -m pytest tests/test_evals.py tests/test_eval_tasks.py tests/test_reading_stages_unchanged.py -q` |
 | SL-03 | FR-01 (encoding), FR-02 (schema), FR-05 (writer limits), FR-36 (writer, `check_placement` incl. `Corpus.given`); H1; SC-28 unit level (placement table below), SC-01-V5 encoding | SL-02 | `src/home_manager/models/model_client.py` (H1 only); `evals/stages/paths.py` (`enc`/`dec`, `ArtifactWriter`, `check_placement`); `evals/stages/index.py` (schema, enums, `statuses`); tests in `tests/test_stage_replay_capture.py` (`encoding`, `writer`, `index`, `request_body`) and `tests/test_stage_replay_privacy.py` (`boundary`) | `PY -m pytest tests/test_stage_replay_capture.py -q -k "encoding or writer or index or request_body"`; `PY -m pytest tests/test_stage_replay_privacy.py -q -k boundary`; regression `PY -m pytest tests/test_sampling.py tests/test_reading_stages_unchanged.py tests/test_reading_stages_leaks.py -q` |
 | SL-04 | FR-01, FR-02, FR-03, FR-12, FR-31 (capture echo), FR-36 (capture refusal); SC-01.1 – .9, SC-01-V1, V3, V5 (reader bytes for every format), SC-02, SC-23.1, SC-28.1, .2, .4 – .7 (capture half), SC-28.8 | SL-03 | `evals/run.py` (`capture_stages`, capture decision, `run.json["capture"]`, `run_case`/`pipeline` capture call, counts-only echo, CLI flag, `stage-measures.jsonl` stub lines); `evals/stages/capture.py`; tests in `tests/test_stage_replay_capture.py` (`sc01`, `sc02`) and `tests/test_stage_replay_privacy.py` (`sc28 and capture`, `sc23 and capture`, `sc28_8_runtime_ignored`) | `PY -m pytest tests/test_stage_replay_capture.py -q -k "sc01 or sc02"`; `PY -m pytest tests/test_stage_replay_privacy.py -q -k "(capture and (sc28 or sc23)) or sc28_8"`; regression `PY -m pytest tests/test_evals.py tests/test_reading_stages_unchanged.py -q` |
 | SL-05 | FR-05, FR-30, FR-28/FR-33 (capture dry run); SC-04 (+V1 – V5 capture half), SC-01-V2, SC-01-V4, SC-18.1 – .2, SC-25.1 – .2; summary keys `stages`/`ran`/`not_run`/`missing` + reasons (allowlisted here) | SL-04 | `evals/run.py` (`vision_only`, `load_config(vision_only)`, model filtering, dry-run capture lines after CH-3's); `evals/stages/capture.py` failure paths and the `load_fail` index; `evals/stages/estimate.py` (P11); `evals/report.py` (stage status counts in `summary`/`report.md`, `allowed_keys`, `previous_run` skips vision-only); tests in `tests/test_stage_replay_capture.py` (`sc04`, `vision_only`, `case_error`, `dry_run`) and `tests/test_stage_replay_replay.py` (`sc25 and capture`) | `PY -m pytest tests/test_stage_replay_capture.py -q -k "sc04 or vision_only or case_error or dry_run"`; `PY -m pytest tests/test_stage_replay_replay.py -q -k "sc25 and capture"`; regression `PY -m pytest tests/test_evals.py -q` |
 | SL-06 | FR-13, FR-14, FR-22, FR-24 (capture half); SC-09, SC-10.3 – .6, SC-06-V3; scorecard summary keys | SL-05 | `evals/stages/measures.py` (reader, fidelity, final); `evals/stages/report.py` (scorecard, vision-candidate tables); `evals/report.py` (`rebuild` hook reading `stage-measures.jsonl`, scorecard allowlist entries); `tests/stage_replay_data/fidelity/**` (≥1 good + ≥1 defect per parser; spans with 90°/180° and scale); `tests/test_stage_replay_measures.py` (`sc09`, `sc10`, `vision_candidates`) | `PY -m pytest tests/test_stage_replay_measures.py -q -k "sc09 or sc10 or vision_candidates"`; regression `PY -m pytest tests/test_evals.py tests/test_eval_tasks.py -q` |
 | SL-07 | FR-16, FR-17, FR-18, FR-19 (capture half), FR-23; SC-11.1 – .3, .7, SC-11-V1, SC-12 (+V1), SC-14 | SL-06 | `evals/stages/measures.py` (shared page/handoff, engine, shadow, boundary, where-to-look); `evals/stages/report.py` (where-to-look); `tests/test_stage_replay_measures.py` (`sc11_capture`, `sc12`, `sc14`) | `PY -m pytest tests/test_stage_replay_measures.py -q -k "sc11_capture or sc12 or sc14"`; regression `PY -m pytest tests/test_evals.py tests/test_reading_stages_shadow.py -q` |
 | SL-08 | FR-06 (code stages), FR-07 (code), FR-09, FR-10, FR-11, FR-12, FR-21, FR-27, FR-28/FR-33 (replay), FR-31 (replay ack), FR-34, FR-36 (replay); SC-05, SC-07 (+V1), SC-08, SC-10.7, SC-11.4 – .6, .8, SC-17, SC-18.3 (code stages), SC-20, SC-21, SC-25.3, SC-26, SC-28.1, .2, .4 – .7 (replay half); P9.3 identity checkpoint (first test, STOP on failure); replay summary keys | SL-07 | `evals/replay.py`; `evals/stages/chain.py`, `recompute.py`, `abtest.py`; `evals/stages/report.py` (A/B, FR-34 sentence, `stage_decision`); `evals/report.py` (`previous_run` skips replays and known-good runs, `stage_run`, `STATUSES` += `replayed`, `not_scored`, allowlist/`ENUM_VALUES` for replay keys, `STAGE_VERSION_LABELS` and the `stage_versions` walk rule in `check_summary`); `tests/test_stage_replay_replay.py` (all but `reasoning`, `sc22`); `tests/test_stage_replay_measures.py` (`sc11_replay`); `tests/test_stage_replay_privacy.py` (`replay and sc28`) | `PY -m pytest tests/test_stage_replay_replay.py -q -k "not reasoning and not sc22"`; `PY -m pytest tests/test_stage_replay_measures.py -q -k sc11_replay`; `PY -m pytest tests/test_stage_replay_privacy.py -q -k "replay and sc28"`; regression `PY -m pytest tests/test_evals.py tests/test_stage_replay_capture.py -q` |
-| SL-09 | FR-06 (reasoning), FR-07, FR-08, FR-20, FR-24 (reasoning half); SC-06 (+V1, V2), SC-13, SC-18.3 (reasoning), SC-22. First checkpoint (STOP on failure, R-1): a seeded extraction of FX-SUB cases with the same stub replies gives the capture's `final` and byte-equal request bodies | SL-08 | `evals/stages/seed.py`; `evals/replay.py` (reasoning path, guard); `evals/run.py` (`known_good`, P9a); `evals/stages/truth.py` (known-good replies); `evals/report.py` (`decision_rows` drops `@known-good`); `tests/test_stage_replay_replay.py` (`reasoning`, `sc22`); `tests/test_stage_replay_measures.py` (`sc13`) | `PY -m pytest tests/test_stage_replay_replay.py -q -k "reasoning or sc22"`; `PY -m pytest tests/test_stage_replay_measures.py -q -k sc13`; regression `PY -m pytest tests/test_evals.py tests/test_extraction.py -q` |
+| SL-09 | FR-06 (reasoning), FR-07, FR-08, FR-20, FR-24 (reasoning half); SC-06 (+V1, V2), SC-13, SC-18.3 (reasoning), SC-22. First checkpoint (STOP on failure, R-1): a seeded extraction of FX-SUB cases with the same stub replies gives the capture's `final` and byte-equal request bodies | SL-08 | `evals/stages/seed.py`; `evals/replay.py` (reasoning path, guard); `evals/run.py` (`known_good`, P9a); `evals/stages/truth.py` (known-good replies, text-PDF truth substitution for pages in the mismatch set; `sc13` runs on FX-SUB plus every case in P6's pin file (today `f2ecd79187d36774`, which FX-SUB does not contain; ids read from the pin, not hard-coded) and asserts the pinned pages are read from truth, the other text-PDF pages from the text layer, and zero extraction/converter errors on all, so the substitution branch is exercised); `evals/report.py` (`decision_rows` drops `@known-good`); `tests/test_stage_replay_replay.py` (`reasoning`, `sc22`); `tests/test_stage_replay_measures.py` (`sc13`) | `PY -m pytest tests/test_stage_replay_replay.py -q -k "reasoning or sc22"`; `PY -m pytest tests/test_stage_replay_measures.py -q -k sc13`; regression `PY -m pytest tests/test_evals.py tests/test_extraction.py -q` |
 | SL-10 | FR-25, FR-31, FR-35; SC-15, SC-23, SC-27, CK-PRIV | SL-09 | `evals/stages/report.py` and `evals/report.py` (the `unlabelled` rule for values read from `stages.json`/`run.json`; no new keys); `tests/test_stage_replay_privacy.py` (`sc15`, `sc23`, `sc27`, `ck_priv`) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "sc15 or sc23 or sc27 or ck_priv"`; regression `PY -m pytest tests/test_evals.py -q -k summary` |
 | SL-11 | FR-26, FR-32; SC-16 (+V1 – V3), SC-24, SC-08.5/.8 end to end | SL-10 | `evals/intake.py` `withdraw` (P12), `now()`; `tests/test_stage_replay_privacy.py` (`sc16`, `sc24`) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "sc16 or sc24"`; regression `PY -m pytest tests/test_evals.py -q -k "intake or withdraw"`; `PY -m pytest tests/test_stage_replay_replay.py -q -k sc08` |
 | SL-12 | FR-29; CK-DOCS.1 – .4 | SL-11 | `docs/evals.md` (P13 section), `evals/README.md` (commands; `.runtime\synthetic-corpus` examples kept, one FR-36 sentence), `docs/open-work.md` (item 2 removed, unbuilt parts kept; hunk rule of P13); `tests/test_stage_replay_docs.py` | `PY -m pytest tests/test_stage_replay_docs.py -q`; `grep -rhoE 'docs/[a-z-]+\.md "[^"]+"' evals \| sort -u` — each heading exists; `git diff docs/open-work.md` shows only item 2's change (plus any pre-existing user hunks, untouched) |
@@ -623,12 +658,12 @@ checked at validation (CK-DOCS.4 also reviews SL-12's `docs/open-work.md` diff).
 | FR-12 | SL-04, SL-08 | SC-01.2, .9; replay run indexes (SC-20) |
 | FR-13 | SL-06 | SC-09 |
 | FR-14 | SL-06 | SC-10.3 – .5 |
-| FR-15 | SL-02 | SC-10.1 – .2, CK-TRUTH, CH-4 |
+| FR-15 | SL-02 | SC-10.1 – .2, CK-TRUTH, CH-4; P6 mismatch pin |
 | FR-16 | SL-07 | SC-11.2, .3, .7 |
 | FR-17 | SL-07 | SC-12.1, .3, .4, CH-2 |
 | FR-18 | SL-07 | SC-12.2, .5, V1 |
-| FR-19 | SL-07, SL-08 | SC-11.1, .4 – .6, V1 |
-| FR-20 | SL-09 | SC-13 |
+| FR-19 | SL-07, SL-08 | SC-11.1, .4 – .6, V1 (amount lines only; P6 known mismatch adds none) |
+| FR-20 | SL-09 | SC-13 (text-PDF truth substitution, P9a) |
 | FR-21 | SL-08 | SC-05.3, .5, SC-17.3 |
 | FR-22 | SL-06, SL-08 | SC-10.3, .5 – .7 |
 | FR-23 | SL-07 | SC-14, SC-11-V1 |
@@ -674,9 +709,15 @@ checked at validation (CK-DOCS.4 also reviews SL-12's `docs/open-work.md` diff).
 - **R-3 Measure definitions** (P7) are plan-level choices where the spec names a measure but not its formula (e.g. text
   missing = reply tokens absent from the parse; boundary per truth line with an amount). Fixtures state expected counts
   from the planted defect, not from a run.
-- **R-4 Known-good text-PDF pages** use the case's own text-layer reading (P9a); they are "known good" only because P6's
-  STOP check shows the synthetic text layer equals the truth. If a future synthetic PDF breaks that, its reader measure
-  shows it rather than hiding it.
+- **R-4 Known-good text-PDF pages** use the case's own text-layer reading where it equals truth and the truth lines
+  where it does not (P9a; human decision "Keep printed truth"). A substituted page keeps the PDF's layout (positions,
+  layout lines, printed tables), so its engine input mixes truth lines with pdfium's positioned lines; the engine and
+  later counts on that page measure the stages after a known-good reading, not pdfium's line grouping. The text-layer
+  difference is never hidden: capture runs report it as a `pdf_extraction` reader error, and P6's pinned mismatch set
+  fails SL-02's `truth` test on any drift (exact equality, so a different pypdfium2 build, e.g. on Windows, may need a
+  deliberate pin update). If the substitution reveals a page whose truth lines `complete_pdf` cannot turn into a valid
+  `PDFResult`, or on which `embedded_tables` raises (`pdf_table_ambiguous`) where the text-layer reading did not, SL-09
+  STOPs and reports it rather than counting the changed tables as later-stage errors.
 - **R-5 Interpretation of FR-31 + FR-27:** on an unmarked corpus the tuned-case refusal keeps `evals.run`'s wording but
   gives a count instead of case ids; on a marked corpus the message is exactly `evals.run`'s.
 - **R-6 `+` in replay variant names.** `LABEL` allows `+` in capture names, so a pair name is never parsed: the mapping
