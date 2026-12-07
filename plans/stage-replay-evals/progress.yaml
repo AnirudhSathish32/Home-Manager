@@ -20,7 +20,19 @@ human_decisions:
 human_decisions_pending: []
 route_backs: []
 slices:
-  SL-01: {status: todo}
+  SL-01:
+    status: done
+    start_head: ed5a58c
+    end_head: eef42c3
+    commits: [eef42c3]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-01-r1"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-01.md
+    verification: >-
+      Orchestrator rerun on eef42c3: tests/stage_replay_baseline.py exit 0 and left tests/ unchanged (deterministic);
+      pytest tests/test_evals.py -k "dry_run or synthetic_corpus" 3 passed; git diff ed5a58c HEAD -- evals src specs approvals docs empty;
+      plan hash unchanged. Orchestrator added tests/stage_replay_data/** -text to .gitattributes (worker note 5).
   SL-02: {status: todo}
   SL-03: {status: todo}
   SL-04: {status: todo}
