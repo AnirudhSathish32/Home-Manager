@@ -108,7 +108,24 @@ slices:
       specs/approvals/docs/plan/ch untouched; plan hash a43c64502090 unchanged. test_sc02_5 (SL-04's own test) now compares summaries without
       stage counts; contract SC-02.4 only requires results.jsonl equality, so no contract change.
     deferred: "SC-04-V5 replay half and SC-25.3 replay dry run -> SL-08"
-  SL-06: {status: todo}
+  SL-06:
+    status: done
+    attempts:
+      - start_head: 88ecfc7
+        task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-06-r1"
+        result: "commit e6e2542; own tests 43 passed, test_evals+test_eval_tasks pass, but orchestrator rerun found 3 failures in earlier capture tests (summary differs by scorecard)"
+    start_head: e6e2542
+    end_head: 75baa8e
+    commits: [e6e2542, 75baa8e]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-06-r2"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-06.md
+    verification: >-
+      Orchestrator rerun on 75baa8e: all stage_replay test files + test_evals + test_eval_tasks 333 passed (includes SL-06 targeted
+      -k "sc09 or sc10 or vision_candidates", 43 passed on e6e2542). Fix was test-only: capture-vs-plain comparisons exclude the
+      capture-only scorecard and report sections; results.jsonl still compared exactly. Protected paths untouched; plan hash unchanged.
+    note: "From now on the orchestrator reruns all tests/test_stage_replay_*.py per slice, not only the row's commands."
   SL-07: {status: todo}
   SL-08: {status: todo}
   SL-09: {status: todo}
