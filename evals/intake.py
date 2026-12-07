@@ -25,6 +25,7 @@ from home_manager.core.answers import Answers
 from .corpus import CASE_ID, DONOR_ID, CaseInfo, Corpus, write_json
 
 BUNDLE_FORMAT = "home-manager-donation/1"
+SYNTHETIC_DONOR = "synthetic"  # The donor of every case of the synthetic corpus (evals/synthetic.py); never a real donor.
 MAX_MEMBER_BYTES = 64 * 1024**2
 MAX_BUNDLE_BYTES = 2 * 1024**3
 ORIGINAL_SUFFIXES = {"png", "jpg", "pdf"}
@@ -48,6 +49,8 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
     if not 0 <= test_share <= 1:
         raise ValueError("The test share is between 0 and 1.")
     manifest = corpus.manifest()
+    if corpus.synthetic:
+        raise ValueError("This is the synthetic corpus; donations go into their own corpus.")
     with zipfile.ZipFile(bundle_path) as bundle:
         names = set(bundle.namelist())
         if sum(info.file_size for info in bundle.infolist()) > MAX_BUNDLE_BYTES:
@@ -65,6 +68,8 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
         donor = donor or donation.get("donor")
         if not donor or not DONOR_ID.fullmatch(donor):
             raise ValueError("Give the donor's ID with --donor (lowercase letters, digits and dashes, at most 16 characters).")
+        if donor == SYNTHETIC_DONOR:
+            raise ValueError("The donor ID synthetic is the synthetic corpus's own; give the donor another ID.")
         if donor in manifest.get("withdrawn", []):
             raise ValueError(f"Donor {donor} withdrew; their documents are not taken in again.")
         staged = []

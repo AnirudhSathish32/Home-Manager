@@ -124,8 +124,8 @@ def seed_marked(case, lines, stage="reader"):
 # --- FX-SYN, FX-NOMARK ----------------------------------------------------------------------------------------------------------------------------------------
 
 def mark_synthetic(corpus):
-    """Write the synthetic marker into `corpus.json` unless it is there (FR-04). `evals.synthetic` writes it itself once SL-02 lands; until then this
-    keeps FX-SYN marked (the marker's key is `synthetic`, plan P6)."""
+    """Write the synthetic marker into `corpus.json` unless it is there (FR-04). `evals.synthetic.create` writes it itself, so this does nothing for FX-SYN; it
+    marks the corpora that tests assemble by copying cases (`make_sub`; the marker's key is `synthetic`, plan P6)."""
     manifest = corpus.manifest()
     if manifest.get("synthetic") is not True:
         corpus.save_manifest({**manifest, "synthetic": True})

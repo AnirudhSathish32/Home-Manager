@@ -1,7 +1,7 @@
 """The corpus on disk: donors, their cases, and run results.
 
 <corpus>/
-  corpus.json                       format, the bundles already taken in, donors withdrawn
+  corpus.json                       format, the bundles already taken in, donors withdrawn; "synthetic": true only in the corpus python -m evals.synthetic made
   donors/<donor>/cases/<case_id>/   original.<png|jpg|pdf>, answers.json, proposal.json, case.json
   results/<run_id>/                 run.json, results.jsonl, report.md, summary.json; outputs.jsonl with --keep-outputs
 
@@ -14,6 +14,7 @@ admitted, or dropped), split (dev cases may be used to tune prompts; test cases 
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 from typing import Literal
@@ -92,6 +93,7 @@ def write_json(path, value):
 
 class Corpus:
     def __init__(self, root):
+        self.given = Path(os.path.abspath(root))  # The path as the user gave it, made absolute and not resolved: the write boundary judges it too.
         self.root = Path(root).resolve()
 
     @classmethod
@@ -105,6 +107,11 @@ class Corpus:
     @property
     def manifest_path(self):
         return self.root / "corpus.json"
+
+    @property
+    def synthetic(self):
+        """True only for a corpus whose corpus.json carries the synthetic marker, which only evals/synthetic.py writes (FR-04)."""
+        return self.manifest().get("synthetic") is True
 
     def manifest(self):
         if not self.manifest_path.is_file():

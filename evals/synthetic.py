@@ -25,6 +25,8 @@ Four text-PDF investment statement files close the corpus (tag aligned, specs/pd
 statement with a two-column summary block, a retirement plan with no symbols and a balance by source, a statement of bonds and CDs priced per 100 with accrued
 interest, and a household file of two accounts (its case carries stubs.json, one answer file per account in file order). They are the only synthetic cases of the
 investment_statement answers type, which a donation does not offer.
+Each case folder also holds truth.json (evals/stages/truth.py): the printed lines of each page in order, with their amounts and, for a picture that was not faded, boxes. The corpus.json this
+writes carries "synthetic": true; it is the only code that does, and it refuses a folder that already holds a corpus.json without it (specs/stage-replay-evals FR-04, FR-15).
 Every answer is consistent with the printed text: items add up to the subtotal, subtotal, tax and tip to the total,
 transactions to the closing balance, pay lines to gross and net pay, and bill lines to the new charges.
 """
@@ -42,6 +44,7 @@ from home_manager.core.answers import CRITICAL, ROWS, Answers, FieldAnswer
 
 from . import bill_layouts, investment_pdf_layouts, paystub_layouts, receipt_pdf_layouts, statement_layouts
 from .corpus import CaseInfo, Corpus, write_json
+from .stages import truth
 
 SEED = 20261003
 LAYOUT_SEED = SEED + 1  # The aligned-column statements' own seed: drawing them never touches the other documents' random draws.
@@ -481,13 +484,17 @@ def pages(document):
     return [chunk + [f"Page {number} of {len(chunks)}"] if len(chunks) > 1 else chunk for number, chunk in enumerate(chunks, 1)]
 
 
+def drawing_font():
+    try:
+        return ImageFont.truetype("arial.ttf", 34)
+    except OSError:
+        return ImageFont.load_default(size=34)
+
+
 def draw(lines, path, faded=False, rng=None):
     image = Image.new("RGB", (1000, 120 + 52 * len(lines)), "white")
     pen = ImageDraw.Draw(image)
-    try:
-        font = ImageFont.truetype("arial.ttf", 34)
-    except OSError:
-        font = ImageFont.load_default(size=34)
+    font = drawing_font()
     ink = (150, 150, 150) if faded else "black"
     for index, text in enumerate(lines):
         pen.text((48, 48 + index * 52), text, fill=ink, font=font)
@@ -542,8 +549,22 @@ def checked_answers(kind, fields, rows):
                    rows=rows, rows_state="correct", rows_complete=True)
 
 
+def truth_file(document):
+    """The truth of one document (evals/stages/truth.py): the printed lines of each page in order. A picture that was not faded also has the boxes
+    `draw` gave its lines; a faded one is tilted, and a PDF's boxes are not drawn here, so those say unknown."""
+    if document["layout"]:
+        return truth.truth_of([truth.printed_lines(page) for page in document["layout"]])
+    if document["source"] != "png":
+        return truth.truth_of(pages(document))
+    boxes = None
+    if not document["faded"]:
+        pen, font = ImageDraw.Draw(Image.new("RGB", (1, 1))), drawing_font()
+        boxes = [list(pen.textbbox((48, 48 + index * 52), text, font=font)) for index, text in enumerate(document["lines"])]
+    return truth.truth_of([document["lines"]], boxes)
+
+
 def write_case(corpus, document, rng):
-    """One synthetic document as a case folder of the corpus (original, answers, case.json); returns its case id."""
+    """One synthetic document as a case folder of the corpus (original, answers, case.json, truth.json); returns its case id."""
     kind = document["document_type"]
     case_id = hashlib.sha256(("synthetic:" + document["source"] + ":" + "|".join(document["lines"])).encode()).hexdigest()[:16]
     folder = corpus.case_folder("synthetic", case_id)
@@ -564,11 +585,19 @@ def write_case(corpus, document, rng):
                     home_currency="USD", status="admitted", split="test", tags=document["tags"],
                     added_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     write_json(folder / "case.json", info.model_dump())
+    write_json(folder / truth.TRUTH_FILE, truth_file(document))  # After everything else, and with no draw from rng: every other byte is as before.
     return case_id
 
 
 def create(root):
+    """The synthetic corpus at root: a new folder or one that already is a synthetic corpus. A corpus without the synthetic marker is refused before
+    anything is written: this is the only code that writes the marker, and it never marks a corpus that already exists (FR-04)."""
+    existing = Corpus(root)
+    if existing.manifest_path.exists() and not existing.synthetic:
+        raise ValueError(f"{root} is not a synthetic corpus: it holds documents that were not made by this generator. Give a new or empty folder.")
     corpus = Corpus.create(root)
+    if not corpus.synthetic:
+        corpus.save_manifest({**corpus.manifest(), "synthetic": True})
     rng = random.Random(SEED)
     return [write_case(corpus, document, rng) for document in documents()]
 
