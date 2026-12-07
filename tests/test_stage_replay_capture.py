@@ -1,4 +1,5 @@
-"""specs/stage-replay-evals capture checks on synthetic data only. Tests: `encoding`, `writer`, `index`, `request_body` (the storage layer under capture), `sc01`, `sc02`."""
+"""specs/stage-replay-evals capture checks on synthetic data only. Tests: `encoding`, `writer`, `index`, `request_body` (the storage layer under capture), `sc01`, `sc02`,
+`sc04` (a capture failure changes no grade), `case_error`, `vision_only` (FR-30), `sc18`/`dry_run` (the capture half of the dry runs)."""
 
 import json
 import os
@@ -9,8 +10,10 @@ import shutil
 from pydantic import ValidationError
 import pytest
 
+from evals import report as eval_report
 from evals import run as eval_run
 from evals.corpus import Corpus
+from evals.stages import capture as stage_capture
 from evals.stages import index as stage_index
 from evals.stages import paths
 from home_manager.documents.layout_context import HANDOFF_VERSION, context_tables, evidence_lines
@@ -19,6 +22,7 @@ from home_manager.documents.shared_page import SHARED_PAGE_VERSION, SharedPage
 from home_manager.documents.table_engine import ENGINES_VERSION
 from home_manager.models.model_client import recording
 from model_server import vision_answer
+import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
 from test_sampling import ask
 
@@ -767,7 +771,7 @@ def test_sc02_5_an_unmarked_synthetic_corpus_does_not_capture_without_the_flag(s
         plain = eval_run.run(unmarked, fx.config_for(server), network_guard=False, echo=silent)
     assert not (plain / "stages").exists() and (captured / "stages").is_dir()
     assert fx.strip_lines(read(captured, "results.jsonl")) == fx.strip_lines(read(plain, "results.jsonl"))  # capture changes no result line
-    assert fx.strip_summary(read(captured, "summary.json")) == fx.strip_summary(read(plain, "summary.json"))
+    assert without_stages(read(captured, "summary.json")) == without_stages(read(plain, "summary.json"))  # but for the stage counts only a capture has
 
 
 def sent(reply):
@@ -809,3 +813,423 @@ def test_sc01_a_spans_page_with_boxes_has_its_positioned_page_and_a_shadow_engin
     assert positioned.coordinate_system == "image_pixels" and positioned.to_preview == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
     assert [(unit.status, unit.reason) for unit in found.stages["engine"].units] == [("ran", None)]
     assert set(json.loads((where / "engine" / "page-1.json").read_text())["rows"]) == {"table_engine", "item_tables"}
+
+
+# --- SC-04: a capture failure changes no grade ----------------------------------------------------------------------------------------------------------------
+
+def run_on(corpus, config=None, replies=None, **options):
+    """One capture run over `corpus` (FX-SUB) against a fresh stub: the photo cases' vision replies, every extraction left to the stub's default. Returns (folder, said)."""
+    said = []
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": replies if replies is not None else fx.stub_outputs(corpus)}
+        server["timings"] = TIMINGS
+        folder = eval_run.run(corpus, config or fx.config_for(server), split="all", network_guard=False, echo=said.append, **options)
+    return folder, said
+
+
+def copy_of(corpus, root):
+    """A copy of the corpus without its earlier runs, so each run's report has no "Compared with" line of another test's."""
+    return Corpus(shutil.copytree(corpus.root, root, symlinks=True, ignore=shutil.ignore_patterns("results")))
+
+
+def scan_case(corpus):
+    return next(case.id for case in corpus.cases(("admitted",), "all") if case.info.source_kind == "scan")
+
+
+def failing_replace(case_id, *, index):
+    """`os.replace` that fails for the stage files of one case (`index=False`) or only for its `stages.json` (`index=True`): the write-failure double of SC-04."""
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        name = str(target).replace("\\", "/")
+        if "/stages/" in name and f"/{case_id}/" in name and name.endswith("/stages.json") == index:
+            raise OSError("disk full")
+        return real(source, target, *args, **kwargs)
+    return replace
+
+
+def without_stages(text):
+    """summary.json without the new `stages` block: a failed write legitimately changes those counts, nothing else."""
+    found = fx.strip_summary(text)
+    for candidate in found["candidates"].values():
+        candidate.pop("stages", None)
+    return found
+
+
+def without_stage_block(text):
+    """report.md (masked) without the new stage-capture block, blank runs collapsed."""
+    out, skipping = [], False
+    for line in unlatency(fx.mask_report(text)).splitlines():
+        if line.startswith("**Stage capture**"):
+            skipping = True
+        elif skipping and (line.startswith("|") or not line.strip()):
+            continue
+        else:
+            skipping = False
+            if line.strip() or (out and out[-1].strip()):
+                out.append(line)
+    return out
+
+
+def grades_agree(folder, other):
+    assert fx.strip_lines(read(folder, "results.jsonl")) == fx.strip_lines(read(other, "results.jsonl"))
+    assert without_stages(read(folder, "summary.json")) == without_stages(read(other, "summary.json"))
+    assert without_stage_block(read(folder, "report.md")) == without_stage_block(read(other, "report.md"))
+
+
+@pytest.fixture(scope="module")
+def sc04(syn, tmp_path_factory):
+    """FX-SUB with its capture run L0 (the baseline of every SC-04 step)."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("sc04") / "sub")
+    folder, said = run_on(corpus)
+    return {"corpus": corpus, "folder": folder, "said": said, "case": scan_case(corpus)}
+
+
+def test_sc04_1_baseline_captures_every_stage_of_every_case(sc04):
+    assert sc04["said"][-1].startswith("Stages captured: 5 variant/case/repeat folders, 0 missing")
+    summary = json.loads(read(sc04["folder"], "summary.json"))
+    assert {stage: entry.get("ran") for stage, entry in summary["candidates"]["synthetic"]["stages"].items()}["reader"] == 5  # 5 cases, each counted once
+
+
+def test_sc04_2_artifact_writes_failing_for_one_case_change_no_grade_and_leave_no_partial_file(sc04, tmp_path, monkeypatch):
+    corpus, case_id = copy_of(sc04["corpus"], tmp_path / "sub"), sc04["case"]
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", failing_replace(case_id, index=False))
+        folder, said = run_on(corpus)
+    grades_agree(folder, sc04["folder"])  # every result line, summary count and masked report score equals L0's
+    found = index_of(folder, "synthetic", case_id)
+    assert [(entry.status, entry.reason) for entry in found.stages.values()] == [  # every stage that has an artifact; a v7-lines page has no positions for the engine
+        ("missing", "write_failed")] * 3 + [("not_run", "no_positions")] + [("missing", "write_failed")] * 3
+    where = case_folder(folder, "synthetic", case_id)
+    assert [path.name for path in where.rglob("*") if path.is_file()] == ["stages.json"]  # no artifact, no .tmp-* leftover
+    for case in corpus.cases(("admitted",), "all"):
+        if case.id != case_id:
+            assert not [name for name, entry in index_of(folder, "synthetic", case.id).stages.items() if entry.status == "missing"]
+    stages = json.loads(read(folder, "summary.json"))["candidates"]["synthetic"]["stages"]
+    assert stages["reader"] == {"ran": 4, "missing": {"write_failed": {"suppressed": True}}}  # the one case's cell is suppressed below 3
+    assert re.search(r"\| reader \| 4 \| — \| write_failed 1 \|", read(folder, "report.md"))
+    assert said[-1].startswith("Stages captured: 5 variant/case/repeat folders, 6 missing (write_failed: 6)")
+
+
+def test_sc04_v5_an_index_write_failure_removes_the_folder_and_counts_index_write_failed(sc04, tmp_path, monkeypatch):
+    corpus, case_id = copy_of(sc04["corpus"], tmp_path / "sub"), sc04["case"]
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", failing_replace(case_id, index=True))
+        folder, said = run_on(corpus)
+    grades_agree(folder, sc04["folder"])
+    assert not case_folder(folder, "synthetic", case_id).exists()  # no stages/<enc(v)>/X/<run_index>/ folder remains
+    assert not [path for path in (folder / "stages").rglob("*") if ".tmp-" in path.name]
+    assert len([name for name in listing(folder / "stages" / "v-synthetic") if (folder / "stages" / "v-synthetic" / name / "0").is_dir()]) == 4  # the other four cases
+    stages = json.loads(read(folder, "summary.json"))["candidates"]["synthetic"]["stages"]
+    assert all(entry["missing"] == {"index_write_failed": {"suppressed": True}} for entry in stages.values())  # every stage, the one case's cell suppressed below 3
+    assert len(re.findall(r"index_write_failed 1 \|", read(folder, "report.md"))) == 7
+    assert said[-1].startswith("Stages captured: 5 variant/case/repeat folders, 7 missing (index_write_failed: 7)")
+
+
+def test_sc04_v1_a_stage_that_did_not_run_because_an_earlier_one_failed_is_not_produced(syn, tmp_path, monkeypatch):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    plain, _ = run_on(corpus, replies=[fx.vision_reply(case_id)])
+    with monkeypatch.context() as patch:  # the capture of the engine stage fails: it and the stages computed after it in the library were never produced
+        patch.setattr(stage_capture.CaseCapture, "engines", lambda *_: (_ for _ in ()).throw(RuntimeError("engine capture failed")))
+        folder, _ = run_on(copy_of(corpus, tmp_path / "two"), replies=[fx.vision_reply(case_id)])
+    found = index_of(folder, "synthetic", case_id)
+    assert [(name, entry.status, entry.reason) for name, entry in found.stages.items()] == [
+        ("reader", "ran", None), ("parser", "ran", None), ("shared_page", "ran", None), ("engine", "missing", "not_produced"),
+        ("handoff", "missing", "not_produced"), ("reasoning", "missing", "not_produced"), ("final", "ran", None)]
+    assert fx.strip_lines(read(folder, "results.jsonl")) == fx.strip_lines(read(plain, "results.jsonl"))
+
+
+def test_sc04_v1_a_reading_that_failed_leaves_every_stage_not_produced(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    with fx.recording_model() as server:
+        server["output"] = {"unusable": True}  # no reply is a reading, so the document is not read
+        folder = eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=silent)
+    [line] = results_of(folder)
+    assert line["status"] in ("read_failed", "not_read") and line["grades"] is None
+    found = index_of(folder, "synthetic", case_id)
+    assert {(entry.status, entry.reason) for name, entry in found.stages.items() if name != "final"} == {("missing", "not_produced")}
+    assert found.stages["final"].status in ("missing", "ran")
+
+
+def with_handoff_filler(monkeypatch, length):
+    """A patched handoff stage whose `tables` hold `length` characters, so its artifact has a size the test picks."""
+    monkeypatch.setattr(stage_capture, "context_tables", lambda reading: ["x" * length])
+
+
+def test_sc04_v2_v3_an_artifact_of_exactly_16_mib_is_saved_and_one_byte_more_is_too_large(syn, tmp_path, monkeypatch):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    def replies():  # the server pops the list it is given, so each run needs its own
+        return [fx.vision_reply(case_id)]
+    with monkeypatch.context() as patch:
+        with_handoff_filler(patch, 0)
+        small, _ = run_on(copy_of(corpus, tmp_path / "a"), replies=replies())
+    base = (case_folder(small, "synthetic", case_id) / "handoff" / "handoff.json").stat().st_size
+    limit = 16 * 1024**2
+    with monkeypatch.context() as patch:
+        with_handoff_filler(patch, limit - base)
+        edge, _ = run_on(copy_of(corpus, tmp_path / "b"), replies=replies())
+    with monkeypatch.context() as patch:
+        with_handoff_filler(patch, limit - base + 1)
+        over, _ = run_on(copy_of(corpus, tmp_path / "c"), replies=replies())
+    saved = index_of(edge, "synthetic", case_id).stages["handoff"]
+    assert (saved.status, saved.units[0].bytes) == ("ran", limit) and (case_folder(edge, "synthetic", case_id) / "handoff" / "handoff.json").stat().st_size == limit
+    refused = index_of(over, "synthetic", case_id)
+    assert (refused.stages["handoff"].status, refused.stages["handoff"].reason) == ("missing", "too_large")
+    assert not (case_folder(over, "synthetic", case_id) / "handoff").exists()  # no partial file, not even an empty folder's file
+    assert not [path for path in (over / "stages").rglob("*") if ".tmp-" in path.name]
+    for folder in (edge, over):
+        assert fx.strip_lines(read(folder, "results.jsonl")) == fx.strip_lines(read(small, "results.jsonl"))  # grade unchanged
+
+
+def test_sc04_v4_a_raw_reply_of_1_mib_is_saved_and_one_byte_more_is_too_large(syn, tmp_path):
+    corpus = single(syn, tmp_path / "one")
+    case_id = corpus.cases(("admitted",), "all")[0].id
+    folders, replies = {}, rsf.replies()
+    for name in ("R-EDGE", "R-HUGE"):
+        with rsf.chunked_model() as server:  # `local_model` cannot deliver a reply over 64 KiB: this double streams it in chunks
+            server["raw_outputs"] = [replies[name]]
+            folders[name] = eval_run.run(copy_of(corpus, tmp_path / name), fx.config_for(server), network_guard=False, echo=silent)
+    edge, huge = index_of(folders["R-EDGE"], "synthetic", case_id), index_of(folders["R-HUGE"], "synthetic", case_id)
+    assert len(replies["R-EDGE"].encode()) == stage_capture.RAW_REPLY_LIMIT and len(replies["R-HUGE"].encode()) == stage_capture.RAW_REPLY_LIMIT + 1
+    assert (edge.stages["reader"].status, edge.stages["reader"].units[0].bytes) == ("ran", stage_capture.RAW_REPLY_LIMIT)
+    assert (case_folder(folders["R-EDGE"], "synthetic", case_id) / "reader" / "page-1-main.txt").read_bytes() == replies["R-EDGE"].encode()
+    assert (huge.stages["reader"].status, huge.stages["reader"].reason) == ("missing", "too_large")
+    assert not (case_folder(folders["R-HUGE"], "synthetic", case_id) / "reader").exists()
+    assert fx.strip_lines(read(folders["R-HUGE"], "results.jsonl")) == fx.strip_lines(read(folders["R-EDGE"], "results.jsonl"))  # the same reading, the same grade
+
+
+# --- SC-01-V2: a case that raises --------------------------------------------------------------------------------------------------------------------------
+
+def test_case_error_a_stage_that_raises_leaves_its_index_and_the_other_cases_complete(sc04, tmp_path, monkeypatch):
+    corpus, case_id = copy_of(sc04["corpus"], tmp_path / "sub"), sc04["case"]
+    real = eval_run.table_readers
+
+    def broken(case, answers, evidence):
+        if case.id == case_id:
+            raise RuntimeError("PRIVATE reader failure")
+        return real(case, answers, evidence)
+    monkeypatch.setattr(eval_run, "table_readers", broken)
+    folder, _ = run_on(corpus)
+    lines = {line["case_id"]: line for line in results_of(folder)}
+    assert lines[case_id]["status"] == "error" and lines[case_id]["details"] == {"error": "RuntimeError"}  # the class only, as without capture
+    assert all(line["status"] != "error" for other, line in lines.items() if other != case_id) and len(lines) == 5
+    found = index_of(folder, "synthetic", case_id)
+    # The reading and its extraction were already in the library when the case raised, so they are captured; the record `pipeline` never returned is not.
+    assert [(name, entry.status, entry.reason) for name, entry in found.stages.items() if name != "engine"] == [
+        ("reader", "ran", None), ("parser", "ran", None), ("shared_page", "ran", None), ("handoff", "ran", None), ("reasoning", "ran", None),
+        ("final", "missing", "not_produced")]
+    for other in lines:
+        if other != case_id:
+            assert index_of(folder, "synthetic", other).stages["final"].status == "ran"
+    assert "PRIVATE" not in read(folder, "summary.json") and "PRIVATE" not in "".join(path.read_text(errors="replace") for path in (folder / "stages").rglob("stages.json"))
+
+
+def test_case_error_a_model_that_cannot_load_leaves_an_index_with_every_stage_not_produced(sc04, tmp_path, monkeypatch):
+    corpus = copy_of(sc04["corpus"], tmp_path / "sub")
+    monkeypatch.setattr(eval_run, "load_models", lambda candidate, base_url: "OSError: out of memory")
+    folder, said = run_on(corpus)
+    assert {line["status"] for line in results_of(folder)} == {"load_fail"}
+    for case in corpus.cases(("admitted",), "all"):
+        found = index_of(folder, "synthetic", case.id)
+        assert {(entry.status, entry.reason) for entry in found.stages.values()} == {("missing", "not_produced")}  # never index_write_failed
+    stages = json.loads(read(folder, "summary.json"))["candidates"]["synthetic"]["stages"]
+    assert all(entry == {"missing": {"not_produced": 5}} for entry in stages.values())
+    assert "index_write_failed" not in read(folder, "report.md") + read(folder, "summary.json")
+    assert said[-1].startswith("Stages captured: 5 variant/case/repeat folders, 35 missing (not_produced: 35)")
+
+
+# --- SC-01-V4 / SC-18.2: vision-only capture (FR-30) ---------------------------------------------------------------------------------------------------------
+
+def vision_only_run(corpus, **options):
+    """A vision-only run over `corpus`: the candidate names a vision model and no reasoning model. Returns (folder, server's request log, said)."""
+    said = []
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server, reasoning=""), split="all", network_guard=False, echo=said.append, vision_only=True, **options)
+        return folder, list(server["raw_requests"]), said
+
+
+def test_vision_only_stops_every_case_after_the_handoff_and_calls_no_reasoning_model(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub")
+    folder, requests, said = vision_only_run(corpus)
+    chat = [body for _, body in requests if b"image_url" not in body]
+    assert chat == [] and any(b"image_url" in body for _, body in requests)  # zero chat requests (C-REQ); the vision model was asked
+    assert {json.loads(body)["model"] for _, body in requests} == {"synthetic-vision"}
+    manifest = manifest_of(folder)
+    assert manifest["capture"] == {"stages": True, "mode": "vision_only"} and manifest["finished_at"]
+    assert manifest["candidates"][0]["reasoning"] == "" and manifest["candidates"][0]["identity"]["reasoning"] == {}
+    for line in results_of(folder):
+        assert line["status"] == "not_extracted" and line["grades"] is None and line["details"]["vision_only"] is True
+    for case in corpus.cases(("admitted",), "all"):
+        found = index_of(folder, "synthetic", case.id)
+        assert found.mode == "vision_only" and found.identity.reasoning == {}
+        assert [(name, entry.status) for name, entry in found.stages.items() if name in ("reader", "parser", "shared_page", "handoff")] == [
+            (name, "ran") for name in ("reader", "parser", "shared_page", "handoff")]
+        assert found.stages["engine"].status in ("ran", "not_run")
+        for name in ("reasoning", "final"):
+            assert (found.stages[name].status, found.stages[name].reason) == ("not_run", "vision_only")
+            assert not (case_folder(folder, "synthetic", case.id) / name).exists()
+    assert said[-1] == "Stages captured: 5 variant/case/repeat folders, 0 missing."
+
+
+def test_vision_only_summary_and_report_name_no_reasoning_model_and_rank_nothing(syn, tmp_path):
+    folder, _, _ = vision_only_run(fx.make_sub(syn.root, tmp_path / "sub", [fx.sub_ids(syn)[0]]))
+    summary = json.loads(read(folder, "summary.json"))
+    candidate = summary["candidates"]["synthetic"]
+    assert candidate["reasoning"] is None and candidate["vision"] == "synthetic-vision" and candidate["status"] == {"not_extracted": 1}
+    assert candidate["stages"]["reasoning"] == {"not_run": {"vision_only": {"suppressed": True}}} == candidate["stages"]["final"]
+    assert candidate["stages"]["reader"] == {"ran": {"suppressed": True}}
+    eval_report.check_summary(summary)
+    report = read(folder, "report.md")
+    assert "no reasoning model (vision only)" in report and "Vision-only capture: no model is ranked." in report and "## Decision" in report
+
+
+def test_vision_only_load_config_accepts_a_candidate_without_a_reasoning_model_only_when_asked(tmp_path):
+    toml = tmp_path / "models.toml"
+    toml.write_text('[[candidate]]\nname = "reader-a"\nvision = "vision-a"\n\n[[candidate]]\nvision = "vision-b"\nreasoning = "reasoning-b"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="reasoning"):
+        eval_run.load_config(toml)
+    found = eval_run.load_config(toml, vision_only=True)["candidates"]
+    assert [(candidate["name"], candidate["vision"], candidate["reasoning"]) for candidate in found] == [
+        ("reader-a", "vision-a", ""), ("reasoning-b", "vision-b", "reasoning-b")]
+    toml.write_text('[[candidate]]\nname = "x"\nvision = ""\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="vision"):
+        eval_run.load_config(toml, vision_only=True)  # a vision model is still needed
+
+
+def test_vision_only_ignores_a_reasoning_model_the_config_names(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub", [fx.sub_ids(syn)[0]])
+    said = []
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=said.append, vision_only=True)
+        assert [body for _, body in server["raw_requests"] if b"image_url" not in body] == []
+    assert manifest_of(folder)["candidates"][0]["reasoning"] == "" and results_of(folder)[0]["status"] == "not_extracted"
+
+
+def test_vision_only_on_a_corpus_that_is_not_synthetic_needs_the_capture_flag(donated, local_model):
+    before, asked = fx.tree_of(donated), len(local_model["requests"])  # building FX-DON already asked the stub
+    with pytest.raises(ValueError, match="capture-stages"):
+        eval_run.run(donated, fx.config_for(local_model, reasoning=""), network_guard=False, echo=silent, vision_only=True)
+    assert fx.tree_of(donated) == before and len(local_model["requests"]) == asked  # refused before anything was written or asked
+    said = []
+    local_model["outputs"] = [vision_answer("\n".join(["LOCAL TEST CAFE", "Total 1.00"]))]
+    folder = eval_run.run(donated, fx.config_for(local_model, reasoning=""), network_guard=False, echo=said.append, vision_only=True, capture_stages=True)
+    assert manifest_of(folder)["capture"]["mode"] == "vision_only" and results_of(folder)[0]["status"] == "not_extracted"
+    assert all(not fx.CASE_ID.search(line) and "synthetic" not in line for line in said) and said[-1] == "Stages captured: 1 variant/case/repeat folders, 0 missing."
+
+
+def test_vision_only_command_line_flag(syn, tmp_path, capsys, monkeypatch):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub", [fx.sub_ids(syn)[0]])
+    with fx.recording_model() as server:
+        config = tmp_path / "models.toml"
+        config.write_text(f'[server]\nbase_url = "{server["config"].base_url}"\n\n[[candidate]]\nname = "synthetic"\nvision = "synthetic-vision"\n', encoding="utf-8")
+        monkeypatch.setattr(eval_run, "install_network_guard", lambda: None)
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        assert eval_run.main(["--corpus", str(corpus.root), "--config", str(config), "--split", "all"]) == 1  # no reasoning model: refused without the flag
+        assert "reasoning" in capsys.readouterr().err
+        assert eval_run.main(["--corpus", str(corpus.root), "--config", str(config), "--split", "all", "--vision-only"]) == 0
+        assert [body for _, body in server["raw_requests"] if b"image_url" not in body] == []
+    [folder] = sorted((corpus.root / "results").iterdir())
+    assert manifest_of(folder)["capture"]["mode"] == "vision_only"
+
+
+def test_vision_only_run_is_never_diffed_against_a_normal_run_and_a_normal_run_skips_it(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub", [fx.sub_ids(syn)[0]])
+    case_id = corpus.cases(("admitted",), "all")[0].id
+
+    def normal():
+        folder, _ = run_on(corpus, replies=[fx.vision_reply(case_id)])
+        return folder
+
+    first = normal()
+    vision = vision_only_run(corpus)[0]
+    last = normal()
+    assert "Compared with" not in read(vision, "report.md")  # nothing to diff an all-not_extracted run against
+    assert f"Compared with {first.name}:" in read(last, "report.md")  # the vision-only run in between is skipped
+    assert json.loads(read(vision, "summary.json"))["candidates"]["synthetic"]["regressions"] == {"newly_failing": [], "newly_passing": []}
+
+
+# --- SC-18 / SC-25: dry runs write nothing (the capture half) ----------------------------------------------------------------------------------------------
+
+CH3 = json.loads((Path(__file__).parent / "stage_replay_data" / "ch" / "ch3.json").read_text(encoding="utf-8"))
+
+
+def dry(corpus, server, **options):
+    said = []
+    assert eval_run.run(corpus, fx.config_for(server), network_guard=False, echo=said.append, dry_run=True, **options) is None
+    return said
+
+
+def posts(server):
+    return server.get("raw_requests", []) + server["requests"]
+
+
+def test_sc18_1a_an_unflagged_synthetic_dry_run_prints_exactly_the_lines_it_always_did(syn):
+    before = fx.tree_of(syn)
+    with fx.recording_model() as server:
+        for key, formats in (("plain", None), ("formats", ["v7-lines", "spans"])):
+            said = dry(syn, server, formats=formats)  # a synthetic corpus captures when it runs, but its dry run says nothing about capture
+            assert [fx.mask_ids(line) for line in said] == CH3[key]
+        assert posts(server) == []
+    assert fx.tree_of(syn) == before
+
+
+def test_sc18_1_a_flagged_capture_dry_run_reports_stages_units_and_model_calls_after_the_existing_lines(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub")
+    cases = corpus.cases(("admitted",), "all")
+    pages = sum(case.info.pages for case in cases)
+    photo = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
+    before = fx.tree_of(corpus)
+    with fx.recording_model() as server:
+        plain = dry(corpus, server, split="all", repeat=2)
+        flagged = dry(corpus, server, split="all", repeat=2, capture_stages=True)
+        assert posts(server) == []
+    assert flagged[:len(plain)] == plain and len(flagged) == len(plain) + 3  # CH-3's lines unchanged, the capture lines after them
+    stages, units, calls = flagged[len(plain):]
+    assert "5 cases x 1 variants x 2 repeats" in stages and "stages to capture: reader, parser, shared_page, engine, handoff, reasoning, final" in stages
+    assert units.startswith(f"  artifact units: {7 * 1 * 2 * pages} (variants x cases x repeats x pages x 7 stages)") and "size unknown" in units  # no earlier capture
+    assert calls == f"  model calls: about {photo * 2} vision calls, about {5 * 2} reasoning calls"
+    assert fx.tree_of(corpus) == before and not (corpus.root / "results").exists()
+
+
+def test_sc18_1_the_variants_count_in_the_unit_total(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub", [fx.sub_ids(syn)[0]])
+    with fx.recording_model() as server:
+        said = dry(corpus, server, split="all", capture_stages=True, formats=["v7-lines", "spans"], compare_schema=True)
+    assert "1 cases x 4 variants x 1 repeat;" in said[-3] and said[-2].startswith("  artifact units: 28 (")  # 7 stages x 4 variants x 1 case x 1 page
+
+
+def test_sc18_2_a_vision_only_dry_run_prints_the_capture_lines_and_no_reasoning_calls(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub")
+    cases = corpus.cases(("admitted",), "all")
+    before = fx.tree_of(corpus)
+    said = []
+    with fx.recording_model() as server:
+        assert eval_run.run(corpus, fx.config_for(server, reasoning=""), split="all", network_guard=False, echo=said.append, dry_run=True, vision_only=True) is None
+        assert posts(server) == []
+    assert said[1].endswith("reasoning none (vision only)")
+    stages, units, calls = said[-3:]
+    assert "stages to capture: reader, parser, shared_page, engine, handoff" in stages and "reasoning" not in stages
+    assert units.startswith(f"  artifact units: {5 * sum(case.info.pages for case in cases)} (") and "5 stages" in units
+    assert calls.startswith("  model calls: about 1 vision calls, 0 reasoning calls") and fx.tree_of(corpus) == before
+
+
+def test_sc18_a_dry_run_on_a_donated_corpus_prints_capture_lines_only_when_capture_is_requested(donated, local_model):
+    before, asked = fx.tree_of(donated), len(posts(local_model))
+    plain = dry(donated, local_model)
+    flagged = dry(donated, local_model, capture_stages=True)
+    assert flagged[:len(plain)] == plain and len(flagged) == len(plain) + 3
+    assert all(not fx.CASE_ID.search(line) for line in flagged) and len(posts(local_model)) == asked and fx.tree_of(donated) == before
+
+
+def test_dry_run_a_flagged_capture_is_refused_on_the_same_terms_as_a_real_one(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "sub")
+    with fx.recording_model() as server:
+        with pytest.raises(ValueError, match="Repeat each case"):
+            dry(corpus, server, split="all", repeat=0, capture_stages=True)
+        with pytest.raises(ValueError, match="too long"):
+            eval_run.run(corpus, fx.config_for(server, name="n" * 130), split="all", network_guard=False, echo=silent, dry_run=True, capture_stages=True)

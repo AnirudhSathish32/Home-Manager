@@ -20,6 +20,8 @@ from .decision import decide
 from .decision import markdown as decision_markdown
 from .decision import rules as decision_rules
 from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, INVESTMENT_GUESS_KINDS, RECEIPT_GUESS_KINDS, RECEIPT_ROW_COUNTS, score
+from .stages import index as stage_index
+from .stages.paths import enc
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
@@ -218,13 +220,29 @@ def aggregate(lines):
     return out
 
 
+NOT_COMPARED_MODES = ("vision_only", "known_good")  # A capture that stops after the handoff, or reads known-good input, is never diffed against a normal run.
+
+
+def mode_of(manifest):
+    return (manifest.get("capture") or {}).get("mode")
+
+
+def vision_only_run(manifest):
+    return mode_of(manifest) == "vision_only"
+
+
 def previous_run(corpus, folder, manifest):
-    """The latest finished run before this one over the same split, for the regression diff."""
+    """The latest finished run before this one over the same split, for the regression diff. A vision-only or known-good capture is skipped, and has no
+    previous run of its own: no run is diffed against an all-`not_extracted` or a known-good run."""
     earlier = []
+    if mode_of(manifest) in NOT_COMPARED_MODES:
+        return None
     for path in corpus.results():
         if path.name >= folder.name or not (path / "results.jsonl").exists():
             continue
         other = json.loads((path / "run.json").read_text(encoding="utf-8"))
+        if mode_of(other) in NOT_COMPARED_MODES:
+            continue
         if other.get("finished_at") and other.get("split") == manifest["split"]:
             earlier.append(path)
     return earlier[-1] if earlier else None
@@ -352,8 +370,62 @@ def guess_summary(stats):
     return {kind: {key: stats["guesses"][kind][key] for key in GUESS_COUNTS} for kind in guess_kinds(stats)}
 
 
-def summary(manifest, results, regressions):
-    """The shareable summary: built only from allowlisted keys, enums and counts."""
+def stage_counts(folder, lines):
+    """Per candidate, `{stage: {"ran": n, "not_run": Counter(reason), "missing": Counter(reason)}}` over a capture run's result lines (docs/evals.md "Stage capture and replay").
+
+    Each line's `stages.json` is read only through `stage_index.statuses` (stage statuses and reasons: never units, sampling, identity or transforms, FR-35). A line
+    with no index counts every stage `missing: index_write_failed` (FR-05: the case's folder was removed because its index could not be written)."""
+    out = {}
+    for line in lines:
+        found = None
+        case_id, run_index = line.get("case_id"), line.get("run_index")
+        if isinstance(case_id, str) and CASE_ID.fullmatch(case_id) and isinstance(run_index, int) and not isinstance(run_index, bool) and run_index >= 0:
+            try:
+                found = stage_index.statuses(folder / "stages" / enc(line["candidate"]) / case_id / str(run_index) / "stages.json")
+            except (OSError, ValueError):
+                found = None
+        counts = out.setdefault(line["candidate"], {stage: {"ran": 0, "not_run": Counter(), "missing": Counter()} for stage in stage_index.STAGES})
+        for stage in stage_index.STAGES:
+            status, reason = (found[stage]["status"], found[stage]["reason"]) if found else ("missing", "index_write_failed")
+            if status == "ran":
+                counts[stage]["ran"] += 1
+            else:
+                counts[stage][status][reason] += 1
+    return out
+
+
+def count_cell(count):
+    """A count cell of the summary: the count, or `{"suppressed": true}` below MIN_CELL (FR-25)."""
+    return count if count >= MIN_CELL else {"suppressed": True}
+
+
+def stage_summary(counts):
+    """The summary's `stages`: `{stage: {"ran": c, "not_run": {reason: c}, "missing": {reason: c}}}`; a zero is left out."""
+    out = {}
+    for stage in stage_index.STAGES:
+        entry = {}
+        if counts[stage]["ran"]:
+            entry["ran"] = count_cell(counts[stage]["ran"])
+        for status in ("not_run", "missing"):
+            if counts[stage][status]:
+                entry[status] = {reason: count_cell(count) for reason, count in sorted(counts[stage][status].items())}
+        out[stage] = entry
+    return out
+
+
+def stage_table(counts):
+    """The report's stage-capture block for one candidate (private: exact counts)."""
+    def cells(found):
+        return ", ".join(f"{reason} {count}" for reason, count in sorted(found.items())) or "—"
+    out = ["", "**Stage capture** (docs/evals.md \"Stage capture and replay\"): what each stage of the reading pipeline produced, per document read.", "",
+           "| Stage | Ran | Not run (reason) | Missing (reason) |", "|---|---|---|---|"]
+    for stage in stage_index.STAGES:
+        out.append(f"| {stage} | {counts[stage]['ran']} | {cells(counts[stage]['not_run'])} | {cells(counts[stage]['missing'])} |")
+    return out
+
+
+def summary(manifest, results, regressions, stages=None):
+    """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run."""
     candidates = {}
     for candidate in manifest["candidates"]:
         name = candidate["name"]
@@ -380,7 +452,7 @@ def summary(manifest, results, regressions):
                                                                {"cases": stratum["cases"], "passed": stratum["passed"], "fields": ratio(stratum["wrong"], stratum["checked"])})
         identity = candidate.get("identity", {})
         candidates[name] = {
-            "vision": candidate["vision"], "reasoning": candidate["reasoning"],
+            "vision": candidate["vision"], "reasoning": candidate["reasoning"] or None,  # None: a vision-only candidate names no reasoning model.
             "quantization": {role: identity.get(role, {}).get("quantization", "unknown") for role in ("vision", "reasoning")},
             "runs": stats["runs"], "cases": stats["cases"],
             "status": {status: stats["status"][status] for status in STATUSES if stats["status"][status]},
@@ -402,6 +474,8 @@ def summary(manifest, results, regressions):
             if not (isinstance(candidate["reading_format"], str) and candidate["reading_format"] in READING_FORMATS):
                 raise ValueError("A candidate's reading_format is not a known reading format.")
             candidates[name]["reading_format"] = candidate["reading_format"]
+        if stages and name in stages:
+            candidates[name]["stages"] = stage_summary(stages[name])
         if reader_summary(stats):
             candidates[name]["table_readers"] = reader_summary(stats)
         if pay_reader_summary(stats):
@@ -441,7 +515,8 @@ def allowed_keys():
             "consistent", "attempts", "calls", "follow_ups", "truncated", "tag", "table_readers", "legacy", "engine", "recorded", "exact",
             "reconcilable", "reconciled", "dropped", "unplaced", "failed", "exact_share", "reconciled_share", "pay_readers", "stubs", "values",
             "left_out", "checkable", "checks_held", "to_review", "split_right", "checks_share", "guesses", "made", "right", "bill_readers", "lines", "files_split",
-            "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format"}
+            "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format", "stages", "ran", "not_run", "missing"}
+    keys |= set(stage_index.STAGES) | set(stage_index.NOT_RUN_REASONS) | set(stage_index.MISSING_REASONS)
     keys |= {"receipt_rows", "on_row_share", "receipt_tables", "investment_tables", "holdings", "products_held", "with_issues"} | set(RECEIPT_COUNTS)
     keys |= set(STATUSES) | set(SOURCE_KINDS) | set(PAGE_BUCKETS) | set(ROW_COUNTS) | set(DOCUMENT_TYPES) | set(FIELD_ERRORS) | CASE_LISTS
     keys |= set(FAILURE_KINDS) | set(TAGS) | set(GUESS_KINDS) | set(BILL_GUESS_KINDS) | set(RECEIPT_GUESS_KINDS) | set(INVESTMENT_GUESS_KINDS)
@@ -512,8 +587,9 @@ def rebuild(corpus, folder):
     regressions = regression_diff(lines, read_lines(previous)) if previous else {}
     results = {candidate["name"]: aggregate([line for line in lines if line["candidate"] == candidate["name"]])
                for candidate in manifest["candidates"] if any(line["candidate"] == candidate["name"] for line in lines)}
-    write_json(folder / "summary.json", summary(manifest, results, regressions))
-    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None), encoding="utf-8")
+    stages = stage_counts(folder, lines) if (manifest.get("capture") or {}).get("stages") else None
+    write_json(folder / "summary.json", summary(manifest, results, regressions, stages))
+    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages), encoding="utf-8")
 
 
 def schema_comparison(pairs):
@@ -730,7 +806,7 @@ def receipt_rows(stats):
             + (f"; {counts['failed']} could not be counted." if counts["failed"] else ".")]
 
 
-def markdown(manifest, results, regressions, previous):
+def markdown(manifest, results, regressions, previous, stages=None):
     out = [f"# Eval run {manifest['run_id']}", "",
            f"Split **{manifest['split']}**, {manifest['cases']} cases, repeated {manifest['repeat']}×. Code {manifest['git']}, "
            f"{manifest['extraction_version']}, {manifest['vision_version']}. Private: this report lists case IDs and error kinds; "
@@ -741,7 +817,11 @@ def markdown(manifest, results, regressions, previous):
                 f"schema {'enforced' if sampling['schema_enforced'] else 'in the prompt only'}.", ""]
     out += leaderboard(manifest, results)
     settings = decision_rules(manifest.get("decision"))  # Runs from before the decision rule used its defaults.
-    out += format_decision() if format_run(manifest) else decision_markdown(decide(decision_rows(manifest, results), settings), settings)
+    if vision_only_run(manifest):  # Every document stops after the handoff, so there is no extraction to rank.
+        out += ["## Decision", "", "**Vision-only capture: no model is ranked.**", "",
+                "Each document was read and stopped after the handoff; no reasoning model was used, so nothing was extracted or graded.", ""]
+    else:
+        out += format_decision() if format_run(manifest) else decision_markdown(decide(decision_rows(manifest, results), settings), settings)
     summaries = {name: {"runs": stats["runs"], "valid": stats["status"]["ok"] + stats["status"]["split"], "failures": stats["failures"],
                         "first_try": (stats["first_try"]["valid"], stats["first_try"]["of"]), "score": stats["mean_score"] or 0.0}
                  for name, stats in results.items()}
@@ -752,8 +832,9 @@ def markdown(manifest, results, regressions, previous):
             continue
         identity = candidate.get("identity", {})
         out += [f"## {candidate['name']}", "",
-                f"Vision `{candidate['vision']}` ({identity.get('vision', {}).get('quantization', 'unknown')}), reasoning `{candidate['reasoning']}` "
-                f"({identity.get('reasoning', {}).get('quantization', 'unknown')}).", ""]
+                f"Vision `{candidate['vision']}` ({identity.get('vision', {}).get('quantization', 'unknown')}), "
+                + (f"reasoning `{candidate['reasoning']}` ({identity.get('reasoning', {}).get('quantization', 'unknown')})." if candidate["reasoning"]
+                   else "no reasoning model (vision only)."), ""]
         if candidate.get("reading_format"):
             out += [f"Reading format: {candidate['reading_format']} ({READING_FORMATS[candidate['reading_format']]}).", ""]
         statuses = ", ".join(f"{count} {status}" for status, count in stats["status"].most_common())
@@ -795,6 +876,8 @@ def markdown(manifest, results, regressions, previous):
         out += receipt_table_comparison(stats)
         out += investment_table_comparison(stats)
         out += receipt_rows(stats)
+        if stages and candidate["name"] in stages:
+            out += stage_table(stages[candidate["name"]])
         out += ["", "| Stratum | Value | Cases passed | Fields wrong of checked |", "|---|---|---|---|"]
         for dimension in ("document_type", "source_kind", "pages", "tag"):
             for value, stratum in sorted(stats["strata"].get(dimension, {}).items()):

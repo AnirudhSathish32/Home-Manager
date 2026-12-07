@@ -1,7 +1,7 @@
 """Run candidate models over the corpus through the app's real pipeline, then grade and report.
 
   python -m evals.run --corpus P:\\EvalCorpus --config evals\\models.toml [--split test] [--repeat 1] [--case ID ...]
-                      [--dry-run] [--keep-outputs] [--compare-schema] [--formats v7-lines,spans]
+                      [--dry-run] [--keep-outputs] [--compare-schema] [--formats v7-lines,spans] [--capture-stages] [--vision-only]
 
 Each case is read and extracted from its original exactly as the app does it (capture, reading, extraction), in a
 throwaway library that is deleted afterwards, so no case sees another's accounts or merchants. Inference only on this
@@ -58,6 +58,7 @@ from .graders import (
 )
 from .guard import GuardError, check_server, install_network_guard
 from .stages.capture import CaseCapture
+from .stages.estimate import capture_lines
 from .stages.paths import check_placement, check_variants
 
 RUN_FORMAT = "home-manager-eval-run/1"
@@ -71,8 +72,10 @@ def utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def load_config(path):
+def load_config(path, vision_only=False):
     """{base_url, timeout_seconds, sampling, candidates: [{name, vision, reasoning}]} from a models.toml.
+
+    `vision_only` (specs/stage-replay-evals FR-30) accepts a candidate that names a vision model and no reasoning model; without it such a candidate is refused.
 
     A candidate may also name a decision model (models/decisions.py) for the decisions task: decision (its model ID),
     decision_provider ("lmstudio", the default, or "systemone") and decision_url (default: the [server] base_url).
@@ -84,11 +87,13 @@ def load_config(path):
     candidates = []
     for item in data.get("candidate", []):
         decision = item.get("decision", "")
-        candidate = {"name": item.get("name") or item.get("reasoning") or decision,
+        candidate = {"name": item.get("name") or item.get("reasoning") or decision or (item.get("vision", "") if vision_only else ""),
                      "vision": item.get("vision", ""), "reasoning": item.get("reasoning", "")}
         for key, value in candidate.items():
             if decision and key != "name" and value == "":
                 continue  # A decision-only candidate.
+            if vision_only and key == "reasoning" and value == "":
+                continue  # A vision-only candidate: no reasoning model is read or called.
             if not isinstance(value, str) or not LABEL.fullmatch(value):
                 raise ValueError(f"Candidate {key} must be a model ID or label of letters, digits and ._:/@+- (got {value!r}).")
         if decision:
@@ -203,16 +208,17 @@ def budget_retried(attempts):
     return any((attempt.get("params") or {}).get("max_tokens") == 16384 for attempt in attempts)
 
 
-def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None):
+def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None, vision_only=False):
     """One case through capture, reading and extraction in a throwaway library, with every model attempt recorded.
 
     Returns (status, record, details, outputs). details counts each stage's attempts and correction turns, names the
     failure kind of a stage that failed, and says whether the model's first answers were all valid. outputs holds every
     answer's text, for --keep-outputs only. `capture` (a stages.capture.CaseCapture) copies each stage out of the library before it is deleted.
+    `vision_only` configures no reasoning model, so the app publishes the reading and never extracts (FR-30).
     """
     attempts = []
     with recording(attempts.append), format_context(candidate):
-        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture)
+        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture, vision_only)
     stages = {stage: [attempt for attempt in attempts if attempt["task"] == stage] for stage in ("transcription", "extraction")}
     details["attempts"] = {stage: attempt_counts(items) for stage, items in stages.items() if items}
     details["budget_retry"] = budget_retried(stages["transcription"])
@@ -546,8 +552,9 @@ def grade_case(case, answers, record, details):
     return grades
 
 
-def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=None):
-    """Capture, reading and extraction for one case. Returns (status, record, details). `capture` is handed the library before it is closed."""
+def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=None, vision_only=False):
+    """Capture, reading and extraction for one case. Returns (status, record, details). `capture` is handed the library before it is closed.
+    `vision_only`: the reasoning model is left empty, which the app reads as "do not extract" (`Manager.extract_batch`)."""
     def failed(status, stage, run, details):
         error = run.get("error") or ""
         kind = failure_kind(error, [attempt for attempt in attempts if attempt["task"] == stage])
@@ -560,7 +567,7 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=Non
             manager.rate_fetch = manager.price_fetch = refuse
             manager.configure(str(root / "library"))
             manager.configure_vision(VisionConfig(base_url=base_url, model=candidate["vision"], **sampling))
-            manager.configure_reasoning(ReasoningConfig(base_url=base_url, model=candidate["reasoning"], **sampling))
+            manager.configure_reasoning(ReasoningConfig(base_url=base_url, model="" if vision_only else candidate["reasoning"], **sampling))
             manager.configure_household(HouseholdConfig(home_currency=case.info.home_currency, auto_identify_items=False,
                                                         fetch_exchange_rates=False, fetch_crypto_prices=False))
             shutil.copyfile(case.original, manager.store.library.inbox / ("document" + case.original.suffix))
@@ -639,10 +646,12 @@ def git_revision():
 
 
 def load_models(candidate, base_url):
-    """Load the candidate's two models in turn before its cases. A model that cannot load (out of memory, a broken
-    file) is one clear load_fail per case instead of every case failing in its own words. None when both loaded."""
+    """Load the candidate's models (its vision model, and its reasoning model unless vision-only) in turn before its cases. A model that cannot load (out of
+    memory, a broken file) is one clear load_fail per case instead of every case failing in its own words. None when all loaded."""
     try:
         for model in (candidate["vision"], candidate["reasoning"]):
+            if not model:
+                continue
             ensure_loaded(VisionConfig(base_url=base_url, model=model), Work.detached())
     except (ValueError, OSError) as exc:
         return f"{type(exc).__name__}: {str(exc)[:300]}"
@@ -650,27 +659,33 @@ def load_models(candidate, base_url):
 
 
 def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=True, probe=True, echo=print, dry_run=False, keep_outputs=False,
-        compare_schema=False, formats=None, capture_stages=False, repo_root=None):
+        compare_schema=False, formats=None, capture_stages=False, vision_only=False, repo_root=None):
     """Run every candidate over the chosen cases, once per reading format when formats are named. Returns the run folder, or None for a dry run.
 
     The stages of every case are saved under the run folder (docs/evals.md "Stage capture and replay") when the corpus is the synthetic one (always) or `capture_stages`
+    is set. `vision_only` (FR-30) stops each case after the handoff: no reasoning model is listed, loaded or called, and `reasoning` and `final` are `not_run`; on a
+    corpus that is not synthetic it needs `capture_stages`. A capture dry run prints its stage, size and model-call lines only when `capture_stages` or `vision_only`
     is set. `repo_root` is the checkout the placement rule judges (default: this one); tests pass a folder of their own."""
     formats = check_formats(formats)  # Before the guard and any model call.
+    capture = corpus.synthetic or capture_stages  # A synthetic corpus always captures (FR-03); a donated one only when asked.
+    if vision_only and not capture:
+        raise ValueError("Vision-only reads are a capture option: add --capture-stages (a synthetic corpus needs nothing).")
     config = {**config, "candidates": format_variants(config["candidates"], formats)}
+    if vision_only:  # Whatever the config names, no reasoning model is used.
+        config = {**config, "candidates": [{**candidate, "reasoning": ""} for candidate in config["candidates"]]}
     if compare_schema:
         config = {**config, "candidates": schema_variants(config["candidates"])}
-    capture = corpus.synthetic or capture_stages  # A synthetic corpus always captures (FR-03); a donated one only when asked.
     if capture:
         check_variants([candidate["name"] for candidate in config["candidates"]])  # Before any write.
     if network_guard:
         install_network_guard()
     if not 1 <= repeat <= 10:
         raise ValueError("Repeat each case 1 to 10 times.")
-    partial = [candidate["name"] for candidate in config["candidates"] if not (candidate["vision"] and candidate["reasoning"])]
+    partial = [candidate["name"] for candidate in config["candidates"] if not (candidate["vision"] and (candidate["reasoning"] or vision_only))]
     if partial:
         raise ValueError("These candidates have only a decision model, which `python -m evals.tasks --tasks decisions` measures: "
                          + ", ".join(partial) + ".")
-    models = [model for candidate in config["candidates"] for model in (candidate["vision"], candidate["reasoning"])]
+    models = [model for candidate in config["candidates"] for model in (candidate["vision"], candidate["reasoning"]) if model]
     base_url = check_server(config["base_url"], models, probe=probe)
     for model in dict.fromkeys(models):  # Fail before the first case, not with every case unread.
         state = check_connection(VisionConfig(base_url=base_url, model=model))
@@ -694,13 +709,16 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
              f"{len(cases) * len(config['candidates']) * repeat} documents. Server {base_url}; every model is listed. "
              f"Sampling: temperature {sampling['temperature']}, seed {sampling['seed']}, schema enforced {sampling['schema_enforced']}.")
         for candidate in config["candidates"]:
-            echo(f"  {candidate['name']}: vision {candidate['vision']}, reasoning {candidate['reasoning']}")
+            echo(f"  {candidate['name']}: vision {candidate['vision']}, reasoning {candidate['reasoning'] or 'none (vision only)'}")
         for name in formats:
             # A text page of a PDF is never sent to the vision model (pdf_reader), so only the pages of other cases count.
             pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
             mine = sum(candidate.get("reading_format") == name for candidate in config["candidates"])
             echo(f"  {name}: {len(cases)} documents x {mine} candidate{'s' if mine != 1 else ''} x {repeat} repeat{'s' if repeat != 1 else ''}, "
                  f"about {pages * mine * repeat} vision calls")
+        if capture_stages or vision_only:  # After every existing line (FR-28, FR-33); an unflagged dry run prints exactly the lines above.
+            for line in capture_lines(corpus, config["candidates"], cases, repeat, vision_only=vision_only):
+                echo(line)
         return None
     # Microseconds, so runs started in the same second still sort in order for the regression diff.
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + secrets.token_hex(3)
@@ -713,11 +731,11 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                 "base_url": base_url, "sampling": effective_sampling(config.get("sampling", {})), "formats": formats,
                 "decision": config.get("decision") or decision_rules(None), "candidates": []}
     if capture:
-        manifest["capture"] = {"stages": True, "mode": "capture"}
+        manifest["capture"] = {"stages": True, "mode": "vision_only" if vision_only else "capture"}
     for candidate in config["candidates"]:
         manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate),
                                        "identity": {"vision": identity(base_url, candidate["vision"]),
-                                                    "reasoning": identity(base_url, candidate["reasoning"])}})
+                                                    "reasoning": identity(base_url, candidate["reasoning"]) if candidate["reasoning"] else {}}})
     write_json(folder / "run.json", manifest)
     total = len(cases) * len(config["candidates"]) * repeat
     done = 0
@@ -734,17 +752,20 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                         done += 1
                         outputs = []
                         stages = CaseCapture(folder, candidate["name"], case, index, identity=described["identity"], reading_format=candidate_format(candidate),
-                                             sampling=candidate_sampling_of(candidate, config)) if capture else None
+                                             sampling=candidate_sampling_of(candidate, config),
+                                             mode="vision_only" if vision_only else "capture") if capture else None
                         if load_error:
                             status, record, details = "load_fail", None, {"failure": "load_fail", "error": load_error}
                         else:
                             try:
                                 status, record, details, outputs = run_case(case, candidate, base_url, config.get("timeout_seconds", CASE_TIMEOUT),
-                                                                            candidate_sampling(candidate, config.get("sampling")), stages)
+                                                                            candidate_sampling(candidate, config.get("sampling")), stages, vision_only)
                             except GuardError:
                                 raise
                             except Exception as exc:  # One broken case never stops the run; its category is reported.
                                 status, record, details = "error", None, {"error": type(exc).__name__}
+                        if vision_only:
+                            details["vision_only"] = True
                         if stages is not None:
                             captured += 1
                             for _stage, (state, reason) in stages.finish(status, record).items():
@@ -797,12 +818,14 @@ def main(argv=None):
     parser.add_argument("--compare-schema", action="store_true", help="Also run each candidate with the JSON schema only in the prompt.")
     parser.add_argument("--capture-stages", action="store_true", help="Save every stage of every case under the run folder (private: it holds the documents' text). "
                         "A synthetic corpus always does.")
+    parser.add_argument("--vision-only", action="store_true", help="Stop each case after the handoff: no reasoning model is used and a candidate may name none. "
+                        "On a corpus that is not synthetic, add --capture-stages.")
     parser.add_argument("--formats", help="Comma-separated reading formats: each candidate runs once per format, as <candidate>@<format>. "
                         "Known: " + ", ".join(READING_FORMATS) + ". Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
-        folder = run(Corpus(args.corpus), load_config(args.config), args.split, args.repeat, args.cases, dry_run=args.dry_run,
-                     keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages,
+        folder = run(Corpus(args.corpus), load_config(args.config, vision_only=args.vision_only), args.split, args.repeat, args.cases, dry_run=args.dry_run,
+                     keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages, vision_only=args.vision_only,
                      formats=args.formats.split(",") if args.formats is not None else None)
     except (ValueError, OSError, GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -46,6 +46,7 @@ from . import index as stage_index
 from .paths import ArtifactWriter, Written, enc, under
 
 READING_FILE = "parser/reading.json"
+VISION_ONLY_NOT_RUN = ("reasoning", "final")  # A vision-only case stops after the handoff (FR-30).
 PAGE_OF_LINE = re.compile(r"page-(\d+)-")
 REPLY_PARTS = re.compile(r"raw-reply-page-(\d+)(?:-region-(\d+))?-(main|rescue)\.txt")
 
@@ -375,7 +376,8 @@ class CaseCapture:
     def finish(self, status, record):
         """Write `final` and then the index. Returns {stage: (status, reason)} (all `missing: index_write_failed` when the index could not be written)."""
         try:
-            self.write_final(status, record)
+            if status != "error":  # A case that raised returned no record: `final` was not produced, whatever the library holds.
+                self.write_final(status, record)
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -401,7 +403,7 @@ class CaseCapture:
     def write_index(self):
         stages = {}
         for stage in stage_index.STAGES:
-            listed = self.stages[stage] or [missing("not_produced")]
+            listed = self.stages[stage] or [not_run("vision_only") if self.mode == "vision_only" and stage in VISION_ONLY_NOT_RUN else missing("not_produced")]
             status, reason = stage_index.combine([stage_index.StageUnit.model_validate(unit) for unit in listed])
             stages[stage] = {"status": status, "reason": reason, "units": listed}
         info = self.case.info
