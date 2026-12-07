@@ -89,7 +89,25 @@ slices:
       regression test_evals + test_reading_stages_unchanged 102 passed. No diff in src/specs/approvals/docs/plan/ch/decision.py/fixtures/test_evals.py;
       plan hash unchanged. R-2: test_evals.py 61 passed in 133.0 s at d5ebc7c vs 134.0 s at 1f74810 (no slowdown).
     notes_for_later: "CH-1 report keeps 'Time per document' line; later CH-1 comparisons must mask it (handoff). docs citation 'Stage capture and replay' created by SL-12."
-  SL-05: {status: blocked, blocked_on: E2, handoff_commit: e330b7e, start_head: 9838fe5, task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r1"}
+  SL-05:
+    status: done
+    attempts:
+      - start_head: 9838fe5
+        task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r1"
+        result: blocked (E2, resolved by amendment at 82a3af9); handoff-only commit e330b7e
+    start_head: 82a3af9
+    end_head: eaf24ff
+    commits: [eaf24ff]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r2"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-05.md
+    verification: >-
+      Orchestrator rerun on eaf24ff: capture -k "sc04 or sc18 or vision_only or case_error or dry_run" 22 passed; replay -k "sc25 and capture" 5 passed;
+      test_evals + stage_replay capture/privacy/measures 258 passed (covers the worker's un-rerun group). test_evals.py, src, decision.py,
+      specs/approvals/docs/plan/ch untouched; plan hash a43c64502090 unchanged. test_sc02_5 (SL-04's own test) now compares summaries without
+      stage counts; contract SC-02.4 only requires results.jsonl equality, so no contract change.
+    deferred: "SC-04-V5 replay half and SC-25.3 replay dry run -> SL-08"
   SL-06: {status: todo}
   SL-07: {status: todo}
   SL-08: {status: todo}
