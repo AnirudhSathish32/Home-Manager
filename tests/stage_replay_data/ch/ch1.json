@@ -1,0 +1,565 @@
+{
+ "keep_outputs": {
+  "files": [
+   "outputs.jsonl",
+   "report.md",
+   "results.jsonl",
+   "run.json",
+   "summary.json"
+  ],
+  "outputs": [
+   {
+    "attempts": [
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "transcription",
+      "text": "{\"lines\": [{\"text\": \"LOCAL TEST CAFE\", \"indent\": 0}, {\"text\": \"2026-09-22\", \"indent\": 0}, {\"text\": \"USD\", \"indent\": 0}, {\"text\": \"Subtotal 20.00\", \"indent\": 0}, {\"text\": \"Tax 2.00\", \"indent\": 0}, {\"text\": \"Tip 3.00\", \"indent\": 0}, {\"text\": \"Total 25.00\", \"indent\": 0}, {\"text\": \"Returns within 14 days\", \"indent\": 0}, {\"text\": \"LATTE 1 @ 5.00 5.00\", \"indent\": 0}, {\"text\": \"LATTE 1 @ 5.00 5.00\", \"indent\": 0}, {\"text\": \"SANDWICH 1 @ 10.00 10.00\", \"indent\": 0}]}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"document_type\": \"receipt\", \"evidence\": [{\"line_id\": \"line-1\", \"quote\": \"LOCAL TEST CAFE\"}], \"issuer\": {\"value\": \"LOCAL TEST CAFE\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-1\", \"quote\": \"LOCAL TEST CAFE\"}]}, \"document_date\": {\"value\": \"2026-09-22\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-2\", \"quote\": \"2026-09-22\"}]}}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"merchant\": {\"value\": \"Local Test Cafe\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-1\", \"quote\": \"LOCAL TEST CAFE\"}]}, \"purchase_date\": {\"value\": \"2026-09-22\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-2\", \"quote\": \"2026-09-22\"}]}, \"currency\": {\"value\": \"USD\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-3\", \"quote\": \"USD\"}]}, \"subtotal\": {\"value\": \"20.00\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-4\", \"quote\": \"Subtotal 20.00\"}]}, \"tax\": {\"value\": \"2.00\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-5\", \"quote\": \"Tax 2.00\"}]}, \"tip\": {\"value\": \"3.00\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-6\", \"quote\": \"Tip 3.00\"}]}, \"total\": {\"value\": \"25.00\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-7\", \"quote\": \"Total 25.00\"}]}}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"seller\": {\"value\": \"Local Test Cafe\", \"status\": \"proposed\", \"evidence\": [{\"line_id\": \"line-1\", \"quote\": \"LOCAL TEST CAFE\"}]}, \"seller_basis\": \"printed\", \"location\": {\"value\": null, \"status\": \"missing\", \"evidence\": []}}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"items\": [{\"description\": \"LATTE\", \"product_code\": null, \"quantity\": \"1\", \"unit_price\": \"5.00\", \"line_total\": \"5.00\", \"discount\": null, \"taxed\": null, \"evidence\": [{\"line_id\": \"line-9\", \"quote\": \"LATTE 1 @ 5.00 5.00\"}]}, {\"description\": \"LATTE\", \"product_code\": null, \"quantity\": \"1\", \"unit_price\": \"5.00\", \"line_total\": \"5.00\", \"discount\": null, \"taxed\": null, \"evidence\": [{\"line_id\": \"line-10\", \"quote\": \"LATTE 1 @ 5.00 5.00\"}]}, {\"description\": \"SANDWICH\", \"product_code\": null, \"quantity\": \"1\", \"unit_price\": \"10.00\", \"line_total\": \"10.00\", \"discount\": null, \"taxed\": null, \"evidence\": [{\"line_id\": \"line-11\", \"quote\": \"SANDWICH 1 @ 10.00 10.00\"}]}]}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"description\": \"Coffee\", \"category\": null, \"recurrence\": null, \"item_categories\": []}"
+     },
+     {
+      "finish_reason": "stop",
+      "follow_up": false,
+      "task": "extraction",
+      "text": "{\"rewards\": []}"
+     }
+    ],
+    "candidate": "synthetic",
+    "case_id": "<case-1>",
+    "run_index": 0
+   }
+  ],
+  "report": "# Eval run <run>\n\nSplit **test**, 1 cases, repeated 1×. Code <git>, typed-extraction-v61-no-printed-grid, receipt-vision-v7-indent. Private: this report lists case IDs and error kinds; share summary.json instead.\n\nSampling: temperature 0.1, seed none, schema enforced.\n\n## Leaderboard\n\n| Candidate | Cases passed | Mean score | Fields wrong of checked | Rows found | First answers valid | Every repeat / any repeat | Score spread | Failed to process | Time p50 / p95 |\n|---|---|---|---|---|---|---|---|---|---|\n| synthetic | 0 of 1 | 27.3% | 5 of 8 | 0 of 3 | 1 of 1 | — | — | 0 of 1 | <time> |\n\nCases passed counts the first repeat. Mean score is the share of checked fields and expected rows that came out right, with unprocessed documents scoring 0. A valid answer is a document that was read and extracted.\n\n## Decision\n\n**No candidate passes the gate.**\n\nGate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.\n\n- synthetic is excluded: 4 wrong money amounts > 0; documents: passed every repeat in 0% of cases < 90%.\n\n## synthetic\n\nVision `synthetic-vision` (unknown), reasoning `synthetic-reasoning` (unknown).\n\n- Runs: 1 (1 ok). Document type right in 1 of 1.\n- Fully checked documents: 1; read perfectly: 0.\n- First answers valid without a correction turn: 1 of 1. 7 model calls, 0 correction turns, 0 cut off at the token limit.\n- The model's own numbers add up (rows to totals, pay lines to gross and net) in 1 of 1 documents.\n\n| Document | Field | Wrong of checked | Accuracy (95% interval) | Errors | Donor fixed: wrong of |\n|---|---|---|---|---|---|\n| receipt | receipt_kind | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | merchant | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | purchase_date | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | currency | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | subtotal_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | tax_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | tip_minor | 1 of 1 | 0%–79% (small sample) | invented 1 | — |\n| receipt | total_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n\nRows over 1 documents with a complete row list: 0 of 3 found; 0 of 3 listed rows were real; 3 missing, 3 extra, 0 duplicated, 0 with a wrong description.\n\nReceipt items on their printed row (1 receipts with checked items, counted from the reading's lines with no model): 0 of 3 items (0.0%) read with their price on the same line; 0 split from their price (the price on a line of its own, within two lines of the name); 0 whose price was read but whose name was found nowhere near it; 3 whose price was read on no line. 0 of 1 receipts kept every item whole.\n\n| Stratum | Value | Cases passed | Fields wrong of checked |\n|---|---|---|---|\n| document_type | receipt | 0 of 1 | 5 of 8 |\n| source_kind | scan | 0 of 1 | 5 of 8 |\n| pages | 1 | 0 of 1 | 5 of 8 |\n\nTime per document: median 0.5 s, 95th percentile 0.5 s (whole pipeline). 7 model calls, 0 prompt and 0 completion tokens.\n\nCompared with <run>: newly failing none; newly passing none.\n\nCases that did not pass (first repeat): <case-1>.\n\nAccuracy counts only documents that were read and extracted; the others are counted by status above. A pass means every checked field is right and, where the row list was confirmed complete, every row is found once. Few or no errors in a small sample does not show that errors are rare. Results from different people's documents are different workloads, not a controlled comparison: compare models on the same run.\n",
+  "results": [
+   {
+    "candidate": "synthetic",
+    "case_id": "<case-1>",
+    "details": {
+     "attempts": {
+      "extraction": {
+       "calls": 6,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      },
+      "transcription": {
+       "calls": 1,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      }
+     },
+     "budget_retry": false,
+     "extraction": {
+      "completion_tokens": 0,
+      "model_calls": 6,
+      "prompt_tokens": 0
+     },
+     "first_try_valid": true,
+     "predicted_type": "receipt",
+     "reading": {
+      "completion_tokens": 0,
+      "model_calls": 1,
+      "prompt_tokens": 0
+     },
+     "receipt_rows": {
+      "amount_missing": 3,
+      "amount_only": 0,
+      "failed": false,
+      "items": 3,
+      "on_row": 0,
+      "split_rows": 0,
+      "whole": 0
+     }
+    },
+    "document_type": "receipt",
+    "donor": "donor-a",
+    "grades": {
+     "arithmetic": true,
+     "document": {
+      "checked_fields": 8,
+      "fully_checked": true,
+      "perfect": false
+     },
+     "fields": {
+      "currency": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "merchant": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "purchase_date": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "receipt_kind": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "subtotal_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "tax_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "tip_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "invented",
+       "state": "correct"
+      },
+      "total_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      }
+     },
+     "rows": {
+      "description_errors": 0,
+      "duplicate": 0,
+      "expected": 3,
+      "extra": 3,
+      "matched": 0,
+      "missing": 3,
+      "predicted": 3,
+      "scored": true
+     }
+    },
+    "pages": 1,
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "source_kind": "scan",
+    "split": "test",
+    "status": "ok",
+    "tags": [],
+    "type_correct": true
+   }
+  ],
+  "summary": {
+   "candidates": {
+    "synthetic": {
+     "arithmetic": {
+      "consistent": 1,
+      "of": 1
+     },
+     "attempts": {
+      "calls": 7,
+      "follow_ups": 0,
+      "truncated": 0
+     },
+     "cases": 1,
+     "consistency": {
+      "cases": 1,
+      "pass_all": 0,
+      "pass_any": 0,
+      "repeats": 1,
+      "score_spread": null
+     },
+     "documents": {
+      "fully_checked": 1,
+      "perfect": 0
+     },
+     "failures": {},
+     "fields": {
+      "receipt": {
+       "currency": {
+        "suppressed": true
+       },
+       "merchant": {
+        "suppressed": true
+       },
+       "purchase_date": {
+        "suppressed": true
+       },
+       "receipt_kind": {
+        "suppressed": true
+       },
+       "subtotal_minor": {
+        "suppressed": true
+       },
+       "tax_minor": {
+        "suppressed": true
+       },
+       "tip_minor": {
+        "suppressed": true
+       },
+       "total_minor": {
+        "suppressed": true
+       }
+      }
+     },
+     "first_try": {
+      "of": 1,
+      "valid": 1
+     },
+     "mean_score": 0.2727,
+     "quantization": {
+      "reasoning": "unknown",
+      "vision": "unknown"
+     },
+     "reasoning": "synthetic-reasoning",
+     "receipt_rows": {
+      "suppressed": true
+     },
+     "regressions": {
+      "newly_failing": [],
+      "newly_passing": []
+     },
+     "rows": {
+      "description_errors": 0,
+      "duplicate": 0,
+      "expected": 3,
+      "extra": 3,
+      "matched": 0,
+      "missing": 3,
+      "predicted": 3,
+      "scored": 1
+     },
+     "runs": 1,
+     "status": {
+      "ok": 1
+     },
+     "strata": {
+      "document_type": {
+       "receipt": {
+        "suppressed": true
+       }
+      },
+      "pages": {
+       "1": {
+        "suppressed": true
+       }
+      },
+      "source_kind": {
+       "scan": {
+        "suppressed": true
+       }
+      }
+     },
+     "timing": {
+      "completion_tokens": 0,
+      "model_calls": 7,
+      "prompt_tokens": 0
+     },
+     "type": {
+      "correct": 1
+     },
+     "vision": "synthetic-vision"
+    }
+   },
+   "extraction_version": "typed-extraction-v61-no-printed-grid",
+   "format": "home-manager-eval-summary/1",
+   "repeat": 1,
+   "sampling": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0.1
+   },
+   "split": "test",
+   "vision_version": "receipt-vision-v7-indent"
+  }
+ },
+ "note": "today's behaviour at START_HEAD (evals/ and src/ unchanged); never regenerated by changed code",
+ "plain": {
+  "files": [
+   "report.md",
+   "results.jsonl",
+   "run.json",
+   "summary.json"
+  ],
+  "report": "# Eval run <run>\n\nSplit **test**, 1 cases, repeated 1×. Code <git>, typed-extraction-v61-no-printed-grid, receipt-vision-v7-indent. Private: this report lists case IDs and error kinds; share summary.json instead.\n\nSampling: temperature 0.1, seed none, schema enforced.\n\n## Leaderboard\n\n| Candidate | Cases passed | Mean score | Fields wrong of checked | Rows found | First answers valid | Every repeat / any repeat | Score spread | Failed to process | Time p50 / p95 |\n|---|---|---|---|---|---|---|---|---|---|\n| synthetic | 0 of 1 | 27.3% | 5 of 8 | 0 of 3 | 1 of 1 | — | — | 0 of 1 | <time> |\n\nCases passed counts the first repeat. Mean score is the share of checked fields and expected rows that came out right, with unprocessed documents scoring 0. A valid answer is a document that was read and extracted.\n\n## Decision\n\n**No candidate passes the gate.**\n\nGate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.\n\n- synthetic is excluded: 4 wrong money amounts > 0; documents: passed every repeat in 0% of cases < 90%.\n\n## synthetic\n\nVision `synthetic-vision` (unknown), reasoning `synthetic-reasoning` (unknown).\n\n- Runs: 1 (1 ok). Document type right in 1 of 1.\n- Fully checked documents: 1; read perfectly: 0.\n- First answers valid without a correction turn: 1 of 1. 7 model calls, 0 correction turns, 0 cut off at the token limit.\n- The model's own numbers add up (rows to totals, pay lines to gross and net) in 1 of 1 documents.\n\n| Document | Field | Wrong of checked | Accuracy (95% interval) | Errors | Donor fixed: wrong of |\n|---|---|---|---|---|---|\n| receipt | receipt_kind | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | merchant | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | purchase_date | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | currency | 0 of 1 | 21%–100% (small sample) | — | — |\n| receipt | subtotal_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | tax_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n| receipt | tip_minor | 1 of 1 | 0%–79% (small sample) | invented 1 | — |\n| receipt | total_minor | 1 of 1 | 0%–79% (small sample) | wrong_value 1 | — |\n\nRows over 1 documents with a complete row list: 0 of 3 found; 0 of 3 listed rows were real; 3 missing, 3 extra, 0 duplicated, 0 with a wrong description.\n\nReceipt items on their printed row (1 receipts with checked items, counted from the reading's lines with no model): 0 of 3 items (0.0%) read with their price on the same line; 0 split from their price (the price on a line of its own, within two lines of the name); 0 whose price was read but whose name was found nowhere near it; 3 whose price was read on no line. 0 of 1 receipts kept every item whole.\n\n| Stratum | Value | Cases passed | Fields wrong of checked |\n|---|---|---|---|\n| document_type | receipt | 0 of 1 | 5 of 8 |\n| source_kind | scan | 0 of 1 | 5 of 8 |\n| pages | 1 | 0 of 1 | 5 of 8 |\n\nTime per document: median 0.5 s, 95th percentile 0.5 s (whole pipeline). 7 model calls, 0 prompt and 0 completion tokens.\n\nCases that did not pass (first repeat): <case-1>.\n\nAccuracy counts only documents that were read and extracted; the others are counted by status above. A pass means every checked field is right and, where the row list was confirmed complete, every row is found once. Few or no errors in a small sample does not show that errors are rare. Results from different people's documents are different workloads, not a controlled comparison: compare models on the same run.\n",
+  "results": [
+   {
+    "candidate": "synthetic",
+    "case_id": "<case-1>",
+    "details": {
+     "attempts": {
+      "extraction": {
+       "calls": 6,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      },
+      "transcription": {
+       "calls": 1,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      }
+     },
+     "budget_retry": false,
+     "extraction": {
+      "completion_tokens": 0,
+      "model_calls": 6,
+      "prompt_tokens": 0
+     },
+     "first_try_valid": true,
+     "predicted_type": "receipt",
+     "reading": {
+      "completion_tokens": 0,
+      "model_calls": 1,
+      "prompt_tokens": 0
+     },
+     "receipt_rows": {
+      "amount_missing": 3,
+      "amount_only": 0,
+      "failed": false,
+      "items": 3,
+      "on_row": 0,
+      "split_rows": 0,
+      "whole": 0
+     }
+    },
+    "document_type": "receipt",
+    "donor": "donor-a",
+    "grades": {
+     "arithmetic": true,
+     "document": {
+      "checked_fields": 8,
+      "fully_checked": true,
+      "perfect": false
+     },
+     "fields": {
+      "currency": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "merchant": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "purchase_date": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "receipt_kind": {
+       "checked": true,
+       "correct": true,
+       "error": null,
+       "state": "correct"
+      },
+      "subtotal_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "tax_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      },
+      "tip_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "invented",
+       "state": "correct"
+      },
+      "total_minor": {
+       "checked": true,
+       "correct": false,
+       "error": "wrong_value",
+       "state": "correct"
+      }
+     },
+     "rows": {
+      "description_errors": 0,
+      "duplicate": 0,
+      "expected": 3,
+      "extra": 3,
+      "matched": 0,
+      "missing": 3,
+      "predicted": 3,
+      "scored": true
+     }
+    },
+    "pages": 1,
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "source_kind": "scan",
+    "split": "test",
+    "status": "ok",
+    "tags": [],
+    "type_correct": true
+   }
+  ],
+  "summary": {
+   "candidates": {
+    "synthetic": {
+     "arithmetic": {
+      "consistent": 1,
+      "of": 1
+     },
+     "attempts": {
+      "calls": 7,
+      "follow_ups": 0,
+      "truncated": 0
+     },
+     "cases": 1,
+     "consistency": {
+      "cases": 1,
+      "pass_all": 0,
+      "pass_any": 0,
+      "repeats": 1,
+      "score_spread": null
+     },
+     "documents": {
+      "fully_checked": 1,
+      "perfect": 0
+     },
+     "failures": {},
+     "fields": {
+      "receipt": {
+       "currency": {
+        "suppressed": true
+       },
+       "merchant": {
+        "suppressed": true
+       },
+       "purchase_date": {
+        "suppressed": true
+       },
+       "receipt_kind": {
+        "suppressed": true
+       },
+       "subtotal_minor": {
+        "suppressed": true
+       },
+       "tax_minor": {
+        "suppressed": true
+       },
+       "tip_minor": {
+        "suppressed": true
+       },
+       "total_minor": {
+        "suppressed": true
+       }
+      }
+     },
+     "first_try": {
+      "of": 1,
+      "valid": 1
+     },
+     "mean_score": 0.2727,
+     "quantization": {
+      "reasoning": "unknown",
+      "vision": "unknown"
+     },
+     "reasoning": "synthetic-reasoning",
+     "receipt_rows": {
+      "suppressed": true
+     },
+     "regressions": {
+      "newly_failing": [],
+      "newly_passing": []
+     },
+     "rows": {
+      "description_errors": 0,
+      "duplicate": 0,
+      "expected": 3,
+      "extra": 3,
+      "matched": 0,
+      "missing": 3,
+      "predicted": 3,
+      "scored": 1
+     },
+     "runs": 1,
+     "status": {
+      "ok": 1
+     },
+     "strata": {
+      "document_type": {
+       "receipt": {
+        "suppressed": true
+       }
+      },
+      "pages": {
+       "1": {
+        "suppressed": true
+       }
+      },
+      "source_kind": {
+       "scan": {
+        "suppressed": true
+       }
+      }
+     },
+     "timing": {
+      "completion_tokens": 0,
+      "model_calls": 7,
+      "prompt_tokens": 0
+     },
+     "type": {
+      "correct": 1
+     },
+     "vision": "synthetic-vision"
+    }
+   },
+   "extraction_version": "typed-extraction-v61-no-printed-grid",
+   "format": "home-manager-eval-summary/1",
+   "repeat": 1,
+   "sampling": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0.1
+   },
+   "split": "test",
+   "vision_version": "receipt-vision-v7-indent"
+  }
+ }
+}

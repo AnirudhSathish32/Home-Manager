@@ -1,0 +1,450 @@
+{
+ "cases": 24,
+ "details": {
+  "093a809844585ebe": {
+   "pay_readers": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 20,
+     "failed": false,
+     "left_out": 0,
+     "split_right": 1,
+     "stubs": 1,
+     "unplaced": 0,
+     "values": 20
+    }
+   }
+  },
+  "0ee579bdeca9df99": {
+   "investment_tables": {
+    "engine": {
+     "checkable": 2,
+     "checks_held": 2,
+     "exact": 10,
+     "failed": false,
+     "files_split": 1,
+     "holdings": 10,
+     "left_out": 0,
+     "products_held": 8,
+     "split_right": 1,
+     "unplaced": 0
+    }
+   }
+  },
+  "153b92cc5fbf3b2a": {
+   "pay_readers": {
+    "engine": {
+     "checkable": 3,
+     "checks_held": 3,
+     "exact": 46,
+     "failed": false,
+     "left_out": 0,
+     "split_right": 1,
+     "stubs": 3,
+     "unplaced": 0,
+     "values": 46
+    }
+   }
+  },
+  "24a8b564deaae21e": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 0,
+     "amount_due_total": 0,
+     "checkable": 1,
+     "checks_held": 1,
+     "due_now": 0,
+     "exact": 6,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 6,
+     "split_review": 0,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "2790a36b188f4fc2": {
+   "investment_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 3,
+     "failed": false,
+     "files_split": 0,
+     "holdings": 3,
+     "left_out": 0,
+     "products_held": 3,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "644329701dd4b2ab": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 1,
+     "amount_due_total": 1,
+     "checkable": 1,
+     "checks_held": 1,
+     "due_now": 1,
+     "exact": 5,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 5,
+     "split_review": 0,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "64fc264cacc57db3": {
+   "pay_readers": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 19,
+     "failed": false,
+     "left_out": 0,
+     "split_right": 1,
+     "stubs": 1,
+     "unplaced": 0,
+     "values": 19
+    }
+   }
+  },
+  "659ddbc639a01a19": {
+   "receipt_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 6,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 6,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "676b7e8b027d200b": {
+   "table_readers": {
+    "engine": {
+     "dropped": 0,
+     "exact": 29,
+     "failed": false,
+     "reconciled": true,
+     "recorded": 29,
+     "rows": 29,
+     "unplaced": 0
+    },
+    "legacy": {
+     "dropped": 39,
+     "exact": 5,
+     "failed": false,
+     "reconciled": false,
+     "recorded": 5,
+     "rows": 29,
+     "unplaced": null
+    }
+   }
+  },
+  "678cd165b17bf90d": {
+   "receipt_rows": {
+    "amount_missing": 0,
+    "amount_only": 3,
+    "failed": false,
+    "items": 4,
+    "on_row": 1,
+    "split_rows": 0,
+    "whole": 0
+   },
+   "receipt_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 4,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 4,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "8b601f004618fa2d": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 0,
+     "amount_due_total": 0,
+     "checkable": 1,
+     "checks_held": 1,
+     "due_now": 0,
+     "exact": 6,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 6,
+     "split_review": 0,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "8eb4c30823023165": {
+   "receipt_tables": {
+    "engine": {
+     "checkable": 3,
+     "checks_held": 3,
+     "exact": 9,
+     "failed": false,
+     "files_split": 1,
+     "left_out": 0,
+     "lines": 9,
+     "split_right": 1,
+     "unplaced": 0
+    }
+   }
+  },
+  "9ec4562c461ce764": {
+   "table_readers": {
+    "engine": {
+     "dropped": 0,
+     "exact": 11,
+     "failed": false,
+     "reconciled": true,
+     "recorded": 11,
+     "rows": 11,
+     "unplaced": 0
+    },
+    "legacy": {
+     "dropped": 0,
+     "exact": 0,
+     "failed": false,
+     "reconciled": false,
+     "recorded": 0,
+     "rows": 11,
+     "unplaced": null
+    }
+   }
+  },
+  "a0c46b5dad1701dd": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 0,
+     "amount_due_total": 0,
+     "checkable": 3,
+     "checks_held": 3,
+     "due_now": 0,
+     "exact": 18,
+     "failed": false,
+     "files_split": 1,
+     "left_out": 0,
+     "lines": 18,
+     "split_review": 0,
+     "split_right": 1,
+     "unplaced": 0
+    }
+   }
+  },
+  "a545ff0c4e1f9a22": {
+   "receipt_rows": {
+    "amount_missing": 0,
+    "amount_only": 0,
+    "failed": false,
+    "items": 4,
+    "on_row": 4,
+    "split_rows": 0,
+    "whole": 1
+   },
+   "receipt_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 4,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 4,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "aa87c1c1715408b1": {
+   "receipt_rows": {
+    "amount_missing": 0,
+    "amount_only": 0,
+    "failed": false,
+    "items": 4,
+    "on_row": 4,
+    "split_rows": 0,
+    "whole": 1
+   },
+   "receipt_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 4,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 4,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "cec4ab786e33cd73": {
+   "investment_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 5,
+     "failed": false,
+     "files_split": 0,
+     "holdings": 5,
+     "left_out": 0,
+     "products_held": 4,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "d025c10b5487a573": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 0,
+     "amount_due_total": 0,
+     "checkable": 1,
+     "checks_held": 1,
+     "due_now": 0,
+     "exact": 5,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 5,
+     "split_review": 0,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "e03594320e4cadd6": {
+   "bill_readers": {
+    "engine": {
+     "account_holder_read": 0,
+     "amount_due_total": 0,
+     "checkable": 1,
+     "checks_held": 1,
+     "due_now": 0,
+     "exact": 4,
+     "failed": false,
+     "files_split": 0,
+     "left_out": 0,
+     "lines": 4,
+     "split_review": 0,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  },
+  "ec016d96e14f5d42": {
+   "pay_readers": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 16,
+     "failed": false,
+     "left_out": 0,
+     "split_right": 1,
+     "stubs": 1,
+     "unplaced": 0,
+     "values": 16
+    }
+   }
+  },
+  "ee684970dfe99931": {
+   "pay_readers": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 16,
+     "failed": false,
+     "left_out": 0,
+     "split_right": 1,
+     "stubs": 1,
+     "unplaced": 0,
+     "values": 16
+    }
+   }
+  },
+  "f2aa4d34d1e1aae7": {
+   "table_readers": {
+    "engine": {
+     "dropped": 0,
+     "exact": 11,
+     "failed": false,
+     "reconciled": true,
+     "recorded": 11,
+     "rows": 11,
+     "unplaced": 0
+    },
+    "legacy": {
+     "dropped": 0,
+     "exact": 0,
+     "failed": false,
+     "reconciled": false,
+     "recorded": 0,
+     "rows": 11,
+     "unplaced": null
+    }
+   }
+  },
+  "f2ecd79187d36774": {
+   "table_readers": {
+    "engine": {
+     "dropped": 0,
+     "exact": 15,
+     "failed": false,
+     "reconciled": true,
+     "recorded": 15,
+     "rows": 15,
+     "unplaced": 0
+    },
+    "legacy": {
+     "dropped": 0,
+     "exact": 0,
+     "failed": false,
+     "reconciled": false,
+     "recorded": 0,
+     "rows": 15,
+     "unplaced": null
+    }
+   }
+  },
+  "f69bbc9ba0fbe7f7": {
+   "investment_tables": {
+    "engine": {
+     "checkable": 1,
+     "checks_held": 1,
+     "exact": 5,
+     "failed": false,
+     "files_split": 0,
+     "holdings": 5,
+     "left_out": 0,
+     "products_held": 4,
+     "split_right": 0,
+     "unplaced": 0
+    }
+   }
+  }
+ },
+ "note": "today's behaviour at START_HEAD (evals/ and src/ unchanged); never regenerated by changed code",
+ "statement_section": "Text-PDF statements read by the old reader and by the table engine, side by side (4 statements, read from the saved reading with no model; more exact rows and more reconciled statements are better):\n\n| Reader | Printed rows recorded exactly (date, amount, direction) | Statements that reconcile | Unplaced lines | Counted and left out | Reader failed |\n|---|---|---|---|---|---|\n| Old reader | 5 of 66 (7.6%) | 0 of 4 (0.0%) | n/a | 39 | 0 |\n| Table engine | 66 of 66 (100.0%) | 4 of 4 (100.0%) | 0 | 0 | 0 |\n\nExact means the date and the signed amount both equal the printed row's. Reconciles means the recorded rows take the opening balance to the closing balance. Unplaced lines are printed lines the engine found no column for and listed for review; the old reader names none, and what it never took for a row is in no count. Counted and left out is what each reader itself counted as read but not recorded (rejected rows, undated rows and, for the engine, unplaced lines), so it is not comparable between the two."
+}
