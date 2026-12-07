@@ -69,7 +69,20 @@ slices:
       Orchestrator rerun on 9ca4100: capture -k "encoding or writer or index or request_body" 100 passed; privacy -k boundary 27 passed;
       regression test_sampling + test_reading_stages_unchanged + test_reading_stages_leaks 59 passed. src diff is model_client.py only (H1, 3 lines);
       no diff in specs/approvals/docs/plan/ch/decision.py/reading_stages_unchanged; plan hash da7294f75b1e unchanged.
-  SL-04: {status: todo}
+  SL-04:
+    status: done
+    start_head: d5ebc7c
+    end_head: 1f74810
+    commits: [a5f86b6, 1f74810]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-04-r1"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-04.md
+    verification: >-
+      Orchestrator rerun on 1f74810: capture -k "sc01 or sc02" 20 passed; privacy capture/sc28/sc23/sc28_8 10 passed;
+      regression test_evals + test_reading_stages_unchanged 102 passed. No diff in src/specs/approvals/docs/plan/ch/decision.py/fixtures/test_evals.py;
+      plan hash unchanged. R-2: test_evals.py 61 passed in 133.0 s at d5ebc7c vs 134.0 s at 1f74810 (no slowdown).
+    notes_for_later: "CH-1 report keeps 'Time per document' line; later CH-1 comparisons must mask it (handoff). docs citation 'Stage capture and replay' created by SL-12."
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
