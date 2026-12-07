@@ -1,0 +1,94 @@
+{
+  "note": "Planted: the parse drops the second 3.50 (a missing word).",
+  "format": "spans",
+  "attempt": "main",
+  "reply": "{\"spans\": [{\"text_content\": \"Alpha Cafe\", \"bbox_2d\": [10, 10, 200, 30], \"handwritten\": false}, {\"text_content\": \"Coffee\", \"bbox_2d\": [10, 40, 100, 60], \"handwritten\": false}, {\"text_content\": \"3.50\", \"bbox_2d\": [300, 40, 360, 60], \"handwritten\": false}, {\"text_content\": \"Total\", \"bbox_2d\": [10, 70, 80, 90], \"handwritten\": false}, {\"text_content\": \"3.50\", \"bbox_2d\": [300, 70, 360, 90], \"handwritten\": false}]}",
+  "frame": {
+    "size": [
+      400,
+      200
+    ],
+    "clockwise_rotation": 0,
+    "scale": 1.0,
+    "offset": [
+      0,
+      0
+    ]
+  },
+  "expected_to_preview": [
+    1,
+    0,
+    0,
+    1,
+    0,
+    0
+  ],
+  "expected": {
+    "text_missing": 1,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": 0,
+    "boxes_transformed": 0
+  },
+  "parsed": {
+    "lines": [
+      [
+        "Alpha Cafe",
+        0
+      ],
+      [
+        "Coffee 3.50",
+        0
+      ],
+      [
+        "Total",
+        0
+      ]
+    ],
+    "rows": [],
+    "spans": [
+      {
+        "text": "Alpha Cafe",
+        "box": [
+          10,
+          10,
+          200,
+          30
+        ],
+        "handwritten": false
+      },
+      {
+        "text": "Coffee",
+        "box": [
+          10,
+          40,
+          100,
+          60
+        ],
+        "handwritten": false
+      },
+      {
+        "text": "3.50",
+        "box": [
+          300,
+          40,
+          360,
+          60
+        ],
+        "handwritten": false
+      },
+      {
+        "text": "Total",
+        "box": [
+          10,
+          70,
+          80,
+          90
+        ],
+        "handwritten": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "note": "Known-good: each reply line, tab-separated cells, is one parsed line.",
+  "format": "layout-text",
+  "attempt": "main",
+  "reply": "{\"full_text\": \"Alpha Cafe\\n\\tCoffee\\t3.50\\nTotal\\t3.50\"}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 0,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  }
+}

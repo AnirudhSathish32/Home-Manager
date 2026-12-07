@@ -1,0 +1,39 @@
+{
+  "note": "Planted: the parse swaps the two item lines, drops the word Total and adds the word extra.",
+  "format": "v7-lines",
+  "attempt": "main",
+  "reply": "{\"lines\": [{\"text\": \"Alpha Cafe\", \"indent\": 0}, {\"text\": \"Coffee 3.50\", \"indent\": 0}, {\"text\": \"Tea 2.00\", \"indent\": 0}, {\"text\": \"Total 5.50\", \"indent\": 0}]}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 1,
+    "text_added": 1,
+    "order": 1,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  },
+  "parsed": {
+    "lines": [
+      [
+        "Alpha Cafe",
+        0
+      ],
+      [
+        "Tea 2.00",
+        0
+      ],
+      [
+        "Coffee 3.50",
+        0
+      ],
+      [
+        "5.50 extra",
+        0
+      ]
+    ],
+    "rows": [],
+    "spans": []
+  }
+}

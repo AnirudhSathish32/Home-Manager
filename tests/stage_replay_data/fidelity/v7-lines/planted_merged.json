@@ -1,0 +1,31 @@
+{
+  "note": "Planted: the parse joins two lines of the reply into one.",
+  "format": "v7-lines",
+  "attempt": "main",
+  "reply": "{\"lines\": [{\"text\": \"Alpha Cafe\", \"indent\": 0}, {\"text\": \"Coffee 3.50\", \"indent\": 0}, {\"text\": \"Tea 2.00\", \"indent\": 0}]}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 0,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 1,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  },
+  "parsed": {
+    "lines": [
+      [
+        "Alpha Cafe",
+        0
+      ],
+      [
+        "Coffee 3.50 Tea 2.00",
+        0
+      ]
+    ],
+    "rows": [],
+    "spans": []
+  }
+}

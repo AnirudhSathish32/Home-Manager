@@ -59,6 +59,7 @@ from .graders import (
 from .guard import GuardError, check_server, install_network_guard
 from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
+from .stages.measures import case_measures
 from .stages.paths import check_placement, check_variants
 
 RUN_FORMAT = "home-manager-eval-run/1"
@@ -771,9 +772,6 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                             for _stage, (state, reason) in stages.finish(status, record).items():
                                 if state == "missing":
                                     missing_stages[reason] = missing_stages.get(reason, 0) + 1
-                            measures_file.write(json.dumps({"run_id": run_id, "candidate": candidate["name"], "run_index": index, "case_id": case.id,
-                                                            "measures": {}}) + "\n")
-                            measures_file.flush()
                         answers = case.answers()
                         grades = grade_case(case, answers, record, details) if status in ("ok", "split") else None
                         line = {"run_id": run_id, "candidate": candidate["name"], "reading_format": candidate_format(candidate),
@@ -785,6 +783,10 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                                 "grades": grades, "details": details}
                         results.write(json.dumps(line) + "\n")
                         results.flush()
+                        if stages is not None:  # Counts only, from the files just written and the line above (docs/evals.md "Stage capture and replay").
+                            measures_file.write(json.dumps({"run_id": run_id, "candidate": candidate["name"], "run_index": index, "case_id": case.id,
+                                                            "measures": case_measures(case, folder / stages.writer.prefix, line)}) + "\n")
+                            measures_file.flush()
                         if outputs_file and outputs:
                             outputs_file.write(json.dumps({"run_id": run_id, "candidate": candidate["name"], "run_index": index, "case_id": case.id,
                                                            "attempts": outputs}, ensure_ascii=False) + "\n")

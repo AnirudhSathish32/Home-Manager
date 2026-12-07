@@ -1,0 +1,17 @@
+{
+  "note": "Known-good rescue-attempt reply.",
+  "format": "v7-lines",
+  "attempt": "rescue",
+  "reply": "{\"lines\": [{\"text\": \"Alpha Cafe\", \"indent\": 0}, {\"text\": \"Total 3.50\", \"indent\": 0}]}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 0,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "note": "The reply's one line has a line break; the parser (as the reader always has) makes two lines of it: one row split, no word lost or added.",
+  "format": "v7-lines",
+  "attempt": "main",
+  "reply": "{\"lines\": [{\"text\": \"Alpha Cafe\", \"indent\": 0}, {\"text\": \"Coffee\\n3.50\", \"indent\": 0}, {\"text\": \"Total 3.50\", \"indent\": 0}]}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 0,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 1,
+    "rows_merged": 0,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  }
+}

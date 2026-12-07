@@ -1,0 +1,31 @@
+{
+  "note": "Planted: the parse loses the last line.",
+  "format": "v6-text",
+  "attempt": "main",
+  "reply": "{\"full_text\": \"  Alpha Cafe\\n  Coffee 3.50\\nTotal 3.50\"}",
+  "frame": null,
+  "expected_to_preview": null,
+  "expected": {
+    "text_missing": 2,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": "unsupported",
+    "boxes_transformed": "unsupported"
+  },
+  "parsed": {
+    "lines": [
+      [
+        "Alpha Cafe",
+        0
+      ],
+      [
+        "Coffee 3.50",
+        0
+      ]
+    ],
+    "rows": [],
+    "spans": []
+  }
+}

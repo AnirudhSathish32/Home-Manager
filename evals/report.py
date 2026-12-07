@@ -21,6 +21,7 @@ from .decision import markdown as decision_markdown
 from .decision import rules as decision_rules
 from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, INVESTMENT_GUESS_KINDS, RECEIPT_GUESS_KINDS, RECEIPT_ROW_COUNTS, score
 from .stages import index as stage_index
+from .stages import report as stage_report
 from .stages.paths import enc
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
@@ -424,8 +425,9 @@ def stage_table(counts):
     return out
 
 
-def summary(manifest, results, regressions, stages=None):
-    """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run."""
+def summary(manifest, results, regressions, stages=None, measures=None):
+    """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run; `measures`: its stage-measures lines (the scorecard counts)."""
+    scorecard = stage_report.scorecard_summary(measures, count_cell) if measures else {}
     candidates = {}
     for candidate in manifest["candidates"]:
         name = candidate["name"]
@@ -476,6 +478,8 @@ def summary(manifest, results, regressions, stages=None):
             candidates[name]["reading_format"] = candidate["reading_format"]
         if stages and name in stages:
             candidates[name]["stages"] = stage_summary(stages[name])
+        if name in scorecard:
+            candidates[name]["scorecard"] = scorecard[name]
         if reader_summary(stats):
             candidates[name]["table_readers"] = reader_summary(stats)
         if pay_reader_summary(stats):
@@ -516,6 +520,7 @@ def allowed_keys():
             "reconcilable", "reconciled", "dropped", "unplaced", "failed", "exact_share", "reconciled_share", "pay_readers", "stubs", "values",
             "left_out", "checkable", "checks_held", "to_review", "split_right", "checks_share", "guesses", "made", "right", "bill_readers", "lines", "files_split",
             "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format", "stages", "ran", "not_run", "missing"}
+    keys |= stage_report.scorecard_keys()
     keys |= set(stage_index.STAGES) | set(stage_index.NOT_RUN_REASONS) | set(stage_index.MISSING_REASONS)
     keys |= {"receipt_rows", "on_row_share", "receipt_tables", "investment_tables", "holdings", "products_held", "with_issues"} | set(RECEIPT_COUNTS)
     keys |= set(STATUSES) | set(SOURCE_KINDS) | set(PAGE_BUCKETS) | set(ROW_COUNTS) | set(DOCUMENT_TYPES) | set(FIELD_ERRORS) | CASE_LISTS
@@ -588,8 +593,9 @@ def rebuild(corpus, folder):
     results = {candidate["name"]: aggregate([line for line in lines if line["candidate"] == candidate["name"]])
                for candidate in manifest["candidates"] if any(line["candidate"] == candidate["name"] for line in lines)}
     stages = stage_counts(folder, lines) if (manifest.get("capture") or {}).get("stages") else None
-    write_json(folder / "summary.json", summary(manifest, results, regressions, stages))
-    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages), encoding="utf-8")
+    measures = stage_report.read_measures(folder) if stages is not None else None
+    write_json(folder / "summary.json", summary(manifest, results, regressions, stages, measures))
+    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages, measures), encoding="utf-8")
 
 
 def schema_comparison(pairs):
@@ -806,7 +812,7 @@ def receipt_rows(stats):
             + (f"; {counts['failed']} could not be counted." if counts["failed"] else ".")]
 
 
-def markdown(manifest, results, regressions, previous, stages=None):
+def markdown(manifest, results, regressions, previous, stages=None, measures=None):
     out = [f"# Eval run {manifest['run_id']}", "",
            f"Split **{manifest['split']}**, {manifest['cases']} cases, repeated {manifest['repeat']}×. Code {manifest['git']}, "
            f"{manifest['extraction_version']}, {manifest['vision_version']}. Private: this report lists case IDs and error kinds; "
@@ -826,6 +832,9 @@ def markdown(manifest, results, regressions, previous, stages=None):
                         "first_try": (stats["first_try"]["valid"], stats["first_try"]["of"]), "score": stats["mean_score"] or 0.0}
                  for name, stats in results.items()}
     out += schema_comparison(schema_pairs(manifest, summaries))
+    if measures:
+        out += stage_report.vision_candidates_markdown(manifest, measures)
+        out += stage_report.scorecard_markdown(manifest, measures, stages)
     for candidate in manifest["candidates"]:
         stats = results.get(candidate["name"])
         if stats is None:
