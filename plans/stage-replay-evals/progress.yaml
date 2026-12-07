@@ -126,7 +126,19 @@ slices:
       -k "sc09 or sc10 or vision_candidates", 43 passed on e6e2542). Fix was test-only: capture-vs-plain comparisons exclude the
       capture-only scorecard and report sections; results.jsonl still compared exactly. Protected paths untouched; plan hash unchanged.
     note: "From now on the orchestrator reruns all tests/test_stage_replay_*.py per slice, not only the row's commands."
-  SL-07: {status: todo}
+  SL-07:
+    status: done
+    start_head: 0b0d12d
+    end_head: fd422c5
+    commits: [fd422c5]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-07-r1"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-07.md
+    verification: >-
+      Orchestrator rerun on fd422c5: all stage_replay test files + test_evals + test_reading_stages_shadow 324 passed (covers
+      -k "sc11_capture or sc12 or sc14"). Protected paths untouched; plan hash unchanged. Two SL-06 allowlist tests widened only by the new group names.
+    for_review: "SC-11.1 'one count each' is asserted as exact +1 deltas over an unpatched baseline, because the engine leaves balance/total lines unplaced at baseline; SC-12.2 uses a hand-written final.json beside a real vision-only capture."
   SL-08: {status: todo}
   SL-09: {status: todo}
   SL-10: {status: todo}
