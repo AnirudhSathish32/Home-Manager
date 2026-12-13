@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: 96fb3a0
-end_head: COMMIT
-commit: COMMIT
+end_head: 39d443e
+commit: 39d443e
 changed_files:
   - evals/stages/chain.py
   - evals/replay.py
