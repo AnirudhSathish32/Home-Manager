@@ -216,4 +216,23 @@ slices:
       Orchestrator rerun on 3b5ea94: tests/test_stage_replay_docs.py 17 passed; citation scan finds 7 docs citations in evals/,
       each heading present; git diff docs/open-work.md is one hunk (item 2 only). Changed only docs/evals.md, docs/open-work.md,
       evals/README.md, the new docs test and handoff; no src/evals .py/spec/approvals/plan changes; plan hash unchanged.
-final_verification: pending
+final_verification:
+  run_1:
+    head: b90a94c
+    command: ".venv/bin/python -m pytest -q"
+    result: "55 failed, 7541 passed, 268 skipped, 20 errors in 6038 s; 68 failing ids vs 67 baseline: 0 fixed, 1 new"
+    new_failure: "tests/test_table_finder_sites.py::test_sc199_every_hit_lies_in_an_allowlisted_file_and_function_with_a_category (evals/stages/measures.py grid_cells compares origin to 'pdf_text'; from SL-07 fd422c5)"
+    sc19_checks: "all pass: reading_stages baseline files, evals/decision.py and stage_replay_data/ch unchanged; src diff only models/model_client.py (H1); no removed/changed assert in test_evals.py/test_eval_tasks.py"
+    fix_task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-fix-sc199-r1"
+  fix:
+    commit: b270926
+    handoff: plans/stage-replay-evals/handoffs/fix-sc199.md
+    change: "grid_cells validates the saved page into SharedPage and reads shared_page.model_grids; guard test and allowlist untouched"
+  run_2:
+    head: b270926
+    command: "plan Final verification second command + tests/test_table_finder_sites.py"
+    result: "537 passed in 915 s"
+  conclusion: >-
+    Full suite run once at b90a94c; its only non-baseline failure is fixed at b270926 (a one-function change in evals/stages/measures.py,
+    re-verified by run_2). Failing set at b270926 therefore equals baseline-failures.txt (67 ids), 0 new, 0 fixed. Full suite not rerun (plan: once).
+  status: passed
