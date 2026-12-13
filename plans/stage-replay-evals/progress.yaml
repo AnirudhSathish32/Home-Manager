@@ -174,7 +174,20 @@ slices:
       Orchestrator rerun on 2c4a697: all four stage_replay test files + test_evals + test_eval_tasks + test_extraction 452 passed
       (covers -k "reasoning or sc22" and -k sc13). R-1 checkpoint passes on the five FX-SUB cases and, after the orchestrator's
       request, on a succeeded extraction with a non-empty final. Protected paths untouched; plan hash a43c64502090 unchanged.
-  SL-10: {status: todo}
+  SL-10:
+    status: done
+    start_head: 9376375
+    end_head: d15c720
+    commits: [d15c720]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-10-r1"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-10.md
+    verification: >-
+      Orchestrator rerun on d15c720: all four stage_replay test files + test_evals + test_eval_tasks 439 passed (covers
+      -k "sc15 or sc23 or sc27 or ck_priv" and test_evals -k summary). Only evals/report.py, privacy tests and handoff changed;
+      protected paths untouched; plan hash a43c64502090 unchanged.
+    for_review: "Complementary disclosure: spec FR-25/SC-15.4 require per-cell suppression only; a suppressed cell is derivable as total minus shown cells in ab/stage/replay summaries. Possible spec gap for the human, not a slice defect."
   SL-11: {status: todo}
   SL-12: {status: todo}
 final_verification: pending
