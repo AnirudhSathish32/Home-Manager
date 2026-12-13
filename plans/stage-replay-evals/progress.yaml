@@ -290,5 +290,19 @@ review_code:
         test_table_finder_sites 561 passed. 24 sl13 regression tests (worker: failed on old evals/ code, except one control).
         No protected path changed.
       for_review_round_2: "case-level link stages/<variant>/<case_id> is unlinked, not followed, withdrawal not failed (SC-16 test requires); external target data is not deleted"
-    SL-14: {status: todo, scope: "R1-7..R1-11"}
-    SL-15: {status: todo, scope: "E3 (plan slice SL-15)"}
+    SL-14:
+      status: done
+      scope: "R1-7..R1-11"
+      start_head: fde66b0
+      end_head: b701a81
+      commits: [97af80e, b701a81]
+      provider: claude
+      model: claude-sonnet-5-5
+      task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-SL-14-r1"
+      handoff: plans/stage-replay-evals/handoffs/slice-SL-14.md
+      verification: >-
+        Orchestrator rerun on b701a81: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        test_table_finder_sites + test_extraction 593 passed. Regression tests failed on old evals/ code (worker stash check), except
+        R1-10 (test-only). docs change limited to the open-work intro sentence; no protected path changed.
+      notes: "Baselines captured before SL-14 lack handoff indent: their reasoning replays of indented lines become incompatible. New measures cells_omitted/cells_changed and multi-version stage_versions lists need docs/evals.md lines (SL-15)."
+    SL-15: {status: in_progress, scope: "E3 (plan slice SL-15)", start_head: PENDING}
