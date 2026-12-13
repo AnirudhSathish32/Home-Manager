@@ -32,6 +32,7 @@ from home_manager.documents.format_parsers import FORMAT_PARSERS, ImageFrame, pa
 from home_manager.documents.format_parsers import FORMAT_PARSERS as REAL_PARSERS
 from home_manager.documents.receipt_schema import TextLine
 from home_manager.library.storage import digest_file
+from model_server import vision_answer
 import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
 
@@ -786,12 +787,11 @@ def add_sp1(corpus, rows):
 
 
 PLANTED = [("Bottled Water", 395), ("Coffee", 1495), ("Georgia Peach Stack", 1870), ("Better Than No Y'all Biscuits (3)", 760), ("Bottled Water", 400), ("Pancake Special", 999)]
-MODEL = [("Bottled Water", 395), ("Coffee", 1495), ("Georgia Peach Stack", 1807), ("Better Than No Y'all Biscuits (3)", 760), ("Bottled Water", 410)]
 
 
-def spans_capture(syn, tmp_path, name="shadow", **options):
+def spans_capture(syn, tmp_path, name="shadow", rows=PLANTED, **options):
     corpus = fx.make_sub(syn.root, tmp_path / name, [fx.sub_ids(syn)[0]])
-    case_id, sp1 = add_sp1(corpus, PLANTED)
+    case_id, sp1 = add_sp1(corpus, rows)
     corpus = Corpus(corpus.root)
     with fx.recording_model() as server:
         server["by_schema"] = {"document_text_spans": [sp1["answer"]]}
@@ -800,25 +800,45 @@ def spans_capture(syn, tmp_path, name="shadow", **options):
     return corpus, case_id, folder
 
 
+# What the shadow engine reads off SP-1's printed lines: its rows (Bottled Water 3.95 twice, Coffee 14.95, Georgia Peach Stack 18.70, the Biscuits 7.30 and an `Amount:` row). The
+# answers below are planted against those rows; the model's rows are what the app's own extraction makes of the scripted replies (an amount the cited line does not print
+# is refused, so a model can only be right or wrong in the amounts the page prints).
+SHADOW_ANSWERS = [("Bottled Water", 395), ("Coffee", 1495), ("Georgia Peach Stack", 1870), ("Better Than No Y'all Biscuits (3)", 391), ("Bottled Water", 400),
+                  ("Pancake Special", 999)]
+
+
+def shadow_replies():
+    """The reasoning replies of SP-1's extraction (classification, receipt starts, summary, seller, items, description, rewards) whose items are Bottled Water 3.95, Coffee
+    14.95 and, from the tax line, 3.91 under the Biscuits' name: the model has the answers' 395, 1495 and 391 and not the 1870 and 400."""
+    from test_donations import DESCRIBE
+    from test_extraction import MISSING, value
+
+    def evidence(number, quote):
+        return [{"line_id": f"line-{number}", "quote": quote}]
+    date = value("2026-11-12", 5, "Date: 11/12/26, 10:31 AM")
+    name = value("Magnolia Breakfast Bar", 1)
+    items = [(7, "Bottled Water $3.95", "Bottled Water", "3.95"), (9, "Coffee $14.95", "Coffee", "14.95"), (19, "Total Tax: $3.91", "Better Than No Y'all Biscuits (3)", "3.91")]
+    return [{"document_type": "receipt", "evidence": evidence(1, "Magnolia Breakfast Bar"), "issuer": name, "document_date": date}, {"starts": []},
+            {"merchant": name, "purchase_date": date, "currency": value("USD", 20, "Total: $52.76"), "subtotal": value("48.85", 18, "Subtotal: $48.85"),
+             "tax": value("3.91", 19, "Total Tax: $3.91"), "tip": MISSING, "total": value("52.76", 20, "Total: $52.76")},
+            {"seller": name, "seller_basis": "printed", "location": MISSING},
+            {"items": [{"description": description, "product_code": None, "quantity": "1", "unit_price": price, "line_total": price, "discount": None, "taxed": None,
+                        "evidence": evidence(number, quote)} for number, quote, description, price in items]},
+            DESCRIBE, {"rewards": []}]
+
+
 def test_sc12_2_the_shadow_engine_against_the_model_and_the_answers_counts_exactly_what_was_planted(syn, tmp_path):
-    corpus, case_id, folder = spans_capture(syn, tmp_path, vision_only=True)
-    variant = "synthetic@spans"
-    artifacts = Artifacts(stage_folder(folder, case_id, variant))
-    assert artifacts.index.stages["engine"].status == "ran" and artifacts.index.stages["final"].status == "not_run"
-    # No model ran: write the final record a model that answered MODEL would have left, beside the real capture (the reasoning stub of the contract carries these amounts).
-    final = {"status": "ok", "records": [{"items": [{"description": description, "line_total_minor": amount} for description, amount in MODEL]}], "review_status": "verified",
-             "review_reasons": []}
-    (artifacts.folder / "final").mkdir()
-    write_json(artifacts.folder / "final" / "final.json", final)
-    index = json.loads((artifacts.folder / "stages.json").read_text(encoding="utf-8"))
-    index["stages"]["final"] = {"status": "ran", "reason": None, "units": [{"unit": None, "status": "ran", "reason": None, "file": "final/final.json",
-                                                                           "bytes": (artifacts.folder / "final" / "final.json").stat().st_size}]}
-    (artifacts.folder / "stages.json").write_text(json.dumps(index), encoding="utf-8")
+    corpus, case_id, folder = spans_capture(syn, tmp_path, rows=SHADOW_ANSWERS, outputs=shadow_replies())
+    artifacts = Artifacts(stage_folder(folder, case_id, "synthetic@spans"))
+    assert artifacts.index.stages["engine"].status == "ran" and artifacts.index.stages["final"].status == "ran"  # the model answered: its final record is the app's own
+    final = json.loads((artifacts.folder / "final" / "final.json").read_text(encoding="utf-8"))
+    assert final["status"] == "ok" and sorted(item["line_total_minor"] for item in final["records"][0]["items"]) == [391, 395, 395, 1495]
     found = case_measures(corpus.case(case_id), artifacts.folder, {"status": "ok", "grades": None, "details": {}})["shadow"]
     assert {name: value["n"] for name, value in found.items()} == {"shadow_right": 3, "shadow_wrong": 2, "not_placed": 1, "engine_only_right": 1, "model_only_right": 1,
                                                                    "both_right": 2, "both_wrong": 1}
     assert all(value["of"] == 6 for value in found.values())
     assert set(found) == set(measures_module.SHADOW_MEASURES)
+    assert measures_by_case(folder)[case_id]["shadow"] == found  # the run's own measure line says the same
 
 
 def test_sc12_v1_a_vision_only_capture_reports_the_shadow_against_the_answers_and_every_model_count_as_not_checked(syn, tmp_path):
@@ -1241,3 +1261,61 @@ def test_sc13_known_good_is_a_run_of_its_own_and_its_dry_run_writes_nothing(know
         assert server["requests"] == []
     assert fx.tree_of(corpus) == before
     assert any("synthetic@known-good: vision none (known-good input), reasoning synthetic-reasoning" in line for line in said)
+
+
+# --- SL-14: fixes for code review round 1, part B ------------------------------------------------------------------------------------------------------------------------
+
+def tabled_reply(case_id):
+    """The truth lines of a photo case and, after them, a model-read table whose first body cell prints 1.00."""
+    lines = [*fx.truth_lines(case_id), "Item | Qty | Price", "Widget | 1.00 | 5.00", "Gadget | 2.00 | 7.00"]
+    at = len(lines) - 3
+    raw = [{"header_rows": [{"line_index": at, "cells": ["Item", "Qty", "Price"]}],
+            "rows": [{"line_index": at + 1, "cells": ["Widget", "1.00", "5.00"]}, {"line_index": at + 2, "cells": ["Gadget", "2.00", "7.00"]}]}]
+    return vision_answer(lines, tables=raw)
+
+
+def test_sl14_r1_8_a_handoff_cell_that_differs_from_the_shared_pages_is_counted_and_listed_where_to_look(syn, tmp_path, monkeypatch):
+    case_id = fx.photo_cases(fx.make_sub(syn.root, tmp_path / "probe"))[0].id
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [case_id])
+    base = vision_only_run(corpus, by_schema={"document_transcription": [tabled_reply(case_id)]})
+    clean = measures_by_case(base)[case_id]["handoff"]
+    assert clean["cells_omitted"] == {"n": 0, "of": 9} and clean["cells_changed"] == {"n": 0, "of": 9}  # nine cells of the table, none lost or altered
+    real = capture_module.context_tables
+
+    def altered(reading):  # the handoff gives 999.00 where the shared page holds 1.00
+        tables = [table.model_copy(deep=True) for table in real(reading)]
+        for table in tables:
+            for row in [*table.header_rows, *table.rows]:
+                for cell in row.cells:
+                    if cell.quote == "1.00":
+                        cell.quote = "999.00"
+        return tables
+    monkeypatch.setattr(capture_module, "context_tables", altered)
+    folder = vision_only_run(corpus, by_schema={"document_transcription": [tabled_reply(case_id)]})
+    monkeypatch.undo()
+    handoff = measures_by_case(folder)[case_id]["handoff"]
+    assert handoff["cells_changed"] == {"n": 1, "of": 9} and handoff["cells_omitted"] == {"n": 0, "of": 9}
+    assert {name: value for name, value in handoff.items() if name.startswith("lines_")} == {name: value for name, value in clean.items() if name.startswith("lines_")}  # the lines are as before
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "Cells changed | 1 of 9" in report.split("### Handoff")[1] and "Handoff" in listed_stages(report, case_id)  # the reader differs too (the extra table lines)
+    assert "Handoff: Cells changed 1 of 9" in report
+    assert "Handoff" not in listed_stages((base / "report.md").read_text(encoding="utf-8"), case_id)  # unaltered, the handoff is not listed
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert eval_report.check_summary(summary) == summary and case_id not in json.dumps(summary)
+
+
+def test_sl14_r1_8_a_handoff_that_drops_a_cell_counts_it_omitted(syn, tmp_path, monkeypatch):
+    case_id = fx.photo_cases(fx.make_sub(syn.root, tmp_path / "probe"))[0].id
+    corpus = fx.make_sub(syn.root, tmp_path / "one", [case_id])
+    real = capture_module.context_tables
+
+    def dropped(reading):
+        tables = [table.model_copy(deep=True) for table in real(reading)]
+        for table in tables:
+            table.rows = table.rows[:-1]
+        return tables
+    monkeypatch.setattr(capture_module, "context_tables", dropped)
+    folder = vision_only_run(corpus, by_schema={"document_transcription": [tabled_reply(case_id)]})
+    monkeypatch.undo()
+    handoff = measures_by_case(folder)[case_id]["handoff"]
+    assert handoff["cells_omitted"] == {"n": 3, "of": 9} and handoff["cells_changed"] == {"n": 0, "of": 9}

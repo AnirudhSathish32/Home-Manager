@@ -166,3 +166,9 @@ def test_ck_docs_4_the_built_stage_replay_item_is_no_longer_open_work():
     # The other numbered items of the list are untouched in place.
     assert "3. **`eval-model-servers`" in body
     assert "4. **`donate-raw-replies`.**" in body
+
+
+def test_sl14_r1_11_the_open_work_introduction_does_not_count_the_built_item_as_remaining():
+    body = text(DOCS / "open-work.md")
+    intro = body[:body.index("2. **`stage-replay-evals`")].rsplit("\n\n", 1)[-1]
+    assert "Three features remain" not in body and "item 2 is built" in intro and "Items 3 and 4" in intro

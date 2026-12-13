@@ -24,6 +24,7 @@ from evals.stages import estimate
 from evals.stages import index as stage_index
 from evals.stages.recompute import RECOMPUTED
 from home_manager.documents import format_parsers, layout_context
+from home_manager.documents.page_converters import PDF_CONVERTER_VERSION
 from home_manager.library.storage import Store
 from model_server import vision_answer
 import reading_stages_fixtures as rsf
@@ -1393,3 +1394,62 @@ def test_sl13_f5_a_one_case_replay_suppresses_its_replay_status_cells_and_the_su
     assert full["status"] == {"replayed": 6, "not_scored": {"suppressed": True}}  # three or more are shown, fewer are not
     plain = summary_of(capp["folder"])["candidates"]["synthetic"]["status"]
     assert plain and all(isinstance(count, int) for count in plain.values()) and set(plain) <= set(eval_report.STATUSES) - set(eval_report.REPLAY_STATUSES)  # a plain run keeps plain counts
+
+
+# --- SL-14: fixes for code review round 1, part B (handoff fidelity, versions) --------------------------------------------------------------------------------------
+
+def test_sl14_r1_7_the_captured_handoff_holds_the_indent_the_request_sends(capr):
+    """The handoff saved by capture holds each line as `extraction.line_payload` sends it: a line whose reading knows its indent saves it (a stub reply gives every line
+    indent 0), so the equality check of FR-08 sees an indent-only change."""
+    baseline = capr["corpus"].root / "results" / capr["folder"].name
+    saved = 0
+    for case_id in capr["ids"]:
+        handoff = json.loads(stored(baseline, "synthetic", case_id, "handoff")["handoff/handoff.json"])
+        saved += sum("indent" in line for line in handoff["lines"])
+        assert all(set(line) <= {"id", "text", "page", "indent"} for line in handoff["lines"])
+    assert saved > 0  # the photo cases' lines carry the indent their reading knows
+
+
+def test_sl14_r1_7_a_handoff_that_differs_only_in_indent_is_incompatible_and_nothing_is_sent(capr, tmp_path, monkeypatch):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    real = layout_context.evidence_lines
+    monkeypatch.setattr(layout_context, "evidence_lines", lambda reading: [line.model_copy(update={"indent": 2}) for line in real(reading)])  # the same lines, deeper
+    folder, heard = reasoning_replay(corpus, baseline)
+    monkeypatch.undo()
+    assert heard["requests"] == [] and heard["raw"] == []  # no reasoning request: the model would have been given other input
+    lines = results_of(folder)
+    assert len(lines) == 10 and {line["status"] for line in lines} == {"not_scored"}
+    assert "5 of 5 (incompatible 5 (handoff 5))" in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def two_formats(syn, tmp_path):
+    """A capture of one photo case and one text-PDF case read as `v7-lines` and as `spans`: four variants (the PDF case is read by both)."""
+    sub = fx.sub_ids(syn)
+    photo = fx.photo_cases(syn)[0].id
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", [sub[2], photo])  # the PDF first in the order
+    config = {"timeout_seconds": 60, "candidates": [{"name": "one", "vision": "vision-one", "reasoning": "synthetic-reasoning"}]}
+    with fx.recording_model() as server:
+        config["base_url"] = server["config"].base_url
+        server["models"] = ["vision-one", "synthetic-reasoning"]
+        server["by_schema"] = {"document_transcription": [fx.vision_reply(photo) for _ in range(3)], "document_text_spans": [fx.spans_reply(photo) for _ in range(3)]}
+        folder = eval_run.run(corpus, config, split="all", network_guard=False, echo=silent, formats=["v7-lines", "spans"])
+    return corpus, folder
+
+
+def test_sl14_r1_9_a_parser_bump_in_one_reading_format_is_not_hidden_by_another(syn, tmp_path, monkeypatch):
+    corpus, baseline = two_formats(syn, tmp_path)
+    old = {name: format_parsers.FORMAT_PARSERS[name].VERSION for name in ("v7-lines", "spans")}
+    assert old["v7-lines"] != old["spans"]
+    monkeypatch.setattr(format_parsers.FORMAT_PARSERS["spans"], "VERSION", "spans-bumped")
+    folder = run_replay(corpus, baseline, "parser")
+    manifest = manifest_of(folder)
+    assert manifest["stage_versions"]["parser"] == sorted([old["v7-lines"], "spans-bumped"])  # each version the replay ran, none first-come
+    assert PDF_CONVERTER_VERSION not in manifest["stage_versions"]["parser"] + manifest["baseline_stage_versions"]["parser"]  # the text PDF has no parser to replay
+    assert manifest["baseline_stage_versions"]["parser"] == sorted(old.values())
+    assert manifest["stage_versions"]["shared_page"] == manifest["baseline_stage_versions"]["shared_page"] and isinstance(manifest["stage_versions"]["shared_page"], str)
+    text = (folder / "report.md").read_text(encoding="utf-8")
+    assert f"parser {' and '.join(sorted(old.values()))} then {' and '.join(sorted([old['v7-lines'], 'spans-bumped']))}" in text
+    summary = summary_of(folder)
+    assert eval_report.check_summary(summary) == summary
+    assert summary["stage_versions"]["parser"] == sorted([old["v7-lines"], eval_report.UNLABELLED])  # a version the summary has no label for stays `unlabelled`, one entry each

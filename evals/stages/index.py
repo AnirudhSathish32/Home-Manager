@@ -25,6 +25,20 @@ MODES = ("capture", "vision_only", "known_good", "replay")
 VERSION_OF = {"reader": "reader", "parser": "parser", "shared_page": "shared_page", "engine": "engine", "handoff": "handoff", "reasoning": "extraction",
               "final": "extraction"}
 
+
+
+def version_value(found):
+    """The version(s) a run header holds for one stage: the one version as it is, several (a replay over photos and text PDFs whose stages run different code) as a sorted
+    list, so a bump in one kind of case is never hidden by another's version."""
+    versions = sorted({version for version in found if version is not None}, key=str)
+    return versions[0] if len(versions) == 1 else versions
+
+
+def version_list(value):
+    """A header's version value (one version or a list of them) as a list."""
+    return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
 # A unit's `file` is a plain relative name in the planned layout (`<stage>/<name>`, at most three parts): letters, digits, `_`, `-`, `.` and never `.` or `..` as a
 # whole part, so no index can name a path outside its own case folder (FR-09, FR-36).
 FILE_NAME = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){0,2}")

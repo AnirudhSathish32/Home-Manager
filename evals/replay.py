@@ -239,7 +239,7 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
     total = len(cases) * len(variants) * repeat
     done = 0
     private_output = donated
-    versions, baseline_versions = {}, {}
+    versions, baseline_versions = {}, {}  # {stage: {every version a case of this run holds}}
     with open(folder / "results.jsonl", "a", encoding="utf-8") as results, open(folder / "stage-measures.jsonl", "a", encoding="utf-8") as measures_file:
         for variant in variants:
             entry, fmt = entries[variant], candidate_format(entries[variant])
@@ -250,18 +250,21 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
                         continue
                     one = replay_case(folder, chain, variant, entry, fmt, case, run_index, stage, base_manifest)
                     status, reason = one.execute()
-                    one.finish()
+                    outcome = one.finish()
                     for name in recomputed:
-                        versions.setdefault(name, one.versions[stage_index.VERSION_OF[name]])
+                        if outcome.get(name) == ("not_run", "not_applicable"):
+                            continue  # A stage this case's kind has none of (a text PDF's parser) says nothing of the code that was replayed.
+                        versions.setdefault(name, set()).add(one.versions[stage_index.VERSION_OF[name]])
                         if one.base is not None:
-                            baseline_versions.setdefault(name, getattr(one.base.versions, stage_index.VERSION_OF[name]))
+                            baseline_versions.setdefault(name, set()).add(getattr(one.base.versions, stage_index.VERSION_OF[name]))
                     results.write(json.dumps(result_line(run_id, variant, entry, case, run_index, status, reason, fmt)) + "\n")
                     results.flush()
                     measures_file.write(json.dumps({"run_id": run_id, "candidate": variant, "run_index": run_index, "case_id": case.id,
                                                     "measures": measured(corpus, folder, variant, case, run_index, status, reason, one, stage)}) + "\n")
                     measures_file.flush()
                     echo(f"[{done}/{total}] {status}" if private_output else f"[{done}/{total}] {variant} {case.id} {status}")
-    manifest["stage_versions"], manifest["baseline_stage_versions"] = versions, baseline_versions
+    manifest["stage_versions"] = {name: stage_index.version_value(found) for name, found in versions.items()}
+    manifest["baseline_stage_versions"] = {name: stage_index.version_value(found) for name, found in baseline_versions.items()}
     manifest["finished_at"] = utc()
     write_json(folder / "run.json", manifest)
     from .report import rebuild

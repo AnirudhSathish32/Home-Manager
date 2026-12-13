@@ -31,7 +31,7 @@ LABELS = {
     "fields_wrong": "Checked fields wrong", "rows_missing": "Rows missing", "rows_extra": "Rows extra", "wrong_money_values": "Wrong money values",
     "wrong_column_values": "Money values from another field", "citation_failures": "Documents with a citation failure", "review_flags": "Sent to review",
     "processing_failures": "Processing failures", "latency": "Time per document",
-    "lines_omitted": "Lines omitted", "lines_changed": "Lines changed", "lines_added": "Lines added", "indent_changed": "Indent changed", "cells_changed": "Cells changed",
+    "lines_omitted": "Lines omitted", "lines_changed": "Lines changed", "lines_added": "Lines added", "indent_changed": "Indent changed", "cells_changed": "Cells changed", "cells_omitted": "Cells omitted",
     "characters": "Size in characters", "tokens": "Size in prompt tokens", "citations_unresolved": "Citations that resolve to no shared-page line",
     "lines_unplaced": "Amount lines with no engine row", "amounts_misplaced": "Amount lines placed with other amounts", "answer_amounts_unplaced": "Answers' amounts no engine row holds",
     "rows_found": "Engine rows found", "shadow_right": "Shadow engine right", "shadow_wrong": "Shadow engine wrong", "not_placed": "Answer rows the shadow engine did not place",
@@ -296,13 +296,19 @@ def ab_table(rows):
     return out
 
 
+def versions_text(value):
+    """A header's version value as text: the version, or every version of a mixed replay joined; `unknown` when the baseline has none."""
+    found = stage_index.version_list(value)
+    return " and ".join(found) if found else "unknown"
+
+
 def ab_markdown(manifest, rows, unscored, results):
     """The `## One-stage A/B against <baseline>` section (private: it lists case ids): for each variant and each split apart (the case's current split), the verdict of
     every measure of the replayed stage and the later stages, the regressions by case id, and the breakdowns by document type, source kind and tags."""
     out = ["## " + f"One-stage A/B against {manifest['replay_of']}", ""]
     before, after = manifest.get("baseline_stage_versions") or {}, manifest.get("stage_versions") or {}
     if after:
-        out += ["Stage versions, baseline then replay: " + "; ".join(f"{stage} {before.get(stage, 'unknown')} then {version}" for stage, version in after.items()) + ".", ""]
+        out += ["Stage versions, baseline then replay: " + "; ".join(f"{stage} {versions_text(before.get(stage))} then {versions_text(version)}" for stage, version in after.items()) + ".", ""]
     if any(row["split"] == "test" for row in rows):
         out += [SENTENCE, ""]
     out += ["`better` means fewer errors in that measure than the baseline. Every count is out of the measure checks made (a variant, case, repeat and measure each). "

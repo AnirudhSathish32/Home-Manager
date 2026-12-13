@@ -90,8 +90,8 @@ and link here for what isn't. When an item is built, remove it from this list an
 
   The first feature, **`reading-stages`** (the app side), is built; see [Reading documents](documents.md#reading-documents)
   for the shared page, the converters and format parsers, the kept raw replies, the stage record and the shadow engine.
-  Three features remain, each with its own spec, test contract where needed, and approvals, built in this order (the
-  fourth may come any time):
+  Items 3 and 4 are features still to build, each with its own spec, test contract where needed, and approvals, built in
+  this order (item 4 may come any time); item 2 is built and lists only what it left:
   2. **`stage-replay-evals`: built, with what is left.** Capture, replay, the scorecard, the where-to-look list and the
      privacy rules are in [evals](evals.md#stage-capture-and-replay). Not built:
      - No numbers yet from the donated corpus: capture and replay on it are for you to run in your own terminal.

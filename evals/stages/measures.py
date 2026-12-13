@@ -40,7 +40,7 @@ FIDELITY_MEASURES = ("text_missing", "text_added", "order", "boxes_unusable", "b
 FINAL_MEASURES = ("fields_wrong", "rows_missing", "rows_extra", "wrong_money_values", "wrong_column_values", "citation_failures", "review_flags",
                   "processing_failures", "latency")
 SHARED_PAGE_MEASURES = ("lines_omitted", "lines_changed", "lines_added", "indent_changed", "cells_changed", "characters")
-HANDOFF_MEASURES = ("lines_omitted", "lines_changed", "lines_added", "citations_unresolved", "characters", "tokens")
+HANDOFF_MEASURES = ("lines_omitted", "lines_changed", "lines_added", "cells_omitted", "cells_changed", "citations_unresolved", "characters", "tokens")
 ENGINE_MEASURES = ("lines_unplaced", "amounts_misplaced", "answer_amounts_unplaced", "rows_found")
 SHADOW_MEASURES = ("shadow_right", "shadow_wrong", "not_placed", "engine_only_right", "model_only_right", "both_right", "both_wrong")
 BOUNDARY_MEASURES = ("at_pdf_extraction", "at_converter", "at_engine", "at_handoff_reasoning")
@@ -536,6 +536,15 @@ def handed_over(page):
     return given, expected
 
 
+def handed_cells(page):
+    """The texts of the cells the handoff should carry from one shared page, in the order it carries them: the model grids' cells (rows in order, a row's cells by column) of
+    a page no engine reads; an eligible page's tables go to the handoff as rows of lines, not cells. Mirrors `layout_context.vision_tables_of` without calling it."""
+    if page["eligibility"] == "eligible":
+        return []
+    return [norm(cell.text) for grid in model_grids(SharedPage.model_validate(page))
+            for row in range(grid.row_count) for cell in sorted((cell for cell in grid.cells if cell.row == row), key=lambda cell: cell.column)]
+
+
 def shared_pages(artifacts):
     """Every unit's shared page (the `app` page the later stages read), in unit order."""
     return [artifacts.json(rel)["app"] for _, rel in sorted(artifacts.units_of("shared_page").items())]
@@ -570,7 +579,13 @@ def handoff_measures(artifacts):
     offered = len(given) + len(cells)
     unresolved = sum(1 for line_id, _ in given if line_id not in known_pages) + sum(1 for cell in cells if cell.get("line_id") not in known)
     tokens = handoff.get("prompt_tokens")
-    return {"lines_omitted": count(omitted, len(expected)), "lines_changed": count(changed, len(given)), "lines_added": count(added, len(given)),
+    cells_expected = [text for page in pages for text in handed_cells(page)]
+    if cells_expected or cells:
+        cell_omitted, cell_changed, _, _ = align(cells_expected, [norm(cell.get("quote")) for cell in cells])
+        cell_counts = {"cells_omitted": count(cell_omitted, len(cells_expected)), "cells_changed": count(cell_changed, len(cells_expected))}
+    else:
+        cell_counts = {"cells_omitted": UNSUPPORTED, "cells_changed": UNSUPPORTED}
+    return {"lines_omitted": count(omitted, len(expected)), "lines_changed": count(changed, len(given)), "lines_added": count(added, len(given)), **cell_counts,
             "citations_unresolved": count(unresolved, offered), "characters": {"size": int(handoff["characters"])},
             "tokens": {"size": tokens} if isinstance(tokens, int) and not isinstance(tokens, bool) else NOT_CHECKED}
 

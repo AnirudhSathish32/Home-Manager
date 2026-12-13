@@ -451,6 +451,12 @@ def version_label(value):
     return value if isinstance(value, str) and value in STAGE_VERSION_LABELS else UNLABELLED
 
 
+def versions_ok(value):
+    """A stage's version in a summary: one label, or a sorted list of two or more distinct labels (a replay over several kinds of case)."""
+    labels = STAGE_VERSION_LABELS | {UNLABELLED}
+    return value in labels if isinstance(value, str) else (isinstance(value, list) and len(value) > 1 and value == sorted(set(value)) and all(item in labels for item in value))
+
+
 def plain_label(value):
     """A string read from `run.json` for the summary (a model id, a quantization, a git revision, a run id), written only when it is a plain label (`LABEL`, not
     `PATHLIKE`; FR-35); any other string becomes `unlabelled`. None and numbers pass: `check_summary` judges them."""
@@ -555,7 +561,8 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
         data["sampling"] = {key: manifest["sampling"][key] for key in ("temperature", "seed", "schema_enforced")}
     if stage_run(manifest):
         data["replay_of"], data["replay_stage"] = plain_label(manifest["replay_of"]), manifest["stage"]
-        data["stage_versions"] = {stage: version_label(version) for stage, version in (manifest.get("stage_versions") or {}).items() if stage in stage_index.STAGES}
+        data["stage_versions"] = {stage: stage_index.version_value(dict.fromkeys(version_label(item) for item in stage_index.version_list(version) or [UNLABELLED]))
+                                  for stage, version in (manifest.get("stage_versions") or {}).items() if stage in stage_index.STAGES}
     check_summary(data)
     return data
 
@@ -597,7 +604,7 @@ def check_summary(data):
 
     def walk(value, key=None, path="summary"):
         if key == "stage_versions" and path.count(".") == 1:  # Stage names to version labels, before the generic rules (its keys are also summary keys with other meanings).
-            if not isinstance(value, dict) or any(name not in stage_index.STAGES or item not in STAGE_VERSION_LABELS | {UNLABELLED} for name, item in value.items()):
+            if not isinstance(value, dict) or any(name not in stage_index.STAGES or not versions_ok(item) for name, item in value.items()):
                 raise ValueError(f"{path}: unexpected value.")
             return
         # An enum key holds one allowed string, checked before any recursion (`split` is also a status count, deeper down).

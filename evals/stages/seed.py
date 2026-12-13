@@ -27,7 +27,7 @@ from home_manager.models.vision import VisionConfig
 
 from . import index as stage_index
 from . import truth as stage_truth
-from .capture import PAGE_OF_LINE, CaseCapture, missing, plain
+from .capture import CaseCapture, handoff_of, missing, plain
 from .paths import artifact_json
 
 IMAGE_FILE = re.compile(r"(?:page-(\d+)|preview)\.png")
@@ -168,12 +168,7 @@ class Incompatible(Unscored):
 def current_handoff(reading):
     """The handoff of `reading` as the app builds it now (FR-08), in the plain form `handoff/handoff.json` holds, without its token count. The version and the lines
     and tables are looked up at call time, so a test's patch of `layout_context` reaches them as it reaches the app."""
-    lines = layout_context.evidence_lines(reading)
-    tables = layout_context.context_tables(reading)
-    return json.loads(artifact_json(plain({
-        "version": layout_context.HANDOFF_VERSION,
-        "lines": [{"id": line.id, "text": line.text, "page": int(PAGE_OF_LINE.match(line.id).group(1)) if PAGE_OF_LINE.match(line.id) else 1} for line in lines],
-        "tables": tables, "characters": len("\n".join(line.text for line in lines))})))
+    return json.loads(artifact_json(plain(handoff_of(layout_context.evidence_lines(reading), layout_context.context_tables(reading), layout_context.HANDOFF_VERSION))))
 
 
 def seed_of(chain, variant, case, run_index, label):

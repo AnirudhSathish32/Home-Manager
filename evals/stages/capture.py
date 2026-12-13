@@ -30,7 +30,7 @@ import shutil
 from PIL import Image
 
 from home_manager.documents import item_tables, reading_stages, table_engine
-from home_manager.documents.extraction import EXTRACTION_VERSION
+from home_manager.documents.extraction import EXTRACTION_VERSION, line_payload
 from home_manager.documents.format_parsers import FORMAT_PARSERS, ImageFrame, parse_reply
 from home_manager.documents.layout_context import HANDOFF_VERSION, context_tables, evidence_lines
 from home_manager.documents.page_converters import PDF_CONVERTER_VERSION, convert_saved_image, lines_of, saved_image_page, shared_of
@@ -70,6 +70,22 @@ def plain(value):
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
+
+
+def handoff_line(line):
+    """One handoff line as saved: what the extraction request sends for it (`extraction.line_payload`: its id, text and, when the reading knows it, its indent, taken from
+    that helper so a field the request gains is saved and compared too) and its page. Its id is saved as `id`."""
+    entry = dict(line_payload(line))
+    entry["id"] = entry.pop("line_id")
+    match = PAGE_OF_LINE.match(line.id)
+    entry["page"] = int(match.group(1)) if match else 1
+    return entry
+
+
+def handoff_of(lines, tables, version):
+    """The handoff in the plain form `handoff/handoff.json` holds, without its token count: the capture saves it and the reasoning replay recomputes it (FR-08) through
+    this one function, so what is saved and what is compared cannot differ in a field the request sends. The tables are every model-read table cell the request gives."""
+    return {"version": version, "lines": [handoff_line(line) for line in lines], "tables": tables, "characters": len("\n".join(line.text for line in lines))}
 
 
 def stage_unit(written, unit=None):
@@ -353,10 +369,7 @@ class CaseCapture:
             tables = context_tables(reading)
             first = next((attempt for attempt in attempts if attempt["task"] == "extraction"), None)
             tokens = ((first or {}).get("metrics") or {}).get("prompt_tokens")
-            value = {"version": HANDOFF_VERSION,
-                     "lines": [{"id": line.id, "text": line.text, "page": int(PAGE_OF_LINE.match(line.id).group(1)) if PAGE_OF_LINE.match(line.id) else 1}
-                               for line in lines],
-                     "tables": tables, "characters": len("\n".join(line.text for line in lines)), "prompt_tokens": tokens if isinstance(tokens, int) else None}
+            value = {**handoff_of(lines, tables, HANDOFF_VERSION), "prompt_tokens": tokens if isinstance(tokens, int) else None}
             self.stages["handoff"].append(stage_unit(self.save("handoff/handoff.json", value)))
         except Exception:  # noqa: BLE001
             self.stages["handoff"].append(missing("not_produced"))
