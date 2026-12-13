@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: 5337447
-end_head: b599c45
-commit: b599c45   # docs, test and this handoff in one commit
+end_head: c81cb12
+commit: c81cb12   # docs, test and this handoff in one commit
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_docs.py -q"
     exit_code: 0     # 17 passed
