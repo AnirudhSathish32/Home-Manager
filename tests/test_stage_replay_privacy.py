@@ -748,6 +748,8 @@ def summary_built(marked, status, counts, replayed=True):
     beyond the marked fixture's own run folder)."""
     folder = marked["parser"]
     manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    if not replayed:
+        manifest.pop("replay_of")  # a plain run's summary: no replay metadata at all (a replay run's summary is known by it, SL-16 R2-2)
     lines = eval_report.read_lines(folder)
     results = {candidate["name"]: eval_report.aggregate([line for line in lines if line["candidate"] == candidate["name"]]) for candidate in manifest["candidates"]}
     name = manifest["candidates"][0]["name"]
@@ -821,6 +823,33 @@ def test_sc15_6_complementary_suppression_in_every_new_group_kind(marked):
     whole = json.loads(json.dumps(data))
     whole["candidates"]["synthetic"].update({"stages": {"reader": SUPPRESSED}, "ab": {"parser": {"rows_split": SUPPRESSED}}, "scorecard": {"shadow": SUPPRESSED}})
     assert eval_report.check_summary(whole) == whole
+
+
+def test_sl16_r2_2_a_replay_summary_is_known_by_its_own_metadata_and_every_candidate_holds_a_whole_status_replay_group(marked):
+    good = summary_of(marked["parser"])
+    assert good["replay_of"] and good["replay_stage"] == "parser" and eval_report.check_summary(good) == good
+    name = next(iter(good["candidates"]))
+    assert "replay" in good["candidates"][name]
+    broken = json.loads(json.dumps(good))
+    candidate = broken["candidates"][name]
+    candidate.pop("replay")
+    candidate["status"] = {"replayed": SUPPRESSED, "not_scored": 5}
+    with pytest.raises(ValueError):
+        eval_report.check_summary(broken)  # the exact leak: the status holds a suppressed cell, `replay` is left out
+    candidate["status"] = {"replayed": 4, "not_scored": 3}
+    with pytest.raises(ValueError):
+        eval_report.check_summary(broken)  # a replay run's candidate always holds `replay`
+    candidate["replay"] = {"missing": {"not_in_chain": SUPPRESSED}}
+    with pytest.raises(ValueError):
+        eval_report.check_summary(broken)  # present, but the group is not suppressed together
+    candidate["status"] = candidate["replay"] = SUPPRESSED
+    assert eval_report.check_summary(broken) == broken
+    plain = json.loads(json.dumps(good))
+    for key in ("replay_of", "replay_stage", "stage_versions"):
+        plain.pop(key, None)
+    plain["candidates"][name].pop("replay")
+    plain["candidates"][name]["status"] = {"ok": SUPPRESSED, "error": 4}
+    assert eval_report.check_summary(plain) == plain  # outside a replay run nothing of this rule applies
 
 
 def test_sc15_5_a_summary_with_a_key_or_text_outside_the_allowlist_fails_the_check(marked, tmp_path):

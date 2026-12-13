@@ -63,6 +63,26 @@ class Run:
         return self.indexes[key]
 
 
+def contained_run(folder, results):
+    """True when `folder` is a run folder `<results>/<run id>` reached through no link, and its `run.json` is a regular file that resolves inside it (FR-09).
+    Nothing in the folder is opened here."""
+    folder = Path(folder)
+    plain = folder.name not in ("", ".", "..") and "/" not in folder.name and "\\" not in folder.name
+    try:
+        return (plain and not os.path.islink(folder)
+                and os.path.normcase(os.path.realpath(folder)) == os.path.normcase(os.path.join(results, folder.name)) and under(folder, results)
+                and leaf_contained(folder / "run.json", folder))
+    except OSError:
+        return False
+
+
+def leaf_contained(path, folder):
+    """True when `path` is a regular file inside `folder` that is not a link and resolves to where its plain path says (no filesystem content is read)."""
+    real = os.path.realpath(path)
+    return (not os.path.islink(path) and os.path.normcase(real) == os.path.normcase(os.path.join(os.path.realpath(folder), os.path.basename(path)))
+            and under(real, os.path.realpath(folder)) and os.path.isfile(real))
+
+
 class Chain:
     """The direct baseline `folder` and every run its `replay_of` names, in order (`runs[0]` is the direct baseline)."""
 
@@ -76,14 +96,15 @@ class Chain:
             if len(runs) >= DEPTH or current.name in seen:
                 raise Refusal("The replay chain is too long or loops back on itself.")
             seen.add(current.name)
+            if runs and not contained_run(current, results):  # An ancestor is checked before anything in it is opened: its folder, then its run.json.
+                raise Refusal("A run on the replay chain is not a finished capture or replay run of this corpus.")
             try:
                 manifest = json.loads((current / "run.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 raise Refusal("A run on the replay chain has no readable run.json.") from None
             if not isinstance(manifest, dict):
                 raise Refusal("A run on the replay chain has no readable run.json.")
-            if runs and not (os.path.normcase(os.path.realpath(current)) == os.path.normcase(os.path.join(results, current.name)) and under(current, results)
-                             and manifest.get("format") == RUN_FORMAT and manifest.get("finished_at") and (current / "stages").is_dir()):
+            if runs and not (manifest.get("format") == RUN_FORMAT and manifest.get("finished_at") and (current / "stages").is_dir()):
                 raise Refusal("A run on the replay chain is not a finished capture or replay run of this corpus.")
             runs.append(Run(current, manifest))
             parent = manifest.get("replay_of")

@@ -49,7 +49,7 @@ from .run import (
 )
 from .stages import index as stage_index
 from .stages import seed as stage_seed
-from .stages.chain import Chain
+from .stages.chain import Chain, leaf_contained
 from .stages.estimate import capture_counts, estimate
 from .stages.measures import case_measures
 from .stages.paths import Refusal, check_placement, check_variants, dec, private_message
@@ -76,6 +76,8 @@ def resolve_baseline(corpus, run):
     real = os.path.realpath(path)
     if os.path.normcase(os.path.dirname(real)) != os.path.normcase(corpus_root_results(corpus)):
         raise Refusal("Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>).")
+    if not leaf_contained(Path(real) / "run.json", real):  # A run.json that is a link (out of the run, or not) is never opened.
+        raise Refusal("That folder is not an evals run: it has no readable run.json.")
     try:
         manifest = json.loads((Path(real) / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

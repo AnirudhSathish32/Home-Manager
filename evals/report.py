@@ -651,6 +651,7 @@ def new_groups(data):
         if group != {"suppressed": True} and stage_report.holds_suppressed(group):
             raise ValueError(f"{path}: a group with a suppressed cell must be suppressed whole.")
 
+    replay_run = "replay_of" in data or "replay_stage" in data  # A replay run is known from the summary's own metadata, not from what a candidate holds.
     for key, candidate in data["candidates"].items():
         path = f"summary.candidates.{key}"
         for stage, entry in candidate.get("stages", {}).items():
@@ -668,7 +669,9 @@ def new_groups(data):
                         check(item, f"{path}.scorecard.{stage}.{name}.{measure}")
                 else:
                     check(entry, f"{path}.scorecard.{stage}.{name}")
-        if "replay" in candidate:  # A replay run: the status and the replay breaking it down are one group.
+        if replay_run or "replay" in candidate:  # A replay run: the status and the replay breaking it down are one group.
+            if replay_run and "replay" not in candidate:
+                raise ValueError(f"{path}: a replay run's candidate holds its replay counts.")
             if any(stage_report.holds_suppressed(candidate.get(name)) for name in ("status", "replay")):
                 for name in ("status", "replay"):
                     if candidate.get(name) != {"suppressed": True}:

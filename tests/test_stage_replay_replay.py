@@ -1375,6 +1375,87 @@ def test_sl13_f3_an_ancestor_run_that_is_not_a_finished_run_of_this_corpus_refus
     refuse()
 
 
+def opened_paths(monkeypatch):
+    """Every path read through Path.read_text / Path.open / Path.read_bytes while a test runs, by its string."""
+    seen = []
+    for name in ("read_text", "open", "read_bytes"):
+        original = getattr(Path, name)
+
+        def spy(self, *args, _original=original, **kwargs):
+            seen.append(str(self))
+            return _original(self, *args, **kwargs)
+        monkeypatch.setattr(Path, name, spy)
+    return seen
+
+
+def test_sl16_r2_1_an_ancestor_linked_outside_results_is_refused_before_its_run_json_is_opened(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    results = corpus.root / "results"
+    first = run_replay(corpus, results / capp["folder"].name, "parser")
+    outside = tmp_path / "outside-run"
+    shutil.copytree(results / capp["folder"].name, outside)  # a whole, finished run out of the corpus: only the order of the checks refuses it
+    ancestor = results / "20200101T000000000000Z-aaaaaa"
+    try:
+        ancestor.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    manifest = manifest_of(first)
+    manifest["replay_of"] = ancestor.name
+    (first / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    from evals.stages.chain import Chain
+    seen = opened_paths(monkeypatch)
+    with pytest.raises(ValueError) as refused:
+        Chain(first)
+    assert "not a finished capture or replay run" in str(refused.value) and str(tmp_path) not in str(refused.value)
+    assert not any("outside-run" in path or ancestor.name in path for path in seen)
+    assert any(path.endswith("run.json") for path in seen)  # (the spy sees the first run's own run.json)
+
+
+def test_sl16_r2_1_an_ancestor_whose_run_json_is_a_link_to_a_file_outside_is_refused_and_never_opened(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    results = corpus.root / "results"
+    first = run_replay(corpus, results / capp["folder"].name, "parser")
+    ancestor = results / "20200101T000000000000Z-bbbbbb"
+    shutil.copytree(results / capp["folder"].name, ancestor)
+    (tmp_path / "elsewhere").mkdir()
+    external = tmp_path / "elsewhere" / "run.json"
+    external.write_bytes((ancestor / "run.json").read_bytes())
+    (ancestor / "run.json").unlink()
+    try:
+        (ancestor / "run.json").symlink_to(external)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    manifest = manifest_of(first)
+    manifest["replay_of"] = ancestor.name
+    (first / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    from evals.stages.chain import Chain
+    seen = opened_paths(monkeypatch)
+    with pytest.raises(ValueError) as refused:
+        Chain(first)
+    assert "not a finished capture or replay run" in str(refused.value) and str(tmp_path) not in str(refused.value)
+    assert not any(path.startswith(str(ancestor)) or path.startswith(str(external.parent)) for path in seen)
+
+
+def test_sl16_r2_1_a_baseline_whose_run_json_is_a_link_is_refused_and_never_opened(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    (tmp_path / "elsewhere").mkdir()
+    external = tmp_path / "elsewhere" / "run.json"
+    external.write_bytes((baseline / "run.json").read_bytes())
+    (baseline / "run.json").unlink()
+    try:
+        (baseline / "run.json").symlink_to(external)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    before = fx.tree_of(corpus)
+    seen = opened_paths(monkeypatch)
+    with pytest.raises(ValueError) as refused:
+        run_replay(corpus, baseline, "engine")
+    opened = list(seen)  # (before the tree is read below)
+    assert str(tmp_path) not in str(refused.value) and not fx.CASE_ID.search(str(refused.value)) and fx.tree_of(corpus) == before
+    assert not any(path.startswith(str(external.parent)) or path.endswith(f"{baseline.name}/run.json") for path in opened)
+
+
 def test_sl13_f3_a_copy_destination_that_would_leave_the_view_folder_is_never_written(capp, tmp_path):
     corpus = copy_of(capp["corpus"], tmp_path / "corpus")
     baseline = corpus.root / "results" / capp["folder"].name
