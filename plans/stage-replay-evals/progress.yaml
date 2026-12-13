@@ -236,3 +236,20 @@ final_verification:
     Full suite run once at b90a94c; its only non-baseline failure is fixed at b270926 (a one-function change in evals/stages/measures.py,
     re-verified by run_2). Failing set at b270926 therefore equals baseline-failures.txt (67 ids), 0 new, 0 fixed. Full suite not rerun (plan: once).
   status: passed
+validation:
+  task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-validate-feature-r1"
+  commit: ed2366d
+  report: plans/stage-replay-evals/validation.md
+  verdict: PASS WITH NOTES
+  notes: "environment.py preflight missing on this machine (recorded gap); SC-28.3 skipped (Windows only); F-1 replay header keeps first case's stage version (evals/replay.py:255); F-3 open-work 'Three features remain' wording"
+review_code:
+  risk: "HIGH (risk-gate.py --base main exit HIGH: approved_plan_high_risk plus branch-wide rules)"
+  rounds:
+    - round: 1
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      independence: model-family
+      task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-review-code-r1"
+      head: ed2366d
+      status: running
