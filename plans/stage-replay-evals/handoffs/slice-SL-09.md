@@ -6,24 +6,24 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: fa308ca
-end_head: <this handoff's commit>
-commit: <this handoff's commit>   # code, tests and this handoff in one commit
+end_head: <follow-up commit, see git log>
+commit: 7243c7a   # code, tests and first handoff; a follow-up commit (R-1 strengthening, this handoff update) sits on top
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_replay.py -q -k 'reasoning or sc22'"
-    exit_code: 0   # 13 passed; R-1 is the first of them
+    exit_code: 0   # 14 passed; R-1 and its non-vacuous variant are among them
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_measures.py -q -k sc13"
     exit_code: 0   # 8 passed
   - command: ".venv/bin/python -m pytest tests/test_evals.py tests/test_extraction.py -q"
     exit_code: 0   # 87 passed
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py tests/test_stage_replay_measures.py -q"
-    exit_code: 0   # 337 passed
+    exit_code: 0   # 338 passed
   - command: ".venv/bin/python -m ruff check evals tests/test_stage_replay_replay.py tests/test_stage_replay_measures.py tests/test_stage_replay_privacy.py"
     exit_code: 0
 escalations: []
 ```
 
 ## R-1 checkpoint
-Passed (`test_reasoning_r1_...`, first test of `-k reasoning`): the app's own extraction run on each FX-SUB case's saved `parser/reading.json` with the same stub replies writes `reasoning/*` (request bodies and replies) and `final/final.json` byte-equal to the capture's, and the stub received the same chat requests in the same order. Caveat: with the stub's default reply every FX-SUB extraction ends `extract_failed`, so `final` has no records; the equality of request bodies/replies is the strong part.
+Passed (`test_reasoning_r1_...`, first test of `-k reasoning`): the app's own extraction run on each FX-SUB case's saved `parser/reading.json` with the same stub replies writes `reasoning/*` (request bodies and replies) and `final/final.json` byte-equal to the capture's, and the stub received the same chat requests in the same order. With the stub's default reply every FX-SUB extraction ends `extract_failed`, so `final` there has no records. Second test `test_reasoning_r1_holds_for_a_succeeded_extraction_whose_final_holds_records` (fixture `capr_ok`) captures one FX-SUB photo case read as the app's own test receipt with the scripted reasoning replies (`fx.reasoning_outputs(receipt_summary())`): its `final` is `status: ok` with records, and the seeded extraction reproduces `reasoning/*` and `final/*` byte for byte. (It is one case because the stub's ordered replies go to whichever case reasons first; a PDF case ahead of the photo consumed them. The existing five-case test is unchanged.)
 
 ## What changed
 - `evals/stages/seed.py` (new): `SavedReading` (publishes a saved reading through the app's `ReceiptService`: `enqueue` with `identity=None`, the no-model reader child for previews, `result.json`, `publish`), `KnownGood` (builds the reading from `truth.json` with the app's `transcribe_preview` / `complete_pdf` and a `vision.transcribe` stand-in active only inside the call; a `ReplyKeeper` keeps the truth replies so capture works as normal), `extract`, `seed_of` (FR-08: recomputed handoff must equal the handoff in use, else `Incompatible`; missing reading/handoff is `NotInChain`), `current_handoff` (reads `layout_context.HANDOFF_VERSION` and `evidence_lines`/`context_tables` at call time so test patches reach it), `ReasonedCase(CaseCapture)` (writes `reasoning`/`final`, and an index that refers to the earlier stages as the baseline's with `from`).

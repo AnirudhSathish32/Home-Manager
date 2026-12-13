@@ -25,8 +25,10 @@ from evals.stages import index as stage_index
 from evals.stages.recompute import RECOMPUTED
 from home_manager.documents import format_parsers, layout_context
 from home_manager.library.storage import Store
+from model_server import vision_answer
 import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
+from test_extraction import RECEIPT, receipt_summary
 
 STAGES = stage_index.STAGES
 CODE_STAGES = ("parser", "pdf", "shared_page", "engine", "handoff")
@@ -878,9 +880,11 @@ def candidates_of(server, models=(("r-one", "synthetic-reasoning"), ("r-two", "t
     return config
 
 
-def reasoning_replay(corpus, baseline, models=(("r-one", "synthetic-reasoning"), ("r-two", "test-reasoning")), **options):
-    """A reasoning replay against a fresh stub: (the replay folder, the stub's state with its recorded chat bodies)."""
+def reasoning_replay(corpus, baseline, models=(("r-one", "synthetic-reasoning"), ("r-two", "test-reasoning")), outputs=None, **options):
+    """A reasoning replay against a fresh stub: (the replay folder, the stub's state with its recorded chat bodies). `outputs` are the stub's ordered replies."""
     with fx.recording_model() as server:
+        if outputs is not None:
+            server["outputs"] = list(outputs)
         folder = run_replay(corpus, baseline, "reasoning", config=candidates_of(server, models), **options)
         return folder, {"requests": list(server["requests"]), "raw": [body for path, body in server["raw_requests"] if path.endswith("/chat/completions")]}
 
@@ -892,21 +896,49 @@ def stored(folder, variant, case_id, prefix, run_index=0):
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.glob(prefix + "/**/*")) if path.is_file()}
 
 
-def test_reasoning_r1_a_seeded_extraction_gives_the_captures_final_and_request_bodies(capr, tmp_path):
-    """R-1, the first checkpoint of the reasoning slice (plan P9.4): the app's own extraction run on the saved reading of each FX-SUB case, with the same stub replies,
-    gives the capture's `final` and, byte for byte, the capture's request bodies and replies. If this fails the seeding is wrong: stop."""
-    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
-    baseline = corpus.root / "results" / capr["folder"].name
+def assert_r1(capture, tmp_path, outputs=None):
+    corpus = copy_of(capture["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capture["folder"].name
     before = fx.tree_of(baseline)
-    folder, heard = reasoning_replay(corpus, baseline, (("r-one", "synthetic-reasoning"),))
+    folder, heard = reasoning_replay(corpus, baseline, (("r-one", "synthetic-reasoning"),), outputs=outputs)
     assert fx.tree_of(baseline) == before
-    assert len(capr["ids"]) == 5 and {line["case_id"] for line in results_of(folder)} == set(capr["ids"])
-    for case_id in capr["ids"]:
+    assert {line["case_id"] for line in results_of(folder)} == set(capture["ids"])
+    for case_id in capture["ids"]:
         captured, replayed = stored(baseline, "synthetic", case_id, "reasoning"), stored(folder, "synthetic+r-one", case_id, "reasoning")
         assert captured and replayed == captured, case_id  # every attempt's request body and reply text, byte for byte
         assert stored(folder, "synthetic+r-one", case_id, "final") == stored(baseline, "synthetic", case_id, "final"), case_id
-    assert heard["raw"] == [body for body in capr["requests"] if b"image_url" not in body]  # the same chat requests the capture sent, in the same order
-    assert len(heard["raw"]) == sum(len(stored(baseline, "synthetic", case_id, "reasoning")) // 2 for case_id in capr["ids"])
+    assert heard["raw"] == [body for body in capture["requests"] if b"image_url" not in body]  # the same chat requests the capture sent, in the same order
+    assert len(heard["raw"]) == sum(len(stored(baseline, "synthetic", case_id, "reasoning")) // 2 for case_id in capture["ids"])
+    return baseline, folder
+
+
+def test_reasoning_r1_a_seeded_extraction_gives_the_captures_final_and_request_bodies(capr, tmp_path):
+    """R-1, the first checkpoint of the reasoning slice (plan P9.4): the app's own extraction run on the saved reading of each FX-SUB case, with the same stub replies,
+    gives the capture's `final` and, byte for byte, the capture's request bodies and replies. If this fails the seeding is wrong: stop."""
+    assert len(capr["ids"]) == 5
+    assert_r1(capr, tmp_path)
+
+
+@pytest.fixture(scope="module")
+def capr_ok(syn, tmp_path_factory):
+    """FX-CAP B captured for one photo case only, read as the app's own test receipt with the stub's scripted reasoning replies (tests/test_extraction.py), so its
+    extraction ends `ok` and its `final` holds records."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("capr_ok") / "corpus")
+    photo = fx.photo_cases(corpus)[0].id
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [vision_answer("\n".join(RECEIPT))]}
+        server["outputs"] = fx.reasoning_outputs(receipt_summary())
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", case_ids=[photo], network_guard=False, echo=silent)
+        chat = [body for path, body in server["raw_requests"] if path.endswith("/chat/completions")]
+    return {"corpus": corpus, "folder": folder, "ids": [photo], "requests": chat}
+
+
+def test_reasoning_r1_holds_for_a_succeeded_extraction_whose_final_holds_records(capr_ok, tmp_path):
+    """R-1 where the comparison is not vacuous: the case's capture ends `ok` with records in `final`, and the seeded extraction matches it byte for byte."""
+    baseline, folder = assert_r1(capr_ok, tmp_path, outputs=fx.reasoning_outputs(receipt_summary()))
+    finals = [stored(baseline, "synthetic", case_id, "final") for case_id in capr_ok["ids"]]
+    assert len(finals) == 1 and all(json.loads(data)["status"] == "ok" and json.loads(data)["records"] for data in finals[0].values())
+    assert all(stored(folder, "synthetic+r-one", case_id, "final") == final for case_id, final in zip(capr_ok["ids"], finals))
 
 
 def test_sc06_1_to_5_two_reasoning_candidates_are_scored_on_the_same_handoffs_and_no_model_is_ranked(capr, tmp_path):
