@@ -1,18 +1,18 @@
 {
   "feature": "stage-replay-evals",
   "spec": {
-    "sha256": "7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8",
+    "sha256": "54bef5b9b4e0599f063b738eb8938a65041134068c6047d64ecf2671917a5dbd",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-07T01:31:24-05:00",
+    "approved_at": "2026-12-13T13:43:06-05:00",
     "approved_via": "agent",
-    "permission": "Yes, re-approve and resume (E2: Only when flagged)"
+    "permission": "Yes, re-approve and resume"
   },
   "plan": {
-    "sha256": "a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41",
+    "sha256": "af8b4d4c325b0b1d5eeb6f6161ef5448909f0244783be1831e8dbef8a658d755",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-07T01:31:24-05:00",
+    "approved_at": "2026-12-13T13:43:06-05:00",
     "approved_via": "agent",
-    "permission": "Yes, re-approve and resume (E2: Only when flagged)",
-    "spec_sha256": "7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8"
+    "permission": "Yes, re-approve and resume",
+    "spec_sha256": "54bef5b9b4e0599f063b738eb8938a65041134068c6047d64ecf2671917a5dbd"
   }
 }

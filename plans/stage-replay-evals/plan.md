@@ -1,6 +1,6 @@
 # Stage replay evals — implementation plan
 Spec: specs/stage-replay-evals/spec.md (+ specs/stage-replay-evals/test-contract.md)
-Spec sha256: 7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8
+Spec sha256: 54bef5b9b4e0599f063b738eb8938a65041134068c6047d64ecf2671917a5dbd
 Review-Risk: HIGH
 Review-Risk-Rationale: it adds a destructive, retry-safe change to donor withdrawal (deletes files across every run), a privacy
 boundary (what reaches `summary.json`, the terminal and the repo from donated documents) and a one-line hook in the app's model
@@ -29,6 +29,12 @@ transport; any of these wrong leaks or keeps a donor's data.
 - **Printed truth kept (route-back E1 from SL-02, decided 2026-12-06: "Keep printed truth").** Truth stays the printed
   lines; the one text-PDF page whose text layer differs (`f2ecd79187d36774`) is a reported `pdf_extraction` reader error,
   pinned in a fixture so drift shows; known-good runs read such pages from truth (P6, P9a, R-4). No spec or contract change.
+
+- **Code review round 1 amendments (E3, decided 2026-12-13: "Amend spec now", "Amend FR-09").** (a) FR-25 gains
+  complementary suppression for the new summary groups: a group with any suppressed cell is written suppressed whole
+  (P8 summary bullet). (b) FR-09 names the reasoning replay's read-only copy of the original (P9.4, as built) as a second
+  exception; a gone original is `missing: original_absent`. Built by SL-15, after the review-fix slices SL-13 and SL-14
+  (recorded in progress.yaml, no requirement change).
 
 ## Verified repository integration points
 Read at `df6a714`; HEAD is now `d20e91e` (a `docs/open-work.md`-only commit; `git diff df6a714 d20e91e -- evals src tests` is empty):
@@ -347,7 +353,16 @@ in `results.jsonl`; `rebuild` aggregates them. Each measure is `{"n": int, "of":
   "missing": {<reason>: c}}}`, `replay: {"incompatible": {...}, "not_applicable": c, "missing": {...}}`, and for replays
   `ab: {<stage>: {<measure>: {"better": c, "worse": c, "same": c, "not_comparable": {<reason>: c}, "of": c}}}`; top level
   `replay_of` (run id, `LABEL_KEYS`), `replay_stage` (enum), `stage_versions: {<stage>: <label>}`. A count cell `c` is an
-  int ≥ `MIN_CELL`, or `{"suppressed": true}` for 1 – 2, and absent for 0. Version labels come from a fixed set of the
+  int ≥ `MIN_CELL`, or `{"suppressed": true}` for 1 – 2, and absent for 0. **Complementary suppression (E3, FR-25):** after the cells are
+  built, each group is replaced with `{"suppressed": true}` when any cell in it, nested reason cells included, is
+  suppressed, a group of only shown cells being unchanged. The groups are built where they are made, not by a generic walk
+  (scorecard measures sit at two depths and `not_applicable` is a key in three places): `stage_summary` (each stage's
+  object), `ab_summary` (each measure's object), `scorecard_summary` (each measure's object; the whole `shadow` object, its
+  measures splitting one denominator), and `summary` for a replay run (the candidate's `status`, every cell a count cell
+  there, and `replay` together: if either holds a suppressed cell, both are suppressed; outside a replay run `replay`
+  alone is its group, via `replay_summary`). Pre-existing groups (`status` of a capture or plain run, `strata`, `fields`,
+  …) keep the per-cell rule, so plain-run summaries are unchanged; `check_summary` already accepts `{"suppressed": true}`
+  for an object and gains a check that a shown new-group object holds no suppressed cell. Version labels come from a fixed set of the
   code constants (`STAGE_VERSION_LABELS`); anything else → `"unlabelled"`. Model identities in the summary stay the
   candidate's `vision`/`reasoning` as today; a value read from `stages.json` is used only if `safe_label`, else
   `"unlabelled"`. New keys added to `allowed_keys()`; `ENUM_VALUES` gains `replay_stage`; `stage_versions` values are
@@ -436,7 +451,8 @@ in `results.jsonl`; `rebuild` aggregates them. Each measure is `{"n": int, "of":
    differs → `incompatible`, no request. Else `seed.extract(case, reading_json, reasoning_config)`: a throwaway `Manager`
    (as `pipeline`) with `VisionConfig(base_url, model="", organize_after_scan=False)` (the inbox captures and queues no
    reading; `manager.py` `capture` sets `not_configured`), the original copied to the inbox,
-   `start_inbox` (capture only), `ReceiptService.enqueue(doc, rotation=<captured>, vision=VisionConfig(base_url,
+   `start_inbox` (capture only; a case whose original is gone → `missing: original_absent`, no request, before
+   any workspace is made, in `reasoning_case` — FR-09 second exception, E3; today `FileNotFoundError` is caught as `error`), `ReceiptService.enqueue(doc, rotation=<captured>, vision=VisionConfig(base_url,
    model=<captured vision label>), identity=None)` (creates the parse row; never run; `identity=None` so `enqueue` does
    not call `resolve_identity`, which would query the server about the vision model, `receipt_service.py:66-67`), `ReceiptService.child(<receipt_worker or
    pdf_reader>, …)` (no model) to make the previews `publish` checks, write the `reading.json` bytes (P5) as the run
@@ -592,6 +608,7 @@ Python is `.venv/bin/python` (written `PY` below). Each command carries at most 
 | SL-10 | FR-25, FR-31, FR-35; SC-15, SC-23, SC-27, CK-PRIV | SL-09 | `evals/stages/report.py` and `evals/report.py` (the `unlabelled` rule for values read from `stages.json`/`run.json`; no new keys); `tests/test_stage_replay_privacy.py` (`sc15`, `sc23`, `sc27`, `ck_priv`) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "sc15 or sc23 or sc27 or ck_priv"`; regression `PY -m pytest tests/test_evals.py -q -k summary` |
 | SL-11 | FR-26, FR-32; SC-16 (+V1 – V3), SC-24, SC-08.5/.8 end to end | SL-10 | `evals/intake.py` `withdraw` (P12), `now()`; `tests/test_stage_replay_privacy.py` (`sc16`, `sc24`) | `PY -m pytest tests/test_stage_replay_privacy.py -q -k "sc16 or sc24"`; regression `PY -m pytest tests/test_evals.py -q -k "intake or withdraw"`; `PY -m pytest tests/test_stage_replay_replay.py -q -k sc08` |
 | SL-12 | FR-29; CK-DOCS.1 – .4 | SL-11 | `docs/evals.md` (P13 section), `evals/README.md` (commands; `.runtime\synthetic-corpus` examples kept, one FR-36 sentence), `docs/open-work.md` (item 2 removed, unbuilt parts kept; hunk rule of P13); `tests/test_stage_replay_docs.py` | `PY -m pytest tests/test_stage_replay_docs.py -q`; `grep -rhoE 'docs/[a-z-]+\.md "[^"]+"' evals \| sort -u` — each heading exists; `git diff docs/open-work.md` shows only item 2's change (plus any pre-existing user hunks, untouched) |
+| SL-15 | FR-25 (complementary suppression), FR-09 (second exception), FR-29 (doc lines); SC-15.4, SC-15.6, SC-08.9 (E3) | SL-14 (review fixes, progress.yaml) | `evals/report.py` (`summary` replay-run `status`+`replay` group, `check_summary` shown-group check), `evals/stages/report.py` (`stage_summary`, `ab_summary`, `scorecard_summary` incl. whole `shadow`, `replay_summary` groups); `evals/replay.py`/`evals/stages/seed.py`/`evals/run.py` (reasoning replay: gone original → `missing: original_absent`); `docs/evals.md` ("Stage capture and replay": the FR-09 table row's "the one exception" → two, the `reasoning` row's Reads gains "and the case's original (a read-only copy in a temporary workspace)", and the summary paragraph's "the total beside it still shows" → the group rule), `docs/open-work.md` (item 2's leftovers gain: complementary suppression of the pre-existing summary groups, new cells derivable from the pre-existing exact counts `runs`, `cases`, a capture's `status`, `failures`, and differencing across runs); `tests/test_stage_replay_privacy.py` (`sc15`), `tests/test_stage_replay_replay.py` (`sc08`), and the summary-shape assertions in `tests/test_stage_replay_capture.py`, `tests/test_stage_replay_measures.py`, `tests/test_stage_replay_replay.py` | `PY -m pytest tests/test_stage_replay_privacy.py -q -k sc15`; `PY -m pytest tests/test_stage_replay_replay.py -q -k sc08`; `PY -m pytest tests/test_stage_replay_docs.py -q`; regression `PY -m pytest tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_measures.py -q`; regression `PY -m pytest tests/test_evals.py -q` |
 
 Slice notes:
 - Every slice's tests use `tmp_path` corpora only; markers per FX-MARK; `local_model`/`recording_model` stubs only.
@@ -634,7 +651,7 @@ Slice notes:
   `pdf_reader.worker`'s text extraction.
 
 ## Final verification
-After SL-12, once, on the final tree:
+After SL-15, once, on the final tree:
 ```
 .venv/bin/python -m pytest -q
 .venv/bin/python -m pytest tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_measures.py tests/test_stage_replay_privacy.py tests/test_stage_replay_docs.py tests/test_evals.py tests/test_eval_tasks.py tests/test_reading_stages_unchanged.py -q
@@ -658,7 +675,7 @@ checked at validation (CK-DOCS.4 also reviews SL-12's `docs/open-work.md` diff).
 | FR-06 | SL-08, SL-09 | SC-05, SC-06, SC-11.4 – .6, .8 |
 | FR-07 | SL-08, SL-09 | SC-05.4, SC-06.1, SC-11.4, SC-22 |
 | FR-08 | SL-09 | SC-06.2, V1, V2, SC-07 |
-| FR-09 | SL-08, SL-11 | SC-08, SC-11.8, SC-20.5, .6 |
+| FR-09 | SL-08, SL-11, SL-15 | SC-08 (.9: SL-15), SC-11.8, SC-20.5, .6 |
 | FR-10 | SL-08 | SC-05.3, SC-07, SC-11.8 |
 | FR-11 | SL-08 | SC-05.2, .3, .6, SC-06.5, SC-20 |
 | FR-12 | SL-04, SL-08 | SC-01.2, .9; replay run indexes (SC-20) |
@@ -674,11 +691,11 @@ checked at validation (CK-DOCS.4 also reviews SL-12's `docs/open-work.md` diff).
 | FR-22 | SL-06, SL-08 | SC-10.3, .5 – .7 |
 | FR-23 | SL-07 | SC-14, SC-11-V1 |
 | FR-24 | SL-06, SL-09 | SC-06.3, SC-06-V3 |
-| FR-25 | SL-06 – SL-10 | SC-15, SC-07.2, SC-14.5, SC-21 |
+| FR-25 | SL-06 – SL-10, SL-15 | SC-15 (.4, .6: SL-15), SC-07.2, SC-14.5, SC-21 |
 | FR-26 | SL-11 | SC-16 |
 | FR-27 | SL-08 | SC-17 |
 | FR-28 | SL-05, SL-08, SL-09 | SC-18 |
-| FR-29 | SL-12 | CK-DOCS.1 – .4 |
+| FR-29 | SL-12, SL-15 | CK-DOCS.1 – .4 |
 | FR-30 | SL-05 | SC-01-V4, SC-12-V1, SC-18.2 |
 | FR-31 | SL-04, SL-08, SL-10 | SC-23, CK-PRIV.3 |
 | FR-32 | SL-11 | SC-24 |

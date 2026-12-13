@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: stage-replay-evals
-plan_sha256: a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41  # re-approved 2026-12-07 after E2 (delegated: "Yes, re-approve and resume"); earlier da7294f75b1e (E1), ee35a695e264
-session_plan_hash: a43c6450209009293e60ef0663e128f310b98f56fde0842b3727c079d50dcf41
-spec_sha256: 7b444f7a3ce08d7552358b469dd2e5256a005ee51190e8e19a2882314b8c3bf8  # re-approved 2026-12-07 after E2 (delegated); earlier 6cbbc1b84130
+plan_sha256: af8b4d4c325b0b1d5eeb6f6161ef5448909f0244783be1831e8dbef8a658d755  # re-approved 2026-12-13 after E3 (delegated: "Yes, re-approve and resume"); earlier a43c64502090 (E2), da7294f75b1e (E1), ee35a695e264
+session_plan_hash: af8b4d4c325b0b1d5eeb6f6161ef5448909f0244783be1831e8dbef8a658d755
+spec_sha256: 54bef5b9b4e0599f063b738eb8938a65041134068c6047d64ecf2671917a5dbd  # re-approved 2026-12-13 after E3 (delegated); earlier 7b444f7a3ce0 (E2), 6cbbc1b84130
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: d20e91e
 start_head: a2fc6ed  # metadata-only commit after d20e91e; evals/src/tests identical
@@ -19,6 +19,12 @@ human_decisions:
   review_pass_4: "authorized"
 human_decisions_pending: []
 route_backs:
+  - id: E3
+    what: "Code review round 1 INFO: complementary disclosure in new summary counts (FR-25); FR-09 vs P9.4 original read in reasoning replay"
+    decided: 2026-12-13
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend spec now (group suppression for new summary groups; residual paths to open-work) and Amend FR-09 (reasoning replay as second read-only exception). Review passes 8-9; re-approval delegated ('Yes, re-approve and resume'). Built by SL-15."
+    status: resolved; spec/contract/plan amended, re-approved
   - id: E2
     what: "SL-05: capture dry-run lines on every synthetic dry run break exact assertions tests/test_evals.py:1338,1345 (SC-19)"
     decided: 2026-12-06
@@ -252,4 +258,37 @@ review_code:
       independence: model-family
       task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-review-code-r1"
       head: ed2366d
-      status: running
+      status: done
+      verdict: changes required
+      findings:
+        - {id: R1-1, sev: MAJOR, where: "evals/stages/recompute.py:411 Replayed.fail", what: "cleanup rmtree without containment can delete outside the run", disposition: "fix SL-13"}
+        - {id: R1-2, sev: MAJOR, where: "evals/intake.py:208 withdraw", what: "linked results/ or run dirs skipped yet donor recorded withdrawn", disposition: "fix SL-13"}
+        - {id: R1-3, sev: MAJOR, where: "evals/stages/chain.py:99,139; index.py:75", what: "unit file names / links / copy destinations / ancestor runs not contained (FR-09)", disposition: "fix SL-13"}
+        - {id: R1-4, sev: MAJOR, where: "evals/intake.py:74 add", what: "add accepts pending-withdrawal donor; retry misses new cases (FR-26)", disposition: "fix SL-13"}
+        - {id: R1-5, sev: MAJOR, where: "evals/report.py:509 summary", what: "replayed/not_scored status counts not suppressed (FR-25)", disposition: "fix SL-13"}
+        - {id: R1-6, sev: MAJOR, where: "evals/run.py:733,875", what: "capture/replay error paths print case ids and raw exception text on unmarked corpus (FR-31)", disposition: "fix SL-13"}
+        - {id: R1-7, sev: MAJOR, where: "capture.py:356, seed.py:168", what: "handoff compatibility ignores line indent sent to the model (FR-08)", disposition: "fix SL-14"}
+        - {id: R1-8, sev: MAJOR, where: "measures.py:553 handoff_measures", what: "handoff cell omissions/changes not measured (FR-16, FR-23)", disposition: "fix SL-14"}
+        - {id: R1-9, sev: MINOR, where: "replay.py:252; stages/report.py:303", what: "mixed photo/PDF replay header keeps first stage version (validator F-1)", disposition: "fix SL-14"}
+        - {id: R1-10, sev: MINOR, where: "tests/test_stage_replay_measures.py:803", what: "SC-12.2 uses hand-written final.json", disposition: "fix SL-14"}
+        - {id: R1-11, sev: MINOR, where: "docs/open-work.md:93", what: "'Three features remain' contradicts built item 2 (validator F-3)", disposition: "fix SL-14"}
+        - {id: R1-I1, sev: INFO, what: "complementary disclosure: per-cell suppression leaves suppressed cells derivable from totals/siblings; spec gap", disposition: "E3: spec amended, SL-15"}
+        - {id: R1-I2, sev: INFO, what: "FR-09 names pdf replay as the only original-read exception, but approved P9.4 reasoning replay copies/rereads originals", disposition: "E3: FR-09 amended, SL-15"}
+  fix_slices:
+    SL-13:
+      status: done
+      scope: "R1-1..R1-6"
+      start_head: da0b548
+      end_head: d154682
+      commits: [c6da1c5, d154682]
+      provider: claude
+      model: claude-sonnet-5-5
+      task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-SL-13-r1"
+      handoff: plans/stage-replay-evals/handoffs/slice-SL-13.md
+      verification: >-
+        Orchestrator rerun on d154682: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        test_table_finder_sites 561 passed. 24 sl13 regression tests (worker: failed on old evals/ code, except one control).
+        No protected path changed.
+      for_review_round_2: "case-level link stages/<variant>/<case_id> is unlinked, not followed, withdrawal not failed (SC-16 test requires); external target data is not deleted"
+    SL-14: {status: todo, scope: "R1-7..R1-11"}
+    SL-15: {status: todo, scope: "E3 (plan slice SL-15)"}

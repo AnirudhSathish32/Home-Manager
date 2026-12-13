@@ -31,6 +31,7 @@ any `evals/` change** (the characterization baseline, CH below). None comes from
 | G-13 | SC-14.2 scans the scorecard too |
 | G-14 | SC-01-V3 unblocked with FX-REG |
 | G-15 – G-17 | SC-05.5, SC-13.4, SC-18.3 |
+| E3 (code review round 1, 2026-12-13) | SC-15.4 rewritten and SC-15.6 added (complementary suppression of the new summary groups); SC-08.9 added (reasoning replay reads the original read-only; a gone original is `missing: original_absent`) |
 
 ## Conventions for every scenario
 - **Environment.** `tmp_path` corpora only: `evals.synthetic.create(tmp_path / "synthetic")` and fixture corpora built through
@@ -296,6 +297,11 @@ Actions/checkpoints (each: C-REFUSE):
 7. A capture run folder with `finished_at: null` → refused as a baseline.
 8. A run whose cases belong to a donor with a pending withdrawal in `corpus.json` (case folders still present) → whole
    replay refused, as in .5.
+9. (FR-09 second exception, E3; not C-REFUSE, and the section's C-TREE rule is replaced here) On a copy of FX-CAP
+   (FX-SUB, `recording_model` request log), with C-TREE taken after the deletion: a reasoning replay (through `reasoning_case`,
+   `evals/replay.py`; a code-stage replay takes no config and is refused, `replay.py:187`) with one case's original deleted → that case
+   `missing: original_absent`, no request for it, the other cases scored; after any reasoning replay every remaining
+   original is byte-identical with its mtime unchanged, and nothing under `donors/` was created or changed.
 Expected final state: C-TREE of every corpus unchanged.
 Cleanup: `tmp_path`.
 
@@ -410,9 +416,20 @@ Actions/checkpoints:
    hex ≥ 16 chars other than allowlisted run ids, no reply text.
 3. New keys carry only counts, shares and enum labels: stage names, statuses, missing/incompatible reasons,
    better/worse/same, `replay_of` run id, stage version labels.
-4. Every count cell < 3 is suppressed (`MIN_CELL`); a fixture with exactly 2 `missing` and exactly 3 `incompatible` →
-   the first suppressed, the second shown.
+4. Every count cell < 3 is suppressed (`MIN_CELL`), and its whole group with it (FR-25 complementary suppression, E3):
+   a candidate's `replay` `{"incompatible": {"engine": 3}, "missing": {"not_in_chain": 2}}` → `{"suppressed": true}`;
+   `{"incompatible": {"engine": 4}, "missing": {"not_in_chain": 3}}` → unchanged (with its replay run's `status`
+   `{"replayed": 5, "not_scored": 7}`, also unchanged).
 5. A summary with an extra non-allowlisted key injected → `check_summary` fails (guard against allowlist drift).
+6. Complementary suppression in every new group kind (E3): an A/B measure with `better` 1, `same` 3, `of` 4 → that
+   measure's object is `{"suppressed": true}` (no `same`, no `of`); a stage with `ran` 5 and `missing: write_failed` 2 →
+   that stage's object suppressed whole; a scorecard measure with `n` 2, `of` 7 → suppressed whole; a `shadow` object
+   with `shadow_wrong` n 2 of 20 (`shadow_right` 15, `not_placed` 3) → the whole `shadow` object `{"suppressed": true}`;
+   in a replay run `status` `{"replayed": 2, "not_scored": 5}` with `replay` `{"missing": {"not_in_chain": 5}}` → both
+   `{"suppressed": true}`; a reasoning replay's `status` `{"ok": 6, "error": 1}` → `status` and `replay` both
+   `{"suppressed": true}`; a group with no cell below 3 is shown unchanged; `check_summary` rejects a shown new-group
+   object that still holds a suppressed cell. The
+   pre-existing summary groups keep the per-cell rule: `tests/test_evals.py` passes unchanged.
 Cleanup: `tmp_path`.
 
 ## SC-16 — withdrawal removes every new artifact

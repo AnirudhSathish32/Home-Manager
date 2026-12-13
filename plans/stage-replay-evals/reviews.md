@@ -159,3 +159,21 @@ agree; SC-18.1a passable against `ch3.json` "plain" and "formats"; existing `tes
 | E2-5 | INFO | Docs could note disk estimate needs `--dry-run --capture-stages` | For SL-12 (passed in its brief) |
 
 Final status: **READY** for spec and plan re-approval.
+
+## Plan update — route-back E3 from code review round 1 (2026-12-13)
+Codex review (gpt-6.1-sol) INFO items escalated to the human: complementary disclosure in the new summary counts, and FR-09
+naming only `pdf` replay as an original-read exception while P9.4's reasoning replay copies the original. Human: "Amend spec
+now" and "Amend FR-09". Spec FR-09/FR-25/SC-15/G-8 and a decisions entry, contract SC-15.4/.6 and SC-08.9, plan decision
+bullet, P8 summary rule, P9.4 note, new slice SL-15, traceability and final verification amended.
+
+## Pass 8 — 2026-12-13 (narrow review of E3 amendment; subagent-review-plan-8, claude-opus-5-5)
+Verdict REVISE. M1 `shadow` measures share one denominator (group the whole object); M2 replay run's `runs` minus `replay`
+reveals `replayed`, and non-replay statuses were raw ints (group `status`+`replay`, every cell a count cell); M3 new cells
+derivable from pre-existing exact counts not named (named, sent to open-work, claim narrowed to "its own group"); M4 SL-15
+missed summary-shape tests in capture/measures/replay files (added, whole-file regression). m1 final verification "After
+SL-15"; m2 one-exception wording in G-8 and docs lines named; m3 SC-08.9 environment; m4 exact JSON in SC-15.4. All applied.
+
+## Pass 9 — 2026-12-13 (narrow re-review of pass-8 fixes; same reviewer)
+Verdict REVISE on one item only: the m3 fix had named "a code-stage replay given a reasoning config", which the code refuses
+(`evals/replay.py:187`) and FR-07 forbids. Removed from FR-09, SC-08.9 and P9.4 using the reviewer's exact wording; every
+other pass-8 fix confirmed correct. Spec hash recomputed on plan line 3.
