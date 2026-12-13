@@ -455,7 +455,7 @@ def test_sc07_a_missing_and_an_incompatible_artifact_are_reported_and_never_scor
     text = (replayed / "report.md").read_text(encoding="utf-8")
     assert "Not scored in synthetic: incompatible 1 (engine 1), missing 1 (not in chain)" in text
     summary = summary_of(replayed)["candidates"]["synthetic"]
-    assert summary["replay"] == {"incompatible": {"engine": {"suppressed": True}}, "missing": {"not_in_chain": {"suppressed": True}}}  # one each: below MIN_CELL
+    assert summary["replay"] == {"suppressed": True}  # one each: below MIN_CELL, so the whole group is suppressed (FR-25, E3)
     assert eval_report.check_summary(summary_of(replayed))
 
 
@@ -503,7 +503,7 @@ def test_sc04_v5_a_case_whose_capture_left_no_index_is_missing_for_every_stage_a
     assert status[victim] == "not_scored" and sorted(status.values()).count("replayed") == 2
     found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
     assert {(name, entry.status, entry.reason) for name, entry in found.stages.items()} == {(name, "missing", "index_write_failed") for name in STAGES}
-    assert summary_of(replayed)["candidates"]["synthetic"]["replay"] == {"missing": {"index_write_failed": {"suppressed": True}}}
+    assert summary_of(replayed)["candidates"]["synthetic"]["replay"] == {"suppressed": True}  # one case: its cell is below MIN_CELL, so the whole group
 
 
 def refused(corpus, baseline, stage="parser", match=None, ids=False, **options):
@@ -843,8 +843,8 @@ def test_summary_a_replay_adds_counts_and_plain_labels_only_and_suppresses_small
     candidate = summary["candidates"]["synthetic"]
     assert eval_report.check_summary(summary) == summary
     cell = candidate["ab"]["parser"]["rows_split"]
-    assert cell == {"better": {"suppressed": True}, "same": 4, "not_comparable": {"not_applicable": {"suppressed": True}}, "of": 8}  # two repaired, two not applicable: below 3
-    assert candidate["ab"]["parser"]["rows_merged"]["worse"] == {"suppressed": True} and candidate["replay"] == {"not_applicable": {"suppressed": True}}
+    assert cell == {"suppressed": True}  # two repaired, two not applicable: below 3, so the measure's whole object (`same` 4 and `of` 8 too) is suppressed (FR-25, E3)
+    assert candidate["ab"]["parser"]["rows_merged"] == {"suppressed": True} and candidate["replay"] == {"suppressed": True} and candidate["status"] == {"suppressed": True}
     text = json.dumps(summary)
     assert not any(case_id in text for case_id in capp["photos"]) and baseline.name in text and "stage_versions" in text  # a run id is a label; a case id is never in it
     manifest = manifest_of(replayed)
@@ -992,6 +992,40 @@ def capr_ids(baseline):
     return sorted(path.name for path in (baseline / "stages" / "v-synthetic").iterdir())
 
 
+def test_sc08_9_a_reasoning_replay_reads_each_original_read_only_and_a_gone_original_is_missing_original_absent(capr, tmp_path, monkeypatch):
+    """FR-09's second exception (E3): the replay copies each case's original, read-only, into a temporary workspace; a case whose original is gone is `missing:
+    original_absent`, with no request and no workspace, and the other cases are scored."""
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    gone = capr["ids"][1]
+    private = named_handoff_lines(baseline, [gone])[gone]  # a handoff line only the gone case holds: no request body may carry it
+    corpus.case(gone).original.unlink()
+    originals = {case_id: (corpus.case(case_id).original, corpus.case(case_id).original.read_bytes(), corpus.case(case_id).original.stat().st_mtime_ns)
+                 for case_id in capr["ids"] if case_id != gone}
+    before = fx.tree_of(corpus)  # C-TREE, taken after the deletion
+    worked, real = [], eval_replay.run_case
+
+    def spy(case, *args, **kwargs):
+        worked.append(case.id)  # run_case is where the temporary workspace is made
+        return real(case, *args, **kwargs)
+    monkeypatch.setattr(eval_replay, "run_case", spy)
+    folder, heard = reasoning_replay(corpus, baseline, (("r-one", "synthetic-reasoning"),))
+    status = {line["case_id"]: line["status"] for line in results_of(folder)}
+    assert status[gone] == "not_scored" and all(state != "not_scored" for case_id, state in status.items() if case_id != gone)  # the other cases are scored
+    assert gone not in worked and sorted(worked) == sorted(case_id for case_id in capr["ids"] if case_id != gone)  # no workspace was made for it
+    found = stage_index.load(folder / "stages" / "v-synthetic%2Br-one" / gone / "0" / "stages.json")
+    assert {(unit.status, unit.reason) for unit in found.stages["reasoning"].units} == {("missing", "original_absent")}
+    assert not (folder / "stages" / "v-synthetic%2Br-one" / gone / "0" / "reasoning").exists()
+    assert heard["raw"] and not any(private in json.dumps(json.loads(body), ensure_ascii=False) for body in heard["raw"])  # no request for it
+    assert len(heard["raw"]) >= len(originals)  # one or more requests for each case that was sent
+    assert "missing 1 (original absent)" in (folder / "report.md").read_text(encoding="utf-8")
+    for path, data, mtime in originals.values():  # every remaining original is byte-identical, its mtime unchanged
+        assert path.read_bytes() == data and path.stat().st_mtime_ns == mtime
+    outside = lambda tree: [entry for entry in tree if not entry[0].startswith("results/")]  # noqa: E731 - nothing under donors/ (or anywhere but results/) was created or changed
+    assert outside(fx.tree_of(corpus)) == outside(before)
+    assert eval_report.check_summary(summary_of(folder))
+
+
 def test_sc06_v1_reasoning_a_handoff_that_differs_for_two_cases_leaves_them_incompatible_unsent_and_unscored(capr, tmp_path, monkeypatch):
     corpus = copy_of(capr["corpus"], tmp_path / "corpus")
     baseline = corpus.root / "results" / capr["folder"].name
@@ -1018,7 +1052,7 @@ def test_sc06_v1_reasoning_a_handoff_that_differs_for_two_cases_leaves_them_inco
     for body in sent:
         assert not any(text in json.dumps(body, ensure_ascii=False) for text in drop)  # a case with a changed handoff was never sent
     assert "| synthetic+r-one | `synthetic-reasoning` | 5 (3 extract_failed, 2 not_scored) | 3 of 5 | 2 of 5 (incompatible 2 (handoff 2)) |" in (folder / "report.md").read_text(encoding="utf-8")
-    assert summary_of(folder)["candidates"]["synthetic+r-one"]["replay"] == {"incompatible": {"handoff": {"suppressed": True}}}  # two each: below MIN_CELL
+    assert summary_of(folder)["candidates"]["synthetic+r-one"]["replay"] == {"suppressed": True}  # two each: below MIN_CELL, so the whole group
 
 
 def test_sc06_v2_reasoning_a_new_handoff_version_leaves_every_case_incompatible_and_sends_nothing(capr, tmp_path, monkeypatch):
@@ -1384,14 +1418,16 @@ def test_sl13_f5_a_one_case_replay_suppresses_its_replay_status_cells_and_the_su
     replayed = run_replay(corpus, baseline, "parser", case_ids=[capp["photos"][3]])
     summary = summary_of(replayed)
     candidate = summary["candidates"]["synthetic"]
-    assert candidate["status"] == {"replayed": {"suppressed": True}} and candidate["runs"] == 1 and candidate["replay"] == {}
+    assert candidate["status"] == {"suppressed": True} and candidate["runs"] == 1 and candidate["replay"] == {"suppressed": True}  # the status and the replay are one group (FR-25, E3)
     assert eval_report.check_summary(summary) == summary
     victim = capp["photos"][0]
     shared_file(baseline, victim).unlink()
     summary = summary_of(run_replay(corpus, baseline, "engine", case_ids=[victim]))
-    assert summary["candidates"]["synthetic"]["status"] == {"not_scored": {"suppressed": True}} and eval_report.check_summary(summary) == summary
+    assert summary["candidates"]["synthetic"]["status"] == {"suppressed": True} == summary["candidates"]["synthetic"]["replay"] and eval_report.check_summary(summary) == summary
     full = summary_of(run_replay(corpus, baseline, "parser"))["candidates"]["synthetic"]
-    assert full["status"] == {"replayed": 6, "not_scored": {"suppressed": True}}  # three or more are shown, fewer are not
+    assert full["status"] == {"suppressed": True} == full["replay"]  # a cell of fewer than three suppresses its whole group; the same replay with no such cell shows both:
+    shown = summary_of(run_replay(corpus, baseline, "parser", case_ids=capp["photos"][:3]))["candidates"]["synthetic"]
+    assert shown["status"] == {"replayed": 3} and shown["replay"] == {}
     plain = summary_of(capp["folder"])["candidates"]["synthetic"]["status"]
     assert plain and all(isinstance(count, int) for count in plain.values()) and set(plain) <= set(eval_report.STATUSES) - set(eval_report.REPLAY_STATUSES)  # a plain run keeps plain counts
 

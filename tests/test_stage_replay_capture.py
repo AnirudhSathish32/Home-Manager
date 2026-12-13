@@ -913,7 +913,8 @@ def test_sc04_2_artifact_writes_failing_for_one_case_change_no_grade_and_leave_n
         if case.id != case_id:
             assert not [name for name, entry in index_of(folder, "synthetic", case.id).stages.items() if entry.status == "missing"]
     stages = json.loads(read(folder, "summary.json"))["candidates"]["synthetic"]["stages"]
-    assert stages["reader"] == {"ran": 4, "missing": {"write_failed": {"suppressed": True}}}  # the one case's cell is suppressed below 3
+    assert stages["reader"] == {"suppressed": True}  # the one case's cell is below 3, so the whole stage (its `ran` 4 too) is suppressed (FR-25, E3)
+    assert all(entry == {"suppressed": True} for entry in stages.values())  # every stage holds the one case's cell below 3, so each is suppressed whole
     assert re.search(r"\| reader \| 4 \| — \| write_failed 1 \|", read(folder, "report.md"))
     assert said[-1].startswith("Stages captured: 5 variant/case/repeat folders, 6 missing (write_failed: 6)")
 
@@ -928,7 +929,7 @@ def test_sc04_v5_an_index_write_failure_removes_the_folder_and_counts_index_writ
     assert not [path for path in (folder / "stages").rglob("*") if ".tmp-" in path.name]
     assert len([name for name in listing(folder / "stages" / "v-synthetic") if (folder / "stages" / "v-synthetic" / name / "0").is_dir()]) == 4  # the other four cases
     stages = json.loads(read(folder, "summary.json"))["candidates"]["synthetic"]["stages"]
-    assert all(entry["missing"] == {"index_write_failed": {"suppressed": True}} for entry in stages.values())  # every stage, the one case's cell suppressed below 3
+    assert all(entry == {"suppressed": True} for entry in stages.values())  # every stage: the one case's cell is below 3, so the stage is suppressed whole
     assert len(re.findall(r"index_write_failed 1 \|", read(folder, "report.md"))) == 7
     assert said[-1].startswith("Stages captured: 5 variant/case/repeat folders, 7 missing (index_write_failed: 7)")
 
@@ -1087,8 +1088,8 @@ def test_vision_only_summary_and_report_name_no_reasoning_model_and_rank_nothing
     summary = json.loads(read(folder, "summary.json"))
     candidate = summary["candidates"]["synthetic"]
     assert candidate["reasoning"] is None and candidate["vision"] == "synthetic-vision" and candidate["status"] == {"not_extracted": 1}
-    assert candidate["stages"]["reasoning"] == {"not_run": {"vision_only": {"suppressed": True}}} == candidate["stages"]["final"]
-    assert candidate["stages"]["reader"] == {"ran": {"suppressed": True}}
+    assert candidate["stages"]["reasoning"] == {"suppressed": True} == candidate["stages"]["final"]  # a stage whose one cell is below 3 is suppressed whole (FR-25)
+    assert candidate["stages"]["reader"] == {"suppressed": True}
     eval_report.check_summary(summary)
     report = read(folder, "report.md")
     assert "no reasoning model (vision only)" in report and "Vision-only capture: no model is ranked." in report and "## Decision" in report

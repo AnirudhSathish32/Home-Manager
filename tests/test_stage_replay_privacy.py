@@ -733,23 +733,94 @@ def test_sc15_3_the_new_keys_of_a_capture_and_of_each_replay(marked, tmp_path):
                 for path, number in counted(candidate.get(key, {})):  # 4: a count cell is 3 or more, or `{"suppressed": true}`; a zero is left out
                     assert number >= eval_report.MIN_CELL, (key, path, number)
             for stage, entry in candidate.get("stages", {}).items():
-                assert stage in stage_index.STAGES and set(entry) <= {"ran", "not_run", "missing"}
+                assert stage in stage_index.STAGES and set(entry) <= {"ran", "not_run", "missing", "suppressed"}  # a stage with a suppressed cell is `{"suppressed": true}` whole
                 assert set(entry.get("not_run", {})) <= set(stage_index.NOT_RUN_REASONS) and set(entry.get("missing", {})) <= set(stage_index.MISSING_REASONS)
             for measures in candidate.get("ab", {}).values():
                 for cell in measures.values():
-                    assert set(cell) <= {"better", "worse", "same", "not_comparable", "of"}
+                    assert set(cell) <= {"better", "worse", "same", "not_comparable", "of", "suppressed"}
 
 
-def test_sc15_4_a_cell_of_two_is_suppressed_and_a_cell_of_three_is_shown():
-    counts = {"incompatible": {"parser": 3, "engine": 2}, "not_applicable": 2, "missing": {"original_absent": 2, "not_in_chain": 3}}
-    assert stage_report.replay_summary(counts, eval_report.count_cell) == {
-        "incompatible": {"engine": {"suppressed": True}, "parser": 3}, "not_applicable": {"suppressed": True},
-        "missing": {"not_in_chain": 3, "original_absent": {"suppressed": True}}}
+SUPPRESSED = {"suppressed": True}
+
+
+def summary_built(marked, status, counts, replayed=True):
+    """`eval_report.summary` of the marked parser replay's run with its one candidate's `status` and not-scored `counts` replaced (synthetic values; nothing is read from a corpus
+    beyond the marked fixture's own run folder)."""
+    folder = marked["parser"]
+    manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    lines = eval_report.read_lines(folder)
+    results = {candidate["name"]: eval_report.aggregate([line for line in lines if line["candidate"] == candidate["name"]]) for candidate in manifest["candidates"]}
+    name = manifest["candidates"][0]["name"]
+    results[name]["status"] = Counter(status)
+    unscored = {name: {"incompatible": Counter(counts.get("incompatible", {})), "not_applicable": counts.get("not_applicable", 0), "missing": Counter(counts.get("missing", {}))}}
+    data = eval_report.summary(manifest, results, {}, ab=[] if replayed else None, unscored=unscored)
+    return eval_report.check_summary(data)["candidates"][next(iter(data["candidates"]))]
+
+
+def test_sc15_4_a_cell_of_two_is_suppressed_and_its_whole_group_with_it(marked):
+    held = {"incompatible": Counter({"parser": 3, "engine": 2}), "not_applicable": 2, "missing": Counter({"original_absent": 2, "not_in_chain": 3})}
+    assert stage_report.replay_summary(held, eval_report.count_cell) == SUPPRESSED
+    # A replay with a cell of two among its cells: the group is suppressed whole (the 3 beside the 2 is not shown).
+    counts = {"incompatible": {"engine": 3}, "missing": {"not_in_chain": 2}}
+    candidate = summary_built(marked, {"replayed": 5, "not_scored": 7}, counts)
+    assert candidate["replay"] == SUPPRESSED and candidate["status"] == SUPPRESSED  # the replay breaks down `not_scored`: the two are one group
+    counts = {"incompatible": {"engine": 4}, "missing": {"not_in_chain": 3}}
+    candidate = summary_built(marked, {"replayed": 5, "not_scored": 7}, counts)
+    assert candidate["replay"] == {"incompatible": {"engine": 4}, "missing": {"not_in_chain": 3}} and candidate["status"] == {"replayed": 5, "not_scored": 7}
     held = {stage: {"ran": 3, "not_run": Counter({"not_applicable": 2}), "missing": Counter({"original_absent": 3})} for stage in ("parser",)}
-    assert eval_report.stage_summary(held) == {"parser": {"ran": 3, "not_run": {"not_applicable": {"suppressed": True}}, "missing": {"original_absent": 3}}}
+    assert eval_report.stage_summary(held) == {"parser": SUPPRESSED}
+    held = {"parser": {"ran": 3, "not_run": Counter({"not_applicable": 3}), "missing": Counter({"original_absent": 4})}}
+    assert eval_report.stage_summary(held) == {"parser": {"ran": 3, "not_run": {"not_applicable": 3}, "missing": {"original_absent": 4}}}
     rows = [{"stage": "parser", "measure": "rows_split", "verdict": "better", "reason": None}] * 2 + [{"stage": "parser", "measure": "rows_split", "verdict": "same", "reason": None}] * 3
-    cell = stage_report.ab_summary([{**row, "candidate": "synthetic"} for row in rows], eval_report.count_cell)["parser"]["rows_split"]
-    assert cell == {"better": {"suppressed": True}, "same": 3, "of": 5}
+    assert stage_report.ab_summary([{**row, "candidate": "synthetic"} for row in rows], eval_report.count_cell)["parser"]["rows_split"] == SUPPRESSED
+
+
+def test_sc15_6_complementary_suppression_in_every_new_group_kind(marked):
+    shown = lambda kind, better: [{"stage": "parser", "measure": "rows_split", "verdict": kind, "reason": None, "candidate": "synthetic"}] * better  # noqa: E731
+    ab = stage_report.ab_summary(shown("better", 1) + shown("same", 3), eval_report.count_cell)  # an A/B measure: better 1, same 3, of 4
+    assert ab == {"parser": {"rows_split": SUPPRESSED}}  # no `same`, no `of`
+    ab = stage_report.ab_summary(shown("better", 3) + shown("same", 3), eval_report.count_cell)
+    assert ab == {"parser": {"rows_split": {"better": 3, "same": 3, "of": 6}}}  # a group with no cell below 3 is shown unchanged
+    stage = {"reader": {"ran": 5, "not_run": Counter(), "missing": Counter({"write_failed": 2})}}  # a stage: ran 5 and missing write_failed 2
+    assert eval_report.stage_summary(stage) == {"reader": SUPPRESSED}
+
+    def card(measures):
+        """The scorecard of one candidate whose lines make exactly `measures` ({(stage, group): {measure: (n, of)}}), one case."""
+        line = {"candidate": "synthetic", "case_id": None, "run_index": 0, "measures": {key: {name: {"n": n, "of": total} for name, (n, total) in found.items()} for key, found in measures.items()}}
+        return stage_report.scorecard_summary([line], eval_report.count_cell)["synthetic"]
+    assert card({("parser", None): {"rows_split": (2, 7), "rows_merged": (4, 9)}}) == {"parser": {"rows_split": SUPPRESSED, "rows_merged": {"n": 4, "of": 9}}}  # a scorecard measure: n 2, of 7
+    assert card({("reader", "photo"): {"lines_missing": (2, 7)}}) == {"reader": {"photo": {"lines_missing": SUPPRESSED}}}
+    assert card({("shadow", None): {"shadow_wrong": (2, 20), "shadow_right": (15, 20), "not_placed": (3, 20)}}) == {"shadow": SUPPRESSED}  # the whole shadow object
+    assert card({("shadow", None): {"shadow_wrong": (3, 20), "shadow_right": (15, 20), "not_placed": (3, 20)}}) == {
+        "shadow": {"shadow_wrong": {"n": 3, "of": 20}, "shadow_right": {"n": 15, "of": 20}, "not_placed": {"n": 3, "of": 20}}}
+    # In a replay run, the candidate's status and replay are one group.
+    candidate = summary_built(marked, {"replayed": 2, "not_scored": 5}, {"missing": {"not_in_chain": 5}})
+    assert candidate["status"] == SUPPRESSED and candidate["replay"] == SUPPRESSED
+    candidate = summary_built(marked, {"ok": 6, "error": 1}, {})  # a reasoning replay's status: every cell there is a count cell
+    assert candidate["status"] == SUPPRESSED and candidate["replay"] == SUPPRESSED
+    candidate = summary_built(marked, {"replayed": 4, "not_scored": 3}, {"missing": {"not_in_chain": 3}})
+    assert candidate["status"] == {"replayed": 4, "not_scored": 3} and candidate["replay"] == {"missing": {"not_in_chain": 3}}
+    # Outside a replay run `replay` alone is the group (via replay_summary), and the pre-existing groups keep the per-cell rule.
+    assert stage_report.replay_summary({"incompatible": Counter({"engine": 3}), "not_applicable": 0, "missing": Counter({"not_in_chain": 2})}, eval_report.count_cell) == SUPPRESSED
+    plain = summary_built(marked, {"ok": 6, "error": 1}, {}, replayed=False)
+    assert plain["status"] == {"ok": 6, "error": 1} and "replay" not in plain
+    # `check_summary` rejects a shown new-group object that still holds a suppressed cell.
+    base = summary_built(marked, {"replayed": 4, "not_scored": 3}, {"missing": {"not_in_chain": 3}})
+    data = {"format": eval_report.SUMMARY_FORMAT, "candidates": {"synthetic": base}}
+    for change in ({"stages": {"reader": {"ran": 5, "missing": {"write_failed": SUPPRESSED}}}},
+                   {"ab": {"parser": {"rows_split": {"better": SUPPRESSED, "same": 3, "of": 4}}}},
+                   {"scorecard": {"parser": {"rows_split": {"n": SUPPRESSED, "of": 7}}}},
+                   {"scorecard": {"reader": {"photo": {"lines_missing": {"n": SUPPRESSED, "of": 7}}}}},
+                   {"scorecard": {"shadow": {"shadow_wrong": {"n": SUPPRESSED, "of": 20}}}},
+                   {"replay": {"missing": {"not_in_chain": SUPPRESSED}}},
+                   {"status": {"replayed": SUPPRESSED, "not_scored": 5}}):
+        changed = json.loads(json.dumps(data))
+        changed["candidates"]["synthetic"].update(change)
+        with pytest.raises(ValueError):
+            eval_report.check_summary(changed)
+    whole = json.loads(json.dumps(data))
+    whole["candidates"]["synthetic"].update({"stages": {"reader": SUPPRESSED}, "ab": {"parser": {"rows_split": SUPPRESSED}}, "scorecard": {"shadow": SUPPRESSED}})
+    assert eval_report.check_summary(whole) == whole
 
 
 def test_sc15_5_a_summary_with_a_key_or_text_outside_the_allowlist_fails_the_check(marked, tmp_path):

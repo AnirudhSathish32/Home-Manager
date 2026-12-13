@@ -101,6 +101,12 @@ and link here for what isn't. When an item is built, remove it from this list an
        alternative parsers or engines to run side by side.
      - Captured artifacts are never pruned automatically, and there is no locking: run one capture, replay or withdrawal
        at a time per corpus.
+     - Complementary suppression covers only the summary groups this feature added. The groups that predate it (`status`
+       of a capture or plain run, `strata`, `fields`, and the rest) keep the rule for a single cell, so a suppressed cell
+       there can still be derived from the totals beside it.
+     - A new cell can be derived from the exact counts that predate the feature and sit beside it: `runs`, `cases`, a
+       capture's `status` and `failures`.
+     - Differencing two runs of one corpus can still reveal a suppressed count.
   3. **`eval-model-servers`, with the `spotting` format (eval suite only; the app keeps LM Studio and `v7-lines`).**
      PaddleOCR-VL-1.8 (released 2026-12-03, Apache-2.0) has two modes. Document parsing runs PP-DocLayoutV4 (34M
      parameters) to find regions and their reading order, then the 0.9B model reads each region; on a receipt the layout

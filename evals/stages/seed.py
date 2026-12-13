@@ -28,7 +28,7 @@ from home_manager.models.vision import VisionConfig
 from . import index as stage_index
 from . import truth as stage_truth
 from .capture import CaseCapture, handoff_of, missing, plain
-from .paths import artifact_json
+from .paths import artifact_json, under
 
 IMAGE_FILE = re.compile(r"(?:page-(\d+)|preview)\.png")
 KNOWN_GOOD = "known-good"  # The label the known-good variant gives its reading's "model" (there is none).
@@ -163,6 +163,21 @@ class NoIndex(Unscored):
 
 class Incompatible(Unscored):
     reason, at = "incompatible", "handoff"
+
+
+class OriginalAbsent(Unscored):
+    reason, at = "original_absent", "reasoning"
+
+
+def check_original(case):
+    """A reasoning replay copies the case's original (read-only) into a temporary workspace, so the original must be there: a case whose original is gone, or is a link out
+    of the case's own folder, raises `OriginalAbsent` before any workspace is made and no request is sent (FR-09, E3)."""
+    try:
+        original = case.original
+    except ValueError:
+        raise OriginalAbsent from None
+    if os.path.islink(original) or not under(os.path.realpath(original), os.path.realpath(case.folder)):
+        raise OriginalAbsent
 
 
 def current_handoff(reading):

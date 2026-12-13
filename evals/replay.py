@@ -421,6 +421,7 @@ def reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entr
     status, record, details, unscored = "not_scored", None, {}, None
     try:
         seed = reasoning_check(chain, variant, case, run_index, entry)
+        stage_seed.check_original(case)  # FR-09, E3: the original is copied into a temporary workspace; one that is gone is `missing: original_absent`, with no request.
         status, record, details, _ = run_case(case, {"name": name, "vision": "", "reasoning": candidate["reasoning"]}, base_url, timeout, sampling, one, False, seed)
     except stage_seed.Unscored as exc:
         unscored = exc
@@ -472,6 +473,7 @@ def reasoning_dry(corpus, baseline, chain, found, cases, entries, repeat, tests,
                     continue
                 try:
                     reasoning_check(chain, variant, case, run_index, entries[variant])
+                    stage_seed.check_original(case)
                     counts["sent"] += len(config["candidates"])
                 except stage_seed.Incompatible:
                     counts["incompatible"] += 1

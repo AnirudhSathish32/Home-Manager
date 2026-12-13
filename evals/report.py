@@ -426,7 +426,7 @@ def stage_summary(counts):
         for status in ("not_run", "missing"):
             if counts[stage][status]:
                 entry[status] = {reason: count_cell(count) for reason, count in sorted(counts[stage][status].items())}
-        out[stage] = entry
+        out[stage] = stage_report.whole_group(entry)  # One stage's cells are one group (FR-25).
     return out
 
 
@@ -513,7 +513,8 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
             "vision": plain_label(candidate["vision"] or None), "reasoning": plain_label(candidate["reasoning"] or None),  # None: a vision-only candidate names no reasoning model; a known-good one no vision model.
             "quantization": {role: plain_label(identity.get(role, {}).get("quantization", "unknown")) for role in ("vision", "reasoning")},
             "runs": stats["runs"], "cases": stats["cases"],
-            "status": {status: count_cell(stats["status"][status]) if status in REPLAY_STATUSES else stats["status"][status]
+            # In a replay run every status cell is a count cell (FR-25); a capture or plain run keeps today's exact counts.
+            "status": {status: count_cell(stats["status"][status]) if ab is not None or status in REPLAY_STATUSES else stats["status"][status]
                        for status in STATUSES if stats["status"][status]},
             "type": dict(stats["type"]), "fields": fields,
             "rows": {key: stats["rows"][key] for key in ROW_COUNTS},
@@ -540,6 +541,8 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
         if ab is not None:
             candidates[key]["ab"] = stage_report.ab_summary([row for row in ab if row["candidate"] == name], count_cell)
             candidates[key]["replay"] = stage_report.replay_summary((unscored or {}).get(name), count_cell)
+            if stage_report.holds_suppressed(candidates[key]["status"]) or stage_report.holds_suppressed(candidates[key]["replay"]):
+                candidates[key]["status"] = candidates[key]["replay"] = {"suppressed": True}  # `replay` breaks down `not_scored`: the two are one group (FR-25, E3).
         if reader_summary(stats):
             candidates[key]["table_readers"] = reader_summary(stats)
         if pay_reader_summary(stats):
@@ -637,7 +640,39 @@ def check_summary(data):
             raise ValueError(f"{path}: unexpected value type.")
 
     walk(data)
+    new_groups(data)
     return data
+
+
+def new_groups(data):
+    """FR-25, complementary suppression: each group of the new summary counts is shown whole or is `{"suppressed": true}` whole; a shown group holding a suppressed
+    cell would let the suppressed count be derived from the cells beside it."""
+    def check(group, path):
+        if group != {"suppressed": True} and stage_report.holds_suppressed(group):
+            raise ValueError(f"{path}: a group with a suppressed cell must be suppressed whole.")
+
+    for key, candidate in data["candidates"].items():
+        path = f"summary.candidates.{key}"
+        for stage, entry in candidate.get("stages", {}).items():
+            check(entry, f"{path}.stages.{stage}")
+        for stage, found in candidate.get("ab", {}).items():
+            for measure, entry in found.items():
+                check(entry, f"{path}.ab.{stage}.{measure}")
+        for stage, found in candidate.get("scorecard", {}).items():
+            if stage == "shadow" or found == {"suppressed": True}:
+                check(found, f"{path}.scorecard.{stage}")
+                continue
+            for name, entry in found.items():  # Reader measures sit one level deeper, under their group (photo, text_pdf).
+                if name in ("photo", "text_pdf"):
+                    for measure, item in entry.items():
+                        check(item, f"{path}.scorecard.{stage}.{name}.{measure}")
+                else:
+                    check(entry, f"{path}.scorecard.{stage}.{name}")
+        if "replay" in candidate:  # A replay run: the status and the replay breaking it down are one group.
+            if any(stage_report.holds_suppressed(candidate.get(name)) for name in ("status", "replay")):
+                for name in ("status", "replay"):
+                    if candidate.get(name) != {"suppressed": True}:
+                        raise ValueError(f"{path}.{name}: a replay run's status and replay are suppressed together.")
 
 
 def regression_diff(lines, previous_lines):

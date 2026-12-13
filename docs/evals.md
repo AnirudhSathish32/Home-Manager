@@ -694,20 +694,23 @@ and writes a new run folder (`results/<replay_run_id>/`); the baseline is never 
 | Stage | Reads | Recomputes |
 |---|---|---|
 | `parser` | the saved raw reader replies | the current format parser, then every later code stage |
-| `pdf` | each case's original text PDF (read-only, the one exception to "reads only from a run folder") | the PDF extraction and the converter, then every later code stage; no model |
+| `pdf` | each case's original text PDF (read-only, one of the two exceptions to "reads only from a run folder") | the PDF extraction and the converter, then every later code stage; no model |
 | `shared_page` | the saved parsed reading | the shared page, then the engines and the handoff |
 | `engine` | the saved shared page | the engines and the handoff |
 | `handoff` | the saved shared page and engine rows | the handoff |
-| `reasoning` | the saved reading and handoff | the reasoning candidates named by `--config`, and the final record |
+| `reasoning` | the saved reading and handoff, and the case's original (a read-only copy in a temporary workspace; the second exception to "reads only from a run folder") | the reasoning candidates named by `--config`, and the final record |
 
 - **Code against code.** A code-stage replay compares what the baseline saved with what the current checkout's code
-  computes, and shows each side's stage versions. There is no registry of alternative parsers or engines: change the
+  computes, and shows each side's stage versions. A stage whose cases were read under several versions (for example photo
+  pages in two reading formats) holds a sorted list of them in `run.json`, in the A/B report's "Stage versions" line and in
+  `summary.json`; a stage with one version holds it as before. There is no registry of alternative parsers or engines: change the
   code, replay, and read the A/B. Replaying an unchanged stage gives the saved artifacts byte for byte, and replaying the
   same stage twice gives two runs with equal artifacts.
 - **No vision call.** Code stages call no model. A reasoning replay calls only the named reasoning models, through the same
   loopback and relay guard as `evals.run`, and sends no image. Every captured variant is replayed apart, and each is
   paired with each candidate as `<variant>+<candidate>`. The recomputed handoff must equal the saved one before a case is
-  sent; otherwise the case is `incompatible`, not sent and not scored.
+  sent; otherwise the case is `incompatible`, not sent and not scored. A case whose original is gone is `missing:
+  original_absent`: no request, and no workspace is made for it.
 - **What it refuses**, with a message that holds no document text and writes nothing: a path that is not a run of this
   corpus's `results/`; a run with no stages saved, or not finished; a case that is a test case marked
   `used_for_tuning`, and a case that was a test case at capture and has since been marked tuned; a stage folder of a case
@@ -750,7 +753,8 @@ that does not apply to the page reads `not_applicable`; none counts as wrong or 
   the shared page's frame, rows split or merged. Committed raw-reply fixtures with known parses (at least one good and one
   planted defect per parser) score this with no model.
 - **Shared page, engine, handoff**: lines omitted, changed or added; indent and cells; the handoff's citations that name no
-  line; sizes; engine lines left unplaced and amounts placed on the wrong line. An engine that did not run (no positions)
+  line; the handoff's cells left out (`cells_omitted`) or changed (`cells_changed`) against the shared page's, over the shared
+  page's cells (`unsupported` when neither side has cells); sizes; engine lines left unplaced and amounts placed on the wrong line. An engine that did not run (no positions)
   is `not_applicable`, never right or wrong.
 - **Shadow engine** on photo pages with boxes (`spans`): the engine's amounts against the model's, each answer row counted
   `shadow_right`, `shadow_wrong` or `not_placed`, and, where a final record exists, rows only the engine got right, only
@@ -776,19 +780,25 @@ a difference. It is private because it names case ids.
 ### Summary keys for stages
 
 `summary.json` gains counts, shares and fixed labels only, each added to the allowlist, with a cell of one or two cases shown
-as `{"suppressed": true}`:
+as `{"suppressed": true}`. These counts come in groups, and a group with any suppressed cell is written `{"suppressed": true}`
+whole, its total included:
 
-- `stages`, per candidate: `{stage: {ran, not_run: {reason: n}, missing: {reason: n}}}`;
+- `stages`, per candidate: `{stage: {ran, not_run: {reason: n}, missing: {reason: n}}}`, one group per stage;
 - `scorecard`, per candidate: stage, then measure, as counts with their denominator (`n`, `of`) or `not_checked`,
-  `unsupported`, `not_applicable`; groups `photo` and `text_pdf` under the reader; `shadow`, `boundary` and `outcome`;
+  `unsupported`, `not_applicable`; groups `photo` and `text_pdf` under the reader; `shadow`, `boundary` and `outcome`. One
+  group per measure, and the whole `shadow` object is one group, as its measures split one denominator;
 - for a replay: `replay_of` (the baseline's run id), `replay_stage`, `stage_versions` (stage to a version label from a fixed
-  list, else `unlabelled`), and per candidate `ab` (`better`, `worse`, `same`, `not_comparable` by reason, `of`) and
-  `replay` (what was not scored: `incompatible` by stage, `not_applicable`, `missing` by reason);
+  list, else `unlabelled`; a stage whose cases ran under several versions lists them, sorted), and per candidate `ab`
+  (`better`, `worse`, `same`, `not_comparable` by reason, `of`) and
+  `replay` (what was not scored: `incompatible` by stage, `not_applicable`, `missing` by reason). One group per measure of
+  `ab`. In a replay run the candidate's `status` and `replay` are one group, as `replay` breaks down `not_scored`; outside
+  one, `replay` alone is a group;
 - a candidate with no vision model has `vision: null`.
 
 A model name, git label or version that is not a plain label is written `unlabelled`. `rebuild` reads `stages.json` only for
 statuses, reasons and versions, never for transforms, sampling or preprocessing values. No text, line id, amount, box, path,
-hash, model reply or case id is added. Where a cell of one or two is suppressed, the total beside it still shows.
+hash, model reply or case id is added. The summary groups that predate this feature keep the rule for a single cell, and
+`docs/open-work.md` lists what that leaves derivable.
 
 ### The synthetic marker
 

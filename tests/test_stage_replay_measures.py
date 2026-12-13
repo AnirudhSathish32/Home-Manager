@@ -442,7 +442,7 @@ def test_sc10_summary_holds_only_counts_and_words_and_suppresses_small_cells(sco
     card = summary["candidates"]["synthetic"]["scorecard"]
     assert set(card) <= {"reader", "parser", "shared_page", "engine", "handoff", "shadow", "boundary", "final", "outcome"} and set(card["reader"]) == {"photo", "text_pdf"}
     # The planted defects are single counts, so they are suppressed rather than printed; a measure with no error has no `n`.
-    assert card["reader"]["photo"]["lines_missing"]["n"] == {"suppressed": True} and card["reader"]["photo"]["lines_missing"]["of"] >= 3
+    assert card["reader"]["photo"]["lines_missing"] == {"suppressed": True}  # its `n` is below 3, so the measure's whole object is (`of` included; FR-25)
     assert "n" not in card["reader"]["photo"]["money_wrong"] and card["reader"]["photo"]["money_wrong"]["of"] >= 3
     assert not re.search(r"[0-9a-f]{16,}", json.dumps(summary).replace(summary["run_id"], ""))
 

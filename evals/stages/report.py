@@ -242,6 +242,20 @@ def vision_candidates_markdown(manifest, lines):
     return out
 
 
+def holds_suppressed(value):
+    """Whether a summary object holds a suppressed count cell, nested ones included (FR-25)."""
+    if isinstance(value, dict):
+        return value.get("suppressed") is True or any(holds_suppressed(item) for item in value.values())
+    return False
+
+
+def whole_group(group):
+    """FR-25, complementary suppression (E3): a group of the new summary counts with any suppressed cell is written `{"suppressed": true}` whole, its total included, so no
+    suppressed count can be derived from its own group; a group of only shown cells is unchanged. Each caller passes the group it made (one stage's cells, one
+    measure's), never a whole summary."""
+    return {"suppressed": True} if holds_suppressed(group) else group
+
+
 def scorecard_summary(lines, count_cell):
     """The `scorecard` of each candidate for `summary.json`: {candidate: {stage: {group: {measure: {n, of, not_checked, unsupported, not_applicable}}}}}.
     Only counts: a zero is left out, a count of 1 or 2 is `{"suppressed": true}` (`count_cell`, FR-25). Latency stays in the report (the summary's `timing` has it)."""
@@ -261,9 +275,11 @@ def scorecard_summary(lines, count_cell):
                     if cell["words"][word]:
                         entry[word] = count_cell(cell["words"][word])
                 if entry:
-                    kept[measure] = entry
+                    kept[measure] = whole_group(entry)
             if kept:
                 (stages.setdefault(stage, {}).setdefault(group, {}) if group else stages.setdefault(stage, {})).update(kept)
+        if "shadow" in stages:  # The shadow measures split one denominator: the whole object is one group.
+            stages["shadow"] = whole_group(stages["shadow"])
         if stages:
             out[name] = stages
     return out
@@ -359,12 +375,13 @@ def ab_summary(rows, count_cell):
         if reasons:
             cell["not_comparable"] = {reason: count_cell(count) for reason, count in sorted(reasons.items())}
         cell["of"] = count_cell(total)
-        out.setdefault(stage, {})[measure] = cell
+        out.setdefault(stage, {})[measure] = whole_group(cell)
     return out
 
 
 def replay_summary(counts, count_cell):
-    """The `replay` of a candidate: the cases it did not score, by reason: {incompatible: {stage: n}, not_applicable: n, missing: {reason: n}} (counts only, suppressed small)."""
+    """The `replay` of a candidate: the cases it did not score, by reason: {incompatible: {stage: n}, not_applicable: n, missing: {reason: n}} (counts only, suppressed small;
+    one group: any suppressed cell suppresses the whole, FR-25)."""
     out = {}
     if not counts:
         return out
@@ -374,7 +391,7 @@ def replay_summary(counts, count_cell):
         out["not_applicable"] = count_cell(counts["not_applicable"])
     if counts["missing"]:
         out["missing"] = {reason: count_cell(count) for reason, count in sorted(counts["missing"].items()) if reason in stage_index.MISSING_REASONS}
-    return out
+    return whole_group(out)
 
 
 def scorecard_keys():
