@@ -19,10 +19,11 @@ from evals import replay as eval_replay
 from evals import report as eval_report
 from evals import run as eval_run
 from evals.corpus import Corpus
+from evals.guard import GuardError
 from evals.stages import estimate
 from evals.stages import index as stage_index
 from evals.stages.recompute import RECOMPUTED
-from home_manager.documents import format_parsers
+from home_manager.documents import format_parsers, layout_context
 from home_manager.library.storage import Store
 import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
@@ -851,3 +852,286 @@ def test_summary_a_replay_adds_counts_and_plain_labels_only_and_suppresses_small
     assert rebuilt["stage_versions"]["engine"] == "unlabelled" and "PRIVATE-PATH" not in json.dumps(rebuilt)
     assert eval_report.check_summary(rebuilt) == rebuilt
     assert rebuilt["stage_versions"]["parser"] == manifest["stage_versions"]["parser"]
+
+
+# --- The reasoning stage (FR-06 - FR-08, FR-24; SC-06, SC-18.3, SC-22) ----------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def capr(syn, tmp_path_factory):
+    """FX-CAP B: FX-SUB captured once with the stub's default replies (every extraction ends `extract_failed`, deterministically: the same stub replies reach the same
+    request bodies when the extraction runs again from a saved reading)."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("capr") / "corpus")
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+        chat = [body for path, body in server["raw_requests"] if path.endswith("/chat/completions")]
+    return {"corpus": corpus, "folder": folder, "ids": fx.sub_ids(corpus), "requests": chat}
+
+
+NEGATED_RANKING = re.compile(r"no model is ranked|never ranked|does not rank them", re.IGNORECASE)  # the sentences that say nothing is ranked
+
+
+def candidates_of(server, models=(("r-one", "synthetic-reasoning"), ("r-two", "test-reasoning"))):
+    """A replay config naming reasoning candidates and no vision model at all."""
+    config = fx.config_for(server)
+    config["candidates"] = [{"name": name, "vision": "", "reasoning": model} for name, model in models]
+    return config
+
+
+def reasoning_replay(corpus, baseline, models=(("r-one", "synthetic-reasoning"), ("r-two", "test-reasoning")), **options):
+    """A reasoning replay against a fresh stub: (the replay folder, the stub's state with its recorded chat bodies)."""
+    with fx.recording_model() as server:
+        folder = run_replay(corpus, baseline, "reasoning", config=candidates_of(server, models), **options)
+        return folder, {"requests": list(server["requests"]), "raw": [body for path, body in server["raw_requests"] if path.endswith("/chat/completions")]}
+
+
+def stored(folder, variant, case_id, prefix, run_index=0):
+    """{relative file name: bytes} of one stage's files of a variant x case x repeat."""
+    from evals.stages.paths import enc
+    root = folder / "stages" / enc(variant) / case_id / str(run_index)
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.glob(prefix + "/**/*")) if path.is_file()}
+
+
+def test_reasoning_r1_a_seeded_extraction_gives_the_captures_final_and_request_bodies(capr, tmp_path):
+    """R-1, the first checkpoint of the reasoning slice (plan P9.4): the app's own extraction run on the saved reading of each FX-SUB case, with the same stub replies,
+    gives the capture's `final` and, byte for byte, the capture's request bodies and replies. If this fails the seeding is wrong: stop."""
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(baseline)
+    folder, heard = reasoning_replay(corpus, baseline, (("r-one", "synthetic-reasoning"),))
+    assert fx.tree_of(baseline) == before
+    assert len(capr["ids"]) == 5 and {line["case_id"] for line in results_of(folder)} == set(capr["ids"])
+    for case_id in capr["ids"]:
+        captured, replayed = stored(baseline, "synthetic", case_id, "reasoning"), stored(folder, "synthetic+r-one", case_id, "reasoning")
+        assert captured and replayed == captured, case_id  # every attempt's request body and reply text, byte for byte
+        assert stored(folder, "synthetic+r-one", case_id, "final") == stored(baseline, "synthetic", case_id, "final"), case_id
+    assert heard["raw"] == [body for body in capr["requests"] if b"image_url" not in body]  # the same chat requests the capture sent, in the same order
+    assert len(heard["raw"]) == sum(len(stored(baseline, "synthetic", case_id, "reasoning")) // 2 for case_id in capr["ids"])
+
+
+def test_sc06_1_to_5_two_reasoning_candidates_are_scored_on_the_same_handoffs_and_no_model_is_ranked(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(baseline)
+    folder, heard = reasoning_replay(corpus, baseline)
+    bodies = [json.loads(body) for body in heard["raw"]]
+    assert heard["requests"] and len(heard["requests"]) == len(bodies)  # every request was a chat request
+    assert {body["model"] for body in bodies} == {"synthetic-reasoning", "test-reasoning"} and "synthetic-vision" not in json.dumps(bodies)  # 1: only the named reasoning models
+    assert not any("image_url" in json.dumps(body) for body in bodies)  # no image reached a model
+    names = ["synthetic+r-one", "synthetic+r-two"]
+    for case_id in capr["ids"]:  # 2: the same handoff in both candidates' requests, and the one the baseline saved
+        handoff = json.loads(stored(baseline, "synthetic", case_id, "handoff")["handoff/handoff.json"])
+        sent = [[json.loads(data)["messages"] for name, data in stored(folder, name, case_id, "reasoning").items() if name.endswith("attempt-1.request.json")][0] for name in names]
+        assert sent[0] == sent[1]
+        text = json.dumps(sent[0], ensure_ascii=False)
+        assert all(line["text"].replace('"', "'") in text.replace('\\"', "'") or line["text"] in text for line in handoff["lines"][:3])
+    lines = results_of(folder)  # 3: both candidates scored per case and repeat, named in every line
+    assert sorted(Counter(line["candidate"] for line in lines).items()) == [(name, 5) for name in names] and {line["status"] for line in lines} <= {"extract_failed", "ok", "split"}
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "Reasoning replay: no model is ranked." in report and "| synthetic+r-one |" in report and "| synthetic+r-two |" in report and "5 of 5" in report
+    assert not re.search(r"winner|\bbest\b|\brank\b|\branks\b|\bleader|top-ranked|better than", NEGATED_RANKING.sub("", report), re.IGNORECASE)
+    for name in names:  # 4: the stored request bodies are the ones the stub received
+        for case_id in capr["ids"]:
+            held = stored(folder, name, case_id, "reasoning")
+            assert all(data in heard["raw"] for key, data in held.items() if key.endswith(".request.json"))
+    assert sorted(data for name in names for case_id in capr["ids"] for key, data in stored(folder, name, case_id, "reasoning").items() if key.endswith(".request.json")) \
+        == sorted(heard["raw"])
+    assert fx.tree_of(baseline) == before  # 5: C-BASE
+    manifest = manifest_of(folder)
+    assert manifest["replay_of"] == baseline.name and manifest["stage"] == "reasoning" and [entry["baseline_variant"] for entry in manifest["candidates"]] == ["synthetic"] * 2
+    assert {entry["reasoning"] for entry in manifest["candidates"]} == {"synthetic-reasoning", "test-reasoning"}
+    found = stage_index.load(folder / "stages" / "v-synthetic%2Br-two" / capr["ids"][0] / "0" / "stages.json")
+    assert found.mode == "replay" and found.identity.reasoning["model"] == "test-reasoning" and found.stages["reasoning"].status == "ran"
+    assert {(unit.status, found.stages[stage].reason) for stage in ("reader", "parser", "handoff") for unit in found.stages[stage].units} <= {("ran", None)}
+    summary = summary_of(folder)
+    assert eval_report.check_summary(summary) == summary and summary["replay_stage"] == "reasoning"
+    assert set(summary["candidates"]) == set(names) and baseline.name in json.dumps(summary)
+    assert not any(case_id in json.dumps(summary) for case_id in capr["ids"])
+
+
+def named_handoff_lines(baseline, case_ids):
+    """One handoff line of each named case that no other FX-SUB case's handoff holds (the line a planted handoff change drops)."""
+    held = {case_id: [line["text"] for line in json.loads(stored(baseline, "synthetic", case_id, "handoff")["handoff/handoff.json"])["lines"]] for case_id in capr_ids(baseline)}
+    return {case_id: next(text for text in held[case_id] if text.strip() and not any(text in lines for other, lines in held.items() if other != case_id)) for case_id in case_ids}
+
+
+def capr_ids(baseline):
+    return sorted(path.name for path in (baseline / "stages" / "v-synthetic").iterdir())
+
+
+def test_sc06_v1_reasoning_a_handoff_that_differs_for_two_cases_leaves_them_incompatible_unsent_and_unscored(capr, tmp_path, monkeypatch):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    named = capr["ids"][2:4]
+    drop = set(named_handoff_lines(baseline, named).values())
+    real = layout_context.project_page
+
+    def project(page):  # the handoff of two named cases omits a line
+        lines, tables = real(page)
+        return [line for line in lines if line.text not in drop], tables
+    monkeypatch.setattr(layout_context, "project_page", project)
+    folder, heard = reasoning_replay(corpus, baseline)
+    monkeypatch.undo()
+    status = {(line["candidate"], line["case_id"]): line["status"] for line in results_of(folder)}
+    for name in ("synthetic+r-one", "synthetic+r-two"):
+        assert {case_id: status[(name, case_id)] for case_id in named} == {case_id: "not_scored" for case_id in named}
+        assert all(status[(name, case_id)] != "not_scored" for case_id in capr["ids"] if case_id not in named)  # the rest are scored
+        for case_id in named:
+            assert not (folder / "stages" / f"v-synthetic%2B{name.split('+')[1]}" / case_id / "0" / "reasoning").exists()  # nothing sent, nothing written for it
+            found = stage_index.load(folder / "stages" / f"v-synthetic%2B{name.split('+')[1]}" / case_id / "0" / "stages.json")
+            assert {(unit.status, unit.reason) for unit in found.stages["reasoning"].units} == {("missing", "incompatible")}
+    sent = [json.loads(body) for body in heard["raw"]]
+    assert sent  # requests exist only for the three cases that were sent
+    for body in sent:
+        assert not any(text in json.dumps(body, ensure_ascii=False) for text in drop)  # a case with a changed handoff was never sent
+    assert "| synthetic+r-one | `synthetic-reasoning` | 5 (3 extract_failed, 2 not_scored) | 3 of 5 | 2 of 5 (incompatible 2 (handoff 2)) |" in (folder / "report.md").read_text(encoding="utf-8")
+    assert summary_of(folder)["candidates"]["synthetic+r-one"]["replay"] == {"incompatible": {"handoff": {"suppressed": True}}}  # two each: below MIN_CELL
+
+
+def test_sc06_v2_reasoning_a_new_handoff_version_leaves_every_case_incompatible_and_sends_nothing(capr, tmp_path, monkeypatch):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    monkeypatch.setattr(layout_context, "HANDOFF_VERSION", "handoff-99")
+    folder, heard = reasoning_replay(corpus, baseline)
+    monkeypatch.undo()
+    assert heard["requests"] == [] and heard["raw"] == []
+    lines = results_of(folder)
+    assert len(lines) == 10 and {line["status"] for line in lines} == {"not_scored"}
+    assert "| 0 of 5 | 5 of 5 (incompatible 5 (handoff 5)) |" in (folder / "report.md").read_text(encoding="utf-8")
+    assert summary_of(folder)["candidates"]["synthetic+r-one"]["replay"] == {"incompatible": {"handoff": 5}}
+
+
+def test_reasoning_a_missing_reading_is_not_in_the_chain_and_a_reading_that_is_not_one_is_incompatible(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    gone, odd = capr["ids"][0], capr["ids"][1]
+    (baseline / "stages" / "v-synthetic" / gone / "0" / "parser" / "reading.json").unlink()
+    (baseline / "stages" / "v-synthetic" / odd / "0" / "parser" / "reading.json").write_text('{"transcription_method": "unknown"}')
+    folder, heard = reasoning_replay(corpus, baseline, (("r-one", "synthetic-reasoning"),))
+    status = {line["case_id"]: line["status"] for line in results_of(folder)}
+    assert status[gone] == status[odd] == "not_scored" and sum(value != "not_scored" for value in status.values()) == 3
+    found = stage_index.load(folder / "stages" / "v-synthetic%2Br-one" / gone / "0" / "stages.json")
+    assert {(unit.status, unit.reason) for unit in found.stages["final"].units} == {("missing", "not_in_chain")}
+    found = stage_index.load(folder / "stages" / "v-synthetic%2Br-one" / odd / "0" / "stages.json")
+    assert {(unit.status, unit.reason) for unit in found.stages["reasoning"].units} == {("missing", "incompatible")}
+    assert "| 3 of 5 | 2 of 5 (incompatible 1 (handoff 1), missing 1 (not in chain)) |" in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_reasoning_a_reasoning_replay_of_a_parser_replay_seeds_the_reading_the_parser_replay_rebuilt(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    parsed = run_replay(corpus, baseline, "parser")
+    folder, heard = reasoning_replay(corpus, parsed, (("r-one", "synthetic-reasoning"),))
+    photo = capr["ids"][1]  # the scan receipt: the parser replay rebuilt its reading; the PDFs' readings come from the capture further along the chain
+    assert manifest_of(folder)["replay_of"] == parsed.name and manifest_of(parsed)["replay_of"] == baseline.name
+    assert stored(folder, "synthetic+r-one", photo, "reasoning") == stored(baseline, "synthetic", photo, "reasoning")
+    assert {line["status"] for line in results_of(folder)} == {"extract_failed"} and len(heard["raw"]) == len(capr["requests"]) - 1
+
+
+def test_reasoning_a_replay_variant_name_that_is_not_a_plain_label_is_refused_before_anything_is_written(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(corpus)
+    with fx.recording_model() as server:
+        config = candidates_of(server, (("x" * 75, "synthetic-reasoning"),))
+        with pytest.raises(ValueError, match="plain label"):
+            run_replay(corpus, baseline, "reasoning", config=config)
+        assert server["requests"] == []
+    assert fx.tree_of(corpus) == before
+
+
+def test_reasoning_a_replay_needs_a_config_and_a_code_stage_takes_none(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="config"):
+        run_replay(corpus, baseline, "reasoning")
+    with fx.recording_model() as server:
+        with pytest.raises(ValueError, match="takes no config"):
+            run_replay(corpus, baseline, "handoff", config=candidates_of(server))
+    assert fx.tree_of(corpus) == before
+
+
+def test_reasoning_the_command_line_runs_a_config_of_reasoning_models_only(capr, tmp_path, monkeypatch, capsys):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    monkeypatch.setattr(eval_replay, "install_network_guard", lambda: None)
+    with fx.recording_model() as server:
+        config = tmp_path / "models.toml"
+        config.write_text(f'[server]\nbase_url = "{server["config"].base_url}"\n\n[[candidate]]\nname = "r-one"\nreasoning = "synthetic-reasoning"\n', encoding="utf-8")
+        arguments = ["--corpus", str(corpus.root), "--run", baseline.name, "--stage", "reasoning", "--config", str(config)]
+        assert eval_replay.main([*arguments, "--dry-run"]) == 0
+        assert "Dry run of a reasoning replay" in capsys.readouterr().out and server["requests"] == []
+        assert eval_replay.main(arguments) == 0
+        assert "Done. Report: " in capsys.readouterr().out and len(server["requests"]) > 0
+    assert eval_replay.main(["--corpus", str(corpus.root), "--run", baseline.name, "--stage", "reasoning"]) == 1
+    assert "config" in capsys.readouterr().err
+
+
+def damaged_reasoning(capr, root):
+    """A copy of the FX-SUB capture with one case whose saved reading is gone (missing) and one whose reading is not one (incompatible)."""
+    corpus = copy_of(capr["corpus"], root)
+    baseline = corpus.root / "results" / capr["folder"].name
+    (baseline / "stages" / "v-synthetic" / capr["ids"][0] / "0" / "parser" / "reading.json").unlink()
+    (baseline / "stages" / "v-synthetic" / capr["ids"][1] / "0" / "parser" / "reading.json").write_text('{"transcription_method": "unknown"}')
+    return corpus, baseline
+
+
+def test_sc18_3_a_reasoning_dry_run_counts_what_it_would_send_and_sends_nothing(capr, tmp_path):
+    corpus, baseline = damaged_reasoning(capr, tmp_path / "corpus")
+    before = fx.tree_of(corpus)
+    said = []
+    with fx.recording_model() as server:
+        assert run_replay(corpus, baseline, "reasoning", config=candidates_of(server), dry_run=True, echo=said.append) is None
+        assert server["requests"] == [] and server["raw_requests"] == []  # C-REQ: not one chat request
+    assert fx.tree_of(corpus) == before  # C-TREE
+    assert counts_line(said) == "  artifacts missing: 1, incompatible: 1, not applicable: 0"
+    assert "  stages to recompute: reasoning, final" in said and any("5 cases x 1 variants x 1 repeats x 2 candidates" in line for line in said)
+    assert any(line.startswith("  model calls: 0 vision calls, 6 reasoning calls") for line in said)  # (5 cases - 1 missing - 1 incompatible) x 1 repeat x 2 candidates
+    assert not any(line.startswith("[") for line in said)
+
+
+def test_sc18_3_reasoning_and_every_code_stage_has_a_dry_run_that_calls_no_vision_model(capr, tmp_path, monkeypatch):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(corpus)
+    said = []
+    with fx.recording_model() as server:
+        for stage in (*CODE_STAGES, "reasoning"):
+            run_replay(corpus, baseline, stage, config=candidates_of(server) if stage == "reasoning" else None, dry_run=True, echo=said.append)
+        assert server["requests"] == []
+    assert fx.tree_of(corpus) == before and sum("0 vision calls" in line for line in said) == 6
+
+
+# --- SC-22: the same guard as evals.run -----------------------------------------------------------------------------------------------------------------------
+
+def test_sc22_1_a_remote_server_the_relay_or_a_role_alias_is_refused_before_any_request_and_nothing_is_written(capr, tmp_path):
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    before = fx.tree_of(corpus)
+    with fx.recording_model() as server:
+        for url in ("http://192.168.1.5:1234/v1", "http://100.64.1.2:1234/v1", "https://127.0.0.1:1234/v1", "http://127.0.0.1:8766/v1"):
+            config = {**candidates_of(server), "base_url": url}
+            with pytest.raises(GuardError):
+                run_replay(corpus, baseline, "reasoning", config=config)
+            with pytest.raises(GuardError):
+                run_replay(corpus, baseline, "reasoning", config=config, dry_run=True)
+        with pytest.raises(GuardError, match="not a model ID"):
+            run_replay(corpus, baseline, "reasoning", config=candidates_of(server, (("alias", "home-manager/reasoning"),)))
+        assert server["requests"] == [] and server["raw_requests"] == []
+    assert fx.tree_of(corpus) == before
+
+
+def test_sc22_2_a_replay_installs_the_network_guard_and_the_guard_blocks_a_non_loopback_socket(capr, tmp_path, monkeypatch):
+    from evals import guard
+    corpus = copy_of(capr["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capr["folder"].name
+    installed = []
+    monkeypatch.setattr(eval_replay, "install_network_guard", lambda: installed.append(1))
+    with fx.recording_model() as server:
+        eval_replay.replay(corpus, baseline, "reasoning", candidates_of(server, (("r-one", "synthetic-reasoning"),)), network_guard=True, echo=silent, case_ids=capr["ids"][:1])
+        eval_replay.replay(corpus, baseline, "reasoning", candidates_of(server, (("r-one", "synthetic-reasoning"),)), network_guard=False, echo=silent, case_ids=capr["ids"][:1])
+    assert installed == [1]  # on for the first replay, not for the second
+    guard._hook("socket.connect", (None, ("127.0.0.1", 1234)))
+    with pytest.raises(GuardError):
+        guard._hook("socket.connect", (None, ("93.184.216.34", 443)))  # what the installed guard raises for a connection that leaves this computer

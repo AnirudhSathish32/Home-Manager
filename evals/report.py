@@ -31,6 +31,7 @@ from .stages import abtest
 from .stages import index as stage_index
 from .stages import report as stage_report
 from .stages.paths import enc
+from .stages.truth import KNOWN_GOOD_SUFFIX
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
@@ -229,6 +230,7 @@ def aggregate(lines):
     return out
 
 
+REASONING_STAGES = ("reasoning", "final")  # What a reasoning replay recomputes (evals/replay.py).
 NOT_COMPARED_MODES = ("vision_only", "known_good")  # A capture that stops after the handoff, or reads known-good input, is never diffed against a normal run.
 
 
@@ -478,7 +480,7 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
                                                                {"cases": stratum["cases"], "passed": stratum["passed"], "fields": ratio(stratum["wrong"], stratum["checked"])})
         identity = candidate.get("identity", {})
         candidates[name] = {
-            "vision": candidate["vision"], "reasoning": candidate["reasoning"] or None,  # None: a vision-only candidate names no reasoning model.
+            "vision": candidate["vision"] or None, "reasoning": candidate["reasoning"] or None,  # None: a vision-only candidate names no reasoning model; a known-good one no vision model.
             "quantization": {role: identity.get(role, {}).get("quantization", "unknown") for role in ("vision", "reasoning")},
             "runs": stats["runs"], "cases": stats["cases"],
             "status": {status: stats["status"][status] for status in STATUSES if stats["status"][status]},
@@ -629,12 +631,13 @@ def rebuild(corpus, folder):
     results = {candidate["name"]: aggregate([line for line in lines if line["candidate"] == candidate["name"]])
                for candidate in manifest["candidates"] if any(line["candidate"] == candidate["name"] for line in lines)}
     replayed = stage_run(manifest)
-    stages = stage_counts(folder, lines, only=abtest.RECOMPUTED[manifest["stage"]] if replayed else None) if (manifest.get("capture") or {}).get("stages") else None
+    recomputed = (REASONING_STAGES if manifest["stage"] == "reasoning" else abtest.RECOMPUTED[manifest["stage"]]) if replayed else None
+    stages = stage_counts(folder, lines, only=recomputed) if (manifest.get("capture") or {}).get("stages") else None
     measures = stage_report.read_measures(folder) if stages is not None else None
     ab = unscored = None
     if replayed:
-        try:
-            ab = abtest.compare(corpus, folder, manifest, lines)
+        try:  # A reasoning replay sets models side by side on one saved handoff, never one run's code against another's: it has no one-stage A/B.
+            ab = [] if manifest["stage"] == "reasoning" else abtest.compare(corpus, folder, manifest, lines)
         except (OSError, ValueError, KeyError):  # A baseline that is gone leaves nothing to compare with.
             ab = []
         unscored = abtest.unscored_counts(folder, lines)
@@ -667,13 +670,37 @@ def schema_pairs(manifest, summaries):
             if not name.endswith(NO_SCHEMA) and name + NO_SCHEMA in names]
 
 
+def known_good_name(name):
+    """A known-good variant (`<candidate>@known-good`, docs/evals.md "Stage capture and replay"): its reading is built from the truth, so it measures the stages after
+    the reader and is never ranked."""
+    return name.endswith(KNOWN_GOOD_SUFFIX)
+
+
+def known_good_run(manifest):
+    """True when every candidate of the run is a known-good variant: the run names no model winner."""
+    candidates = manifest["candidates"]
+    return bool(candidates) and all(known_good_name(candidate["name"]) for candidate in candidates)
+
+
+def known_good_decision(manifest):
+    found = manifest.get("known_good") or {}
+    out = ["## Decision", "", "**Known-good input (not ranked): no model is ranked.**", "",
+           "Each document was read from its truth file instead of by a vision model (no vision model was called), and every later stage ran on that reading with the "
+           "candidate's reasoning model. The variants measure the stages after the reader, are shown apart, and never enter the decision rule.", ""]
+    if "text_pages" in found:
+        out += [f"Text-PDF pages read from truth: {found['from_truth']} of {found['text_pages']}. The other text-PDF pages were read from the PDF's own text layer, which "
+                "already equals the printed lines.", ""]
+    return out
+
+
 def decision_rows(manifest, results):
     """One decision row per candidate for evals.decision: the documents suite counts as a single task. Schema variants
-    (A15) and reading-format variants are measurements only: the app always enforces the schema and reads with one format, so they are never ranked."""
+    (A15), reading-format variants and known-good variants are measurements only: the app always enforces the schema and reads with one format, and a known-good
+    reading is not one a model made, so they are never ranked."""
     rows = []
     for candidate in manifest["candidates"]:
         stats = results.get(candidate["name"])
-        if stats is None or candidate.get("schema_enforced") is False or candidate.get("reading_format"):
+        if stats is None or candidate.get("schema_enforced") is False or candidate.get("reading_format") or known_good_name(candidate["name"]):
             continue
         consistency = stats["consistency"]
         share = (consistency["pass_all"] if consistency["repeats"] > 1 else len(stats["passed_cases"])) / consistency["cases"] if consistency["cases"] else 0.0
@@ -856,13 +883,40 @@ def receipt_rows(stats):
             + (f"; {counts['failed']} could not be counted." if counts["failed"] else ".")]
 
 
+def reasoning_markdown(manifest, results, unscored):
+    """A reasoning replay's own sections (FR-06 - FR-08, FR-24): the same saved handoffs went to each reasoning candidate; the cases each one was scored on, and the
+    cases that were not sent (incompatible handoff, missing artifact) with their reasons. No model is ranked, and no count says why a candidate did better or worse."""
+    out = ["## Decision", "", "**Reasoning replay: no model is ranked.**", "",
+           f"Each captured variant of run {manifest['replay_of']} was replayed apart: its saved reading went through the app's own extraction with each reasoning candidate "
+           "below, after the handoff recomputed from it was checked to equal the handoff in use. No vision model was configured or called. The candidates are measured on "
+           "the same handoffs and compared by the counts below, never ranked.", ""]
+    if manifest.get("test_cases"):
+        out += [stage_report.SENTENCE, ""]
+    out += ["## Reasoning candidates on the saved readings", "", "| Candidate | Reasoning model | Cases run | Scored | Not scored |", "|---|---|---|---|---|"]
+    for candidate in manifest["candidates"]:
+        stats = results.get(candidate["name"])
+        if stats is None:
+            continue
+        counts = unscored.get(candidate["name"])
+        statuses = ", ".join(f"{count} {status}" for status, count in stats["status"].most_common())
+        sent = sum(count for status, count in stats["status"].items() if status != "not_scored")
+        left = stats["runs"] - sent
+        out.append(f"| {candidate['name']} | `{candidate['reasoning']}` | {stats['runs']} ({statuses}) | {sent} of {stats['runs']} | {left} of {stats['runs']}"
+                   + (f" ({stage_report.replay_text(counts)})" if counts and left else "") + " |")
+    out.append("")
+    return out
+
+
 def replay_markdown(manifest, results, stages, measures, ab, unscored):
     """A replay's report: what was replayed, the one-stage A/B (never a ranking), what was not scored, the scorecard of the stages it recomputed."""
     out = [f"# Eval run {manifest['run_id']}", "",
            f"Replay of run {manifest['replay_of']}, stage **{manifest['stage']}**, {manifest['cases']} cases, repeated {manifest['repeat']}×. Code {manifest['git']}. "
            "Private: this report lists case IDs and error kinds; share summary.json instead.", ""]
-    out += stage_report.stage_decision(manifest)
-    out += stage_report.ab_markdown(manifest, ab or [], unscored or {}, results)
+    if manifest["stage"] == "reasoning":
+        out += reasoning_markdown(manifest, results, unscored or {})
+    else:
+        out += stage_report.stage_decision(manifest)
+        out += stage_report.ab_markdown(manifest, ab or [], unscored or {}, results)
     if measures:
         out += stage_report.scorecard_markdown(manifest, measures, stages)
     for candidate in manifest["candidates"]:
@@ -887,11 +941,14 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
         sampling = manifest["sampling"]
         out += [f"Sampling: temperature {sampling['temperature']}, seed {sampling['seed'] if sampling['seed'] is not None else 'none'}, "
                 f"schema {'enforced' if sampling['schema_enforced'] else 'in the prompt only'}.", ""]
-    out += leaderboard(manifest, results)
+    table = leaderboard(manifest, results)
+    out += ["## Results", *table[1:]] if known_good_run(manifest) else table  # A known-good run ranks nothing: its table is not a leaderboard.
     settings = decision_rules(manifest.get("decision"))  # Runs from before the decision rule used its defaults.
     if vision_only_run(manifest):  # Every document stops after the handoff, so there is no extraction to rank.
         out += ["## Decision", "", "**Vision-only capture: no model is ranked.**", "",
                 "Each document was read and stopped after the handoff; no reasoning model was used, so nothing was extracted or graded.", ""]
+    elif known_good_run(manifest):
+        out += known_good_decision(manifest)
     else:
         out += format_decision() if format_run(manifest) else decision_markdown(decide(decision_rows(manifest, results), settings), settings)
     summaries = {name: {"runs": stats["runs"], "valid": stats["status"]["ok"] + stats["status"]["split"], "failures": stats["failures"],
@@ -907,7 +964,8 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
             continue
         identity = candidate.get("identity", {})
         out += [f"## {candidate['name']}", "",
-                f"Vision `{candidate['vision']}` ({identity.get('vision', {}).get('quantization', 'unknown')}), "
+                ("Known-good input (not ranked): no vision model, " if known_good_name(candidate["name"]) else
+                 f"Vision `{candidate['vision']}` ({identity.get('vision', {}).get('quantization', 'unknown')}), ")
                 + (f"reasoning `{candidate['reasoning']}` ({identity.get('reasoning', {}).get('quantization', 'unknown')})." if candidate["reasoning"]
                    else "no reasoning model (vision only)."), ""]
         if candidate.get("reading_format"):

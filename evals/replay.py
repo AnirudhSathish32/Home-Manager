@@ -1,8 +1,8 @@
 """Replay one stage of a captured run with the code as it is now, and compare it with the capture (specs/stage-replay-evals FR-06 – FR-11, FR-21, FR-27, FR-28,
 FR-31, FR-33, FR-34, FR-36; docs/evals.md "Stage capture and replay").
 
-  python -m evals.replay --corpus C --run <run folder or run id> --stage {parser,pdf,shared_page,engine,handoff}
-                         [--split test|dev|all] [--case ID ...] [--private] [--dry-run]
+  python -m evals.replay --corpus C --run <run folder or run id> --stage {parser,pdf,shared_page,engine,handoff,reasoning}
+                         [--config models.toml] [--split test|dev|all] [--case ID ...] [--private] [--dry-run]
 
 A replay reads the artifacts a capture run saved under `<corpus>/results/<run_id>/stages/` and recomputes the named stage and every later code stage from them: no
 model is called and the capture's run folder is never changed. `parser` parses the saved raw replies again; `pdf` reads the case's original text PDF again; `shared_page`,
@@ -10,7 +10,11 @@ model is called and the capture's run folder is never changed. `parser` parses t
 and a report that sets each measure of the replayed stage and the later stages against the baseline's: better, worse, the same, or not comparable.
 
 A replay of a replay looks each artifact up in its baseline first and then along `replay_of` back to the original capture. A corpus that is not the synthetic one needs
-`--private`, and then prints counts, stage names, reasons and run ids only. The reasoning stage is built on the same module (docs/open-work.md).
+`--private`, and then prints counts, stage names, reasons and run ids only.
+
+`reasoning` seeds a throwaway library with each saved reading and runs the app's own extraction on it with each reasoning candidate of `--config` (a vision model is never
+configured or called): only after the handoff recomputed from the reading equals the handoff in use (FR-08). Each baseline variant is replayed apart, as
+`<baseline variant>+<candidate>`; no model is ranked.
 """
 
 import argparse
@@ -23,17 +27,34 @@ import sys
 import tempfile
 
 from home_manager.documents.extraction import EXTRACTION_VERSION
-from home_manager.models.vision import VISION_VERSION
+from home_manager.models.model_client import check_connection
+from home_manager.models.vision import VISION_VERSION, VisionConfig
 
 from .corpus import CASE_ID, Corpus, write_json
-from .guard import GuardError, install_network_guard
-from .run import RUN_FORMAT, candidate_format, effective_sampling, git_revision, utc
+from .guard import GuardError, check_server, install_network_guard
+from .run import (
+    CASE_TIMEOUT,
+    LABEL,
+    RUN_FORMAT,
+    candidate_format,
+    candidate_sampling,
+    effective_sampling,
+    git_revision,
+    grade_case,
+    identity,
+    load_config,
+    run_case,
+    utc,
+)
 from .stages import index as stage_index
+from .stages import seed as stage_seed
 from .stages.chain import Chain
 from .stages.estimate import capture_counts, estimate
 from .stages.measures import case_measures
-from .stages.paths import check_placement, dec
+from .stages.paths import check_placement, check_variants, dec
 from .stages.recompute import RECOMPUTED, Replayed
+
+REASONING_STAGES = ("reasoning", "final")  # What a reasoning replay recomputes: the stages before them are the baseline's.
 
 STAGES = ("parser", "pdf", "shared_page", "engine", "handoff", "reasoning")
 CODE_STAGES = tuple(RECOMPUTED)
@@ -157,8 +178,11 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
     if stage not in STAGES:
         raise ValueError(f"Replay one of these stages: {', '.join(STAGES)}.")
     if stage == "reasoning":
-        raise ValueError("The reasoning stage is not built yet: replay one of the code stages.")
-    if config is not None:
+        if config is None or not config.get("candidates"):
+            raise ValueError("A reasoning replay needs a config naming the reasoning candidates to run (--config).")
+        if any(not candidate.get("reasoning") for candidate in config["candidates"]):
+            raise ValueError("Every candidate of a reasoning replay names a reasoning model.")
+    elif config is not None:
         raise ValueError("A code-stage replay takes no config: it calls no model.")
     if split not in ("test", "dev", "all"):
         raise ValueError("Replay the test split, the dev split or all.")
@@ -177,12 +201,23 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
     if not cases:
         raise ValueError(f"No admitted {split} cases to replay.")
     refuse_tuned(corpus, cases, chain, donated)
+    base_url = None
+    if stage == "reasoning":  # The same guard as `evals.run` (FR-07): a remote server, the relay or a role alias is refused before any request.
+        models = [candidate["reasoning"] for candidate in config["candidates"]]
+        base_url = check_server(config["base_url"], models, probe=probe)
+        for model in dict.fromkeys(models):
+            state = check_connection(VisionConfig(base_url=base_url, model=model))
+            if not state["model_listed"]:
+                raise ValueError(f"{model}: {state['problem']}")
     if network_guard:
         install_network_guard()
     entries = {entry["name"]: entry for entry in base_manifest.get("candidates", []) if entry.get("name")}
     variants = [name for name in entries if any(variant == name for variant, _, _ in found)]
     repeat = base_manifest.get("repeat") or 1
     tests = sum(case.info.split == "test" for case in cases)
+    if stage == "reasoning":
+        return reasoning_replay(corpus, baseline, base_manifest, chain, found, cases, variants, entries, repeat, tests, config, base_url, dry_run=dry_run, echo=echo,
+                                private=donated, repo_root=repo_root)
     recomputed = RECOMPUTED[stage]
     if dry_run:
         return dry(corpus, baseline, stage, cases, variants, entries, found, chain, repeat, recomputed, tests, echo)
@@ -291,11 +326,170 @@ def dry(corpus, baseline, stage, cases, variants, entries, found, chain, repeat,
     return None
 
 
+# --- The reasoning stage (plan P9.4) --------------------------------------------------------------------------------------------------------------------------
+
+def pair_name(variant, candidate):
+    return f"{variant}+{candidate['name']}"
+
+
+def reasoning_pairs(variants, config):
+    """[(baseline variant, reasoning candidate, pair name)]: each captured variant replayed apart with each candidate. A pair name that is not a plain label is refused
+    (before anything is written)."""
+    pairs = [(variant, candidate, pair_name(variant, candidate)) for variant in variants for candidate in config["candidates"]]
+    for _, _, name in pairs:
+        if not LABEL.fullmatch(name):
+            raise ValueError("A replay variant name (the captured variant, a +, and the candidate's name) must be a plain label of at most 80 characters.")
+    check_variants([name for _, _, name in pairs])
+    return pairs
+
+
+def reasoning_check(chain, variant, case, run_index, entry):
+    """The seed of one baseline variant x case x repeat, or the `Unscored` that says why it cannot be sent (FR-08, FR-10)."""
+    label = ((entry.get("identity") or {}).get("vision") or {}).get("model") or entry.get("vision") or "saved-reading"
+    return stage_seed.seed_of(chain, variant, case, run_index, label)
+
+
+def reasoning_replay(corpus, baseline, base_manifest, chain, found, cases, variants, entries, repeat, tests, config, base_url, *, dry_run, echo, private, repo_root):
+    """The reasoning stage of a replay (FR-06 - FR-08, FR-24): per baseline variant x case x repeat x reasoning candidate, the saved reading seeds the app's own
+    extraction with that candidate's model, once the recomputed handoff equals the handoff in use; otherwise the case is `incompatible` (or `missing`) and nothing is sent."""
+    pairs = reasoning_pairs(variants, config)
+    sampling = candidate_sampling({}, config.get("sampling"))
+    timeout = config.get("timeout_seconds", CASE_TIMEOUT)
+    if dry_run:
+        return reasoning_dry(corpus, baseline, chain, found, cases, entries, repeat, tests, pairs, config, echo)
+    run_id = new_run_id()
+    folder = corpus.root / "results" / run_id
+    check_placement(corpus, folder, repo_root)
+    described = []
+    for variant, candidate, name in pairs:
+        entry = entries[variant]
+        described.append({**{key: value for key, value in entry.items() if key not in ("identity", "name", "reasoning", "baseline_variant")}, "name": name,
+                          "reasoning": candidate["reasoning"], "baseline_variant": variant,
+                          "identity": {"vision": (entry.get("identity") or {}).get("vision") or {}, "reasoning": identity(base_url, candidate["reasoning"])}})
+    folder.mkdir(parents=True)
+    manifest = {"format": RUN_FORMAT, "run_id": run_id, "started_at": utc(), "finished_at": None, "split": base_manifest.get("split", "all"), "repeat": repeat,
+                "cases": len(cases), "git": git_revision(), "extraction_version": EXTRACTION_VERSION, "vision_version": base_manifest.get("vision_version", VISION_VERSION),
+                "base_url": base_url, "sampling": effective_sampling(config.get("sampling", {})), "formats": base_manifest.get("formats", []),
+                "decision": base_manifest.get("decision"), "capture": {"stages": True, "mode": "replay"}, "replay_of": baseline.name, "stage": "reasoning",
+                "stage_versions": {}, "baseline_stage_versions": {}, "test_cases": tests, "candidates": described}
+    write_json(folder / "run.json", manifest)
+    if tests:
+        echo(f"{tests} test cases included.")
+    total = len(cases) * len(pairs) * repeat
+    done = 0
+    baseline_versions = {}
+    with open(folder / "results.jsonl", "a", encoding="utf-8") as results, open(folder / "stage-measures.jsonl", "a", encoding="utf-8") as measures_file:
+        for (variant, candidate, name), entry in zip(pairs, described):
+            fmt = candidate_format(entries[variant])
+            for run_index in range(repeat):
+                for case in cases:
+                    done += 1
+                    if (variant, case.id, run_index) not in found:
+                        continue
+                    line, measures, version = reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url, sampling, timeout)
+                    if version:
+                        baseline_versions.setdefault("reasoning", version)
+                        baseline_versions.setdefault("final", version)
+                    results.write(json.dumps(line) + "\n")
+                    results.flush()
+                    measures_file.write(json.dumps({"run_id": run_id, "candidate": name, "run_index": run_index, "case_id": case.id, "measures": measures}) + "\n")
+                    measures_file.flush()
+                    echo(f"[{done}/{total}] {line['status']}" if private else f"[{done}/{total}] {name} {case.id} {line['status']}")
+    manifest["stage_versions"] = {stage: EXTRACTION_VERSION for stage in REASONING_STAGES}
+    manifest["baseline_stage_versions"] = baseline_versions
+    manifest["finished_at"] = utc()
+    write_json(folder / "run.json", manifest)
+    from .report import rebuild
+    rebuild(corpus, folder)
+    echo(f"Replay run {run_id} of run {baseline.name} (stage reasoning) finished.")
+    return folder
+
+
+def reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url, sampling, timeout):
+    """One pair x case x repeat: (result line, measures, the baseline's extraction version). A case that cannot be sent is `not_scored` with the reason (a stage that
+    could not be made, never a guess); an exception is one `error` line with the class name only."""
+    found = chain.first_index(variant, case.id, run_index)
+    base = found[1] if found else None
+    held = {"vision": (base.identity.model_dump(mode="json")["vision"] if base else None) or (entry["identity"] or {}).get("vision") or {}, "reasoning": entry["identity"]["reasoning"]}
+    sampled = {"temperature": effective_sampling(sampling)["temperature"], "seed": effective_sampling(sampling)["seed"], "schema_enforced": effective_sampling(sampling)["schema_enforced"]}
+    one = stage_seed.ReasonedCase(folder, name, variant, case, run_index, chain=chain, base=base, identity=held, sampling=sampled, fmt=fmt)
+    status, record, details, unscored = "not_scored", None, {}, None
+    try:
+        seed = reasoning_check(chain, variant, case, run_index, entry)
+        status, record, details, _ = run_case(case, {"name": name, "vision": "", "reasoning": candidate["reasoning"]}, base_url, timeout, sampling, one, False, seed)
+    except stage_seed.Unscored as exc:
+        unscored = exc
+    except stage_seed.SeedRefused:  # The app no longer accepts the saved reading.
+        unscored = stage_seed.Incompatible()
+    except GuardError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one broken case never stops a replay; the class alone is reported
+        status, record, details = "error", None, {"error": type(exc).__name__}
+    if unscored is not None:
+        one.not_made(unscored.reason)
+    elif status == "error":
+        one.not_made("not_produced")
+    one.finish("not_scored" if unscored is not None else status, record)
+    grades = grade_case(case, case.answers(), record, details) if unscored is None and status in ("ok", "split") else None
+    line = {"run_id": run_id, "candidate": name, "reading_format": fmt, "prompt_version": entry.get("prompt_version"), "run_index": run_index, "case_id": case.id,
+            "donor": case.info.donor, "split": case.info.split, "document_type": case.info.document_type, "source_kind": case.info.source_kind, "pages": case.info.pages,
+            "tags": list(case.info.tags), "status": "not_scored" if unscored is not None else status,
+            "type_correct": details.get("predicted_type") == case.info.document_type if "predicted_type" in details else None, "grades": grades, "details": details}
+    if unscored is not None:
+        measures = {"not_comparable": unscored.reason, "at": unscored.at}
+    elif status == "error":
+        measures = {"not_comparable": "error", "at": "reasoning"}
+    else:
+        measures = reasoning_measures(case, folder, name, run_index, line)
+    return line, measures, (base.versions.extraction if base else None)
+
+
+def reasoning_measures(case, folder, name, run_index, line):
+    """The measure groups of the stages this replay recomputed: the final result's and the outcome's, over the case's own artifacts. Nothing is a guess."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="hm-replay-view-") as temporary:
+            view = Chain(folder).resolve(name, case.id, run_index, Path(temporary) / "case")
+            raw = case_measures(case, view, line) if view else {}
+    except Exception:  # noqa: BLE001 - measuring never changes a result
+        raw = {}
+    return {key: raw[key] for key in ("final", "outcome") if key in raw}
+
+
+def reasoning_dry(corpus, baseline, chain, found, cases, entries, repeat, tests, pairs, config, echo):
+    """The reasoning dry run (FR-28, FR-33): the handoff of every case is recomputed in memory (nothing is written, nothing is sent) to count what is missing and
+    incompatible; the calls it would make are one reasoning call for each case that would be sent (a correction turn or a rescue is not predicted)."""
+    counts = {"missing": 0, "incompatible": 0, "sent": 0}
+    variants = list(dict.fromkeys(variant for variant, _, _ in pairs))
+    for variant in variants:  # The handoff is the case's, not the candidate's: each variant x case x repeat is checked once.
+        for run_index in range(repeat):
+            for case in cases:
+                if (variant, case.id, run_index) not in found:
+                    continue
+                try:
+                    reasoning_check(chain, variant, case, run_index, entries[variant])
+                    counts["sent"] += len(config["candidates"])
+                except stage_seed.Incompatible:
+                    counts["incompatible"] += 1
+                except stage_seed.Unscored:
+                    counts["missing"] += 1
+    units, size = estimate(corpus, capture_counts(REASONING_STAGES, len(pairs), cases, repeat))
+    echo(f"Dry run of a reasoning replay of run {baseline.name}: {len(cases)} cases x {len(variants)} variants x {repeat} repeats x {len(config['candidates'])} candidates.")
+    if tests:
+        echo(f"{tests} test cases included.")
+    echo(f"  stages to recompute: {', '.join(REASONING_STAGES)}")
+    echo(f"  artifacts missing: {counts['missing']}, incompatible: {counts['incompatible']}, not applicable: 0")
+    echo(f"  artifact units: {units} (variants x cases x repeats x pages x {len(REASONING_STAGES)} stages), estimated size "
+         + ("unknown (no earlier run to measure)" if size is None else f"{size} bytes"))
+    echo(f"  model calls: 0 vision calls, {counts['sent']} reasoning calls (cases sent x repeats x candidates x variants; one attempt each, a correction turn or a rescue is not predicted)")
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m evals.replay", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--corpus", required=True)
     parser.add_argument("--run", required=True, help="The baseline run: its folder under <corpus>/results, or its run id.")
     parser.add_argument("--stage", required=True, choices=STAGES)
+    parser.add_argument("--config", help="A reasoning replay's models.toml: its candidates name the reasoning models to run (a vision model is never called).")
     parser.add_argument("--split", choices=("test", "dev", "all"), default="all")
     parser.add_argument("--case", action="append", dest="cases")
     parser.add_argument("--private", action="store_true", help="Acknowledge that this corpus holds donated documents and that the replay writes their contents under results/.")
@@ -303,7 +497,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         corpus = Corpus(args.corpus)
-        folder = replay(corpus, args.run, args.stage, split=args.split, case_ids=args.cases, private=args.private, dry_run=args.dry_run)
+        config = load_config(args.config, reasoning_only=True) if args.config else None
+        folder = replay(corpus, args.run, args.stage, config, split=args.split, case_ids=args.cases, private=args.private, dry_run=args.dry_run)
     except (ValueError, OSError, GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

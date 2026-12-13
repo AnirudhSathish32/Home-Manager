@@ -1,5 +1,6 @@
 """specs/stage-replay-evals measures against truth, on synthetic data only (test-contract.md SC-09, SC-10, CK-TRUTH). Tests: `truth`, `sc09` (parser fidelity on committed
-fixtures), `sc10` (the per-stage scorecard of a capture run), `vision_candidates` (SC-06-V3)."""
+fixtures), `sc10` (the per-stage scorecard of a capture run), `vision_candidates` (SC-06-V3), `sc11_capture` .. `sc14`, `sc11_replay` and `sc13` (known-good
+inputs, FR-20)."""
 
 import copy
 import hashlib
@@ -21,6 +22,7 @@ from evals.layout_grading import grade_reading
 from evals.stages import capture as capture_module
 from evals.stages import measures as measures_module
 from evals.stages import report as stage_report
+from evals.stages import seed as seed_module
 from evals.stages import truth as truth_module
 from evals.stages.measures import Artifacts, case_measures, norm
 from evals.stages.paths import enc
@@ -1084,3 +1086,158 @@ def test_sc11_replay_8_the_photo_pages_of_a_pdf_replay_are_not_applicable(syn, t
     assert {(unit.status, unit.reason) for stage in ("reader", "parser", "shared_page", "engine", "handoff") for unit in index.stages[stage].units} == {("not_run", "not_applicable")}
     assert {line["case_id"]: line["status"] for line in results_of(folder)}[photo] == "not_scored"
     assert measures_by_case(folder)[photo] == {"not_comparable": "not_applicable"}  # not scored: a word, no count of any kind
+
+
+# --- SC-13: known-good inputs (FR-20; plan P9a) -----------------------------------------------------------------------------------------------------------------------
+
+def pinned_mismatches():
+    """The pinned text-PDF mismatch set (plan P6): {case id: {page: counts}}. The ids are read from the pin, never written here."""
+    return json.loads(PIN.read_text(encoding="utf-8"))
+
+
+def error_counts(group):
+    """The error counts of a measure group: its count-valued measures other than sizes and box overlap."""
+    return {name: value["n"] for name, value in group.items() if isinstance(value, dict) and "n" in value and name not in measures_module.SIZE_MEASURES and name != "box_overlap"}
+
+
+@pytest.fixture(scope="module")
+def known(syn, tmp_path_factory):
+    """A known-good run (stub reasoning only) over FX-SUB, every case of the pinned mismatch set (today `f2ecd79187d36774`, which FX-SUB does not hold) and the first
+    picture whose boxes the generator knows (a `spans` reading)."""
+    boxed = next(case.id for case in fx.photo_cases(syn) if truth_module.read_truth(case)["boxes"] == "known")
+    ids = list(dict.fromkeys([*fx.sub_ids(syn), *pinned_mismatches(), boxed]))
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("known") / "corpus", ids)
+    with fx.recording_model() as server:
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, known_good=True)
+        requests, raw = list(server["requests"]), list(server["raw_requests"])
+    return {"corpus": corpus, "folder": folder, "ids": ids, "boxed": boxed, "requests": requests, "raw": raw}
+
+
+def test_sc13_1_a_known_good_photo_is_read_from_its_truth_with_no_vision_request_and_every_reader_and_parser_count_is_zero(known):
+    corpus, folder = known["corpus"], known["folder"]
+    chat = known["requests"]
+    assert chat and not any("image_url" in json.dumps(body) for body in chat) and {body["model"] for body in chat} == {"synthetic-reasoning"}  # C-REQ: no vision request
+    assert not any(b"synthetic-vision" in raw for _, raw in known["raw"])
+    manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    assert manifest["capture"] == {"stages": True, "mode": "known_good"} and [entry["name"] for entry in manifest["candidates"]] == ["synthetic@known-good"]
+    assert manifest["candidates"][0]["vision"] == "" and manifest["candidates"][0]["identity"]["vision"] == {}  # no vision model anywhere in the run
+    lines = results_of(folder)
+    assert sorted(line["case_id"] for line in lines) == sorted(known["ids"]) and {line["candidate"] for line in lines} == {"synthetic@known-good"}
+    photos = {case.id for case in fx.photo_cases(corpus)}
+    for line in measure_lines(folder):
+        measures = line["measures"]
+        assert "reader" in measures, line["case_id"]
+        group = measures["reader"]["photo"] if line["case_id"] in photos else measures["reader"]["text_pdf"]
+        assert error_counts(group) and set(error_counts(group).values()) == {0}, line["case_id"]  # reader: zero errors, with something counted
+        if line["case_id"] in photos:
+            assert set(error_counts(measures["parser"]).values()) <= {0}, line["case_id"]
+    formats = {line["case_id"]: line["reading_format"] for line in lines}
+    assert formats[known["boxed"]] == "spans" and {formats[case_id] for case_id in photos if case_id != known["boxed"]} <= {"v7-lines", "spans"}
+    shared = json.loads((stage_folder(folder, known["boxed"], "synthetic@known-good") / "shared_page" / "page-1.json").read_text(encoding="utf-8"))
+    assert shared["positioned"] is not None and shared["positioned"]["eligibility"] == "eligible"  # the boxes give the shadow engine a positioned page
+    assert (stage_folder(folder, known["boxed"], "synthetic@known-good") / "engine" / "page-1.json").is_file()
+
+
+def test_sc13_2_a_known_good_text_pdf_reads_the_pinned_pages_from_truth_and_every_other_page_from_its_text_layer_with_zero_errors(known, syn):
+    folder, corpus = known["folder"], known["corpus"]
+    pinned = pinned_mismatches()
+    assert pinned and set(pinned) <= set(known["ids"])
+    lines = {line["case_id"]: line for line in results_of(folder)}
+    for case in corpus.cases(("admitted",), "all"):
+        if case.original.suffix != ".pdf":
+            continue
+        found = lines[case.id]["details"]["known_good"]
+        assert found == {"text_pages": case.info.pages, "from_truth": len(pinned.get(case.id, {}))}, case.id  # the pinned pages from truth, the others not
+        measures = next(line["measures"] for line in measure_lines(folder) if line["case_id"] == case.id)
+        assert set(error_counts(measures["reader"]["text_pdf"]).values()) == {0}, case.id  # extraction errors: none, even on the pinned page
+        assert set(error_counts(measures["shared_page"]).values()) == {0}, case.id  # converter errors: none
+        truth = truth_module.read_truth(case)
+        for number, page in enumerate(truth["pages"], 1):
+            kept = json.loads((stage_folder(folder, case.id, "synthetic@known-good") / "reader" / f"page-{number}.json").read_text(encoding="utf-8"))
+            assert [line["text"] for line in kept["lines"]] == [line["text"] for line in page["lines"]], (case.id, number)
+        assert all(line["status"] != "error" for line in [lines[case.id]]) and "pdf_table_ambiguous" not in json.dumps(lines[case.id]["details"])
+    total = sum(entry["text_pages"] for entry in (line["details"].get("known_good", {"text_pages": 0}) for line in lines.values()))
+    truthful = sum(len(pages) for pages in pinned.values())
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert f"Text-PDF pages read from truth: {truthful} of {total}." in report
+    assert json.loads((folder / "run.json").read_text(encoding="utf-8"))["known_good"] == {"text_pages": total, "from_truth": truthful}
+
+
+def test_sc13_2_the_same_pages_of_a_normal_capture_still_report_the_real_extraction_error(syn, tmp_path):
+    """The substitution is a known-good run's alone: a capture of the pinned case reports the text layer's mismatch as a reader error (plan P6)."""
+    pinned = pinned_mismatches()
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", list(pinned))
+    with fx.recording_model() as server:
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+    for case_id, pages in pinned.items():
+        reader = next(line["measures"] for line in measure_lines(folder) if line["case_id"] == case_id)["reader"]["text_pdf"]
+        assert reader["lines_missing"]["n"] >= sum(counts["missing"] for counts in pages.values())
+        assert reader["lines_extra"]["n"] >= sum(counts["extra"] for counts in pages.values())
+
+
+def test_sc13_substitution_replaces_only_a_page_whose_text_layer_is_not_the_truth_and_keeps_the_layout(tmp_path):
+    manifest = [{"number": 1, "method": "embedded_text", "text": "A\nB", "regions": [], "layout": {"raw_text": "A\nB", "words": [1, 2]}},
+                {"number": 2, "method": "embedded_text", "text": "C1\nC2\nD", "regions": [], "layout": {"raw_text": "C1\nC2\nD", "words": [3]}},
+                {"number": 3, "method": "vision_model", "text": "", "regions": [], "layout": {"raw_text": "", "words": []}}]
+    (tmp_path / "pages.json").write_text(json.dumps(manifest), encoding="utf-8")
+    truth = {"pages": [{"page": number, "lines": [{"text": text, "indent": 0} for text in lines]} for number, lines in ((1, ["A", "B"]), (2, ["C", "D"]), (3, ["E"]))]}
+    assert seed_module.stage_truth.substitute_text(tmp_path, truth) == (2, 1)  # two text pages, one read from truth
+    found = json.loads((tmp_path / "pages.json").read_text(encoding="utf-8"))
+    assert found[0] == manifest[0] and found[2] == manifest[2]
+    assert found[1]["text"] == found[1]["layout"]["raw_text"] == "C\nD" and found[1]["layout"]["words"] == [3]  # the layout's words stay the PDF's
+
+
+def test_sc13_3_the_later_stage_counts_are_reported_in_a_section_of_their_own_and_no_rank_or_decision_input_comes_from_them(known):
+    folder = known["folder"]
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "Known-good input (not ranked): no model is ranked." in report and "## Per-stage scorecard" in report
+    for title in ("### Engine", "### Handoff", "### Reasoning and final result"):
+        assert title in report
+    assert not re.search(r"winner|\bbest\b|\bleader|top-ranked", report, re.IGNORECASE) and "## Decision" in report and "recommend" not in report.lower()
+    manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    from evals.report import aggregate, decision_rows, read_lines
+    results = {"synthetic@known-good": aggregate(read_lines(folder))}
+    assert decision_rows(manifest, results) == []  # the known-good variant is never a decision row
+    mixed = {"candidates": [{"name": "plain"}, {"name": "plain@known-good"}]}
+    assert [row["name"] for row in decision_rows(mixed, {"plain": results["synthetic@known-good"], "plain@known-good": results["synthetic@known-good"]})] == ["plain"]
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert eval_report.check_summary(summary) == summary and summary["candidates"]["synthetic@known-good"]["vision"] is None
+    assert any("engine" in json.dumps(line["measures"]) and "handoff" in line["measures"] for line in measure_lines(folder))  # the later stages are counted
+    assert eval_report.previous_run(known["corpus"], folder, manifest) is None  # a known-good run is never diffed against a normal one
+
+
+def test_sc13_a_known_good_run_never_becomes_the_previous_run_of_a_normal_run(known, tmp_path):
+    corpus = Corpus(shutil.copytree(known["corpus"].root, tmp_path / "corpus", symlinks=True))
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+    assert eval_report.previous_run(corpus, folder, json.loads((folder / "run.json").read_text(encoding="utf-8"))) is None  # the known-good run before it is skipped
+    assert "Compared with" not in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_sc13_4_known_good_inputs_are_refused_on_a_corpus_that_is_not_synthetic_and_nothing_is_written(known, tmp_path, local_model):
+    unmarked = fx.make_nomark(known["corpus"].root, tmp_path / "nomark")
+    donated = fx.make_donated(tmp_path / "don", tmp_path / "work", local_model)
+    for corpus in (unmarked, donated):
+        before = fx.tree_of(corpus)
+        with fx.recording_model() as server:
+            with pytest.raises(ValueError, match="synthetic") as refused:
+                eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, known_good=True)
+            with pytest.raises(ValueError, match="synthetic"):
+                eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, known_good=True, capture_stages=True, dry_run=True)
+            assert server["requests"] == []
+        assert fx.tree_of(corpus) == before and str(corpus.root) not in str(refused.value)  # C-TREE, and no path in the message
+
+
+def test_sc13_known_good_is_a_run_of_its_own_and_its_dry_run_writes_nothing(known, tmp_path):
+    corpus = Corpus(shutil.copytree(known["corpus"].root, tmp_path / "corpus", symlinks=True))
+    before = fx.tree_of(corpus)
+    said = []
+    with fx.recording_model() as server:
+        for options in ({"vision_only": True}, {"formats": ["spans"]}, {"compare_schema": True}):
+            with pytest.raises(ValueError, match="run of their own"):
+                eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, known_good=True, **options)
+        assert eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=said.append, known_good=True, dry_run=True) is None
+        assert server["requests"] == []
+    assert fx.tree_of(corpus) == before
+    assert any("synthetic@known-good: vision none (known-good input), reasoning synthetic-reasoning" in line for line in said)

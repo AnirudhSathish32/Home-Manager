@@ -21,6 +21,7 @@ from ..layout_grading import grade_reading, parse_amounts
 
 TRUTH_SCHEMA = "home-manager-truth/1"
 TRUTH_FILE = "truth.json"
+KNOWN_GOOD_SUFFIX = "@known-good"  # A known-good variant is `<candidate>@known-good`: reported, never ranked (FR-20).
 
 
 def printed_lines(page):
@@ -65,6 +66,50 @@ def known_boxes(page):
     """The drawn boxes of a truth page, in line order, or None when the page has none."""
     boxes = [line["box"] for line in page["lines"]]
     return boxes if boxes and all(box is not None for box in boxes) else None
+
+
+def known_format(truth):
+    """The reading format a known-good picture is read in: `spans` when the generator knows every printed line's box (the positioned page and the shadow engine
+    then have positions to read), else `v7-lines` (plan P9a)."""
+    return "spans" if truth["boxes"] == "known" and known_boxes(truth["pages"][0]) else "v7-lines"
+
+
+def truth_replies(truth, fmt):
+    """{page: (format, reply text)}: the known-good reply of each truth page, a `v7-lines` reply of its printed lines, or for page 1 a `spans` reply from the drawn boxes."""
+    out = {}
+    for page in truth["pages"]:
+        boxes = known_boxes(page) if fmt == "spans" and page["page"] == 1 else None
+        if boxes:
+            out[page["page"]] = ("spans", json.dumps({"spans": [{"bbox_2d": box, "text_content": line["text"], "handwritten": False}
+                                                                for line, box in zip(page["lines"], boxes)]}))
+        else:
+            out[page["page"]] = ("v7-lines", json.dumps({"lines": [{"text": line["text"], "indent": line["indent"]} for line in page["lines"]]}))
+    return out
+
+
+def substitute_text(folder, truth):
+    """Known-good text-PDF pages (plan P9a, R-4): in the `pages.json` the PDF worker wrote into `folder`, an embedded-text page whose `text.splitlines()` is not its
+    truth lines gets the truth lines, joined by newlines, as its `text` and its layout's `raw_text` (the converter's shared-page text), so the lines and the
+    printed tables come from the truth and the layout's words and positions stay the PDF's. A page that already equals truth is left as it is.
+    Returns (embedded-text pages, pages read from truth)."""
+    path = Path(folder) / "pages.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    pages = changed = 0
+    for entry, page in zip(manifest, truth["pages"]):
+        if entry["method"] != "embedded_text":
+            continue
+        pages += 1
+        lines = [line["text"] for line in page["lines"]]
+        if entry["text"].splitlines() == lines:
+            continue
+        joined = "\n".join(lines)
+        entry["text"] = joined
+        if entry.get("layout"):
+            entry["layout"]["raw_text"] = joined
+        changed += 1
+    if changed:
+        path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return pages, changed
 
 
 MISMATCH_COUNTS = ("missing", "extra", "out_of_order", "split", "merged")

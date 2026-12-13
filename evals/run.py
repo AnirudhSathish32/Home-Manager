@@ -1,7 +1,7 @@
 """Run candidate models over the corpus through the app's real pipeline, then grade and report.
 
   python -m evals.run --corpus P:\\EvalCorpus --config evals\\models.toml [--split test] [--repeat 1] [--case ID ...]
-                      [--dry-run] [--keep-outputs] [--compare-schema] [--formats v7-lines,spans] [--capture-stages] [--vision-only]
+                      [--dry-run] [--keep-outputs] [--compare-schema] [--formats v7-lines,spans] [--capture-stages] [--vision-only] [--known-good]
 
 Each case is read and extracted from its original exactly as the app does it (capture, reading, extraction), in a
 throwaway library that is deleted afterwards, so no case sees another's accounts or merchants. Inference only on this
@@ -61,6 +61,9 @@ from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
 from .stages.measures import case_measures
 from .stages.paths import check_placement, check_variants
+from .stages.seed import KnownGood
+from .stages.seed import extract as seeded_extraction
+from .stages.truth import KNOWN_GOOD_SUFFIX
 
 RUN_FORMAT = "home-manager-eval-run/1"
 LABEL = re.compile(r"[A-Za-z0-9._:/@+-]{1,80}")
@@ -73,10 +76,11 @@ def utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def load_config(path, vision_only=False):
+def load_config(path, vision_only=False, reasoning_only=False):
     """{base_url, timeout_seconds, sampling, candidates: [{name, vision, reasoning}]} from a models.toml.
 
     `vision_only` (specs/stage-replay-evals FR-30) accepts a candidate that names a vision model and no reasoning model; without it such a candidate is refused.
+    `reasoning_only` (a reasoning replay, FR-06) accepts a candidate that names a reasoning model and no vision model: a replay calls no vision model.
 
     A candidate may also name a decision model (models/decisions.py) for the decisions task: decision (its model ID),
     decision_provider ("lmstudio", the default, or "systemone") and decision_url (default: the [server] base_url).
@@ -95,6 +99,8 @@ def load_config(path, vision_only=False):
                 continue  # A decision-only candidate.
             if vision_only and key == "reasoning" and value == "":
                 continue  # A vision-only candidate: no reasoning model is read or called.
+            if reasoning_only and key == "vision" and value == "":
+                continue  # A reasoning replay's candidate: no vision model is read or called.
             if not isinstance(value, str) or not LABEL.fullmatch(value):
                 raise ValueError(f"Candidate {key} must be a model ID or label of letters, digits and ._:/@+- (got {value!r}).")
         if decision:
@@ -209,17 +215,19 @@ def budget_retried(attempts):
     return any((attempt.get("params") or {}).get("max_tokens") == 16384 for attempt in attempts)
 
 
-def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None, vision_only=False):
+def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None, vision_only=False, seed=None):
     """One case through capture, reading and extraction in a throwaway library, with every model attempt recorded.
 
     Returns (status, record, details, outputs). details counts each stage's attempts and correction turns, names the
     failure kind of a stage that failed, and says whether the model's first answers were all valid. outputs holds every
     answer's text, for --keep-outputs only. `capture` (a stages.capture.CaseCapture) copies each stage out of the library before it is deleted.
     `vision_only` configures no reasoning model, so the app publishes the reading and never extracts (FR-30).
+    `seed` (stages.seed.SavedReading or KnownGood) puts a reading in the library instead of reading the document: no vision model is configured and the app's own
+    extraction runs on it (reasoning replays and known-good inputs, FR-06, FR-20).
     """
     attempts = []
     with recording(attempts.append), format_context(candidate):
-        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture, vision_only)
+        status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture, vision_only, seed)
     stages = {stage: [attempt for attempt in attempts if attempt["task"] == stage] for stage in ("transcription", "extraction")}
     details["attempts"] = {stage: attempt_counts(items) for stage, items in stages.items() if items}
     details["budget_retry"] = budget_retried(stages["transcription"])
@@ -553,9 +561,10 @@ def grade_case(case, answers, record, details):
     return grades
 
 
-def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=None, vision_only=False):
+def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=None, vision_only=False, seed=None):
     """Capture, reading and extraction for one case. Returns (status, record, details). `capture` is handed the library before it is closed.
-    `vision_only`: the reasoning model is left empty, which the app reads as "do not extract" (`Manager.extract_batch`)."""
+    `vision_only`: the reasoning model is left empty, which the app reads as "do not extract" (`Manager.extract_batch`).
+    `seed`: no vision model is configured and the inbox queues no reading; the seed publishes its reading and the app's extraction runs on it."""
     def failed(status, stage, run, details):
         error = run.get("error") or ""
         kind = failure_kind(error, [attempt for attempt in attempts if attempt["task"] == stage])
@@ -567,7 +576,7 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=Non
         try:
             manager.rate_fetch = manager.price_fetch = refuse
             manager.configure(str(root / "library"))
-            manager.configure_vision(VisionConfig(base_url=base_url, model=candidate["vision"], **sampling))
+            manager.configure_vision(VisionConfig(base_url=base_url, model="" if seed else candidate["vision"], organize_after_scan=seed is None, **sampling))
             manager.configure_reasoning(ReasoningConfig(base_url=base_url, model="" if vision_only else candidate["reasoning"], **sampling))
             manager.configure_household(HouseholdConfig(home_currency=case.info.home_currency, auto_identify_items=False,
                                                         fetch_exchange_rates=False, fetch_crypto_prices=False))
@@ -584,11 +593,21 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=Non
             if not documents:
                 return "not_captured", None, {"wall_seconds": wall}
             document = documents[0]
+            if seed is not None:  # The reading is the seed's; the app's own extraction runs on it.
+                run_id = seed.publish(manager, document, base_url)
+                try:
+                    seeded_extraction(manager, document["id"], run_id, timeout)
+                except TimeoutError:
+                    manager.cancel()
+                    return "timeout", None, {"wall_seconds": round(time.monotonic() - started, 1)}
+                wall = round(time.monotonic() - started, 1)
             readings = manager.receipts.history(document["id"])
             if not readings:
                 return "not_read", None, {"wall_seconds": wall}
             reading = manager.receipts.get(readings[0]["id"])
             details = {"wall_seconds": wall, "reading": telemetry(reading["model_runs"])}
+            if isinstance(seed, KnownGood):  # Counts: text-PDF pages read, and how many of them were read from the truth lines (FR-20).
+                details["known_good"] = {"text_pages": seed.pages, "from_truth": seed.from_truth}
             if reading["status"] not in ("succeeded", "partial"):
                 return failed("read_failed", "transcription", reading, details)
             evidence = read_result(reading["result"]) if reading["result"] else None
@@ -660,20 +679,31 @@ def load_models(candidate, base_url):
 
 
 def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=True, probe=True, echo=print, dry_run=False, keep_outputs=False,
-        compare_schema=False, formats=None, capture_stages=False, vision_only=False, repo_root=None):
+        compare_schema=False, formats=None, capture_stages=False, vision_only=False, repo_root=None, known_good=False):
     """Run every candidate over the chosen cases, once per reading format when formats are named. Returns the run folder, or None for a dry run.
 
     The stages of every case are saved under the run folder (docs/evals.md "Stage capture and replay") when the corpus is the synthetic one (always) or `capture_stages`
     is set. `vision_only` (FR-30) stops each case after the handoff: no reasoning model is listed, loaded or called, and `reasoning` and `final` are `not_run`; on a
     corpus that is not synthetic it needs `capture_stages`. A capture dry run prints its stage, size and model-call lines only when `capture_stages` or `vision_only`
-    is set. `repo_root` is the checkout the placement rule judges (default: this one); tests pass a folder of their own."""
+    is set. `repo_root` is the checkout the placement rule judges (default: this one); tests pass a folder of their own.
+
+    `known_good` (FR-20; synthetic corpus only, refused before anything is written otherwise) runs one variant per candidate, named `<candidate>@known-good`, in place of
+    the real vision candidates: no vision model is configured, and each case's reading is built from its truth file (stages.seed.KnownGood) and goes through the
+    app's own extraction with the candidate's reasoning model. Such a variant is reported and never ranked."""
     formats = check_formats(formats)  # Before the guard and any model call.
+    if known_good:
+        if not corpus.synthetic:
+            raise ValueError("Known-good inputs are built from a truth file, which only the synthetic corpus (python -m evals.synthetic) has.")
+        if vision_only or formats or compare_schema:
+            raise ValueError("Known-good inputs are a run of their own: combine them with neither --vision-only, --formats nor --compare-schema.")
     capture = corpus.synthetic or capture_stages  # A synthetic corpus always captures (FR-03); a donated one only when asked.
     if vision_only and not capture:
         raise ValueError("Vision-only reads are a capture option: add --capture-stages (a synthetic corpus needs nothing).")
     config = {**config, "candidates": format_variants(config["candidates"], formats)}
     if vision_only:  # Whatever the config names, no reasoning model is used.
         config = {**config, "candidates": [{**candidate, "reasoning": ""} for candidate in config["candidates"]]}
+    if known_good:  # No vision model is named, listed, loaded or called.
+        config = {**config, "candidates": [{**candidate, "name": candidate["name"] + KNOWN_GOOD_SUFFIX, "vision": ""} for candidate in config["candidates"]]}
     if compare_schema:
         config = {**config, "candidates": schema_variants(config["candidates"])}
     if capture:
@@ -682,7 +712,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
         install_network_guard()
     if not 1 <= repeat <= 10:
         raise ValueError("Repeat each case 1 to 10 times.")
-    partial = [candidate["name"] for candidate in config["candidates"] if not (candidate["vision"] and (candidate["reasoning"] or vision_only))]
+    partial = [candidate["name"] for candidate in config["candidates"] if not ((candidate["vision"] or known_good) and (candidate["reasoning"] or vision_only))]
     if partial:
         raise ValueError("These candidates have only a decision model, which `python -m evals.tasks --tasks decisions` measures: "
                          + ", ".join(partial) + ".")
@@ -710,7 +740,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
              f"{len(cases) * len(config['candidates']) * repeat} documents. Server {base_url}; every model is listed. "
              f"Sampling: temperature {sampling['temperature']}, seed {sampling['seed']}, schema enforced {sampling['schema_enforced']}.")
         for candidate in config["candidates"]:
-            echo(f"  {candidate['name']}: vision {candidate['vision']}, reasoning {candidate['reasoning'] or 'none (vision only)'}")
+            echo(f"  {candidate['name']}: vision {candidate['vision'] or 'none (known-good input)'}, reasoning {candidate['reasoning'] or 'none (vision only)'}")
         for name in formats:
             # A text page of a PDF is never sent to the vision model (pdf_reader), so only the pages of other cases count.
             pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
@@ -732,10 +762,10 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                 "base_url": base_url, "sampling": effective_sampling(config.get("sampling", {})), "formats": formats,
                 "decision": config.get("decision") or decision_rules(None), "candidates": []}
     if capture:
-        manifest["capture"] = {"stages": True, "mode": "vision_only" if vision_only else "capture"}
+        manifest["capture"] = {"stages": True, "mode": "vision_only" if vision_only else "known_good" if known_good else "capture"}
     for candidate in config["candidates"]:
         manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate),
-                                       "identity": {"vision": identity(base_url, candidate["vision"]),
+                                       "identity": {"vision": identity(base_url, candidate["vision"]) if candidate["vision"] else {},
                                                     "reasoning": identity(base_url, candidate["reasoning"]) if candidate["reasoning"] else {}}})
     write_json(folder / "run.json", manifest)
     total = len(cases) * len(config["candidates"]) * repeat
@@ -743,6 +773,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     outputs_file = open(folder / "outputs.jsonl", "a", encoding="utf-8") if keep_outputs else None
     measures_file = open(folder / "stage-measures.jsonl", "a", encoding="utf-8") if capture else None
     captured, missing_stages = 0, {}
+    known_pages = known_truth = 0  # Text-PDF pages the known-good inputs read, and those read from the truth lines.
     private = capture and not corpus.synthetic  # A donated corpus: the terminal gets counts only (FR-31).
     try:
         with open(folder / "results.jsonl", "a", encoding="utf-8") as results:
@@ -754,19 +785,26 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                         outputs = []
                         stages = CaseCapture(folder, candidate["name"], case, index, identity=described["identity"], reading_format=candidate_format(candidate),
                                              sampling=candidate_sampling_of(candidate, config),
-                                             mode="vision_only" if vision_only else "capture") if capture else None
+                                             mode="vision_only" if vision_only else "known_good" if known_good else "capture") if capture else None
+                        seed = None
                         if load_error:
                             status, record, details = "load_fail", None, {"failure": "load_fail", "error": load_error}
                         else:
                             try:
+                                if known_good:
+                                    seed = KnownGood(case)
+                                    if stages is not None:
+                                        stages.reading_format = seed.format
                                 status, record, details, outputs = run_case(case, candidate, base_url, config.get("timeout_seconds", CASE_TIMEOUT),
-                                                                            candidate_sampling(candidate, config.get("sampling")), stages, vision_only)
+                                                                            candidate_sampling(candidate, config.get("sampling")), stages, vision_only, seed)
                             except GuardError:
                                 raise
                             except Exception as exc:  # One broken case never stops the run; its category is reported.
                                 status, record, details = "error", None, {"error": type(exc).__name__}
                         if vision_only:
                             details["vision_only"] = True
+                        known_pages += details.get("known_good", {}).get("text_pages", 0)
+                        known_truth += details.get("known_good", {}).get("from_truth", 0)
                         if stages is not None:
                             captured += 1
                             for _stage, (state, reason) in stages.finish(status, record).items():
@@ -774,7 +812,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                                     missing_stages[reason] = missing_stages.get(reason, 0) + 1
                         answers = case.answers()
                         grades = grade_case(case, answers, record, details) if status in ("ok", "split") else None
-                        line = {"run_id": run_id, "candidate": candidate["name"], "reading_format": candidate_format(candidate),
+                        line = {"run_id": run_id, "candidate": candidate["name"], "reading_format": seed.format if seed else candidate_format(candidate),
                                 "prompt_version": candidate_prompt_version(candidate), "run_index": index, "case_id": case.id, "donor": case.info.donor,
                                 "split": case.info.split, "document_type": case.info.document_type, "source_kind": case.info.source_kind,
                                 "pages": case.info.pages, "tags": list(case.info.tags), "status": status,
@@ -798,6 +836,8 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
         if measures_file:
             measures_file.close()
     manifest["finished_at"] = utc()
+    if known_good:
+        manifest["known_good"] = {"text_pages": known_pages, "from_truth": known_truth}
     write_json(folder / "run.json", manifest)
     from .report import rebuild
     rebuild(corpus, folder)
@@ -822,13 +862,15 @@ def main(argv=None):
                         "A synthetic corpus always does.")
     parser.add_argument("--vision-only", action="store_true", help="Stop each case after the handoff: no reasoning model is used and a candidate may name none. "
                         "On a corpus that is not synthetic, add --capture-stages.")
+    parser.add_argument("--known-good", action="store_true", help="Synthetic corpus only: read each document from its truth file instead of by a vision model, "
+                        "and run the reasoning model on that reading. Reported as <candidate>@known-good, never ranked.")
     parser.add_argument("--formats", help="Comma-separated reading formats: each candidate runs once per format, as <candidate>@<format>. "
                         "Known: " + ", ".join(READING_FORMATS) + ". Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
         folder = run(Corpus(args.corpus), load_config(args.config, vision_only=args.vision_only), args.split, args.repeat, args.cases, dry_run=args.dry_run,
                      keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages, vision_only=args.vision_only,
-                     formats=args.formats.split(",") if args.formats is not None else None)
+                     known_good=args.known_good, formats=args.formats.split(",") if args.formats is not None else None)
     except (ValueError, OSError, GuardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
