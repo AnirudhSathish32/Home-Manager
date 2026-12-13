@@ -157,7 +157,23 @@ slices:
       targeted replay/sc11_replay/privacy commands). Identity checkpoint P9.3 passed (10 parametrizations). Protected paths
       untouched; plan hash a43c64502090 unchanged. Reasoning replay left to SL-09 as planned.
     for_review: "A/B summary counts are suppressed per cell below 3, but total and an unsuppressed 'same' count stay visible, so a suppressed cell can be inferred (complementary disclosure); check against FR privacy rules in review-code."
-  SL-09: {status: todo}
+  SL-09:
+    status: done
+    attempts:
+      - start_head: fa308ca
+        task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-09-r1"
+        result: "ended turn before regression/handoff/commit; uncommitted WIP kept; R-1 final records empty (extract_failed) -> strengthen"
+    start_head: fa308ca
+    task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-09-r2"
+    end_head: 2c4a697
+    commits: [7243c7a, 2c4a697]
+    provider: claude
+    model: claude-sonnet-5-5
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-09.md
+    verification: >-
+      Orchestrator rerun on 2c4a697: all four stage_replay test files + test_evals + test_eval_tasks + test_extraction 452 passed
+      (covers -k "reasoning or sc22" and -k sc13). R-1 checkpoint passes on the five FX-SUB cases and, after the orchestrator's
+      request, on a succeeded extraction with a non-empty final. Protected paths untouched; plan hash a43c64502090 unchanged.
   SL-10: {status: todo}
   SL-11: {status: todo}
   SL-12: {status: todo}
