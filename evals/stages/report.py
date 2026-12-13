@@ -10,8 +10,11 @@ import json
 import re
 import statistics
 
+from . import abtest
+from . import index as stage_index
 from . import measures as stage_measures
 
+SENTENCE = "Test cases inspected here count as tuning if you change code from them."
 SCORECARD = "Per-stage scorecard"
 VISION_CANDIDATES = "Vision candidates at the reading boundary"
 NO_RANKING = "No model is ranked."
@@ -50,6 +53,19 @@ DIFFERENCE_STAGES = (("reader", "photo", "Reader (photo)"), ("reader", "text_pdf
 NOT_DIFFERENCES = set(SIZES) | {"review_flags", "latency", "box_overlap", "rows_found"}
 
 
+def clean_measures(measures):
+    """{(stage, group): {measure: value}} of a case's measures, each value kept only where it is a measure (a count pair, a size, a latency, a word)."""
+    clean = {}
+    for stage, group in GROUPS:
+        source = measures.get(stage)
+        source = source.get(group) if group and isinstance(source, dict) else source
+        if not isinstance(source, dict):
+            continue
+        kept = {name: stage_measures.tidy(value) for name, value in source.items() if name in stage_measures.MEASURE_NAMES}
+        clean[(stage, group)] = {name: value for name, value in kept.items() if value is not None}
+    return clean
+
+
 def read_measures(folder):
     """The lines of `stage-measures.jsonl` as {"candidate", "measures"} with every value kept only where it is a measure (a count pair, a latency, a word).
     A line that is not one is skipped, so a file edited by hand can add no text to a report or a summary."""
@@ -64,14 +80,7 @@ def read_measures(folder):
             continue
         if not isinstance(line, dict) or not isinstance(line.get("candidate"), str) or not isinstance(line.get("measures"), dict):
             continue
-        clean = {}
-        for stage, group in GROUPS:
-            source = line["measures"].get(stage)
-            source = source.get(group) if group and isinstance(source, dict) else source
-            if not isinstance(source, dict):
-                continue
-            kept = {name: stage_measures.tidy(value) for name, value in source.items() if name in stage_measures.MEASURE_NAMES}
-            clean[(stage, group)] = {name: value for name, value in kept.items() if value is not None}
+        clean = clean_measures(line["measures"])
         case_id, run_index = line.get("case_id"), line.get("run_index")
         found.append({"candidate": line["candidate"], "measures": clean,
                       "case_id": case_id if isinstance(case_id, str) and CASE_ID.fullmatch(case_id) else None,
@@ -156,7 +165,7 @@ def scorecard_markdown(manifest, lines, stages=None):
         rows = [(LABELS[measure], [cell_text(measure, found[name].get((stage, group), {}).get(measure)) for name in names]) for measure in measure_names]
         out += [f"### {title}", ""] + table(names, rows) + [""]
     for title, stage in STATUS_STAGES:
-        rows = [("Documents by status", [status_cells(stages[name][stage]) if stages and name in stages else "—" for name in names])]
+        rows = [("Documents by status", [status_cells(stages[name][stage]) if stages and name in stages and stage in stages[name] else "—" for name in names])]
         rows += [(LABELS[measure], [cell_text(measure, found[name].get((stage, None), {}).get(measure)) for name in names]) for measure in STAGE_MEASURES[stage]
                  if any((stage, None) in found[name] for name in names)]
         out += [f"### {title}", ""] + table(names, rows) + [""]
@@ -166,7 +175,7 @@ def scorecard_markdown(manifest, lines, stages=None):
                                                           for measure in measure_names]) + [""]
     final_rows = [(LABELS[measure], [cell_text(measure, found[name].get(("final", None), {}).get(measure)) for name in names]) for measure in stage_measures.FINAL_MEASURES]
     final_rows.append((LABELS["not_passed"], [cell_text("not_passed", found[name].get(("outcome", None), {}).get("not_passed")) for name in names]))
-    status = [(f"{label} documents by status", [status_cells(stages[name][stage]) if stages and name in stages else "—" for name in names])
+    status = [(f"{label} documents by status", [status_cells(stages[name][stage]) if stages and name in stages and stage in stages[name] else "—" for name in names])
               for label, stage in (("Reasoning", "reasoning"), ("Final result", "final"))]
     out += ["### Reasoning and final result", ""] + table(names, status + final_rows) + [""]
     return out + where_to_look_markdown(manifest, lines)
@@ -257,6 +266,108 @@ def scorecard_summary(lines, count_cell):
                 (stages.setdefault(stage, {}).setdefault(group, {}) if group else stages.setdefault(stage, {})).update(kept)
         if stages:
             out[name] = stages
+    return out
+
+
+def stage_decision(manifest):
+    """A replay's decision section: it compares one stage's code with its baseline's captured artifacts and ranks no model (FR-21, FR-24)."""
+    return ["## Decision", "", "**One-stage replay: no model is ranked.**", "",
+            f"This run recomputed the {manifest['stage']} stage with the current code from run {manifest['replay_of']}, calling no model. The A/B below sets each measure of "
+            "the replayed stage and the later stages against the baseline's; it measures a code change, never a model.", ""]
+
+
+AB_VERDICTS = ("better", "worse", "same")
+
+
+def ab_cells(counter):
+    """`(better, worse, same, {reason: n}, total)` of one tally."""
+    reasons = {key.split(":", 1)[1]: count for key, count in counter.items() if key.startswith("not_comparable:")}
+    return counter["better"], counter["worse"], counter["same"], reasons, sum(counter.values())
+
+
+def ab_table(rows):
+    """The A/B table of one group of rows, one line per stage and measure, every count with its denominator."""
+    out = ["| Stage | Measure | Better | Worse | Same | Not comparable |", "|---|---|---|---|---|---|"]
+    for (stage, measure), counter in sorted(abtest.tally(rows).items(), key=lambda item: (stage_index.STAGES.index(item[0][0]) if item[0][0] in stage_index.STAGES else 99,
+                                                                                    list(LABELS).index(item[0][1]) if item[0][1] in LABELS else 99)):
+        better, worse, same, reasons, total = ab_cells(counter)
+        other = ", ".join(f"{reason.replace('_', ' ')} {count}" for reason, count in sorted(reasons.items())) or "0"
+        out.append(f"| {stage} | {LABELS.get(measure, measure)} | {better} of {total} | {worse} of {total} | {same} of {total} | {sum(reasons.values())} of {total} ({other}) |")
+    return out
+
+
+def ab_markdown(manifest, rows, unscored, results):
+    """The `## One-stage A/B against <baseline>` section (private: it lists case ids): for each variant and each split apart (the case's current split), the verdict of
+    every measure of the replayed stage and the later stages, the regressions by case id, and the breakdowns by document type, source kind and tags."""
+    out = ["## " + f"One-stage A/B against {manifest['replay_of']}", ""]
+    before, after = manifest.get("baseline_stage_versions") or {}, manifest.get("stage_versions") or {}
+    if after:
+        out += ["Stage versions, baseline then replay: " + "; ".join(f"{stage} {before.get(stage, 'unknown')} then {version}" for stage, version in after.items()) + ".", ""]
+    if any(row["split"] == "test" for row in rows):
+        out += [SENTENCE, ""]
+    out += ["`better` means fewer errors in that measure than the baseline. Every count is out of the measure checks made (a variant, case, repeat and measure each). "
+            "`not comparable` gives its reason and is never counted as better, worse or the same. Measures that only describe size, and measures neither side could check, "
+            "are left out.", ""]
+    for candidate in manifest["candidates"]:
+        mine = [row for row in rows if row["candidate"] == candidate["name"]]
+        if not mine:
+            continue
+        for split in ("test", "dev"):
+            part = [row for row in mine if row["split"] == split]
+            if not part:
+                continue
+            out += [f"### {candidate['name']}: {split} cases ({abtest.cases_in(part)} case runs)", ""] + ab_table(part) + [""]
+            found = abtest.regressions(part).get(candidate["name"], {})
+            out += ["Regressions (a measure got worse), by case id: " + ("; ".join(f"`{case}`: " + ", ".join(f"{stage} {LABELS.get(measure, measure)}" for stage, measure in items)
+                                                                                      for case, items in sorted(found.items())) if found else "none") + ".", ""]
+            out += ["Breakdowns by document type, source kind and tag (a group of fewer than 3 cases is marked few):", "",
+                    "| Group | Cases | Better | Worse | Same | Not comparable |", "|---|---|---|---|---|---|"]
+            for dimension, value, group in abtest.breakdowns(part):
+                cases = len({row["case_id"] for row in group})
+                counts = Counter(row["verdict"] for row in group)
+                out.append(f"| {dimension} {value}{' (few)' if cases < abtest.FEW else ''} | {cases} | {counts['better']} | {counts['worse']} | {counts['same']} | "
+                           f"{counts['not_comparable']} |")
+            out.append("")
+        counts = unscored.get(candidate["name"])
+        if counts:
+            out += [f"Not scored in {candidate['name']}: " + replay_text(counts) + ".", ""]
+    return out
+
+
+def replay_text(counts):
+    parts = [f"incompatible {sum(counts['incompatible'].values())}" + (f" ({', '.join(f'{stage} {count}' for stage, count in sorted(counts['incompatible'].items()))})"
+                                                                         if counts["incompatible"] else "")] if counts["incompatible"] else []
+    parts += [f"missing {count} ({reason.replace('_', ' ')})" for reason, count in sorted(counts["missing"].items())]
+    if counts["not_applicable"]:
+        parts.append(f"not applicable {counts['not_applicable']}")
+    return ", ".join(parts)
+
+
+def ab_summary(rows, count_cell):
+    """The `ab` of a replay's candidate for `summary.json`: {stage: {measure: {better, worse, same, not_comparable: {reason: n}, of}}}. Counts only: a zero is left out and
+    a count of 1 or 2 is `{"suppressed": true}` (FR-25). No case id and no stage pairing."""
+    out = {}
+    for (stage, measure), counter in abtest.tally(rows).items():
+        better, worse, same, reasons, total = ab_cells(counter)
+        cell = {name: count_cell(count) for name, count in (("better", better), ("worse", worse), ("same", same)) if count}
+        if reasons:
+            cell["not_comparable"] = {reason: count_cell(count) for reason, count in sorted(reasons.items())}
+        cell["of"] = count_cell(total)
+        out.setdefault(stage, {})[measure] = cell
+    return out
+
+
+def replay_summary(counts, count_cell):
+    """The `replay` of a candidate: the cases it did not score, by reason: {incompatible: {stage: n}, not_applicable: n, missing: {reason: n}} (counts only, suppressed small)."""
+    out = {}
+    if not counts:
+        return out
+    if counts["incompatible"]:
+        out["incompatible"] = {stage: count_cell(count) for stage, count in sorted(counts["incompatible"].items()) if stage in stage_index.STAGES}
+    if counts["not_applicable"]:
+        out["not_applicable"] = count_cell(counts["not_applicable"])
+    if counts["missing"]:
+        out["missing"] = {reason: count_cell(count) for reason, count in sorted(counts["missing"].items()) if reason in stage_index.MISSING_REASONS}
     return out
 
 

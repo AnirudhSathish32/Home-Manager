@@ -11,6 +11,7 @@ import zipfile
 import pytest
 
 from evals import intake, synthetic
+from evals import replay as eval_replay
 from evals import run as eval_run
 from evals.corpus import Corpus
 from evals.stages import paths
@@ -454,3 +455,133 @@ def test_sc23_1_capture_output_hides_an_exception_message_from_a_patched_stage(t
     assert line["status"] == "error" and line["details"] == {"error": "RuntimeError"}
     [index] = list((folder / "stages").rglob("stages.json"))
     assert not fx.markers_in(index.read_bytes())
+
+
+# --- SC-28, replay half: a replay writes nothing outside its own run folder (FR-36) -------------------------------------------------------------------------------
+# The baseline is captured outside the fake checkout and copied to where each step puts the corpus; a replay calls no model, so none of these needs a server.
+
+@pytest.fixture(scope="module")
+def captured(syn, tmp_path_factory, request):
+    """A marked corpus of two photo cases with its unpatched capture, outside any fake checkout."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("captured") / "corpus", [case.id for case in fx.photo_cases(syn)][:2])
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+    return corpus, folder.name
+
+
+def placed_copy(captured, destination):
+    corpus = Corpus(shutil.copytree(captured[0].root, destination, symlinks=True))
+    return corpus, captured[1]
+
+
+def replay_of(corpus, baseline, repo, **options):
+    return eval_replay.replay(corpus, baseline, "parser", network_guard=False, echo=silent, repo_root=repo, **options)
+
+
+def refused_replay(corpus, baseline, repo, *watched, **options):
+    """C-REFUSE: the replay raises the placement ValueError, with no path in its message, and writes nothing under `watched` or the checkout."""
+    before = [fx.tree(path) for path in (repo, *watched)]
+    with pytest.raises(ValueError, match=PLACEMENT) as refused:
+        replay_of(corpus, baseline, repo, **options)
+    assert str(repo) not in str(refused.value) and str(corpus.root) not in str(refused.value) and not fx.markers_in(str(refused.value))
+    assert [fx.tree(path) for path in (repo, *watched)] == before
+
+
+def test_replay_sc28_1_refuses_a_corpus_reached_through_a_link_inside_the_checkout(captured, repo, tmp_path):
+    corpus, baseline = placed_copy(captured, tmp_path / "outside-corpus")
+    link(repo / "link-corpus", corpus.root)
+    refused_replay(Corpus(repo / "link-corpus"), baseline, repo, corpus.root)
+    assert len(list((corpus.root / "results").iterdir())) == 1  # only the baseline
+
+
+def test_replay_sc28_2_writes_nothing_through_a_stage_folder_linked_out_of_the_run_folder(captured, repo, tmp_path, monkeypatch):
+    corpus, baseline = placed_copy(captured, tmp_path / "corpus")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    case_id = fx.photo_cases(corpus)[0].id
+    plain = replay_of(corpus, baseline, repo)
+    fixed = "20990101T000000000000Z-abcdef"
+    monkeypatch.setattr(eval_replay, "new_run_id", lambda: fixed)
+
+    def plant():  # called once the run folder exists, before the first case: the case's stage folder becomes a link to `outside`
+        folder = corpus.root / "results" / fixed
+        (folder / "stages" / paths.enc("synthetic")).mkdir(parents=True)
+        link(folder / "stages" / paths.enc("synthetic") / case_id, outside)
+        return "planted"
+
+    monkeypatch.setattr(eval_replay, "git_revision", plant)
+    folder = replay_of(corpus, baseline, repo)
+    assert list(outside.iterdir()) == []  # nothing was written through the link
+    lines = {json.loads(text)["case_id"]: json.loads(text) for text in (folder / "results.jsonl").read_text().splitlines()}
+    measured = {json.loads(text)["case_id"]: json.loads(text)["measures"] for text in (folder / "stage-measures.jsonl").read_text().splitlines()}
+    assert lines[case_id]["status"] == "not_scored" and measured[case_id] == {"not_comparable": "write_failed"}  # the artifact is missing: write_failed, and no count follows
+    other = next(case.id for case in fx.photo_cases(corpus) if case.id != case_id)
+    kept = {json.loads(text)["case_id"]: json.loads(text) for text in (plain / "results.jsonl").read_text().splitlines()}
+    strip = lambda line: {key: value for key, value in line.items() if key != "run_id"}  # noqa: E731
+    assert strip(lines[other]) == strip(kept[other]) and lines[other]["grades"] == kept[other]["grades"]  # the other case is as without the link
+    assert (folder / "stages" / paths.enc("synthetic") / case_id).is_symlink()
+
+
+def test_replay_sc28_4_a_marked_corpus_under_runtime_is_replayed_and_stays_in_its_run_folder(captured, repo):
+    corpus, baseline = placed_copy(captured, repo / ".runtime" / "synthetic-corpus")
+    before = dict(fx.tree(repo))
+    folder = replay_of(corpus, baseline, repo)
+    after = dict(fx.tree(repo))
+    prefix = f".runtime/synthetic-corpus/results/{folder.name}/"
+    assert {path for path in after if path not in before} and all(path.startswith(prefix) for path in after if path not in before)
+    assert all(after[path] == digest for path, digest in before.items())  # nothing existing changed, the baseline included
+    assert len(list((folder / "stages" / "v-synthetic").iterdir())) == 2
+
+
+def test_replay_sc28_5_refuses_a_marked_corpus_outside_runtime(captured, repo):
+    corpus, baseline = placed_copy(captured, repo / "tests" / "synthetic-corpus")
+    refused_replay(corpus, baseline, repo)
+    assert len(list((corpus.root / "results").iterdir())) == 1
+
+
+@pytest.mark.parametrize("where", ["tests/donated-corpus", ".runtime/donated-corpus"])
+def test_replay_sc28_6_refuses_a_donated_corpus_anywhere_in_the_checkout(captured, repo, where):
+    corpus, baseline = fx.make_nomark(captured[0].root, repo / where), captured[1]  # the same documents, no marker: what a donated corpus looks like to the code
+    before = fx.tree(corpus.root)
+    refused_replay(corpus, baseline, repo, private=True)
+    refused_replay(corpus, baseline, repo, private=True, dry_run=True)
+    assert fx.tree(corpus.root) == before and len(list((corpus.root / "results").iterdir())) == 1
+
+
+def test_replay_sc28_7_refuses_a_results_folder_linked_into_the_checkout(captured, repo, tmp_path):
+    corpus, baseline = placed_copy(captured, repo / ".runtime" / "synthetic-corpus")
+    (repo / "tests" / "out").mkdir()
+    shutil.move(str(corpus.root / "results" / baseline), str(repo / "tests" / "out" / baseline))
+    (corpus.root / "results").rmdir()
+    link(corpus.root / "results", repo / "tests" / "out")
+    before = fx.tree(repo / "tests" / "out")
+    refused_replay(corpus, baseline, repo)
+    assert fx.tree(repo / "tests" / "out") == before  # nothing new in tests/out
+
+
+def test_replay_sc28_a_dry_run_in_the_checkout_is_refused_as_well(captured, repo):
+    corpus, baseline = placed_copy(captured, repo / "tests" / "synthetic-corpus")
+    refused_replay(corpus, baseline, repo, dry_run=True)
+
+
+# --- SC-23.2 .. .4: the private-run acknowledgement of a replay (FR-31) --------------------------------------------------------------------------------------------
+
+def test_replay_sc23_2_to_4_a_corpus_without_the_marker_needs_the_flag_and_a_marked_one_does_not(captured, tmp_path, capsys, monkeypatch):
+    corpus, baseline = placed_copy(captured, tmp_path / "marked")
+    plain = fx.make_nomark(corpus.root, tmp_path / "unmarked")
+    arguments = ["--corpus", str(corpus.root), "--run", baseline, "--stage", "parser"]
+    monkeypatch.setattr(eval_replay, "install_network_guard", lambda: None)
+    assert eval_replay.main(arguments) == 0  # (4) the control: a replay on a synthetic corpus needs no flag
+    capsys.readouterr()
+    before = fx.tree(plain.root)
+    arguments = ["--corpus", str(plain.root), "--run", baseline, "--stage", "parser"]
+    assert eval_replay.main(arguments) == 1  # (2) refused, and the message names the flag
+    heard = capsys.readouterr()
+    assert "--private" in heard.err and heard.out == "" and fx.tree(plain.root) == before
+    assert eval_replay.main([*arguments, "--private"]) == 0  # (3) with the flag it runs, and says counts only
+    heard = capsys.readouterr()
+    [made] = [path for path in plain.results() if path.name != baseline]
+    assert made.is_dir() and heard.out.splitlines()[-1] == f"Done. Replay run {made.name}."
+    for text in (heard.out, heard.err):
+        assert not any(case.id in text for case in plain.cases(("admitted",), "all")) and str(tmp_path) not in text and "synthetic" not in text.replace("Done.", "")

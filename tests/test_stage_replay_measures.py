@@ -3,6 +3,7 @@ fixtures), `sc10` (the per-stage scorecard of a capture run), `vision_candidates
 
 import copy
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import re
@@ -11,6 +12,7 @@ import shutil
 from PIL import Image, ImageDraw
 import pytest
 
+from evals import replay as eval_replay
 from evals import report as eval_report
 from evals import run as eval_run
 from evals import synthetic
@@ -23,10 +25,11 @@ from evals.stages import truth as truth_module
 from evals.stages.measures import Artifacts, case_measures, norm
 from evals.stages.paths import enc
 from home_manager.core.answers import Answers
-from home_manager.documents import layout_context, page_converters, table_engine
+from home_manager.documents import layout_context, page_converters, pdf_reader, table_engine
 from home_manager.documents.format_parsers import FORMAT_PARSERS, ImageFrame, parse_reply
 from home_manager.documents.format_parsers import FORMAT_PARSERS as REAL_PARSERS
 from home_manager.documents.receipt_schema import TextLine
+from home_manager.library.storage import digest_file
 import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
 
@@ -943,3 +946,141 @@ def test_sc14_a_case_that_passed_is_never_listed_and_a_report_without_difference
     assert stage_report.where_to_look_markdown(manifest, clean) == []  # it passed: whatever its stages show, it is not listed
     clean[0]["measures"][("outcome", None)] = {"not_passed": {"n": 1, "of": 1}}
     assert "Handoff: Lines omitted 2 of 9" in "\n".join(stage_report.where_to_look_markdown(manifest, clean))
+
+
+# --- SC-11 (replay half): the same defects, planted into one replayed stage -------------------------------------------------------------------------------------------
+# The baseline is the unpatched capture of `planted_corpus`; a replay patches only the stage it recomputes and calls no model.
+
+@pytest.fixture
+def no_requests(monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a replay opened a connection")
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", refuse)
+
+
+def planted_copy(planted_corpus, tmp_path):
+    """A copy of the planted corpus with its results (so a replay changes nothing another test reads) and the unpatched capture in it."""
+    corpus = Corpus(shutil.copytree(planted_corpus["corpus"].root, tmp_path / "corpus", symlinks=True))
+    return corpus, corpus.root / "results" / planted_corpus["baseline"].name
+
+
+def replayed_boundaries(corpus, baseline, stage):
+    folder = eval_replay.replay(corpus, baseline, stage, network_guard=False, echo=silent)
+    return folder, measures_by_case(folder)
+
+
+def boundary_delta(after, before, case_id):
+    """{boundary measure: n after - n before}, with the denominators required equal."""
+    found = {}
+    for name in BOUNDARIES:
+        assert after[case_id]["boundary"][name]["of"] == before[case_id]["boundary"][name]["of"]
+        found[name] = after[case_id]["boundary"][name]["n"] - before[case_id]["boundary"][name]["n"]
+    return found
+
+
+def only_at(boundary):
+    return {name: int(name == boundary) for name in BOUNDARIES}
+
+
+def test_sc11_replay_4_a_pdf_replay_with_only_the_extraction_defect_counts_it_at_the_extraction(planted_corpus, tmp_path, monkeypatch, no_requests):
+    p = planted_corpus
+    corpus, baseline = planted_copy(p, tmp_path)
+    before = measures_by_case(baseline)
+    donors = [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")]
+    broken, whole = corpus.case(p["e"]).original, corpus.case(p["c"]).original
+    real = pdf_reader.worker
+
+    def extract(source, folder):  # (E) the extractor of C's statement drops the amount item of the line E's copy lacks (E's copy, stamped with C's hash)
+        if Path(source) != whole:
+            return real(source, folder)
+        real(str(broken), folder)
+        manifest = folder / "pages.json"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace(digest_file(broken), digest_file(whole)), encoding="utf-8")
+
+    monkeypatch.setattr(pdf_reader, "worker", extract)
+    folder, after = replayed_boundaries(corpus, baseline, "pdf")
+    monkeypatch.undo()
+    assert boundary_delta(after, before, p["c"]) == only_at("at_pdf_extraction")  # one count, at the extraction, with the same denominator
+    for other in (p["g"], p["h"], p["e"], p["v1"]):  # the C, G and H patches are off: nothing else changes anywhere
+        assert boundary_delta(after, before, other) == {name: 0 for name in BOUNDARIES}, other
+    rows = eval_report.abtest.compare(corpus, folder, json.loads((folder / "run.json").read_text()), [json.loads(text) for text in (folder / "results.jsonl").read_text().splitlines()])
+    worse = {(row["case_id"], row["stage"], row["measure"]) for row in rows if row["verdict"] == "worse"}
+    assert (p["c"], "boundary", "at_pdf_extraction") in worse and {case for case, _, _ in worse} == {p["c"]}
+    assert [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")] == donors  # the originals are only read
+
+
+def test_sc11_replay_5_a_shared_page_replay_with_only_the_converter_defect_counts_it_at_the_converter(planted_corpus, tmp_path, monkeypatch, no_requests):
+    p = planted_corpus
+    corpus, baseline = planted_copy(p, tmp_path)
+    before = measures_by_case(baseline)
+    target = placed_lines(baseline, p["c"])[0]
+    real = page_converters.convert_layout
+
+    def convert(page, saved_version=None):  # (C) the converter changes the text of one amount line
+        shared = real(page, saved_version)
+        return shared.model_copy(update={"lines": [line.model_copy(update={"text": line.text + " x"}) if line.text == target else line for line in shared.lines]})
+
+    monkeypatch.setattr(page_converters, "convert_layout", convert)
+    folder, after = replayed_boundaries(corpus, baseline, "shared_page")
+    monkeypatch.undo()
+    assert boundary_delta(after, before, p["c"]) == only_at("at_converter")
+    for other in (p["g"], p["h"]):  # the text of C's line is on no other statement
+        assert boundary_delta(after, before, other) == {name: 0 for name in BOUNDARIES}, other
+    assert boundary_delta(after, before, p["e"]) == {name: 0 for name in BOUNDARIES}  # E's copy lacks the line: the patch does not fire on it
+    assert after[p["c"]]["shared_page"]["lines_changed"]["n"] == before[p["c"]]["shared_page"]["lines_changed"]["n"] + 1
+    assert "pdf" not in json.dumps(sorted({path.parent.name for path in (folder / "stages").glob("*/*/*/*/*") if path.is_file()}))  # the extraction was not recomputed
+
+
+def test_sc11_replay_6_a_handoff_replay_with_only_the_handoff_defect_counts_it_at_the_handoff(planted_corpus, tmp_path, monkeypatch, no_requests):
+    p = planted_corpus
+    corpus, baseline = planted_copy(p, tmp_path)
+    before = measures_by_case(baseline)
+    target = placed_lines(baseline, p["h"])[0]
+    real = layout_context.project_page
+
+    def project(page):  # (H) the handoff omits one line of the shared page
+        lines, tables = real(page)
+        return [line for line in lines if norm(line.text.replace(" | ", " ")) != norm(target)], tables
+
+    monkeypatch.setattr(layout_context, "project_page", project)
+    folder, after = replayed_boundaries(corpus, baseline, "handoff")
+    monkeypatch.undo()
+    assert boundary_delta(after, before, p["h"]) == only_at("at_handoff_reasoning")
+    assert after[p["h"]]["handoff"]["lines_omitted"]["n"] == before[p["h"]]["handoff"]["lines_omitted"]["n"] + 1  # also the FR-16 handoff measure
+    for other in (p["g"], p["c"], p["e"]):
+        assert boundary_delta(after, before, other) == {name: 0 for name in BOUNDARIES}, other
+
+
+def test_sc11_replay_8_a_pdf_replay_reads_each_original_read_only_and_a_gone_original_is_not_scored(planted_corpus, tmp_path, no_requests):
+    p = planted_corpus
+    corpus, baseline = planted_copy(p, tmp_path)
+    before = measures_by_case(baseline)
+    donors = [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")]
+    folder, after = replayed_boundaries(corpus, baseline, "pdf")
+    assert [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")] == donors  # C-TREE of the donors: read-only
+    assert set(after) == set(before) and all(boundary_delta(after, before, case_id) == {name: 0 for name in BOUNDARIES} for case_id in after)  # unpatched: nothing differs
+    corpus.case(p["h"]).original.unlink()
+    donors = [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")]
+    folder, after = replayed_boundaries(corpus, baseline, "pdf")
+    assert [item for item in fx.tree_of(corpus) if not item[0].startswith("results/")] == donors
+    status = {line["case_id"]: line["status"] for line in results_of(folder)}
+    assert status[p["h"]] == "not_scored" and {status[case_id] for case_id in (p["g"], p["c"], p["e"], p["v1"])} == {"replayed"}
+    index = stage_report.stage_index.load(stage_folder(folder, p["h"]) / "stages.json")
+    assert {(unit.status, unit.reason) for stage in ("reader", "parser") for unit in index.stages[stage].units} == {("missing", "original_absent")}
+    assert after[p["h"]] == {"not_comparable": "original_absent", "at": "reader"}  # a line that says why, and no count
+    assert all("boundary" in after[case_id] for case_id in (p["g"], p["c"], p["e"], p["v1"]))  # the rest are scored
+    assert "original absent" in (folder / "report.md").read_text(encoding="utf-8")
+
+
+def test_sc11_replay_8_the_photo_pages_of_a_pdf_replay_are_not_applicable(syn, tmp_path, monkeypatch):
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", [fx.photo_cases(syn)[0].id, aligned_pdf(syn, "bank_statement")])
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+        baseline = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent, vision_only=True)
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", lambda *_: (_ for _ in ()).throw(AssertionError("a replay opened a connection")))
+    folder = eval_replay.replay(corpus, baseline, "pdf", network_guard=False, echo=silent)
+    photo = fx.photo_cases(corpus)[0].id
+    index = stage_report.stage_index.load(stage_folder(folder, photo) / "stages.json")
+    assert {(unit.status, unit.reason) for stage in ("reader", "parser", "shared_page", "engine", "handoff") for unit in index.stages[stage].units} == {("not_run", "not_applicable")}
+    assert {line["case_id"]: line["status"] for line in results_of(folder)}[photo] == "not_scored"
+    assert measures_by_case(folder)[photo] == {"not_comparable": "not_applicable"}  # not scored: a word, no count of any kind

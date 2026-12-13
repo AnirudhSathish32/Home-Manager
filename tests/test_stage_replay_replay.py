@@ -1,23 +1,35 @@
-"""specs/stage-replay-evals replay-side checks on synthetic data only. Tests so far: `sc25` (the dry-run disk estimate; the capture half here, the replay half with the replay itself)."""
+"""specs/stage-replay-evals replay-side checks on synthetic data only. Tests: `identity` (P9.3's checkpoint, first: an unpatched replay reproduces the capture byte for
+byte), `sc05` .. `sc08`, `sc17`, `sc18`, `sc20`, `sc21`, `sc25` (the dry-run disk estimate, capture and replay halves), `sc26`; the reasoning replay's tests (`reasoning`,
+`sc22`) come with the reasoning stage."""
 
+from collections import Counter
+import dataclasses
 from fractions import Fraction
+import http.client
 import json
+import os
+from pathlib import Path
 import re
 import shutil
 
 import pytest
 
+from evals import intake
+from evals import replay as eval_replay
+from evals import report as eval_report
 from evals import run as eval_run
+from evals.corpus import Corpus
 from evals.stages import estimate
 from evals.stages import index as stage_index
+from evals.stages.recompute import RECOMPUTED
+from home_manager.documents import format_parsers
+from home_manager.library.storage import Store
+import reading_stages_fixtures as rsf
 import stage_replay_fixtures as fx
 
 STAGES = stage_index.STAGES
-
-
-@pytest.fixture(scope="module")
-def syn(tmp_path_factory):
-    return fx.make_synthetic(tmp_path_factory.mktemp("syn") / "corpus")
+CODE_STAGES = ("parser", "pdf", "shared_page", "engine", "handoff")
+FORMATS = ("v7-lines", "spans", "v6-text", "layout-text")
 
 
 def run_capture(corpus, **options):
@@ -44,6 +56,562 @@ def sizes_of(folder, stage):
 
 def pages_of(corpus):
     return sum(case.info.pages for case in corpus.cases(("admitted",), "all"))
+
+
+def silent(_):
+    return None
+
+
+def files_of(folder):
+    """{relative path: bytes} of every artifact a run folder holds under `stages/`, the per-case `stages.json` indexes left out."""
+    root = folder / "stages"
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file() and path.name != "stages.json"}
+
+
+def summary_of(folder):
+    return json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+
+
+def line_replies(case_id, lines, name):
+    """The reply of reading format `name` holding `lines` for the case (boxes known for spans)."""
+    return {"v7-lines": lambda: fx.vision_reply(case_id, lines), "spans": lambda: fx.spans_reply(case_id, lines),
+            "v6-text": lambda: {"full_text": "\n".join(lines)}, "layout-text": lambda: {"full_text": "\n".join(lines)}}[name]()
+
+
+SCHEMA_OF = {"v7-lines": "document_transcription", "v6-text": "document_transcription", "spans": "document_text_spans", "layout-text": "document_layout_text"}
+
+
+def format_replies(photo, region_lines, formats):
+    """`by_schema` replies for a run over `photo` (the scan receipt, read whole) and the two-region case: for each format in turn, each case in id order."""
+    schemas = {}
+    for name in formats:
+        for case_id in sorted([photo, *region_lines]):
+            for lines in (region_lines.get(case_id) or [fx.truth_lines(case_id)]):
+                schemas.setdefault(SCHEMA_OF[name], []).append(line_replies(case_id, lines, name))
+    return schemas
+
+
+@pytest.fixture(scope="module")
+def syn(tmp_path_factory):
+    return fx.make_synthetic(tmp_path_factory.mktemp("syn") / "corpus")
+
+
+@pytest.fixture(scope="module")
+def capf(syn, tmp_path_factory):
+    """FX-CAP-F (plan P9.3): FX-SUB and FX-REG captured with all four reading formats, FX-MX and FX-SC3 (a PDF with a text page and a scanned page, and an all-scanned PDF
+    whose three pages get valid stub replies) with the default format; one capture run each, in one corpus."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("capf") / "corpus")
+    sub, reg, mx, sc3 = fx.cap_f_cases(corpus)
+    regions = [[rsf.line_marker("RG1-A"), "Item A 1.00", "Total 1.00"], [rsf.line_marker("RG1-B"), "Item B 2.00", "Total 2.00"]]
+    with fx.recording_model() as server:
+        server["by_schema"] = format_replies(sub[0], {reg: regions}, FORMATS)
+        first = eval_run.run(corpus, fx.config_for(server), split="all", case_ids=[*sub, reg], formats=list(FORMATS), network_guard=False, echo=silent)
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [json.loads(reply) for case_id in sorted([mx, sc3]) for reply in
+                                                          ({mx: [fx.mx1_reply()], sc3: fx.sc3_valid_replies()}[case_id])]}
+        second = eval_run.run(corpus, fx.config_for(server), split="all", case_ids=[mx, sc3], network_guard=False, echo=silent)
+    return {"corpus": corpus, "runs": [first, second], "ids": {"sub": sub, "reg": reg, "mx": mx, "sc3": sc3}}
+
+
+def run_replay(corpus, baseline, stage, **options):
+    options.setdefault("network_guard", False)
+    options.setdefault("echo", silent)
+    return eval_replay.replay(corpus, baseline, stage, **options)
+
+
+@pytest.mark.parametrize("stage", CODE_STAGES)
+@pytest.mark.parametrize("which", [0, 1])
+def test_identity_an_unpatched_replay_reproduces_the_captured_stages_byte_for_byte(capf, stage, which):
+    """P9.3's checkpoint, the first test of the slice: every artifact a replay of the stage writes (parser, shared page, engine, handoff, and the `pdf` replay's
+    reader) equals the capture's file byte for byte, for every case of FX-CAP-F, and its A/B reads the same for every measure it can compare."""
+    corpus, baseline = capf["corpus"], capf["runs"][which]
+    before = fx.tree_of(baseline)
+    replayed = run_replay(corpus, baseline, stage, private=False)
+    captured, rewritten = files_of(baseline), files_of(replayed)
+    assert fx.tree_of(baseline) == before  # the baseline is never changed
+    assert rewritten, "the replay wrote no artifact"
+    assert {name for name in rewritten if rewritten[name] != captured.get(name)} == set()
+    assert {name.split("/")[3] for name in rewritten} == set(RECOMPUTED[stage])  # only what it recomputed: an earlier stage is referred to, never rewritten
+    assert all(captured[name] == rewritten[name] for name in rewritten)
+    lines = [json.loads(text) for text in (replayed / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {line["status"] for line in lines} <= {"replayed", "not_scored"} and all(line["details"] == {} for line in lines)
+    rows = eval_report.abtest.compare(corpus, replayed, json.loads((replayed / "run.json").read_text()), lines)
+    assert rows and {row["verdict"] for row in rows} <= {"same", "not_comparable"}
+    assert {row["reason"] for row in rows if row["verdict"] == "not_comparable"} <= {"not_applicable"}
+    assert {check["status"] for check in lines} != {"not_scored"}, "every case was not scored"
+
+
+# --- A baseline with planted parser defects (SC-05, SC-20, SC-21, SC-26) -----------------------------------------------------------------------------------------
+
+SPLIT, MERGE = ("SPLITROW-A", "SPLITROW-B"), ("MERGEROW-A", "MERGEROW-B")
+JOINED = {SPLIT[0]: SPLIT[1], MERGE[0]: MERGE[1]}
+
+
+def planted_lines(case_id, kind):
+    """The stub reply of a photo case: its printed lines, then a row the reader split over two lines (`split`: one entry holding a line break), or two rows (`merge`)."""
+    lines = fx.truth_lines(case_id)
+    if kind == "split":
+        return fx.vision_reply(case_id, [*lines, "\n".join(SPLIT)])
+    if kind == "merge":
+        return fx.vision_reply(case_id, [*lines, *MERGE])
+    return fx.vision_reply(case_id)
+
+
+def parser_that_joins_rows(real):
+    """A `parse_reply` that joins a pair of adjacent lines: it repairs the split row of `split` cases (better) and newly merges the two rows of a `merge` case (worse)."""
+    def parse(name, attempt, text):
+        parsed = real(name, attempt, text)
+        lines = list(parsed.lines)
+        for at, (line, indent) in enumerate(lines[:-1]):
+            if JOINED.get(line) == lines[at + 1][0]:
+                lines[at:at + 2] = [(f"{line} {lines[at + 1][0]}", indent)]
+                break
+        return dataclasses.replace(parsed, lines=lines)
+    return parse
+
+
+@pytest.fixture(scope="module")
+def capp(syn, tmp_path_factory):
+    """A capture over six photo cases (two with a split row, one with two rows a patched parser joins) and two text PDFs; the stub server stays up so a test can see that a
+    replay sent nothing to it."""
+    root = tmp_path_factory.mktemp("capp")
+    photos = [case.id for case in fx.photo_cases(syn)][:6]
+    sub = fx.sub_ids(syn)
+    corpus = fx.make_sub(syn.root, root / "corpus", [*photos, sub[2], sub[4]])
+    kinds = dict(zip(photos, ("split", "split", "merge", "", "", "")))
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [planted_lines(case.id, kinds[case.id]) for case in fx.photo_cases(corpus)]}
+        folder = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+        yield {"corpus": corpus, "folder": folder, "server": server, "kinds": kinds, "pdfs": [sub[2], sub[4]], "photos": photos}
+
+
+def copy_of(corpus, root):
+    """A copy of a corpus with its results, so a test changes nothing another test reads."""
+    return Corpus(shutil.copytree(corpus.root, root, symlinks=True))
+
+
+def results_of(folder):
+    return [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def manifest_of(folder):
+    return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
+
+def joined_parser(monkeypatch):
+    monkeypatch.setattr(format_parsers, "parse_reply", parser_that_joins_rows(format_parsers.parse_reply))
+
+
+def verdicts(rows, stage, measure):
+    return Counter(row["verdict"] for row in rows if row["stage"] == stage and row["measure"] == measure)
+
+
+def test_sc05_a_parser_replay_measures_a_parser_change_alone(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    before, sent = fx.tree_of(baseline), len(capp["server"]["raw_requests"])
+    joined_parser(monkeypatch)
+    said = []
+    replayed = run_replay(corpus, baseline, "parser", echo=said.append)
+    assert replayed != baseline and replayed.parent == baseline.parent
+    manifest = manifest_of(replayed)
+    assert manifest["replay_of"] == baseline.name and manifest["stage"] == "parser" and manifest["finished_at"] and manifest["git"]
+    assert set(manifest["stage_versions"]) == {"parser", "shared_page", "engine", "handoff"} and set(manifest["baseline_stage_versions"]) == set(manifest["stage_versions"])
+    cases = {line["case_id"] for line in results_of(replayed)}
+    assert cases == {case.id for case in corpus.cases(("admitted",), "all")}
+    stages = {path.parent.name for path in (replayed / "stages").glob("*/*/*/*/*") if path.is_file() and path.name != "stages.json"}
+    assert stages == {"parser", "shared_page", "handoff"}  # no reader artifact is rewritten (a v7-lines page has no positions, so no engine artifact either)
+    for line in results_of(replayed):
+        found = stage_index.load(replayed / "stages" / "v-synthetic" / line["case_id"] / "0" / "stages.json")
+        assert found.mode == "replay"
+        if line["case_id"] in capp["pdfs"]:  # a text PDF has no parser to replay
+            assert line["status"] == "not_scored"
+            assert {(entry.status, entry.reason) for stage in ("parser", "shared_page", "engine", "handoff") for entry in found.stages[stage].units} == {("not_run", "not_applicable")}
+        else:
+            assert line["status"] == "replayed"
+            assert [found.stages[stage].status for stage in ("reader", "reasoning", "final")] == ["ran", "ran", "ran"] and found.stages["reader"].units[0].file is None
+            assert found.stages["reader"].units[0].from_run == baseline.name  # referred to, not rewritten
+            assert [(unit.status, unit.reason) for unit in found.stages["engine"].units] == [("not_run", "no_positions")]
+    assert len(capp["server"]["raw_requests"]) == sent  # FR-07: not one request of any kind
+    lines = results_of(replayed)
+    rows = eval_report.abtest.compare(corpus, replayed, manifest, lines)
+    split = verdicts(rows, "parser", "rows_split")
+    assert (split["better"], split["worse"], split["same"], split["not_comparable"]) == (2, 0, 4, 2)  # two repaired of the six photo cases; the two PDFs are not applicable
+    merged = verdicts(rows, "parser", "rows_merged")
+    assert (merged["better"], merged["worse"], merged["same"], merged["not_comparable"]) == (0, 1, 5, 2)
+    assert {row["reason"] for row in rows if row["verdict"] == "not_comparable"} == {"not_applicable"}
+    assert {row["case_id"] for row in rows if row["verdict"] == "not_comparable"} == set(capp["pdfs"])
+    assert {row["verdict"] for row in rows if row["stage"] in ("shared_page", "handoff")} <= {"same", "not_comparable"}  # each later stage follows its own input
+    text = (replayed / "report.md").read_text(encoding="utf-8")
+    assert f"## One-stage A/B against {baseline.name}" in text and "One-stage replay: no model is ranked." in text
+    assert "Rows split | 2 of 8 | 0 of 8 | 4 of 8 | 2 of 8 (not applicable 2)" in text
+    worse = [case for case, kind in capp["kinds"].items() if kind == "merge"][0]
+    assert f"`{worse}`: parser Rows merged" in text and "document_type" in text and "(few)" in text
+    assert "parser" in text and "Stage versions, baseline then replay:" in text
+    assert fx.tree_of(baseline) == before  # the baseline is never changed
+    for name in ("results.jsonl", "report.md", "summary.json"):
+        assert (replayed / name).is_file()
+    summary = summary_of(replayed)
+    assert eval_report.check_summary(summary) == summary
+    assert summary["replay_of"] == baseline.name and summary["replay_stage"] == "parser"
+    assert set(summary["stage_versions"]) == {"parser", "shared_page", "engine", "handoff"} and all(isinstance(value, str) for value in summary["stage_versions"].values())
+
+
+def test_sc05_the_report_ranks_no_model_and_the_replay_is_never_the_previous_run_of_a_capture(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    replayed = run_replay(corpus, baseline, "parser")
+    text = (replayed / "report.md").read_text(encoding="utf-8")
+    assert "One-stage replay: no model is ranked." in text and "Leaderboard" not in text and "Compared with" not in text
+    assert summary_of(replayed)["candidates"]["synthetic"]["regressions"] == {"newly_failing": [], "newly_passing": []}
+    manifest = manifest_of(replayed)
+    assert eval_report.previous_run(corpus, replayed, manifest) is None  # no run is diffed against a replay, and a replay has no earlier run to diff with
+    later = {**manifest_of(baseline), "run_id": "9" * 8 + "T000000000000Z-ffffff"}
+    folder = corpus.root / "results" / later["run_id"]
+    folder.mkdir()
+    (folder / "results.jsonl").write_text("")
+    assert eval_report.previous_run(corpus, folder, later) == baseline  # the capture's own earlier run, not the replay between them
+    assert replayed.name < folder.name and eval_report.stage_run(manifest) and not eval_report.stage_run(later)
+
+
+def test_sc05_7_and_sc10_7_a_replay_report_holds_the_scorecard_of_the_stages_it_recomputed(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    replayed = run_replay(corpus, corpus.root / "results" / capp["folder"].name, "shared_page")
+    text = (replayed / "report.md").read_text(encoding="utf-8")
+    assert "## Per-stage scorecard" in text and "### Shared page" in text and "### Handoff" in text and "### Engine" in text
+    assert "### Parser fidelity" not in text and "### Reader (photo)" not in text  # the stages before it are not recomputed, so no table repeats their capture
+    candidate = summary_of(replayed)["candidates"]["synthetic"]
+    assert set(candidate["stages"]) == {"shared_page", "engine", "handoff"} and set(candidate["scorecard"]) <= {"shared_page", "engine", "handoff", "shadow", "boundary"}
+    assert candidate["status"] == {"replayed": 8}
+
+
+def test_sc20_1_a_replay_twice_gives_two_distinct_equal_folders(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    joined_parser(monkeypatch)
+    first, second = run_replay(corpus, baseline, "parser"), run_replay(corpus, baseline, "parser")
+    assert first != second and files_of(first) == files_of(second)
+    assert fx.strip_lines((first / "results.jsonl").read_text()) == fx.strip_lines((second / "results.jsonl").read_text())
+    assert (first / "stage-measures.jsonl").read_text().replace(first.name, "") == (second / "stage-measures.jsonl").read_text().replace(second.name, "")
+
+
+def test_sc20_2_an_interrupted_replay_is_skipped_and_never_a_baseline(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    real, seen = format_parsers.parse_reply, []
+
+    def interrupt(name, attempt, text):
+        seen.append(1)
+        if len(seen) > 2:
+            raise KeyboardInterrupt
+        return real(name, attempt, text)
+    monkeypatch.setattr(format_parsers, "parse_reply", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run_replay(corpus, baseline, "parser")
+    monkeypatch.undo()
+    [stopped] = [folder for folder in corpus.results() if folder != baseline]
+    assert manifest_of(stopped)["finished_at"] is None
+    after = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="did not finish"):
+        run_replay(corpus, stopped, "parser")  # SC-20.6
+    assert fx.tree_of(corpus) == after
+    again = run_replay(corpus, baseline, "parser")  # a new replay makes a new folder and never appends
+    assert again not in (stopped, baseline) and manifest_of(again)["finished_at"] and manifest_of(stopped)["finished_at"] is None
+    assert {folder.name for folder in corpus.results()} == {baseline.name, stopped.name, again.name}
+
+
+def test_sc20_3_a_replay_of_a_replay_uses_the_shared_pages_of_the_replay_before_it(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    with monkeypatch.context() as patch:
+        patch.setattr(format_parsers, "parse_reply", parser_that_joins_rows(format_parsers.parse_reply))
+        first = run_replay(corpus, baseline, "parser")
+    before = (fx.tree_of(baseline), fx.tree_of(first))
+    second = run_replay(corpus, first, "engine")  # the parser patch is off now: the joined rows can only come from the first replay's shared pages
+    assert manifest_of(second)["replay_of"] == first.name and fx.tree_of(baseline) == before[0] and fx.tree_of(first) == before[1]
+    shared = lambda folder, case: json.loads((folder / "stages" / "v-synthetic" / case / "0" / "shared_page" / "page-1.json").read_text())  # noqa: E731
+    case = next(case for case, kind in capp["kinds"].items() if kind == "split")
+    assert any(" ".join(SPLIT) in line["text"] for line in shared(first, case)["app"]["lines"])
+    index = stage_index.load(second / "stages" / "v-synthetic" / case / "0" / "stages.json")
+    assert index.stages["shared_page"].units[0].from_run == first.name and not (second / "stages" / "v-synthetic" / case / "0" / "shared_page").exists()
+    assert [(unit.status, unit.reason) for unit in index.stages["engine"].units] == [("not_run", "no_positions")] and index.stages["reader"].units[0].from_run == baseline.name
+    handoff = json.loads((second / "stages" / "v-synthetic" / case / "0" / "handoff" / "handoff.json").read_text())
+    assert any(" ".join(SPLIT) in line["text"] for line in handoff["lines"])  # the handoff of the engine replay is made from the first replay's reading
+
+
+def test_sc20_4_a_replay_of_a_replay_reads_the_raw_replies_from_the_capture_and_misses_one_the_chain_lacks(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    first = run_replay(corpus, baseline, "parser")
+    assert not list((first / "stages").glob("*/*/*/reader/*"))  # the first replay holds no raw reply
+    third = run_replay(corpus, first, "parser")
+    assert {line["case_id"]: line["status"] for line in results_of(third)} == {line["case_id"]: line["status"] for line in results_of(first)}
+    assert files_of(third) == files_of(first)  # same code, same artifacts
+    other = copy_of(capp["corpus"], tmp_path / "other")
+    first = run_replay(other, other.root / "results" / capp["folder"].name, "parser")
+    lost = capp["photos"][0]
+    (other.root / "results" / capp["folder"].name / "stages" / "v-synthetic" / lost / "0" / "reader" / "page-1-main.txt").unlink()
+    again = run_replay(other, first, "parser")
+    by_case = {line["case_id"]: line["status"] for line in results_of(again)}
+    assert by_case[lost] == "not_scored" and sum(status == "replayed" for status in by_case.values()) == 5
+    found = stage_index.load(again / "stages" / "v-synthetic" / lost / "0" / "stages.json")
+    assert {(unit.status, unit.reason) for unit in found.stages["parser"].units} == {("missing", "not_in_chain")}
+
+
+def test_sc20_5_a_replay_of_a_folder_without_stages_is_refused(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    first = run_replay(corpus, corpus.root / "results" / capp["folder"].name, "parser")
+    shutil.rmtree(first / "stages")
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="saved no stages"):
+        run_replay(corpus, first, "parser")
+    assert fx.tree_of(corpus) == before
+
+
+def test_sc21_a_recomputed_stage_that_raises_is_one_error_line_and_leaks_nothing(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][3]
+    real = format_parsers.parse_reply
+
+    def failing(name, attempt, text):
+        parsed = real(name, attempt, text)
+        if fx.truth_lines(victim)[0] in text:
+            raise RuntimeError(fx.marker(victim, "parser"))
+        return parsed
+    monkeypatch.setattr(format_parsers, "parse_reply", failing)
+    replayed = run_replay(corpus, baseline, "parser")
+    lines = {line["case_id"]: line for line in results_of(replayed)}
+    assert lines[victim]["status"] == "error" and lines[victim]["details"] == {"error": "RuntimeError"}
+    assert sum(line["status"] == "replayed" for line in lines.values()) == 5
+    for name in ("results.jsonl", "report.md", "summary.json", "stage-measures.jsonl"):
+        assert fx.marker(victim, "parser") not in (replayed / name).read_text(encoding="utf-8")
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
+    assert [(found.stages[stage].status, found.stages[stage].reason) for stage in ("parser", "shared_page", "engine", "handoff")] == [("missing", "not_produced")] * 4
+    assert not list((replayed / "stages" / "v-synthetic" / victim / "0").glob("*/*"))
+
+
+def test_sc26_a_replay_with_test_cases_says_so_and_changes_no_case(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", [case.id for case in fx.photo_cases(syn)][:3])
+    for number, case in enumerate(corpus.cases(("admitted",), "all")):
+        if number == 0:
+            case.info.split = "dev"
+            case.save()
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": [fx.vision_reply(case.id) for case in fx.photo_cases(corpus)]}
+        baseline = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+    cases = {case.id: (case.folder / "case.json").read_bytes() for case in corpus.cases(("admitted",), "all")}
+    said = []
+    replayed = run_replay(corpus, baseline, "parser", echo=said.append)
+    assert "2 test cases included." in said
+    assert "Test cases inspected here count as tuning if you change code from them." in (replayed / "report.md").read_text(encoding="utf-8")
+    assert cases == {case.id: (case.folder / "case.json").read_bytes() for case in corpus.cases(("admitted",), "all")}  # no case is flagged
+    dev = [case.id for case in corpus.cases(("admitted",), "dev")]
+    said, only = [], run_replay(corpus, baseline, "parser", split="dev", echo=said.append)
+    assert not any("test cases included" in line for line in said) and "count as tuning" not in (only / "report.md").read_text(encoding="utf-8")
+    assert {line["case_id"] for line in results_of(only)} == set(dev) and manifest_of(only)["split"] == "dev"
+
+
+# --- SC-07 missing and incompatible; SC-08 refusals; SC-17 held-out cases ---------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def no_requests(monkeypatch):
+    """Any connection to a model server during the test fails it: a code-stage replay sends not one request (FR-07)."""
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a replay opened a connection")
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", refuse)
+
+
+def shared_file(folder, case_id, page="page-1"):
+    return folder / "stages" / "v-synthetic" / case_id / "0" / "shared_page" / f"{page}.json"
+
+
+def test_sc07_a_missing_and_an_incompatible_artifact_are_reported_and_never_scored(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    missing, unknown = capp["photos"][0], capp["photos"][1]
+    shared_file(baseline, missing).unlink()
+    page = json.loads(shared_file(baseline, unknown).read_text())
+    page["app"]["version"] = 99
+    shared_file(baseline, unknown).write_text(json.dumps(page))
+    before = fx.tree_of(baseline)
+    replayed = run_replay(corpus, baseline, "engine")
+    assert fx.tree_of(baseline) == before
+    status = {line["case_id"]: line["status"] for line in results_of(replayed)}
+    assert status[missing] == status[unknown] == "not_scored" and sorted(status.values()).count("replayed") == 6
+    assert not (replayed / "stages" / "v-synthetic" / unknown / "0" / "engine").exists()  # no conversion by guessing: nothing written for the incompatible case
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / unknown / "0" / "stages.json")
+    assert {(entry.status, entry.reason) for entry in found.stages["engine"].units} == {("missing", "incompatible")} and found.stages["handoff"].status == "missing"
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / missing / "0" / "stages.json")
+    assert {(entry.status, entry.reason) for entry in found.stages["engine"].units} == {("missing", "not_in_chain")}
+    rows = eval_report.abtest.compare(corpus, replayed, manifest_of(replayed), results_of(replayed))
+    for case_id, reason in ((missing, "missing"), (unknown, "incompatible")):
+        mine = [row for row in rows if row["case_id"] == case_id]
+        assert mine and {(row["verdict"], row["reason"]) for row in mine} == {("not_comparable", reason)}  # in no better, worse or same count
+    text = (replayed / "report.md").read_text(encoding="utf-8")
+    assert "Not scored in synthetic: incompatible 1 (engine 1), missing 1 (not in chain)" in text
+    summary = summary_of(replayed)["candidates"]["synthetic"]
+    assert summary["replay"] == {"incompatible": {"engine": {"suppressed": True}}, "missing": {"not_in_chain": {"suppressed": True}}}  # one each: below MIN_CELL
+    assert eval_report.check_summary(summary_of(replayed))
+
+
+def test_sc07_three_missing_artifacts_are_shown_and_two_are_suppressed(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    for case_id in capp["photos"][:3]:
+        shared_file(baseline, case_id).unlink()
+    assert summary_of(run_replay(corpus, baseline, "engine"))["candidates"]["synthetic"]["replay"] == {"missing": {"not_in_chain": 3}}
+
+
+def test_sc07_v1_a_baseline_index_that_already_says_missing_gives_the_same_result_as_a_deleted_file(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][0]
+    where = baseline / "stages" / "v-synthetic" / victim / "0" / "stages.json"
+    data = json.loads(where.read_text())
+    entry = data["stages"]["shared_page"]
+    entry.update(status="missing", reason="not_produced", units=[{"unit": 0, "status": "missing", "reason": "not_produced", "file": None, "bytes": None}])
+    where.write_text(json.dumps(data))
+    shared_file(baseline, victim).unlink()
+    replayed = run_replay(corpus, baseline, "engine")
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "not_scored"
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
+    assert {(entry.status, entry.reason) for entry in found.stages["engine"].units} == {("missing", "not_in_chain")}
+
+
+def test_sc04_v5_a_case_whose_capture_left_no_index_is_missing_for_every_stage_and_not_scored_in_a_replay(syn, tmp_path):
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", [case.id for case in fx.photo_cases(syn)][:3])
+    victim = fx.photo_cases(corpus)[1].id
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        name = str(target).replace("\\", "/")
+        if "/stages/" in name and f"/{victim}/" in name and name.endswith("/stages.json"):
+            raise OSError("disk full")
+        return real(source, target, *args, **kwargs)
+    with fx.recording_model() as server, pytest.MonkeyPatch.context() as patch:
+        server["by_schema"] = {"document_transcription": [fx.vision_reply(case.id) for case in fx.photo_cases(corpus)]}
+        patch.setattr(os, "replace", replace)
+        baseline = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent)
+    assert not (baseline / "stages" / "v-synthetic" / victim / "0").exists()
+    replayed = run_replay(corpus, baseline, "parser")
+    status = {line["case_id"]: line["status"] for line in results_of(replayed)}
+    assert status[victim] == "not_scored" and sorted(status.values()).count("replayed") == 2
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
+    assert {(name, entry.status, entry.reason) for name, entry in found.stages.items()} == {(name, "missing", "index_write_failed") for name in STAGES}
+    assert summary_of(replayed)["candidates"]["synthetic"]["replay"] == {"missing": {"index_write_failed": {"suppressed": True}}}
+
+
+def refused(corpus, baseline, stage="parser", match=None, ids=False, **options):
+    """C-REFUSE: the replay raises ValueError, its message holds no case id (except where `ids`: a synthetic corpus's tuned cases), marker or path of the corpus, and nothing
+    in the corpus changed."""
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match=match) as error:
+        run_replay(corpus, baseline, stage, **options)
+    message = str(error.value)
+    assert (ids or not fx.CASE_ID.search(message)) and str(corpus.root) not in message and not fx.markers_in(message)
+    assert fx.tree_of(corpus) == before
+    return message
+
+
+def test_sc08_replay_refuses_what_is_not_a_captured_run(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    outside = tmp_path / "outside" / baseline.name  # 1. a folder that is a copy of a run, but not under this corpus's results
+    shutil.copytree(baseline, outside)
+    refused(corpus, outside, match="results")
+    refused(corpus, tmp_path / "managed", match="results")  # 2. an app-library-like folder
+    (tmp_path / "managed").mkdir()
+    Store(tmp_path / "managed")
+    refused(corpus, tmp_path / "managed", match="results")
+    bare = corpus.root / "results" / "20260101T000000000000Z-aaaaaa"  # 3. a run folder with no stages/
+    shutil.copytree(baseline, bare, ignore=shutil.ignore_patterns("stages"))
+    refused(corpus, bare, match="saved no stages")
+    other = corpus.root / "results" / "20260101T000000000001Z-bbbbbb"  # 4. another format, or no run.json
+    shutil.copytree(baseline, other)
+    (other / "run.json").write_text(json.dumps({**manifest_of(other), "format": "something/else"}))
+    refused(corpus, other, match="another format")
+    (other / "run.json").unlink()
+    refused(corpus, other, match="no readable run.json")
+    unfinished = corpus.root / "results" / "20260101T000000000002Z-cccccc"  # 7. a capture that did not finish
+    shutil.copytree(baseline, unfinished)
+    (unfinished / "run.json").write_text(json.dumps({**manifest_of(unfinished), "finished_at": None}))
+    refused(corpus, unfinished, match="did not finish")
+    link = corpus.root / "results" / "20260101T000000000003Z-dddddd"  # 6. a link under results/ that resolves outside it
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    refused(corpus, link, match="results")
+    refused(corpus, os.path.relpath(outside, Path.cwd()), match="results")  # a relative path that leaves results/
+
+
+def test_sc08_5_a_case_that_is_gone_from_the_corpus_refuses_the_whole_run_and_names_no_case(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    shutil.rmtree(corpus.case(capp["photos"][2]).folder)  # its stage folders stay
+    message = refused(corpus, baseline, match="withdraw")
+    assert "python -m evals.intake withdraw" in message
+
+
+def test_sc08_8_a_donor_with_a_pending_withdrawal_refuses_the_whole_run(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    manifest = corpus.manifest()
+    corpus.save_manifest({**manifest, "pending_withdrawals": {"synthetic": {"case_ids": [capp["photos"][0]], "started_at": "2026-01-01T00:00:00Z"}}})
+    assert "withdraw" in refused(corpus, baseline, match="withdraw")
+
+
+def test_sc08_a_bare_run_id_names_a_run_of_this_corpus(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    assert manifest_of(run_replay(corpus, capp["folder"].name, "parser"))["replay_of"] == capp["folder"].name
+    refused(corpus, "20260101T000000000009Z-eeeeee", match="no readable run.json")
+
+
+def test_sc17_a_tuned_test_case_is_refused_with_the_message_of_evals_run(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    case = corpus.case(capp["photos"][0])
+    case.info.used_for_tuning = True
+    case.save()
+    message = refused(corpus, baseline, match="Test cases were used to tune prompts, so they no longer measure anything", ids=True)
+    assert message == (f"Test cases were used to tune prompts, so they no longer measure anything: {capp['photos'][0]}. "  # a synthetic corpus: the ids, as evals.run says them
+                       "Move them to dev with `python -m evals.intake tuned`.")
+
+
+def test_sc17_v1_a_case_tuned_after_the_capture_is_refused_though_it_is_a_dev_case_now(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    intake.tuned(corpus, capp["photos"][0])
+    now = corpus.case(capp["photos"][0]).info
+    assert (now.split, now.used_for_tuning) == ("dev", True)
+    assert stage_index.load(baseline / "stages" / "v-synthetic" / capp["photos"][0] / "0" / "stages.json").split == "test"  # the capture says test
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="Test cases were used to tune prompts, so they no longer measure anything"):
+        run_replay(corpus, baseline, "parser")
+    assert fx.tree_of(corpus) == before
+    replayed = run_replay(corpus, baseline, "parser", split="test")  # the tuned case is a dev case now, outside the test split asked for
+    assert capp["photos"][0] not in {line["case_id"] for line in results_of(replayed)}
+
+
+def test_sc17_3_a_test_case_moved_to_dev_without_tuning_is_replayed_and_shown_apart(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    case = corpus.case(capp["photos"][0])
+    case.info.split = "dev"
+    case.save()
+    replayed = run_replay(corpus, baseline, "parser")
+    splits = Counter(line["split"] for line in results_of(replayed))
+    assert splits == {"test": 7, "dev": 1}
+    text = (replayed / "report.md").read_text(encoding="utf-8")
+    assert "### synthetic: test cases" in text and "### synthetic: dev cases" in text
+    assert "7 test cases included." in said_of(corpus, baseline)
+
+
+def said_of(corpus, baseline):
+    said = []
+    run_replay(corpus, baseline, "parser", echo=said.append, dry_run=True)
+    return said
 
 
 def test_sc25_1_capture_without_a_prior_run_counts_the_formula_and_reads_size_unknown(syn, tmp_path):
@@ -109,3 +677,177 @@ def test_sc25_capture_a_stage_with_no_earlier_file_makes_the_whole_size_unknown(
     with fx.recording_model() as server:
         eval_run.run(corpus, fx.config_for(server, reasoning=""), split="all", network_guard=False, echo=said.append, dry_run=True, vision_only=True)
     assert "estimated size unknown" not in units_line(said)  # the five stages a vision-only capture writes all have files
+
+
+# --- SC-18.3 and SC-25.3: the replay dry runs write nothing and call nothing -----------------------------------------------------------------------------------------
+
+def damaged_copy(capp, root):
+    """A copy of the capp capture with one photo case whose kept reply and saved reading are gone (missing), another whose saved reading is not one (incompatible)."""
+    corpus = copy_of(capp["corpus"], root)
+    baseline = corpus.root / "results" / capp["folder"].name
+    gone, odd = capp["photos"][0], capp["photos"][1]
+
+    def at(case_id, name):
+        return baseline / "stages" / "v-synthetic" / case_id / "0" / name
+    at(gone, "reader/page-1-main.txt").unlink()
+    at(gone, "parser/reading.json").unlink()
+    at(odd, "parser/reading.json").write_text('{"transcription_method": "unknown"}')
+    return corpus, baseline
+
+
+def counts_line(said):
+    return next(line for line in said if line.startswith("  artifacts missing:"))
+
+
+@pytest.mark.parametrize("stage", ("parser", "shared_page", "engine", "handoff"))
+def test_sc18_3_a_dry_run_counts_missing_incompatible_and_not_applicable_and_calls_nothing(capp, tmp_path, no_requests, stage):
+    corpus, baseline = damaged_copy(capp, tmp_path / "corpus")
+    before = fx.tree_of(corpus)
+    said = []
+    assert run_replay(corpus, baseline, stage, dry_run=True, echo=said.append) is None
+    assert fx.tree_of(corpus) == before  # C-TREE: nothing written, nothing removed
+    pages = sum(corpus.case(case_id).info.pages for case_id in capp["pdfs"])
+    assert counts_line(said) == f"  artifacts missing: 1, incompatible: 1, not applicable: {pages if stage == 'parser' else 0}"  # a text PDF has no parser to replay
+    assert f"  stages to recompute: {', '.join(RECOMPUTED[stage])}" in said and any("8 cases x 1 variants x 1 repeats" in line for line in said)
+    assert "  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)" in said
+    assert sum(1 for line in said if line.startswith("[")) == 0  # no case line: nothing was run
+
+
+def test_sc18_3_a_pdf_dry_run_counts_the_photo_pages_as_not_applicable_a_gone_original_and_a_changed_page_structure(capp, tmp_path, no_requests, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    odd, gone = capp["pdfs"]  # the first has two pages, the second one
+    corpus.case(gone).original.unlink()
+    from evals.stages import recompute
+    real = recompute.read_pdf
+
+    def changed(original, replies, fmt):
+        data = json.loads(real(original, replies, fmt))
+        if odd in str(original):
+            data["pages"] = data["pages"][:-1]  # the extractor now finds one page fewer than the baseline holds
+        return json.dumps(data).encode("utf-8")
+    monkeypatch.setattr(recompute, "read_pdf", changed)
+    before = fx.tree_of(corpus)
+    said = []
+    assert run_replay(corpus, baseline, "pdf", dry_run=True, echo=said.append) is None
+    assert fx.tree_of(corpus) == before
+    assert counts_line(said) == "  artifacts missing: 1, incompatible: 1, not applicable: 6"  # the six photo cases' pages
+    assert "  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)" in said
+    assert "  stages to recompute: reader, parser, shared_page, engine, handoff" in said
+
+
+def test_sc18_3_a_dry_run_after_every_stage_leaves_the_corpus_and_the_server_untouched(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    before = fx.tree_of(corpus)
+    for stage in CODE_STAGES:
+        assert run_replay(corpus, baseline, stage, dry_run=True) is None
+    assert fx.tree_of(corpus) == before and len(corpus.results()) == 1
+
+
+def test_sc25_3_a_replay_dry_run_counts_only_the_recomputed_stages_and_sizes_them_from_the_baselines_means(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    pages = pages_of(corpus)
+    before = fx.tree_of(corpus)
+    for stage in CODE_STAGES:
+        said = []
+        run_replay(corpus, baseline, stage, dry_run=True, echo=said.append)
+        recomputed = RECOMPUTED[stage]
+        expected = sum(Fraction(sum(sizes_of(baseline, name)), len(sizes_of(baseline, name))) * pages for name in recomputed)
+        assert units_line(said).startswith(f"  artifact units: {len(recomputed) * pages} (variants x cases x repeats x pages x {len(recomputed)} stages)")
+        assert f"estimated size {round(expected)} bytes" in units_line(said)
+    assert fx.tree_of(corpus) == before  # C-TREE, and no file under results/ removed
+
+
+def test_sc25_3_a_stage_the_baseline_holds_no_file_for_makes_the_size_unknown(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    for path in baseline.glob("stages/*/*/*/handoff/*"):
+        path.unlink()
+    said = []
+    run_replay(corpus, baseline, "handoff", dry_run=True, echo=said.append)
+    assert units_line(said).endswith("estimated size unknown (no earlier run to measure)")
+
+
+# --- FR-31: a corpus of donated documents needs the acknowledgement ---------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def unmarked(capp, tmp_path):
+    """The capp capture with its marker removed (FX-NOMARK): a corpus that holds donated documents as far as the code can tell."""
+    corpus = fx.make_nomark(capp["corpus"].root, tmp_path / "corpus")
+    return corpus, corpus.root / "results" / capp["folder"].name
+
+
+def test_fr31_a_replay_of_an_unmarked_corpus_is_refused_without_the_acknowledgement_and_writes_nothing(unmarked, no_requests):
+    corpus, baseline = unmarked
+    before = fx.tree_of(corpus)
+    for options in ({}, {"dry_run": True}):
+        with pytest.raises(ValueError, match="--private") as refused:
+            run_replay(corpus, baseline, "parser", **options)
+        assert str(corpus.root) not in str(refused.value)
+    assert fx.tree_of(corpus) == before
+
+
+def test_fr31_with_the_acknowledgement_an_unmarked_replay_runs_and_says_counts_only(unmarked, capp, no_requests):
+    corpus, baseline = unmarked
+    said = []
+    replayed = run_replay(corpus, baseline, "parser", private=True, echo=said.append)
+    assert replayed.is_dir() and replayed.name != baseline.name
+    text = "\n".join(said)
+    case_ids = [case.id for case in corpus.cases(("admitted",), "all")]
+    assert not any(case_id in text for case_id in case_ids) and str(corpus.root) not in text and "synthetic" not in text and baseline.name in text
+    assert "8 test cases included." in said
+    assert re.fullmatch(r"\[\d+/\d+\] \w+", next(line for line in said if line.startswith("[")))
+    dry = []
+    run_replay(corpus, baseline, "parser", private=True, dry_run=True, echo=dry.append)
+    assert not any(case_id in "\n".join(dry) for case_id in case_ids) and str(corpus.root) not in "\n".join(dry)
+
+
+def test_fr31_the_command_line_needs_the_flag_and_prints_counts_only(unmarked, monkeypatch, capsys, no_requests):
+    corpus, baseline = unmarked
+    monkeypatch.setattr(eval_replay, "install_network_guard", lambda: None)
+    arguments = ["--corpus", str(corpus.root), "--run", baseline.name, "--stage", "parser"]
+    assert eval_replay.main(arguments) == 1
+    heard = capsys.readouterr()
+    assert "--private" in heard.err and heard.out == ""
+    assert eval_replay.main([*arguments, "--private"]) == 0
+    heard = capsys.readouterr()
+    [made] = [path for path in corpus.results() if path.name != baseline.name]
+    assert heard.out.splitlines()[-1] == f"Done. Replay run {made.name}."
+    assert not any(case.id in heard.out for case in corpus.cases(("admitted",), "all")) and str(corpus.root) not in heard.out
+
+
+def test_fr31_a_marked_corpus_needs_no_flag_and_the_command_line_names_the_report(capp, tmp_path, monkeypatch, capsys, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    monkeypatch.setattr(eval_replay, "install_network_guard", lambda: None)
+    assert eval_replay.main(["--corpus", str(corpus.root), "--run", str(baseline), "--stage", "handoff", "--case", capp["photos"][0], "--dry-run"]) == 0
+    assert "Dry run of a handoff replay" in capsys.readouterr().out
+    assert eval_replay.main(["--corpus", str(corpus.root), "--run", baseline.name, "--stage", "handoff"]) == 0
+    assert "Done. Report: " in capsys.readouterr().out
+
+
+# --- Summary keys of a replay (FR-25, FR-35) -----------------------------------------------------------------------------------------------------------------------
+
+def test_summary_a_replay_adds_counts_and_plain_labels_only_and_suppresses_small_cells(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    joined_parser(monkeypatch)
+    replayed = run_replay(corpus, baseline, "parser")
+    summary = summary_of(replayed)
+    candidate = summary["candidates"]["synthetic"]
+    assert eval_report.check_summary(summary) == summary
+    cell = candidate["ab"]["parser"]["rows_split"]
+    assert cell == {"better": {"suppressed": True}, "same": 4, "not_comparable": {"not_applicable": {"suppressed": True}}, "of": 8}  # two repaired, two not applicable: below 3
+    assert candidate["ab"]["parser"]["rows_merged"]["worse"] == {"suppressed": True} and candidate["replay"] == {"not_applicable": {"suppressed": True}}
+    text = json.dumps(summary)
+    assert not any(case_id in text for case_id in capp["photos"]) and baseline.name in text and "stage_versions" in text  # a run id is a label; a case id is never in it
+    manifest = manifest_of(replayed)
+    manifest["stage_versions"] = {**manifest["stage_versions"], "engine": "C:\\PRIVATE-PATH\\model x"}  # a version that is not a plain label
+    (replayed / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    eval_report.rebuild(corpus, replayed)
+    rebuilt = summary_of(replayed)
+    assert rebuilt["stage_versions"]["engine"] == "unlabelled" and "PRIVATE-PATH" not in json.dumps(rebuilt)
+    assert eval_report.check_summary(rebuilt) == rebuilt
+    assert rebuilt["stage_versions"]["parser"] == manifest["stage_versions"]["parser"]

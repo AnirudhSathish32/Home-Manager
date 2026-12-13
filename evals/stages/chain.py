@@ -1,0 +1,155 @@
+"""The `replay_of` chain: where a replay finds an artifact it did not recompute (specs/stage-replay-evals FR-11; plan P9.2).
+
+A replay of a replay finds each artifact it needs in its direct baseline first, then in that run's own `replay_of`, and so on back to the original capture. An artifact
+found nowhere on the chain is `missing: not_in_chain` (the caller says so). A run's index lists a stage the run did not recompute as `ran` with no file and a `from`
+run id; a unit that is `missing` there is looked for further back. Nothing here writes, and nothing leaves the chain's own run folders.
+"""
+
+import json
+from pathlib import Path
+import shutil
+
+from . import index as stage_index
+from .paths import enc
+
+DEPTH = 32  # A longer chain (or a cycle) is refused: a replay of a replay of a replay ... is never that deep.
+
+
+class Run:
+    """One run folder of the chain with its `run.json`."""
+
+    def __init__(self, folder, manifest):
+        self.folder, self.manifest = Path(folder), manifest
+        self.indexes = {}
+
+    @property
+    def name(self):
+        return self.folder.name
+
+    def candidate(self, variant):
+        """This run's `candidates` entry for `variant` (a dict), or {}."""
+        return next((entry for entry in self.manifest.get("candidates", []) if entry.get("name") == variant), {})
+
+    def index_path(self, variant, case_id, run_index):
+        return self.folder / "stages" / enc(variant) / case_id / str(run_index) / "stages.json"
+
+    def index(self, variant, case_id, run_index):
+        """The validated `stages.json` of the variant x case x repeat in this run, or None when it is absent or not an index."""
+        key = (variant, case_id, run_index)
+        if key not in self.indexes:
+            try:
+                self.indexes[key] = stage_index.load(self.index_path(variant, case_id, run_index))
+            except (OSError, ValueError):
+                self.indexes[key] = None
+        return self.indexes[key]
+
+
+class Chain:
+    """The direct baseline `folder` and every run its `replay_of` names, in order (`runs[0]` is the direct baseline)."""
+
+    def __init__(self, folder):
+        runs, seen, current = [], set(), Path(folder)
+        while True:
+            if len(runs) >= DEPTH or current.name in seen:
+                raise ValueError("The replay chain is too long or loops back on itself.")
+            seen.add(current.name)
+            try:
+                manifest = json.loads((current / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise ValueError("A run on the replay chain has no readable run.json.") from None
+            if not isinstance(manifest, dict):
+                raise ValueError("A run on the replay chain has no readable run.json.")
+            runs.append(Run(current, manifest))
+            parent = manifest.get("replay_of")
+            if not parent:
+                break
+            if not isinstance(parent, str) or "/" in parent or "\\" in parent or parent in (".", ".."):
+                raise ValueError("A run on the replay chain names a baseline that is not a run id.")
+            current = current.parent / parent
+        self.runs = runs
+
+    @property
+    def baseline(self):
+        return self.runs[0]
+
+    def names(self, variant):
+        """`variant` as each run of the chain names it: a reasoning pair maps back to its baseline variant only through `candidates[i]["baseline_variant"]`."""
+        names, name = [], variant
+        for run in self.runs:
+            names.append(name)
+            name = run.candidate(name).get("baseline_variant") or name
+        return names
+
+    def first_index(self, variant, case_id, run_index):
+        """`(run, index)` of the nearest run holding a valid index for the case, or None (the direct baseline's own when it has one)."""
+        for run, name in zip(self.runs, self.names(variant)):
+            found = run.index(name, case_id, run_index)
+            if found is not None:
+                return run, found
+        return None
+
+    def find(self, variant, case_id, run_index, stage, key):
+        """The nearest file of `stage` for the unit `key` ((page, region) of a page or region, None for a per-document file), or None.
+
+        `(run, path)`: the run that holds it and the file. A run whose index lists the unit as `missing`, as not run, or as a stage it did not recompute (no file),
+        or whose file is gone from disk, is passed over, so an artifact removed from the baseline is looked for further back and, found nowhere, is not in the chain."""
+        found = self.locate(variant, case_id, run_index, stage, key)
+        return (found[0], found[1]) if found else None
+
+    def locate(self, variant, case_id, run_index, stage, key):
+        """`(run, path, relative file name)` of what `find` locates, or None."""
+        for run, name in zip(self.runs, self.names(variant)):
+            found = run.index(name, case_id, run_index)
+            if found is None:
+                continue
+            for unit in found.stages[stage].units:
+                if unit.status != "ran" or not unit.file or unit_key(found, unit) != key:
+                    continue
+                path = run.folder / "stages" / enc(name) / case_id / str(run_index) / unit.file
+                if path.is_file():
+                    return run, path, unit.file
+        return None
+
+    def read(self, variant, case_id, run_index, stage, key):
+        """The bytes `find` locates, or None."""
+        found = self.find(variant, case_id, run_index, stage, key)
+        return found[1].read_bytes() if found else None
+
+    def resolve(self, variant, case_id, run_index, destination):
+        """The case as the nearest run's index lists it, every artifact taken from the nearest run of the chain that holds it, copied into `destination` (an empty
+        folder) with a `stages.json` that names each file: the one folder `measures.case_measures` reads, whether the run recomputed a stage or only referred to it.
+        A unit whose file is gone from every run reads `missing: not_in_chain`. Returns the destination, or None when no run on the chain has an index for the case."""
+        found = self.first_index(variant, case_id, run_index)
+        if found is None:
+            return None
+        _, index = found
+        data = index.model_dump(by_alias=True, mode="json")
+        destination = Path(destination)
+        for stage, entry in data["stages"].items():
+            for unit in entry["units"]:
+                if unit["status"] != "ran" and not (unit["status"] == "not_run" and unit["reason"] == "not_applicable" and unit["unit"] is not None):
+                    continue  # (A unit the replay did not recompute because the stage does not apply to it is still there, in the capture.)
+                key = None if unit["unit"] is None else (index.units[unit["unit"]].page, index.units[unit["unit"]].region)
+                held = self.locate(variant, case_id, run_index, stage, key)
+                unit.pop("from", None)
+                if held is None:
+                    if unit["status"] == "ran":
+                        unit.update(status="missing", reason="not_in_chain", file=None, bytes=None)
+                    continue
+                target = destination / held[2]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(held[1], target)
+                unit.update(status="ran", reason=None, file=held[2], bytes=target.stat().st_size)
+            if entry["units"]:
+                entry["status"], entry["reason"] = stage_index.combine([stage_index.StageUnit.model_validate(unit) for unit in entry["units"]])
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / "stages.json").write_bytes(json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        return destination
+
+
+def unit_key(found, unit):
+    """The key of an index's stage unit: (page, region) of the unit it names, None for a per-document unit."""
+    if unit.unit is None:
+        return None
+    entry = found.units[unit.unit]
+    return (entry.page, entry.region)

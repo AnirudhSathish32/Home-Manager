@@ -13,13 +13,21 @@ import re
 import statistics
 
 from home_manager.core.answers import CRITICAL, DOCUMENT_TYPES
-from home_manager.models.vision import READING_FORMATS
+from home_manager.documents.extraction import EXTRACTION_VERSION
+from home_manager.documents.format_parsers import FORMAT_PARSERS
+from home_manager.documents.layout_context import HANDOFF_VERSION
+from home_manager.documents.page_converters import PDF_CONVERTER_VERSION, SAVED_IMAGE_CONVERTER_VERSION
+from home_manager.documents.pdf_reader import PDF_VERSION
+from home_manager.documents.shared_page import SHARED_PAGE_VERSION
+from home_manager.documents.table_engine import ENGINES_VERSION
+from home_manager.models.vision import READING_FORMATS, VISION_VERSION
 
 from .corpus import CASE_ID, TAGS, write_json
 from .decision import decide
 from .decision import markdown as decision_markdown
 from .decision import rules as decision_rules
 from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, INVESTMENT_GUESS_KINDS, RECEIPT_GUESS_KINDS, RECEIPT_ROW_COUNTS, score
+from .stages import abtest
 from .stages import index as stage_index
 from .stages import report as stage_report
 from .stages.paths import enc
@@ -27,7 +35,7 @@ from .stages.paths import enc
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
 STATUSES = ("ok", "split", "no_record", "extract_failed", "not_extracted", "read_failed", "not_read", "not_captured", "timeout",
-            "load_fail", "error")
+            "load_fail", "error", "replayed", "not_scored")
 SOURCE_KINDS = ("phone_photo", "scan", "screenshot", "native_pdf", "image_pdf")
 PAGE_BUCKETS = ("1", "2-3", "4+")
 ROW_COUNTS = ("scored", "expected", "predicted", "matched", "missing", "extra", "duplicate", "description_errors")
@@ -232,17 +240,22 @@ def vision_only_run(manifest):
     return mode_of(manifest) == "vision_only"
 
 
+def stage_run(manifest):
+    """True for a replay (docs/evals.md "Stage capture and replay"): it is compared with its baseline by the one-stage A/B, never ranked, and has no regression diff."""
+    return bool(manifest.get("replay_of"))
+
+
 def previous_run(corpus, folder, manifest):
-    """The latest finished run before this one over the same split, for the regression diff. A vision-only or known-good capture is skipped, and has no
-    previous run of its own: no run is diffed against an all-`not_extracted` or a known-good run."""
+    """The latest finished run before this one over the same split, for the regression diff. A replay, a vision-only capture and a known-good capture are skipped,
+    and have no previous run of their own: no run is diffed against a replay, an all-`not_extracted` run or a known-good run."""
     earlier = []
-    if mode_of(manifest) in NOT_COMPARED_MODES:
+    if mode_of(manifest) in NOT_COMPARED_MODES or stage_run(manifest):
         return None
     for path in corpus.results():
         if path.name >= folder.name or not (path / "results.jsonl").exists():
             continue
         other = json.loads((path / "run.json").read_text(encoding="utf-8"))
-        if mode_of(other) in NOT_COMPARED_MODES:
+        if mode_of(other) in NOT_COMPARED_MODES or stage_run(other):
             continue
         if other.get("finished_at") and other.get("split") == manifest["split"]:
             earlier.append(path)
@@ -371,7 +384,7 @@ def guess_summary(stats):
     return {kind: {key: stats["guesses"][kind][key] for key in GUESS_COUNTS} for kind in guess_kinds(stats)}
 
 
-def stage_counts(folder, lines):
+def stage_counts(folder, lines, only=None):
     """Per candidate, `{stage: {"ran": n, "not_run": Counter(reason), "missing": Counter(reason)}}` over a capture run's result lines (docs/evals.md "Stage capture and replay").
 
     Each line's `stages.json` is read only through `stage_index.statuses` (stage statuses and reasons: never units, sampling, identity or transforms, FR-35). A line
@@ -385,8 +398,8 @@ def stage_counts(folder, lines):
                 found = stage_index.statuses(folder / "stages" / enc(line["candidate"]) / case_id / str(run_index) / "stages.json")
             except (OSError, ValueError):
                 found = None
-        counts = out.setdefault(line["candidate"], {stage: {"ran": 0, "not_run": Counter(), "missing": Counter()} for stage in stage_index.STAGES})
-        for stage in stage_index.STAGES:
+        counts = out.setdefault(line["candidate"], {stage: {"ran": 0, "not_run": Counter(), "missing": Counter()} for stage in only or stage_index.STAGES})
+        for stage in counts:
             status, reason = (found[stage]["status"], found[stage]["reason"]) if found else ("missing", "index_write_failed")
             if status == "ran":
                 counts[stage]["ran"] += 1
@@ -403,7 +416,7 @@ def count_cell(count):
 def stage_summary(counts):
     """The summary's `stages`: `{stage: {"ran": c, "not_run": {reason: c}, "missing": {reason: c}}}`; a zero is left out."""
     out = {}
-    for stage in stage_index.STAGES:
+    for stage in counts:
         entry = {}
         if counts[stage]["ran"]:
             entry["ran"] = count_cell(counts[stage]["ran"])
@@ -420,13 +433,24 @@ def stage_table(counts):
         return ", ".join(f"{reason} {count}" for reason, count in sorted(found.items())) or "—"
     out = ["", "**Stage capture** (docs/evals.md \"Stage capture and replay\"): what each stage of the reading pipeline produced, per document read.", "",
            "| Stage | Ran | Not run (reason) | Missing (reason) |", "|---|---|---|---|"]
-    for stage in stage_index.STAGES:
+    for stage in counts:
         out.append(f"| {stage} | {counts[stage]['ran']} | {cells(counts[stage]['not_run'])} | {cells(counts[stage]['missing'])} |")
     return out
 
 
-def summary(manifest, results, regressions, stages=None, measures=None):
-    """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run; `measures`: its stage-measures lines (the scorecard counts)."""
+# The version strings a summary may carry for a stage: the code's own constants and the reading formats' versions. Anything else is "unlabelled".
+STAGE_VERSION_LABELS = frozenset({PDF_VERSION, PDF_CONVERTER_VERSION, SAVED_IMAGE_CONVERTER_VERSION, str(SHARED_PAGE_VERSION), ENGINES_VERSION, HANDOFF_VERSION,
+                                  EXTRACTION_VERSION, VISION_VERSION, *READING_FORMATS.values(), *(parser.VERSION for parser in FORMAT_PARSERS.values())})
+UNLABELLED = "unlabelled"
+
+
+def version_label(value):
+    return value if isinstance(value, str) and value in STAGE_VERSION_LABELS else UNLABELLED
+
+
+def summary(manifest, results, regressions, stages=None, measures=None, ab=None, unscored=None):
+    """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run; `measures`: its stage-measures lines (the scorecard counts).
+    `ab`: the A/B rows of a replay and `unscored`: its cases that were not scored, by reason (both counts only)."""
     scorecard = stage_report.scorecard_summary(measures, count_cell) if measures else {}
     candidates = {}
     for candidate in manifest["candidates"]:
@@ -480,6 +504,9 @@ def summary(manifest, results, regressions, stages=None, measures=None):
             candidates[name]["stages"] = stage_summary(stages[name])
         if name in scorecard:
             candidates[name]["scorecard"] = scorecard[name]
+        if ab is not None:
+            candidates[name]["ab"] = stage_report.ab_summary([row for row in ab if row["candidate"] == name], count_cell)
+            candidates[name]["replay"] = stage_report.replay_summary((unscored or {}).get(name), count_cell)
         if reader_summary(stats):
             candidates[name]["table_readers"] = reader_summary(stats)
         if pay_reader_summary(stats):
@@ -499,13 +526,17 @@ def summary(manifest, results, regressions, stages=None, measures=None):
             "started_at": manifest["started_at"], "finished_at": manifest["finished_at"], "candidates": candidates}
     if "sampling" in manifest:
         data["sampling"] = {key: manifest["sampling"][key] for key in ("temperature", "seed", "schema_enforced")}
+    if stage_run(manifest):
+        data["replay_of"], data["replay_stage"] = manifest["replay_of"], manifest["stage"]
+        data["stage_versions"] = {stage: version_label(version) for stage, version in (manifest.get("stage_versions") or {}).items() if stage in stage_index.STAGES}
     check_summary(data)
     return data
 
 
 # The only strings summary.json may hold, by key. Everything else is a number, a boolean, null or an enum key.
-LABEL_KEYS = {"run_id", "git", "extraction_version", "vision_version", "started_at", "finished_at", "vision", "reasoning"}
-ENUM_VALUES = {"format": {SUMMARY_FORMAT}, "split": {"dev", "test", "all"}, "reading_format": set(READING_FORMATS)}
+LABEL_KEYS = {"run_id", "git", "extraction_version", "vision_version", "started_at", "finished_at", "vision", "reasoning", "replay_of"}
+ENUM_VALUES = {"format": {SUMMARY_FORMAT}, "split": {"dev", "test", "all"}, "reading_format": set(READING_FORMATS),
+               "replay_stage": {"parser", "pdf", "shared_page", "engine", "handoff", "reasoning"}}
 CASE_LISTS = {"newly_failing", "newly_passing"}
 
 
@@ -519,7 +550,8 @@ def allowed_keys():
             "consistent", "attempts", "calls", "follow_ups", "truncated", "tag", "table_readers", "legacy", "engine", "recorded", "exact",
             "reconcilable", "reconciled", "dropped", "unplaced", "failed", "exact_share", "reconciled_share", "pay_readers", "stubs", "values",
             "left_out", "checkable", "checks_held", "to_review", "split_right", "checks_share", "guesses", "made", "right", "bill_readers", "lines", "files_split",
-            "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format", "stages", "ran", "not_run", "missing"}
+            "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format", "stages", "ran", "not_run", "missing",
+            "replay_of", "replay_stage", "stage_versions", "replay", "ab", "better", "worse", "same", "not_comparable", "incompatible"}
     keys |= stage_report.scorecard_keys()
     keys |= set(stage_index.STAGES) | set(stage_index.NOT_RUN_REASONS) | set(stage_index.MISSING_REASONS)
     keys |= {"receipt_rows", "on_row_share", "receipt_tables", "investment_tables", "holdings", "products_held", "with_issues"} | set(RECEIPT_COUNTS)
@@ -537,6 +569,10 @@ def check_summary(data):
         return isinstance(value, str) and LABEL.fullmatch(value) is not None and not PATHLIKE.search(value)
 
     def walk(value, key=None, path="summary"):
+        if key == "stage_versions" and path.count(".") == 1:  # Stage names to version labels, before the generic rules (its keys are also summary keys with other meanings).
+            if not isinstance(value, dict) or any(name not in stage_index.STAGES or item not in STAGE_VERSION_LABELS | {UNLABELLED} for name, item in value.items()):
+                raise ValueError(f"{path}: unexpected value.")
+            return
         # An enum key holds one allowed string, checked before any recursion (`split` is also a status count, deeper down).
         if key in ENUM_VALUES and (key == "reading_format" or path.count(".") == 1) and not (isinstance(value, str) and value in ENUM_VALUES[key]):
             raise ValueError(f"{path}: unexpected value.")
@@ -592,10 +628,18 @@ def rebuild(corpus, folder):
     regressions = regression_diff(lines, read_lines(previous)) if previous else {}
     results = {candidate["name"]: aggregate([line for line in lines if line["candidate"] == candidate["name"]])
                for candidate in manifest["candidates"] if any(line["candidate"] == candidate["name"] for line in lines)}
-    stages = stage_counts(folder, lines) if (manifest.get("capture") or {}).get("stages") else None
+    replayed = stage_run(manifest)
+    stages = stage_counts(folder, lines, only=abtest.RECOMPUTED[manifest["stage"]] if replayed else None) if (manifest.get("capture") or {}).get("stages") else None
     measures = stage_report.read_measures(folder) if stages is not None else None
-    write_json(folder / "summary.json", summary(manifest, results, regressions, stages, measures))
-    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages, measures), encoding="utf-8")
+    ab = unscored = None
+    if replayed:
+        try:
+            ab = abtest.compare(corpus, folder, manifest, lines)
+        except (OSError, ValueError, KeyError):  # A baseline that is gone leaves nothing to compare with.
+            ab = []
+        unscored = abtest.unscored_counts(folder, lines)
+    write_json(folder / "summary.json", summary(manifest, results, regressions, stages, measures, ab, unscored))
+    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages, measures, ab, unscored), encoding="utf-8")
 
 
 def schema_comparison(pairs):
@@ -812,7 +856,29 @@ def receipt_rows(stats):
             + (f"; {counts['failed']} could not be counted." if counts["failed"] else ".")]
 
 
-def markdown(manifest, results, regressions, previous, stages=None, measures=None):
+def replay_markdown(manifest, results, stages, measures, ab, unscored):
+    """A replay's report: what was replayed, the one-stage A/B (never a ranking), what was not scored, the scorecard of the stages it recomputed."""
+    out = [f"# Eval run {manifest['run_id']}", "",
+           f"Replay of run {manifest['replay_of']}, stage **{manifest['stage']}**, {manifest['cases']} cases, repeated {manifest['repeat']}×. Code {manifest['git']}. "
+           "Private: this report lists case IDs and error kinds; share summary.json instead.", ""]
+    out += stage_report.stage_decision(manifest)
+    out += stage_report.ab_markdown(manifest, ab or [], unscored or {}, results)
+    if measures:
+        out += stage_report.scorecard_markdown(manifest, measures, stages)
+    for candidate in manifest["candidates"]:
+        stats = results.get(candidate["name"])
+        if stats is None:
+            continue
+        statuses = ", ".join(f"{count} {status}" for status, count in stats["status"].most_common())
+        out += [f"## {candidate['name']}", "", f"- Cases replayed: {stats['runs']} ({statuses}).", ""]
+        if stages and candidate["name"] in stages:
+            out += stage_table(stages[candidate["name"]]) + [""]
+    return "\n".join(out)
+
+
+def markdown(manifest, results, regressions, previous, stages=None, measures=None, ab=None, unscored=None):
+    if stage_run(manifest):
+        return replay_markdown(manifest, results, stages, measures, ab, unscored)
     out = [f"# Eval run {manifest['run_id']}", "",
            f"Split **{manifest['split']}**, {manifest['cases']} cases, repeated {manifest['repeat']}×. Code {manifest['git']}, "
            f"{manifest['extraction_version']}, {manifest['vision_version']}. Private: this report lists case IDs and error kinds; "
