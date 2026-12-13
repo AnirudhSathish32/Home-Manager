@@ -43,6 +43,7 @@ from .run import (
     grade_case,
     identity,
     load_config,
+    marked,
     run_case,
     utc,
 )
@@ -51,7 +52,7 @@ from .stages import seed as stage_seed
 from .stages.chain import Chain
 from .stages.estimate import capture_counts, estimate
 from .stages.measures import case_measures
-from .stages.paths import check_placement, check_variants, dec
+from .stages.paths import Refusal, check_placement, check_variants, dec, private_message
 from .stages.recompute import RECOMPUTED, Replayed
 
 REASONING_STAGES = ("reasoning", "final")  # What a reasoning replay recomputes: the stages before them are the baseline's.
@@ -74,17 +75,17 @@ def resolve_baseline(corpus, run):
         else Path(given)
     real = os.path.realpath(path)
     if os.path.normcase(os.path.dirname(real)) != os.path.normcase(corpus_root_results(corpus)):
-        raise ValueError("Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>).")
+        raise Refusal("Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>).")
     try:
         manifest = json.loads((Path(real) / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise ValueError("That folder is not an evals run: it has no readable run.json.") from None
+        raise Refusal("That folder is not an evals run: it has no readable run.json.") from None
     if not isinstance(manifest, dict) or manifest.get("format") != RUN_FORMAT:
-        raise ValueError("That folder is not an evals run: its run.json has another format.")
+        raise Refusal("That folder is not an evals run: its run.json has another format.")
     if not manifest.get("finished_at"):
-        raise ValueError("That run did not finish, so it is not a baseline. Run it again, or replay another run.")
+        raise Refusal("That run did not finish, so it is not a baseline. Run it again, or replay another run.")
     if not (Path(real) / "stages").is_dir():
-        raise ValueError("That run saved no stages (it was not captured). Capture one with --capture-stages, or use a synthetic corpus.")
+        raise Refusal("That run saved no stages (it was not captured). Capture one with --capture-stages, or use a synthetic corpus.")
     return Path(real), manifest
 
 
@@ -115,13 +116,13 @@ def refuse_withdrawn(corpus, found):
     held = {case_id for entry in pending.values() for case_id in (entry or {}).get("case_ids", [])}
     for case_id in sorted({case_id for _, case_id, _ in found}):
         if not CASE_ID.fullmatch(case_id) or case_id in held:
-            raise ValueError(WITHDRAWN)
+            raise Refusal(WITHDRAWN)
         try:
             case = corpus.case(case_id)
         except ValueError:
-            raise ValueError(WITHDRAWN) from None
+            raise Refusal(WITHDRAWN) from None
         if case.info.donor in pending:
-            raise ValueError(WITHDRAWN)
+            raise Refusal(WITHDRAWN)
 
 
 def refuse_tuned(corpus, cases, chain, private):
@@ -139,7 +140,8 @@ def refuse_tuned(corpus, cases, chain, private):
         if case.info.used_for_tuning and was_test:
             tuned.append(case.id)
     if tuned:
-        raise ValueError(f"{TUNED}: " + (f"{len(tuned)} of them" if private else ", ".join(tuned)) + ". Move them to dev with `python -m evals.intake tuned`.")
+        raise (Refusal if private else ValueError)(f"{TUNED}: " + (f"{len(tuned)} of them" if private else ", ".join(tuned))
+                                                   + ". Move them to dev with `python -m evals.intake tuned`.")
 
 
 def new_run_id():
@@ -176,30 +178,30 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
     `config`, `probe` and `private`: the reasoning stage's options (docs/open-work.md) and the acknowledgement a donated corpus needs. `repo_root` is the checkout the
     placement rule judges (default: this one)."""
     if stage not in STAGES:
-        raise ValueError(f"Replay one of these stages: {', '.join(STAGES)}.")
+        raise Refusal(f"Replay one of these stages: {', '.join(STAGES)}.")
     if stage == "reasoning":
         if config is None or not config.get("candidates"):
-            raise ValueError("A reasoning replay needs a config naming the reasoning candidates to run (--config).")
+            raise Refusal("A reasoning replay needs a config naming the reasoning candidates to run (--config).")
         if any(not candidate.get("reasoning") for candidate in config["candidates"]):
-            raise ValueError("Every candidate of a reasoning replay names a reasoning model.")
+            raise Refusal("Every candidate of a reasoning replay names a reasoning model.")
     elif config is not None:
-        raise ValueError("A code-stage replay takes no config: it calls no model.")
+        raise Refusal("A code-stage replay takes no config: it calls no model.")
     if split not in ("test", "dev", "all"):
-        raise ValueError("Replay the test split, the dev split or all.")
+        raise Refusal("Replay the test split, the dev split or all.")
     baseline, base_manifest = resolve_baseline(corpus, run_folder)
     check_placement(corpus, baseline, repo_root)  # FR-36: refused before anything is written.
     donated = not corpus.synthetic
     if donated and not private:
-        raise ValueError("This corpus holds donated documents. A replay writes their contents under results/; acknowledge that with --private.")
+        raise Refusal("This corpus holds donated documents. A replay writes their contents under results/; acknowledge that with --private.")
     chain = Chain(baseline)
     found = captured(baseline, base_manifest)
     refuse_withdrawn(corpus, found)
     wanted = set(case_ids or ())
     cases = [case for case in corpus.cases(("admitted",), split) if case.id in {case_id for _, case_id, _ in found} and (not wanted or case.id in wanted)]
     if wanted and len(cases) != len(wanted):
-        raise ValueError("Some cases are not admitted cases of this run and split.")
+        raise Refusal("Some cases are not admitted cases of this run and split.")
     if not cases:
-        raise ValueError(f"No admitted {split} cases to replay.")
+        raise Refusal(f"No admitted {split} cases to replay.")
     refuse_tuned(corpus, cases, chain, donated)
     base_url = None
     if stage == "reasoning":  # The same guard as `evals.run` (FR-07): a remote server, the relay or a role alias is refused before any request.
@@ -338,7 +340,7 @@ def reasoning_pairs(variants, config):
     pairs = [(variant, candidate, pair_name(variant, candidate)) for variant in variants for candidate in config["candidates"]]
     for _, _, name in pairs:
         if not LABEL.fullmatch(name):
-            raise ValueError("A replay variant name (the captured variant, a +, and the candidate's name) must be a plain label of at most 80 characters.")
+            raise Refusal("A replay variant name (the captured variant, a +, and the candidate's name) must be a plain label of at most 80 characters.")
     check_variants([name for _, _, name in pairs])
     return pairs
 
@@ -500,7 +502,7 @@ def main(argv=None):
         config = load_config(args.config, reasoning_only=True) if args.config else None
         folder = replay(corpus, args.run, args.stage, config, split=args.split, case_ids=args.cases, private=args.private, dry_run=args.dry_run)
     except (ValueError, OSError, GuardError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {exc if marked(args.corpus) else private_message(exc)}", file=sys.stderr)  # A donated corpus: a fixed message, never a path or case id (FR-31).
         return 1
     if folder is None:
         return 0

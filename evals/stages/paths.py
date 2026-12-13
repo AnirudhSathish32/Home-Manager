@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import secrets
+import shutil
 
 SAFE = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_-")
 PREFIX = "v-"
@@ -78,6 +79,48 @@ def under(path, root):
         return False
 
 
+def remove_inside(target, root):
+    """Delete `target` only when it lies inside `root` (judged on resolved paths); a link is unlinked and never followed.
+
+    The folder that holds `target` must itself resolve inside `root`, so a case folder that is a link out of the run never lets a cleanup reach what it points at.
+    Returns True when something was removed. Never raises for a path that is gone."""
+    target = Path(target)
+    try:
+        if not under(os.path.realpath(target.parent), os.path.realpath(root)):
+            return False
+        if os.path.islink(target):
+            os.unlink(target)
+            return True
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+            return True
+    except OSError:
+        pass
+    return False
+
+
+class Refusal(ValueError):
+    """A refusal whose text holds only fixed words, counts, stage names and run ids: safe to print on a corpus of donated documents (FR-31)."""
+
+
+CATEGORY_MESSAGES = {
+    "refused": "The command was refused. The reason is withheld because this corpus holds donated documents; repeat it on a synthetic corpus to read it.",
+    "io": "A file operation failed. The detail is withheld because this corpus holds donated documents.",
+    "guard": "The network guard stopped the command. The detail is withheld because this corpus holds donated documents.",
+}
+
+
+def private_message(exc):
+    """What a command prints for `exc` on a corpus of donated documents: a `Refusal`'s own text, else a fixed category message (never a path, case id or exception text)."""
+    if isinstance(exc, Refusal):
+        return str(exc)
+    if isinstance(exc, OSError):
+        return CATEGORY_MESSAGES["io"]
+    if isinstance(exc, ValueError):
+        return CATEGORY_MESSAGES["refused"]
+    return CATEGORY_MESSAGES["guard"]
+
+
 def repository_root():
     """The checkout as the user reaches it: unresolved, so a mapped or `subst` drive stays as given."""
     import evals
@@ -108,10 +151,10 @@ def check_placement(corpus, run_folder, repo_root=None):
 
     if under(given, abs_repo) or under(real, real_repo):
         if not (under(real, real_runtime) and (not under(given, abs_repo) or under(given, abs_runtime)) and synthetic()):
-            raise ValueError(PLACEMENT_MESSAGE)
+            raise Refusal(PLACEMENT_MESSAGE)
     real_run = os.path.realpath(run_folder)
     if under(real_run, real_repo) and not (under(real_run, real_runtime) and synthetic()):
-        raise ValueError(PLACEMENT_MESSAGE)
+        raise Refusal(PLACEMENT_MESSAGE)
 
 
 # --- The artifact writer ------------------------------------------------------------------------------------------------------------------------------------

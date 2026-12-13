@@ -1167,3 +1167,229 @@ def test_sc22_2_a_replay_installs_the_network_guard_and_the_guard_blocks_a_non_l
     guard._hook("socket.connect", (None, ("127.0.0.1", 1234)))
     with pytest.raises(GuardError):
         guard._hook("socket.connect", (None, ("93.184.216.34", 443)))  # what the installed guard raises for a connection that leaves this computer
+
+
+# --- SL-13 (code review round 1): containment of a replay's reads and cleanups (FR-09, FR-11, FR-36) ------------------------------------------------------------------
+
+def outside_sentinel(root):
+    """A folder outside every corpus holding a non-empty folder for each stage a replay's cleanup could name, and the tree of it."""
+    sentinel = root / "outside" / "sentinel"
+    for stage in ("reader", "parser", "shared_page", "engine", "handoff"):
+        (sentinel / stage).mkdir(parents=True)
+        (sentinel / stage / "keep.txt").write_text(f"outside {stage}", encoding="utf-8")
+    return sentinel, fx.tree(root / "outside")
+
+
+def plant_case_link(monkeypatch, victim, sentinel):
+    """While the replay makes its own run, the case's `0` folder in it becomes a link to `sentinel` (the folder an output case dir could be swapped for)."""
+    real = eval_replay.replay_case
+
+    def planting(folder, chain, variant, entry, fmt, case, run_index, *rest):
+        if case.id == victim and run_index == 0:
+            holder = folder / "stages" / "v-synthetic" / case.id
+            holder.mkdir(parents=True)
+            try:
+                (holder / "0").symlink_to(sentinel, target_is_directory=True)
+            except OSError:
+                pytest.skip("symlinks are not available")
+        return real(folder, chain, variant, entry, fmt, case, run_index, *rest)
+    monkeypatch.setattr(eval_replay, "replay_case", planting)
+
+
+def test_sl13_f1_a_missing_baseline_index_never_cleans_up_through_a_link_out_of_the_run(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][0]
+    (baseline / "stages" / "v-synthetic" / victim / "0" / "stages.json").unlink()  # the case's capture left no index: the replay cleans up every stage it would recompute
+    sentinel, before = outside_sentinel(tmp_path)
+    plant_case_link(monkeypatch, victim, sentinel)
+    replayed = run_replay(corpus, baseline, "parser")
+    assert fx.tree(tmp_path / "outside") == before and (sentinel / "parser" / "keep.txt").is_file()
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "not_scored"
+
+
+def test_sl13_f1_a_stage_that_raises_never_cleans_up_through_a_link_out_of_the_run(capp, tmp_path, monkeypatch):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][3]
+    real = format_parsers.parse_reply
+
+    def failing(name, attempt, text):
+        if fx.truth_lines(victim)[0] in text:
+            raise RuntimeError("PRIVATE")
+        return real(name, attempt, text)
+    monkeypatch.setattr(format_parsers, "parse_reply", failing)
+    sentinel, before = outside_sentinel(tmp_path)
+    plant_case_link(monkeypatch, victim, sentinel)
+    replayed = run_replay(corpus, baseline, "parser")
+    assert fx.tree(tmp_path / "outside") == before
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "error"
+
+
+def stage_folder(folder, case_id, stage):
+    return folder / "stages" / "v-synthetic" / case_id / "0" / stage
+
+
+def test_sl13_f1_a_stage_folder_that_is_a_link_is_unlinked_and_never_followed(capp, tmp_path, monkeypatch):
+    from evals.stages.paths import remove_inside
+    root = tmp_path / "run"
+    (root / "inner").mkdir(parents=True)
+    sentinel, before = outside_sentinel(tmp_path)
+    try:
+        (root / "inner" / "parser").symlink_to(sentinel / "parser", target_is_directory=True)
+        (root / "escape").symlink_to(sentinel, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    assert remove_inside(root / "inner" / "parser", root) and not (root / "inner" / "parser").is_symlink()
+    assert not remove_inside(root / "escape" / "shared_page", root) and not remove_inside(tmp_path / "outside" / "sentinel" / "engine", root)
+    assert fx.tree(tmp_path / "outside") == before
+
+
+def test_sl13_f3_a_unit_file_name_must_be_a_plain_relative_name(tmp_path):
+    for name in ("../escape.txt", "reader/../../x", "/abs/x.txt", "C:\\x.txt", "a\\b.txt", "", ".", "..", "a//b", "reader/./x", "a/b/c/d.txt"):
+        with pytest.raises(ValueError):
+            stage_index.StageUnit.model_validate({"unit": None, "status": "ran", "file": name, "bytes": 1})
+    for name in ("reader/page-1-main.txt", "parser/reading.json", "stages.json", "final/final.json"):
+        assert stage_index.StageUnit.model_validate({"unit": None, "status": "ran", "file": name, "bytes": 1}).file == name
+
+
+def rewrite_index(folder, case_id, edit):
+    where = folder / "stages" / "v-synthetic" / case_id / "0" / "stages.json"
+    data = json.loads(where.read_text(encoding="utf-8"))
+    edit(data)
+    where.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_sl13_f3_an_index_naming_a_file_outside_its_folder_is_no_index_and_nothing_is_read_or_copied(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][0]
+    secret = fx.marker(victim, "escape")
+    (baseline / "stages" / "v-synthetic" / victim / "escape.txt").write_text(secret, encoding="utf-8")
+    rewrite_index(baseline, victim, lambda data: data["stages"]["shared_page"]["units"][0].update(file="../escape.txt"))
+    from evals.stages.chain import Chain
+    chain = Chain(baseline)
+    assert chain.first_index("synthetic", victim, 0) is None and chain.find("synthetic", victim, 0, "shared_page", (1, None)) is None
+    assert chain.resolve("synthetic", victim, 0, tmp_path / "view") is None and not (tmp_path / "view").exists()
+    replayed = run_replay(corpus, baseline, "engine")
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "not_scored"
+    assert not any(secret.encode() in path.read_bytes() for path in replayed.rglob("*") if path.is_file())
+
+
+def test_sl13_f3_a_leaf_symlink_artifact_is_missing_and_its_text_is_never_read(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][0]
+    secret = fx.marker(victim, "leaf")
+    (tmp_path / "elsewhere").mkdir()
+    target = tmp_path / "elsewhere" / "page.json"
+    target.write_bytes(shared_file(baseline, victim).read_bytes() + b" " + secret.encode())
+    shared_file(baseline, victim).unlink()
+    try:
+        shared_file(baseline, victim).symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    replayed = run_replay(corpus, baseline, "engine")
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "not_scored"
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
+    assert {(entry.status, entry.reason) for entry in found.stages["engine"].units} == {("missing", "not_in_chain")}
+    assert not any(secret.encode() in path.read_bytes() for path in replayed.rglob("*") if path.is_file())
+
+
+def test_sl13_f3_an_ancestor_run_that_is_not_a_finished_run_of_this_corpus_refuses_the_replay_and_writes_nothing(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    first = run_replay(corpus, corpus.root / "results" / capp["folder"].name, "parser")
+    results = corpus.root / "results"
+
+    def tamper(replay_of, edit=None):
+        manifest = manifest_of(first)
+        manifest["replay_of"] = replay_of
+        (first / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+        if edit:
+            edit()
+
+    def refuse():
+        before = fx.tree_of(corpus)
+        with pytest.raises(ValueError) as refused:
+            run_replay(corpus, first, "engine")
+        assert str(corpus.root) not in str(refused.value) and not fx.CASE_ID.search(str(refused.value)) and fx.tree_of(corpus) == before
+
+    other = results / "20200101T000000000000Z-aaaaaa"
+    shutil.copytree(results / capp["folder"].name, other)  # an ancestor named by id that is a copy of a run, then spoiled one way at a time
+    manifest = json.loads((other / "run.json").read_text(encoding="utf-8"))
+    for edit in ({"format": "something-else"}, {"finished_at": None}):
+        (other / "run.json").write_text(json.dumps({**manifest, **edit}), encoding="utf-8")
+        tamper(other.name)
+        refuse()
+    (other / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    shutil.rmtree(other / "stages")
+    tamper(other.name)
+    refuse()
+    shutil.rmtree(other)
+    outside = tmp_path / "outside-run"  # an ancestor whose id is a link to a run folder out of this corpus's results
+    shutil.copytree(results / capp["folder"].name, outside)
+    try:
+        other.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    tamper(other.name)
+    refuse()
+    other.unlink()
+    (results / "alias").symlink_to(results / capp["folder"].name, target_is_directory=True)  # a link to another run of the same results folder is refused too
+    tamper("alias")
+    refuse()
+
+
+def test_sl13_f3_a_copy_destination_that_would_leave_the_view_folder_is_never_written(capp, tmp_path):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["photos"][0]
+    sentinel, before = outside_sentinel(tmp_path)
+    view = tmp_path / "view"
+    view.mkdir()
+    try:
+        (view / "reader").symlink_to(sentinel / "reader", target_is_directory=True)
+        (view / "shared_page").symlink_to(tmp_path / "does-not-exist", target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    from evals.stages.chain import Chain
+    assert Chain(baseline).resolve("synthetic", victim, 0, view) == view
+    assert fx.tree(tmp_path / "outside") == before and not (tmp_path / "does-not-exist").exists()
+    held = json.loads((view / "stages.json").read_text(encoding="utf-8"))
+    assert {(unit["status"], unit["reason"]) for unit in held["stages"]["reader"]["units"]} == {("missing", "not_in_chain")}
+
+
+def test_sl13_f3_a_pdf_original_that_is_a_link_out_of_the_case_folder_is_never_read(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    victim = capp["pdfs"][0]
+    original = corpus.case(victim).original
+    (tmp_path / "elsewhere").mkdir()
+    shutil.copyfile(original, tmp_path / "elsewhere" / "original.pdf")
+    original.unlink()
+    try:
+        original.symlink_to(tmp_path / "elsewhere" / "original.pdf")
+    except OSError:
+        pytest.skip("symlinks are not available")
+    replayed = run_replay(corpus, baseline, "pdf")
+    assert {line["case_id"]: line["status"] for line in results_of(replayed)}[victim] == "not_scored"
+    found = stage_index.load(replayed / "stages" / "v-synthetic" / victim / "0" / "stages.json")
+    assert {(entry.status, entry.reason) for entry in found.stages["reader"].units} == {("missing", "original_absent")}
+
+
+def test_sl13_f5_a_one_case_replay_suppresses_its_replay_status_cells_and_the_summary_still_passes(capp, tmp_path, no_requests):
+    corpus = copy_of(capp["corpus"], tmp_path / "corpus")
+    baseline = corpus.root / "results" / capp["folder"].name
+    replayed = run_replay(corpus, baseline, "parser", case_ids=[capp["photos"][3]])
+    summary = summary_of(replayed)
+    candidate = summary["candidates"]["synthetic"]
+    assert candidate["status"] == {"replayed": {"suppressed": True}} and candidate["runs"] == 1 and candidate["replay"] == {}
+    assert eval_report.check_summary(summary) == summary
+    victim = capp["photos"][0]
+    shared_file(baseline, victim).unlink()
+    summary = summary_of(run_replay(corpus, baseline, "engine", case_ids=[victim]))
+    assert summary["candidates"]["synthetic"]["status"] == {"not_scored": {"suppressed": True}} and eval_report.check_summary(summary) == summary
+    full = summary_of(run_replay(corpus, baseline, "parser"))["candidates"]["synthetic"]
+    assert full["status"] == {"replayed": 6, "not_scored": {"suppressed": True}}  # three or more are shown, fewer are not
+    plain = summary_of(capp["folder"])["candidates"]["synthetic"]["status"]
+    assert plain and all(isinstance(count, int) for count in plain.values()) and set(plain) <= set(eval_report.STATUSES) - set(eval_report.REPLAY_STATUSES)  # a plain run keeps plain counts

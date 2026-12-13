@@ -24,6 +24,7 @@ import zipfile
 from home_manager.core.answers import Answers
 
 from .corpus import CASE_ID, DONOR_ID, CaseInfo, Corpus, write_json
+from .stages.paths import check_placement
 
 BUNDLE_FORMAT = "home-manager-donation/1"
 SYNTHETIC_DONOR = "synthetic"  # The donor of every case of the synthetic corpus (evals/synthetic.py); never a real donor.
@@ -73,6 +74,8 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
             raise ValueError("The donor ID synthetic is the synthetic corpus's own; give the donor another ID.")
         if donor in manifest.get("withdrawn", []):
             raise ValueError(f"Donor {donor} withdrew; their documents are not taken in again.")
+        if donor in (manifest.get("pending_withdrawals") or {}):
+            raise ValueError(f"Donor {donor} has a withdrawal pending; finish it with `python -m evals.intake withdraw` before taking in anything from them.")
         staged = []
         for case in donation["cases"]:
             case_id = case["case_id"]
@@ -161,16 +164,60 @@ def refuse_recent_runs(corpus):
             raise ValueError("A run in this corpus has not finished and began less than an hour ago. Let it finish, or stop it and wait an hour, then run withdraw again. Nothing was deleted.")
 
 
-def inside(corpus, path):
-    return os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(corpus.root)) + os.sep)
+def inside(root, path):
+    """True when `path` really lies below `root` (resolved paths)."""
+    return os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(root)) + os.sep)
 
 
-def remove(corpus, path):
-    """Delete a folder of this corpus. A link is unlinked and never followed; a path that really lies outside the corpus is left alone."""
+def remove(root, path):
+    """Delete a folder below `root`. A link is unlinked and never followed; a path that really lies outside `root` is left alone."""
     if path.is_symlink():
         path.unlink()
-    elif inside(corpus, path):
+    elif inside(root, path):
         shutil.rmtree(path)
+
+
+LINK_REFUSAL = ("A results folder in this corpus is a link the withdrawal will not follow, so the donor's results could not be fully deleted. The donor stays pending: "
+                "replace the link with the folder itself (or remove it), then run withdraw again.")
+
+
+def results_root(corpus):
+    """The folder that holds the runs: `<corpus>/results`, or the one folder it links to when capture placement accepts that link (FR-36; plan P10), else ValueError.
+
+    A link is resolved once here and everything below it is deleted by resolved containment inside the result; nothing is ever followed past it."""
+    results = corpus.root / "results"
+    if not results.is_symlink():
+        return results if results.is_dir() else None
+    real = Path(os.path.realpath(results))
+    if not real.is_dir():
+        return None
+    try:
+        check_placement(corpus, real)
+    except ValueError:
+        raise ValueError(LINK_REFUSAL) from None
+    return real
+
+
+def runs_of(root):
+    """The run folders of the results folder `root`, capture and replay alike, finished or abandoned. A run, `stages/` or variant folder that is a link is refused
+    (ValueError): the withdrawal could not tell what lies behind it. A link at a case's own folder is unlinked later, never followed."""
+    if root is None:
+        return []
+    runs = []
+    for path in sorted(root.glob("*")):
+        if path.is_symlink():
+            if path.is_dir():
+                raise ValueError(LINK_REFUSAL)
+            continue
+        if not path.is_dir():
+            continue
+        stages = path / "stages"
+        if stages.is_symlink():
+            raise ValueError(LINK_REFUSAL)
+        if stages.is_dir() and any(variant.is_symlink() for variant in stages.iterdir()):
+            raise ValueError(LINK_REFUSAL)
+        runs.append(path)
+    return runs
 
 
 def drop_lines(path, case_ids):
@@ -195,32 +242,36 @@ def withdraw(corpus, donor):
     manifest = corpus.manifest()
     refuse_recent_runs(corpus)
     pending = manifest.setdefault("pending_withdrawals", {})
-    if donor in pending:
-        cases = set((pending[donor] or {}).get("case_ids", []))
-    else:
-        folder = corpus.root / "donors" / donor / "cases"
-        cases = {case.id for case in corpus.cases(("pending", "admitted", "dropped")) if case.info.donor == donor}
-        cases |= {path.name for path in folder.glob("*") if CASE_ID.fullmatch(path.name)} if folder.is_dir() and not folder.is_symlink() else set()
+    donor_folder = corpus.root / "donors" / donor
+    current = {case.id for case in corpus.cases(("pending", "admitted", "dropped")) if case.info.donor == donor}
+    cases_folder = donor_folder / "cases"
+    current |= {path.name for path in cases_folder.glob("*") if CASE_ID.fullmatch(path.name)} if cases_folder.is_dir() and not cases_folder.is_symlink() else set()
+    recorded = set((pending[donor] or {}).get("case_ids", [])) if donor in pending else set()
+    if not all(isinstance(case_id, str) and CASE_ID.fullmatch(case_id) for case_id in recorded):
+        raise ValueError("The pending withdrawal holds an invalid case ID.")
+    cases = recorded | current  # A retry reconciles the recorded IDs with whatever the donor holds now (F4).
+    if donor not in pending:
         pending[donor] = {"case_ids": sorted(cases), "started_at": stamp()}
         corpus.save_manifest(manifest)
-    if not all(isinstance(case_id, str) and CASE_ID.fullmatch(case_id) for case_id in cases):
-        raise ValueError("The pending withdrawal holds an invalid case ID.")
-    results = corpus.root / "results"
-    runs = sorted(path for path in results.glob("*") if path.is_dir() and not path.is_symlink()) if results.is_dir() and not results.is_symlink() else []
-    for run in runs:  # Capture and replay runs alike, finished or abandoned.
+    elif cases != recorded:
+        pending[donor] = {**(pending[donor] or {}), "case_ids": sorted(cases)}
+        corpus.save_manifest(manifest)
+    root = results_root(corpus)
+    runs = runs_of(root)  # Refused before anything is deleted: the donor stays pending.
+    for run in runs:
         stages = run / "stages"
-        if stages.is_dir() and not stages.is_symlink():
+        if stages.is_dir():
             for case_id in sorted(cases):
                 for path in sorted(stages.glob(f"*/{case_id}")):
-                    remove(corpus, path)
+                    remove(root, path)
         for name in ("results.jsonl", "outputs.jsonl", "stage-measures.jsonl"):  # outputs.jsonl exists only for runs made with --keep-outputs.
             drop_lines(run / name, cases)
     for run in runs:
         if (run / "run.json").is_file():
             rebuild(corpus, run)
-    folder = corpus.root / "donors" / donor
+    folder = donor_folder
     if folder.exists() or folder.is_symlink():
-        remove(corpus, folder)
+        remove(corpus.root, folder)
     manifest = corpus.manifest()
     if donor not in manifest.setdefault("withdrawn", []):
         manifest["withdrawn"].append(donor)

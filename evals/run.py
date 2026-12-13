@@ -60,7 +60,7 @@ from .guard import GuardError, check_server, install_network_guard
 from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
 from .stages.measures import case_measures
-from .stages.paths import check_placement, check_variants
+from .stages.paths import Refusal, check_placement, check_variants, private_message
 from .stages.seed import KnownGood
 from .stages.seed import extract as seeded_extraction
 from .stages.truth import KNOWN_GOOD_SUFFIX
@@ -732,6 +732,9 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
         raise ValueError(f"No admitted {split} cases to run.")
     tuned = [case.id for case in cases if case.info.split == "test" and case.info.used_for_tuning]
     if tuned:
+        if capture_stages and not corpus.synthetic:  # A donated corpus: the count, never the case ids (FR-31).
+            raise Refusal(f"Test cases were used to tune prompts, so they no longer measure anything: {len(tuned)} of them. "
+                          "Move them to dev with `python -m evals.intake tuned`.")
         raise ValueError("Test cases were used to tune prompts, so they no longer measure anything: " + ", ".join(tuned)
                          + ". Move them to dev with `python -m evals.intake tuned`.")
     if dry_run:
@@ -848,6 +851,14 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     return folder
 
 
+def marked(path):
+    """Whether the corpus at `path` carries the synthetic marker; a corpus that cannot be read counts as not marked (so its errors say nothing about it)."""
+    try:
+        return Corpus(path).synthetic
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--corpus", required=True)
@@ -872,7 +883,7 @@ def main(argv=None):
                      keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages, vision_only=args.vision_only,
                      known_good=args.known_good, formats=args.formats.split(",") if args.formats is not None else None)
     except (ValueError, OSError, GuardError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {private_message(exc) if args.capture_stages and not marked(args.corpus) else exc}", file=sys.stderr)
         return 1
     if folder is None:
         return 0

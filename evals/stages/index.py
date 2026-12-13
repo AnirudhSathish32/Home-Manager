@@ -6,6 +6,7 @@ text. `statuses(path)` is the only way the report reads it: stage statuses, reas
 
 import json
 from pathlib import Path
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -23,6 +24,10 @@ MODES = ("capture", "vision_only", "known_good", "replay")
 # The version a stage's label comes from in `versions` (the reasoning and final stages both carry the extraction version).
 VERSION_OF = {"reader": "reader", "parser": "parser", "shared_page": "shared_page", "engine": "engine", "handoff": "handoff", "reasoning": "extraction",
               "final": "extraction"}
+
+# A unit's `file` is a plain relative name in the planned layout (`<stage>/<name>`, at most three parts): letters, digits, `_`, `-`, `.` and never `.` or `..` as a
+# whole part, so no index can name a path outside its own case folder (FR-09, FR-36).
+FILE_NAME = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){0,2}")
 
 Status = Literal[*STATUSES]
 Reason = Literal[*NOT_RUN_REASONS, *MISSING_REASONS]
@@ -79,6 +84,8 @@ class StageUnit(Model):
     @model_validator(mode="after")
     def reason_fits_status(self):
         check_reason(self.status, self.reason)
+        if self.file is not None and (not FILE_NAME.fullmatch(self.file) or any(part.strip(".") == "" for part in self.file.split("/"))):
+            raise ValueError("A unit's file is a plain relative name.")
         return self
 
 

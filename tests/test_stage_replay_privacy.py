@@ -1166,3 +1166,182 @@ def test_sc24_4_a_finished_run_that_began_a_minute_ago_does_not_block(withdrawin
     unfinished(corpus, withdrawing["capture"], 1, finished=True)
     assert intake.withdraw(corpus, "donor-a") == 1
     nothing_of(corpus, withdrawing["cases"]["donor-a"])
+
+
+# --- SL-13 (code review round 1): withdrawal through links, a donor added while pending, errors on a donated corpus (FR-26, FR-31, FR-36) ---------------------------------
+
+def link_to(path, target):
+    try:
+        path.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+
+
+def refused_withdrawal(corpus, tmp_path, outside_before, a):
+    """The withdrawal fails with a message holding no case id and no path, leaves the donor pending and not withdrawn, and touches nothing outside the corpus."""
+    with pytest.raises(ValueError) as refused:
+        intake.withdraw(corpus, "donor-a")
+    text = str(refused.value)
+    assert a not in text and str(tmp_path) not in text and not fx.CASE_ID.search(text)
+    manifest = corpus.manifest()
+    assert "donor-a" not in manifest.get("withdrawn", []) and manifest["pending_withdrawals"]["donor-a"]["case_ids"] == [a]
+    assert (corpus.root / "donors" / "donor-a").is_dir()
+    assert fx.tree(tmp_path / "outside") == outside_before
+
+
+def test_sl13_f2_a_results_folder_that_is_a_link_is_resolved_once_and_withdrawn_from(withdrawing, tmp_path):
+    a, b = withdrawing["cases"]["donor-a"], withdrawing["cases"]["donor-b"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    (tmp_path / "outside" / "neighbour").mkdir(parents=True)
+    (tmp_path / "outside" / "neighbour" / "note.txt").write_text(a, encoding="utf-8")  # holds the case id, but is no run: never touched
+    shutil.move(str(corpus.root / "results"), str(tmp_path / "outside" / "results"))
+    link_to(corpus.root / "results", tmp_path / "outside" / "results")
+    before = fx.tree(tmp_path / "outside" / "neighbour")
+    assert intake.withdraw(corpus, "donor-a") == 1
+    assert fx.tree(tmp_path / "outside" / "neighbour") == before
+    external = tmp_path / "outside" / "results"
+    assert not [path for path in external.rglob("*") if a in path.relative_to(external).as_posix()]
+    assert not [path for path in external.rglob("*") if path.is_file() and a.encode() in path.read_bytes()]
+    assert any(b in path.relative_to(external).as_posix() for path in external.rglob("*"))  # the other donor's artifacts stay
+    manifest = corpus.manifest()
+    assert manifest["withdrawn"] == ["donor-a"] and not manifest.get("pending_withdrawals") and not (corpus.root / "donors" / "donor-a").exists()
+
+
+def test_sl13_f2_a_results_link_that_placement_refuses_fails_with_the_donor_pending(withdrawing, tmp_path, monkeypatch):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    (tmp_path / "outside").mkdir()
+    shutil.move(str(corpus.root / "results"), str(tmp_path / "outside" / "results"))
+    link_to(corpus.root / "results", tmp_path / "outside" / "results")
+
+    def refuse(*_):
+        raise ValueError("inside the checkout")
+    monkeypatch.setattr(intake, "check_placement", refuse)
+    refused_withdrawal(corpus, tmp_path, fx.tree(tmp_path / "outside"), a)
+
+
+@pytest.mark.parametrize("where", ["run", "stages", "variant"])
+def test_sl13_f2_a_linked_run_stages_or_variant_folder_fails_with_the_donor_pending_and_a_retry_completes(withdrawing, tmp_path, where):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    run = corpus.root / "results" / withdrawing["capture"]
+    path = {"run": run, "stages": run / "stages", "variant": next((run / "stages").glob("v-*"))}[where]
+    (tmp_path / "outside").mkdir()
+    moved = tmp_path / "outside" / "moved"
+    shutil.move(str(path), str(moved))
+    link_to(path, moved)
+    refused_withdrawal(corpus, tmp_path, fx.tree(tmp_path / "outside"), a)
+    path.unlink()  # the link is replaced by the folder itself
+    shutil.move(str(moved), str(path))
+    assert intake.withdraw(corpus, "donor-a") == 1
+    nothing_of(corpus, a)
+    assert corpus.manifest()["withdrawn"] == ["donor-a"] and not corpus.manifest().get("pending_withdrawals")
+
+
+def test_sl13_f4_a_donor_with_a_pending_withdrawal_is_not_added_to(withdrawing, tmp_path, monkeypatch):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    DeleteFails(monkeypatch, "donors/donor-a")
+    with pytest.raises(OSError):
+        intake.withdraw(corpus, "donor-a")
+    monkeypatch.undo()
+    bundle = bundle_of(tmp_path / "again.zip", donor="donor-a", bundle_id="b-again")
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="withdraw") as refused:
+        intake.add(corpus, bundle)
+    assert a not in str(refused.value) and fx.tree_of(corpus) == before and "b-again" not in corpus.manifest()["bundles"]
+    assert intake.withdraw(corpus, "donor-a") == 1
+
+
+def test_sl13_f4_a_case_created_while_the_withdrawal_is_pending_is_removed_by_the_retry(withdrawing, tmp_path, monkeypatch):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    DeleteFails(monkeypatch, "donors/donor-a")
+    with pytest.raises(OSError):
+        intake.withdraw(corpus, "donor-a")
+    monkeypatch.undo()
+    late = "0123456789abcdef"  # what an `add` that raced the pending withdrawal would have left: a case folder, stage folders and result lines
+    folder = corpus.root / "donors" / "donor-a" / "cases"
+    shutil.copytree(folder / a, folder / late)
+    info = json.loads((folder / late / "case.json").read_text(encoding="utf-8"))
+    (folder / late / "case.json").write_text(json.dumps({**info, "case_id": late}), encoding="utf-8")
+    run = corpus.root / "results" / withdrawing["capture"]
+    variant = next((run / "stages").glob("v-*"))
+    (variant / late / "0").mkdir(parents=True)
+    (variant / late / "0" / "kept.txt").write_text("late", encoding="utf-8")
+    with open(run / "results.jsonl", "a", encoding="utf-8") as lines:
+        lines.write(json.dumps({"run_id": run.name, "candidate": "synthetic", "run_index": 0, "case_id": late, "donor": "donor-a"}) + "\n")
+    assert corpus.manifest()["pending_withdrawals"]["donor-a"]["case_ids"] == [a]
+    assert intake.withdraw(corpus, "donor-a") == 2
+    nothing_of(corpus, late)
+    nothing_of(corpus, a)
+    assert not any(json.loads(text)["case_id"] == late for text in (run / "results.jsonl").read_text(encoding="utf-8").splitlines())
+    manifest = corpus.manifest()
+    assert manifest["withdrawn"] == ["donor-a"] and not manifest.get("pending_withdrawals")
+
+
+def donated_with_tuned_test_case(tmp_path, local_model):
+    corpus = fx.make_donated(tmp_path / fx.MARK_DIRECTORY, tmp_path / "work", local_model)
+    [case] = [case for case in corpus.cases(("admitted",), "test")]
+    case.info.used_for_tuning = True
+    case.save()
+    config = tmp_path / "models.toml"
+    config.write_text(f'[server]\nbase_url = "{local_model["config"].base_url}"\n\n[[candidate]]\nname = "synthetic"\nvision = "synthetic-vision"\n'
+                      'reasoning = "synthetic-reasoning"\n', encoding="utf-8")
+    return corpus, case, config
+
+
+def test_sl13_f6_a_tuned_refusal_on_a_donated_corpus_with_capture_stages_gives_a_count_and_no_case_id(tmp_path, local_model, capsys, monkeypatch):
+    monkeypatch.setattr(eval_run, "install_network_guard", lambda: None)
+    corpus, case, config = donated_with_tuned_test_case(tmp_path, local_model)
+    before = fx.tree_of(corpus)
+    assert eval_run.main(["--corpus", str(corpus.root), "--config", str(config), "--capture-stages"]) == 1
+    heard = capsys.readouterr()
+    assert "1 of them" in heard.err and heard.out == ""
+    for text in (heard.out, heard.err):
+        assert case.id not in text and not fx.CASE_ID.search(text) and fx.MARK_DIRECTORY not in text and str(tmp_path) not in text
+    assert fx.tree_of(corpus) == before
+    assert eval_run.main(["--corpus", str(corpus.root), "--config", str(config)]) == 1  # a plain run keeps today's output (SC-19)
+    assert case.id in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [ValueError, OSError])
+def test_sl13_f6_an_error_of_a_run_on_a_donated_corpus_prints_a_fixed_message_and_a_plain_run_prints_the_exception(tmp_path, local_model, capsys, monkeypatch, error):
+    corpus, case, config = donated_with_tuned_test_case(tmp_path, local_model)
+    secret = f"{fx.marker(case.id, 'error')} at {corpus.root}"
+
+    def broken(*_args, **_kwargs):
+        raise error(secret)
+    monkeypatch.setattr(eval_run, "run", broken)
+    arguments = ["--corpus", str(corpus.root), "--config", str(config)]
+    assert eval_run.main([*arguments, "--capture-stages"]) == 1
+    heard = capsys.readouterr()
+    assert heard.err.startswith("error: ") and heard.out == ""
+    for text in (heard.out, heard.err):
+        assert not fx.markers_in(text) and case.id not in text and str(tmp_path) not in text and fx.MARK_DIRECTORY not in text
+    assert eval_run.main(arguments) == 1
+    assert secret in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [ValueError, OSError, eval_replay.GuardError])
+def test_sl13_f6_an_error_of_a_replay_on_a_donated_corpus_prints_a_fixed_message_and_a_marked_corpus_prints_the_exception(tmp_path, local_model, capsys, monkeypatch, error, syn):
+    corpus, case, _config = donated_with_tuned_test_case(tmp_path, local_model)
+    secret = f"{fx.marker(case.id, 'error')} at {corpus.root}"
+
+    def broken(*_args, **_kwargs):
+        raise error(secret)
+    monkeypatch.setattr(eval_replay, "replay", broken)
+    assert eval_replay.main(["--corpus", str(corpus.root), "--run", "x", "--stage", "parser", "--private"]) == 1
+    heard = capsys.readouterr()
+    assert heard.err.startswith("error: ") and heard.out == ""
+    for text in (heard.out, heard.err):
+        assert not fx.markers_in(text) and case.id not in text and str(tmp_path) not in text and fx.MARK_DIRECTORY not in text
+    assert eval_replay.main(["--corpus", str(syn.root), "--run", "x", "--stage", "parser"]) == 1
+    assert secret in capsys.readouterr().err
+
+
+def test_sl13_f6_a_replay_refusal_that_holds_only_fixed_words_is_still_printed_on_a_donated_corpus(tmp_path, local_model, capsys):
+    corpus, case, _config = donated_with_tuned_test_case(tmp_path, local_model)
+    assert eval_replay.main(["--corpus", str(corpus.root), "--run", "x", "--stage", "parser"]) == 1
+    heard = capsys.readouterr()
+    assert "That folder is not an evals run: it has no readable run.json." in heard.err and str(tmp_path) not in heard.err and case.id not in heard.err

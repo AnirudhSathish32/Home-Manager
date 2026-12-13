@@ -37,6 +37,7 @@ SUMMARY_FORMAT = "home-manager-eval-summary/1"
 MIN_CELL = 3
 STATUSES = ("ok", "split", "no_record", "extract_failed", "not_extracted", "read_failed", "not_read", "not_captured", "timeout",
             "load_fail", "error", "replayed", "not_scored")
+REPLAY_STATUSES = ("replayed", "not_scored")  # The statuses only a replay run holds: their counts are suppressed below MIN_CELL (FR-25).
 SOURCE_KINDS = ("phone_photo", "scan", "screenshot", "native_pdf", "image_pdf")
 PAGE_BUCKETS = ("1", "2-3", "4+")
 ROW_COUNTS = ("scored", "expected", "predicted", "matched", "missing", "extra", "duplicate", "description_errors")
@@ -506,7 +507,8 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
             "vision": plain_label(candidate["vision"] or None), "reasoning": plain_label(candidate["reasoning"] or None),  # None: a vision-only candidate names no reasoning model; a known-good one no vision model.
             "quantization": {role: plain_label(identity.get(role, {}).get("quantization", "unknown")) for role in ("vision", "reasoning")},
             "runs": stats["runs"], "cases": stats["cases"],
-            "status": {status: stats["status"][status] for status in STATUSES if stats["status"][status]},
+            "status": {status: count_cell(stats["status"][status]) if status in REPLAY_STATUSES else stats["status"][status]
+                       for status in STATUSES if stats["status"][status]},
             "type": dict(stats["type"]), "fields": fields,
             "rows": {key: stats["rows"][key] for key in ROW_COUNTS},
             "documents": {"fully_checked": stats["documents"]["fully_checked"], "perfect": stats["documents"]["perfect"]},

@@ -6,11 +6,12 @@ run id; a unit that is `missing` there is looked for further back. Nothing here 
 """
 
 import json
+import os
 from pathlib import Path
 import shutil
 
 from . import index as stage_index
-from .paths import enc
+from .paths import Refusal, enc, under
 
 DEPTH = 32  # A longer chain (or a cycle) is refused: a replay of a replay of a replay ... is never that deep.
 
@@ -20,6 +21,7 @@ class Run:
 
     def __init__(self, folder, manifest):
         self.folder, self.manifest = Path(folder), manifest
+        self.real = os.path.realpath(folder)
         self.indexes = {}
 
     @property
@@ -33,12 +35,29 @@ class Run:
     def index_path(self, variant, case_id, run_index):
         return self.folder / "stages" / enc(variant) / case_id / str(run_index) / "stages.json"
 
+    def contained(self, variant, case_id, run_index, rel):
+        """The path of `rel` in this run's folder of the variant x case x repeat when it is a regular file reached through no link, else None.
+
+        The resolved path must be exactly where the plain path says: a link anywhere on it (a leaf, a stage folder, a variant or case folder, `stages/` itself) means
+        the file is not read, whether it points out of the run or not (FR-09, FR-36). The caller treats such a file as missing."""
+        parts = rel.split("/")
+        if not parts or any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts) or os.path.isabs(rel):
+            return None
+        path = os.path.join(self.real, "stages", enc(variant), case_id, str(run_index), *parts)
+        try:
+            if os.path.islink(path) or os.path.normcase(os.path.realpath(path)) != os.path.normcase(os.path.normpath(path)) or not os.path.isfile(path):
+                return None
+        except OSError:
+            return None
+        return Path(path)
+
     def index(self, variant, case_id, run_index):
-        """The validated `stages.json` of the variant x case x repeat in this run, or None when it is absent or not an index."""
+        """The validated `stages.json` of the variant x case x repeat in this run, or None when it is absent, a link or not an index."""
         key = (variant, case_id, run_index)
         if key not in self.indexes:
+            path = self.contained(variant, case_id, run_index, "stages.json")
             try:
-                self.indexes[key] = stage_index.load(self.index_path(variant, case_id, run_index))
+                self.indexes[key] = stage_index.load(path) if path else None
             except (OSError, ValueError):
                 self.indexes[key] = None
         return self.indexes[key]
@@ -48,24 +67,31 @@ class Chain:
     """The direct baseline `folder` and every run its `replay_of` names, in order (`runs[0]` is the direct baseline)."""
 
     def __init__(self, folder):
+        """`folder` is the run the chain starts from (the direct baseline of a replay, or a replay's own run while it is measured). Every run behind it must be checked
+        like the baseline is (FR-09): a plain run id whose resolved path is `<results>/<run id>`, a finished run of the run format that holds `stages/`."""
+        from evals.run import RUN_FORMAT
         runs, seen, current = [], set(), Path(folder)
+        results = os.path.realpath(current.parent)
         while True:
             if len(runs) >= DEPTH or current.name in seen:
-                raise ValueError("The replay chain is too long or loops back on itself.")
+                raise Refusal("The replay chain is too long or loops back on itself.")
             seen.add(current.name)
             try:
                 manifest = json.loads((current / "run.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                raise ValueError("A run on the replay chain has no readable run.json.") from None
+                raise Refusal("A run on the replay chain has no readable run.json.") from None
             if not isinstance(manifest, dict):
-                raise ValueError("A run on the replay chain has no readable run.json.")
+                raise Refusal("A run on the replay chain has no readable run.json.")
+            if runs and not (os.path.normcase(os.path.realpath(current)) == os.path.normcase(os.path.join(results, current.name)) and under(current, results)
+                             and manifest.get("format") == RUN_FORMAT and manifest.get("finished_at") and (current / "stages").is_dir()):
+                raise Refusal("A run on the replay chain is not a finished capture or replay run of this corpus.")
             runs.append(Run(current, manifest))
             parent = manifest.get("replay_of")
             if not parent:
                 break
             if not isinstance(parent, str) or "/" in parent or "\\" in parent or parent in (".", ".."):
-                raise ValueError("A run on the replay chain names a baseline that is not a run id.")
-            current = current.parent / parent
+                raise Refusal("A run on the replay chain names a baseline that is not a run id.")
+            current = Path(results) / parent
         self.runs = runs
 
     @property
@@ -105,8 +131,8 @@ class Chain:
             for unit in found.stages[stage].units:
                 if unit.status != "ran" or not unit.file or unit_key(found, unit) != key:
                     continue
-                path = run.folder / "stages" / enc(name) / case_id / str(run_index) / unit.file
-                if path.is_file():
+                path = run.contained(name, case_id, run_index, unit.file)
+                if path is not None:
                     return run, path, unit.file
         return None
 
@@ -125,6 +151,7 @@ class Chain:
         _, index = found
         data = index.model_dump(by_alias=True, mode="json")
         destination = Path(destination)
+        real_destination = os.path.realpath(destination)
         for stage, entry in data["stages"].items():
             for unit in entry["units"]:
                 if unit["status"] != "ran" and not (unit["status"] == "not_run" and unit["reason"] == "not_applicable" and unit["unit"] is not None):
@@ -132,11 +159,13 @@ class Chain:
                 key = None if unit["unit"] is None else (index.units[unit["unit"]].page, index.units[unit["unit"]].region)
                 held = self.locate(variant, case_id, run_index, stage, key)
                 unit.pop("from", None)
+                target = destination / held[2] if held else None
+                if held is not None and (os.path.islink(target) or not under(os.path.realpath(target), real_destination) or os.path.realpath(target) == real_destination):
+                    held = None  # A destination that would leave the folder is never written.
                 if held is None:
                     if unit["status"] == "ran":
                         unit.update(status="missing", reason="not_in_chain", file=None, bytes=None)
                     continue
-                target = destination / held[2]
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(held[1], target)
                 unit.update(status="ran", reason=None, file=held[2], bytes=target.stat().st_size)

@@ -15,9 +15,9 @@ Nothing here calls a vision or a reasoning model, and nothing here modifies a ru
 
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 
 from pydantic import ValidationError
@@ -36,6 +36,7 @@ from home_manager.models import vision
 
 from . import index as stage_index
 from .capture import READING_FILE, CaseCapture, Unit, missing, not_run, stage_unit
+from .paths import remove_inside, under
 
 # The stages a replay of each stage recomputes, in chain order, and the steps that make them.
 RECOMPUTED = {"parser": ("parser", "shared_page", "engine", "handoff"), "pdf": ("reader", "parser", "shared_page", "engine", "handoff"),
@@ -303,6 +304,8 @@ class Replayed(CaseCapture):
             original = self.case.original
         except ValueError:
             raise OriginalAbsent from None
+        if os.path.islink(original) or not under(os.path.realpath(original), os.path.realpath(self.case.folder)):
+            raise OriginalAbsent  # An original that is a link out of the case's own folder is never read (FR-09).
         scanned = {(entry.page, entry.region) for entry in self.base.units if entry.path == "photo"}
         data = read_pdf(original, self.replies(scanned), self.fmt)
         reading = read_result(json.loads(data))
@@ -416,7 +419,7 @@ class Replayed(CaseCapture):
         folder = self.run_folder / self.writer.prefix
         for name in later:
             for stage in STEP_STAGES[name]:
-                shutil.rmtree(folder / stage, ignore_errors=True)
+                remove_inside(folder / stage, self.run_folder)  # Never follows a link out of the replay run.
                 self.stages[stage] = [missing(reason)]
 
     # --- The index ------------------------------------------------------------------------------------------------------------------------------------------------
