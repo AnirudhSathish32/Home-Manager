@@ -305,4 +305,18 @@ review_code:
         test_table_finder_sites + test_extraction 593 passed. Regression tests failed on old evals/ code (worker stash check), except
         R1-10 (test-only). docs change limited to the open-work intro sentence; no protected path changed.
       notes: "Baselines captured before SL-14 lack handoff indent: their reasoning replays of indented lines become incompatible. New measures cells_omitted/cells_changed and multi-version stage_versions lists need docs/evals.md lines (SL-15)."
-    SL-15: {status: in_progress, scope: "E3 (plan slice SL-15)", start_head: PENDING}
+    SL-15:
+      status: done
+      scope: "E3 (plan slice SL-15)"
+      start_head: 6c495d3
+      end_head: 96f4f01
+      commits: [71930e7, 96f4f01]
+      provider: claude
+      model: claude-sonnet-5-5
+      task: "node:delegated-task:command%3Amcp%3A0657124a-a626-49c8-915d-1529fc375634%3Adelegate-task%3Astage-replay-evals-implement-SL-15-r1"
+      handoff: plans/stage-replay-evals/handoffs/slice-SL-15.md
+      verification: >-
+        Orchestrator rerun on 96f4f01: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        test_table_finder_sites + test_extraction 595 passed. test_evals.py unchanged and green; docs citations resolve;
+        open-work one hunk (item 2); no protected path changed.
+      note: "Worker also applied the pdf replay's link guard to the reasoning replay's original (a link out of the case folder = original_absent) and counts such cases missing in the reasoning dry run; accepted (FR-09 read boundary)."
