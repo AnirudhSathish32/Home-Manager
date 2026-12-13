@@ -242,6 +242,11 @@ final_verification:
     Full suite run once at b90a94c; its only non-baseline failure is fixed at b270926 (a one-function change in evals/stages/measures.py,
     re-verified by run_2). Failing set at b270926 therefore equals baseline-failures.txt (67 ids), 0 new, 0 fixed. Full suite not rerun (plan: once).
   status: passed
+  run_3_after_review_fixes:
+    head: e9791e8
+    command: ".venv/bin/python -m pytest -q"
+    result: "54 failed, 7578 passed, 268 skipped, 20 errors in 6068 s; 67 failing ids = baseline-failures.txt exactly (0 new, 0 fixed)"
+    sc19_checks: "all pass: reading_stages baseline files, evals/decision.py, stage_replay_data/ch unchanged; src diff only models/model_client.py (H1); no removed/changed assert in test_evals.py/test_eval_tasks.py"
 validation:
   task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-validate-feature-r1"
   commit: ed2366d
@@ -359,3 +364,4 @@ review_code:
         test_table_finder_sites + test_extraction 595 passed. test_evals.py unchanged and green; docs citations resolve;
         open-work one hunk (item 2); no protected path changed.
       note: "Worker also applied the pdf replay's link guard to the reasoning replay's original (a link out of the case folder = original_absent) and counts such cases missing in the reasoning dry run; accepted (FR-09 read boundary)."
+final_acceptance: pending (human)
