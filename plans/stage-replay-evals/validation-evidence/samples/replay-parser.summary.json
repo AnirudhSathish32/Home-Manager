@@ -1,0 +1,409 @@
+{
+  "format": "home-manager-eval-summary/1",
+  "run_id": "<run>",
+  "split": "test",
+  "repeat": 2,
+  "git": "ae5e270",
+  "extraction_version": "typed-extraction-v61-no-printed-grid",
+  "vision_version": "receipt-vision-v7-indent",
+  "started_at": "2026-12-13T07:19:05Z",
+  "finished_at": "2026-12-13T07:19:05Z",
+  "candidates": {
+    "synthetic": {
+      "vision": "synthetic-vision",
+      "reasoning": "synthetic-reasoning",
+      "quantization": {
+        "vision": "unknown",
+        "reasoning": "unknown"
+      },
+      "runs": 16,
+      "cases": 8,
+      "status": {
+        "replayed": 8,
+        "not_scored": 8
+      },
+      "type": {
+        "unknown": 16
+      },
+      "fields": {},
+      "rows": {
+        "scored": 0,
+        "expected": 0,
+        "predicted": 0,
+        "matched": 0,
+        "missing": 0,
+        "extra": 0,
+        "duplicate": 0,
+        "description_errors": 0
+      },
+      "documents": {
+        "fully_checked": 0,
+        "perfect": 0
+      },
+      "strata": {
+        "document_type": {
+          "receipt": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "bank_statement": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "credit_card_statement": {
+            "suppressed": true
+          },
+          "paystub": {
+            "suppressed": true
+          },
+          "bill": {
+            "suppressed": true
+          }
+        },
+        "source_kind": {
+          "scan": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "native_pdf": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "pages": {
+          "1": {
+            "cases": 10,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "2-3": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "tag": {
+          "multi_page": {
+            "suppressed": true
+          },
+          "duplicates": {
+            "suppressed": true
+          },
+          "date_format": {
+            "suppressed": true
+          },
+          "aligned": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        }
+      },
+      "consistency": {
+        "cases": 8,
+        "pass_all": 0,
+        "pass_any": 0,
+        "repeats": 2,
+        "score_spread": 0.0
+      },
+      "mean_score": 0.0,
+      "failures": {},
+      "first_try": {
+        "valid": 0,
+        "of": 0
+      },
+      "arithmetic": {
+        "consistent": 0,
+        "of": 0
+      },
+      "attempts": {
+        "calls": 0,
+        "follow_ups": 0,
+        "truncated": 0
+      },
+      "timing": {
+        "wall_seconds_p50": null,
+        "wall_seconds_p95": null,
+        "model_seconds_p50": null,
+        "model_seconds_p95": null,
+        "model_calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "regressions": {
+        "newly_failing": [],
+        "newly_passing": []
+      },
+      "stages": {
+        "parser": {
+          "ran": 8,
+          "not_run": {
+            "not_applicable": 8
+          }
+        },
+        "shared_page": {
+          "ran": 8,
+          "not_run": {
+            "not_applicable": 8
+          }
+        },
+        "engine": {
+          "not_run": {
+            "no_positions": 8,
+            "not_applicable": 8
+          }
+        },
+        "handoff": {
+          "ran": 8,
+          "not_run": {
+            "not_applicable": 8
+          }
+        }
+      },
+      "scorecard": {
+        "parser": {
+          "text_missing": {
+            "of": 312
+          },
+          "text_added": {
+            "of": 312
+          },
+          "order": {
+            "of": 102
+          },
+          "rows_split": {
+            "of": 102
+          },
+          "rows_merged": {
+            "of": 102
+          },
+          "boxes_unusable": {
+            "unsupported": 8
+          },
+          "boxes_transformed": {
+            "unsupported": 8
+          }
+        },
+        "shared_page": {
+          "lines_omitted": {
+            "of": 102
+          },
+          "lines_changed": {
+            "of": 102
+          },
+          "lines_added": {
+            "of": 102
+          },
+          "indent_changed": {
+            "of": 102
+          },
+          "cells_changed": {
+            "unsupported": 8
+          }
+        },
+        "engine": {
+          "lines_unplaced": {
+            "not_applicable": 8
+          },
+          "amounts_misplaced": {
+            "not_applicable": 8
+          },
+          "answer_amounts_unplaced": {
+            "not_applicable": 8
+          },
+          "rows_found": {
+            "not_applicable": 8
+          }
+        },
+        "handoff": {
+          "lines_omitted": {
+            "of": 102
+          },
+          "lines_changed": {
+            "of": 102
+          },
+          "lines_added": {
+            "of": 102
+          },
+          "citations_unresolved": {
+            "of": 102
+          },
+          "tokens": {
+            "not_checked": 8
+          }
+        }
+      },
+      "ab": {
+        "parser": {
+          "text_missing": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "text_added": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "order": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "boxes_unusable": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          },
+          "boxes_transformed": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          },
+          "rows_split": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "rows_merged": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          }
+        },
+        "shared_page": {
+          "lines_omitted": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "lines_changed": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "lines_added": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "indent_changed": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "cells_changed": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          }
+        },
+        "engine": {
+          "lines_unplaced": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          },
+          "amounts_misplaced": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          },
+          "answer_amounts_unplaced": {
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 8
+          }
+        },
+        "handoff": {
+          "lines_omitted": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "lines_changed": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "lines_added": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          },
+          "citations_unresolved": {
+            "same": 8,
+            "not_comparable": {
+              "not_applicable": 8
+            },
+            "of": 16
+          }
+        }
+      },
+      "replay": {
+        "not_applicable": 8
+      }
+    }
+  },
+  "sampling": {
+    "temperature": 0.1,
+    "seed": null,
+    "schema_enforced": true
+  },
+  "replay_of": "<run>",
+  "replay_stage": "parser",
+  "stage_versions": {
+    "parser": "pdf-converter-1",
+    "shared_page": "1",
+    "engine": "table-engines-1",
+    "handoff": "handoff-1"
+  }
+}

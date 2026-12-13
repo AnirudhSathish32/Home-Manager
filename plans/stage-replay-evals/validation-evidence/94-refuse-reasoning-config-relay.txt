@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage reasoning --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/reasoning-relay.toml
+exit=1
+
+--- stderr ---
+error: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234).
+

@@ -1,0 +1,5 @@
+replay stage parser: artifact files written 16, byte-identical to the capture's: 16, different/absent: 0 []
+replay stage shared_page: artifact files written 24, byte-identical to the capture's: 24, different/absent: 0 []
+replay stage engine: artifact files written 16, byte-identical to the capture's: 16, different/absent: 0 []
+replay stage handoff: artifact files written 16, byte-identical to the capture's: 16, different/absent: 0 []
+replay stage pdf: artifact files written 40, byte-identical to the capture's: 40, different/absent: 0 []

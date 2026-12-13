@@ -1,0 +1,10 @@
+{
+ "rc": 1,
+ "manifest_has_pending": true,
+ "pending_keys": [
+  "donor-a"
+ ],
+ "pending_case_ids_count": 2,
+ "withdrawn": [],
+ "donor_folder_still_exists": true
+}

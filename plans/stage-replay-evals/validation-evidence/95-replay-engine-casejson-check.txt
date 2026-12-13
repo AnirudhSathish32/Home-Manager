@@ -1,0 +1,23 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage engine
+exit=0
+8 test cases included.
+[1/16] synthetic <case-1> replayed
+[2/16] synthetic <case-2> replayed
+[3/16] synthetic <case-3> replayed
+[4/16] synthetic <case-4> replayed
+[5/16] synthetic <case-5> replayed
+[6/16] synthetic <case-6> replayed
+[7/16] synthetic <case-7> replayed
+[8/16] synthetic <case-8> replayed
+[9/16] synthetic <case-1> replayed
+[10/16] synthetic <case-2> replayed
+[11/16] synthetic <case-3> replayed
+[12/16] synthetic <case-4> replayed
+[13/16] synthetic <case-5> replayed
+[14/16] synthetic <case-6> replayed
+[15/16] synthetic <case-7> replayed
+[16/16] synthetic <case-8> replayed
+Replay run <run> of run <run> (stage engine) finished.
+Done. Report: /tmp/hm-validation/rp/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation/rp/results/<run>/summary.json
+

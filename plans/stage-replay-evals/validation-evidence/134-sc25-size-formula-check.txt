@@ -1,0 +1,8 @@
+reader: 12 files, mean 125811.0 B x 12 units
+parser: 20 files, mean 97961.9 B x 12 units
+shared_page: 12 files, mean 36812.4 B x 12 units
+engine: 8 files, mean 7626.4 B x 12 units
+handoff: 8 files, mean 2621.4 B x 12 units
+reasoning: 32 files, mean 5599.6 B x 12 units
+final: 8 files, mean 81.0 B x 12 units
+independent estimate (sum of stage means x counts): 3318163 | printed by the dry run: 3318163

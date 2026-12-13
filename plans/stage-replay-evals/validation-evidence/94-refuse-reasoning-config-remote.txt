@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage reasoning --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/reasoning-remote.toml
+exit=1
+
+--- stderr ---
+error: Evals use a model server on this computer only: Use http://127.0.0.1:PORT/v1 for a local model server.
+

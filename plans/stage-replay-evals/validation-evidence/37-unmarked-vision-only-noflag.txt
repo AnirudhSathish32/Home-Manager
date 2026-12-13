@@ -1,0 +1,6 @@
+$ python -m evals.run --corpus /tmp/hm-validation/unmarked --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/capture.toml --case 027471486bed59e9 --case 0006a97946c31789 --case 676b7e8b027d200b --case 153b92cc5fbf3b2a --case 4b861d72c46112da --case 07c01896b2146016 --case 0ee8656cc07e3f90 --case 1624455754c3ed3d --vision-only
+exit=1
+
+--- stderr ---
+error: Vision-only reads are a capture option: add --capture-stages (a synthetic corpus needs nothing).
+

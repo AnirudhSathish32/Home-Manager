@@ -1,0 +1,6 @@
+$ python -m evals.intake add /tmp/hm-validation/marked-outside /tmp/hm-validation/bundle-work/donor-x-donation-0e0047dbff92.zip --donor d1
+exit=1
+
+--- stderr ---
+error: This is the synthetic corpus; donations go into their own corpus.
+

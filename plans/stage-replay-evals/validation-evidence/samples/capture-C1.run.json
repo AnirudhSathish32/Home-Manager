@@ -1,0 +1,55 @@
+{
+  "format": "home-manager-eval-run/1",
+  "run_id": "<run>",
+  "started_at": "2026-12-13T07:15:41Z",
+  "finished_at": "2026-12-13T07:15:56Z",
+  "split": "test",
+  "repeat": 2,
+  "cases": 8,
+  "git": "ae5e270",
+  "extraction_version": "typed-extraction-v61-no-printed-grid",
+  "vision_version": "receipt-vision-v7-indent",
+  "base_url": "http://127.0.0.1:PORT/v1",
+  "sampling": {
+    "temperature": 0.1,
+    "seed": null,
+    "schema_enforced": true
+  },
+  "formats": [],
+  "decision": {
+    "min_valid_rate": 0.99,
+    "max_money_errors": 0,
+    "min_pass_all": 0.9,
+    "max_p95_seconds": null,
+    "tie_points": 2.0,
+    "weights": {}
+  },
+  "candidates": [
+    {
+      "name": "synthetic",
+      "vision": "synthetic-vision",
+      "reasoning": "synthetic-reasoning",
+      "prompt_version": "receipt-vision-v7-indent",
+      "identity": {
+        "vision": {
+          "model": "synthetic-vision",
+          "fingerprint": "602ab6a5285dbbbca374df0038fdc2a7df7c4ba88934271d966a84e5e5d15377",
+          "quantization": "unknown",
+          "architecture": "unknown",
+          "context_length": "unknown"
+        },
+        "reasoning": {
+          "model": "synthetic-reasoning",
+          "fingerprint": "beaa781bfb1b1a3b4d8cecb6e33ad195c74b858494d576787985d5fb3bca5316",
+          "quantization": "unknown",
+          "architecture": "unknown",
+          "context_length": "unknown"
+        }
+      }
+    }
+  ],
+  "capture": {
+    "stages": true,
+    "mode": "capture"
+  }
+}

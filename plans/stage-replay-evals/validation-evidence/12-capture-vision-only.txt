@@ -1,0 +1,17 @@
+$ python -m evals.run --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/capture.toml --case 027471486bed59e9 --case 0006a97946c31789 --case 676b7e8b027d200b --case 153b92cc5fbf3b2a --case 4b861d72c46112da --case 07c01896b2146016 --case 0ee8656cc07e3f90 --case 1624455754c3ed3d --vision-only
+exit=0
+[1/8] synthetic <case-1> not_extracted
+[2/8] synthetic <case-2> not_extracted
+[3/8] synthetic <case-3> not_extracted
+[4/8] synthetic <case-4> not_extracted
+[5/8] synthetic <case-5> not_extracted
+[6/8] synthetic <case-6> not_extracted
+[7/8] synthetic <case-7> not_extracted
+[8/8] synthetic <case-8> not_extracted
+Stages captured: 8 variant/case/repeat folders, 0 missing.
+Done. Report: /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus/results/<run>/report.md
+Shareable summary (counts only): /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus/results/<run>/summary.json
+
+--- stderr ---
+Model server 127.0.0.1:PORT has no load/unload API; relying on JIT loading.
+

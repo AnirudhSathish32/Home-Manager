@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/unmarked --run 20261213T071815908354Z-3d114d --stage parser
+exit=1
+
+--- stderr ---
+error: This corpus holds donated documents. A replay writes their contents under results/; acknowledge that with --private.
+

@@ -1,0 +1,18 @@
+| engine | Amount lines with no engine row | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| engine | Amount lines placed with other amounts | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| engine | Answers' amounts no engine row holds | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| handoff | Lines omitted | 0 of 16 | 0 of 16 | 14 of 16 | 2 of 16 (incompatible 1, missing 1) |
+| handoff | Lines changed | 0 of 16 | 0 of 16 | 14 of 16 | 2 of 16 (incompatible 1, missing 1) |
+| handoff | Lines added | 0 of 16 | 0 of 16 | 14 of 16 | 2 of 16 (incompatible 1, missing 1) |
+| handoff | Citations that resolve to no shared-page line | 0 of 16 | 0 of 16 | 14 of 16 | 2 of 16 (incompatible 1, missing 1) |
+| boundary | Counted at the PDF extraction | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| boundary | Counted at the converter and shared page | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| boundary | Counted at the engine | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+| boundary | Counted at the handoff and reasoning | 0 of 9 | 0 of 9 | 7 of 9 | 2 of 9 (incompatible 1, missing 1) |
+Not scored in synthetic: incompatible 1 (engine 1), missing 1 (not in chain).
+| Documents by status | ran 7; not run (no_positions) 7; missing (incompatible) 1; missing (not_in_chain) 1 |
+| Documents by status | ran 14; missing (incompatible) 1; missing (not_in_chain) 1 |
+| Rows missing | — |
+| Stage | Ran | Not run (reason) | Missing (reason) |
+| engine | 7 | no_positions 7 | incompatible 1, not_in_chain 1 |
+| handoff | 14 | — | incompatible 1, not_in_chain 1 |

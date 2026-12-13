@@ -1,0 +1,21 @@
+{
+ "dryrun": {
+  "rc": 0,
+  "requests": 0
+ },
+ "reasoning": {
+  "rc": 0,
+  "requests": 64,
+  "models": [
+   "reasoner",
+   "test-reasoning"
+  ],
+  "with_image": 0
+ },
+ "new_run": "20261213T071932058584Z-03c590",
+ "baseline_unchanged": true,
+ "variants_in_replay": [
+  "v-synthetic%2Br-one",
+  "v-synthetic%2Br-two"
+ ]
+}

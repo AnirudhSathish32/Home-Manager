@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run /tmp --stage parser
+exit=1
+
+--- stderr ---
+error: Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>).
+

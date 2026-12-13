@@ -1,0 +1,21 @@
+$ python -m evals.run --corpus /tmp/hm-validation/marked-outside --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/capture.toml --case 027471486bed59e9 --case 0006a97946c31789
+exit=0
+[1/2] synthetic <case-1> extract_failed
+[2/2] synthetic <case-2> extract_failed
+Stages captured: 2 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation/marked-outside/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation/marked-outside/results/<run>/summary.json
+
+--- stderr ---
+Model server 127.0.0.1:PORT has no load/unload API; relying on JIT loading.
+ledger extraction failed: ValueError (from ValidationError) run=10be4fb1b2cc40ec84c4adf917287432
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=708819082e8948beaea861760261abf5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

@@ -1,0 +1,6 @@
+$ python -m evals.intake withdraw /tmp/hm-validation/don donor-a
+exit=1
+
+--- stderr ---
+error: A run in this corpus has not finished and began less than an hour ago. Let it finish, or stop it and wait an hour, then run withdraw again. Nothing was deleted.
+

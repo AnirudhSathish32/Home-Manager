@@ -1,0 +1,4 @@
+$ python -m evals.intake withdraw /tmp/hm-validation/don donor-a
+exit=0
+Deleted 2 case(s) of donor-a and their result rows.
+

@@ -1,0 +1,114 @@
+[
+ {
+  "label": "80-refuse-run-path-outside-results",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>)."
+ },
+ {
+  "label": "81-refuse-app-library-like-folder",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Replay reads only a run folder under this corpus's results folder (<corpus>/results/<run id>)."
+ },
+ {
+  "label": "82-refuse-unfinished-baseline",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: That run did not finish, so it is not a baseline. Run it again, or replay another run."
+ },
+ {
+  "label": "83-refuse-run-without-stages",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: That run saved no stages (it was not captured). Capture one with --capture-stages, or use a synthetic corpus."
+ },
+ {
+  "label": "84-unmarked-replay-without-private-refused",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: This corpus holds donated documents. A replay writes their contents under results/; acknowledge that with --private."
+ },
+ {
+  "label": "85-unmarked-replay-with-private",
+  "rc": 0,
+  "corpus_unchanged": false,
+  "requests": 0,
+  "message": null
+ },
+ {
+  "label": "86-refuse-test-case-used-for-tuning",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Test cases were used to tune prompts, so they no longer measure anything: 027471486bed59e9. Move them to dev with `python -m evals.intake tuned`."
+ },
+ {
+  "label": "88-refuse-case-tuned-after-capture-via-intake-tuned",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Test cases were used to tune prompts, so they no longer measure anything: 027471486bed59e9. Move them to dev with `python -m evals.intake tuned`."
+ },
+ {
+  "label": "89-refuse-baseline-holds-case-no-longer-in-corpus",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: This run holds stage folders of a case that is no longer in the corpus or whose donor's withdrawal is pending. Run `python -m evals.intake withdraw` again for that donor before replaying."
+ },
+ {
+  "label": "90-pdf-replay-original-absent",
+  "rc": 0,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": null
+ },
+ {
+  "label": "91-pdf-replay-original-absent-real",
+  "rc": 0,
+  "corpus_unchanged": false,
+  "requests": 0,
+  "message": null
+ },
+ {
+  "label": "92-engine-replay-missing-and-incompatible",
+  "rc": 0,
+  "corpus_unchanged": false,
+  "requests": 0,
+  "message": null
+ },
+ {
+  "label": "93-refuse-interrupted-replay-as-baseline",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: That run did not finish, so it is not a baseline. Run it again, or replay another run."
+ },
+ {
+  "label": "94-refuse-reasoning-config-remote",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Evals use a model server on this computer only: Use http://127.0.0.1:PORT/v1 for a local model server."
+ },
+ {
+  "label": "94-refuse-reasoning-config-relay",
+  "rc": 1,
+  "corpus_unchanged": true,
+  "requests": 0,
+  "message": "error: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234)."
+ },
+ {
+  "label": "95-replay-engine-casejson-check",
+  "rc": 0,
+  "corpus_unchanged": false,
+  "requests": 0,
+  "message": null
+ }
+]

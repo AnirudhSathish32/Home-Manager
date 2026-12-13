@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage handoff --dry-run
+exit=0
+Dry run of a handoff replay of run <run>: 8 cases x 1 variants x 2 repeats.
+8 test cases included.
+  stages to recompute: handoff
+  artifacts missing: 0, incompatible: 0, not applicable: 0
+  artifact units: 24 (variants x cases x repeats x pages x 1 stages), estimated size 62913 bytes
+  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)
+

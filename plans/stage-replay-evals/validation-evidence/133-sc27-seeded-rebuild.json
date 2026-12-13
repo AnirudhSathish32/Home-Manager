@@ -1,0 +1,16 @@
+{
+ "check_summary": "PASS",
+ "path-like text in summary": false,
+ "transform value in summary": false,
+ "unlabelled count in summary": 3,
+ "stage_versions": {
+  "parser": "unlabelled",
+  "shared_page": "1",
+  "engine": "table-engines-1",
+  "handoff": "handoff-1"
+ },
+ "candidate keys": [
+  "synthetic"
+ ],
+ "vision label": "unlabelled"
+}

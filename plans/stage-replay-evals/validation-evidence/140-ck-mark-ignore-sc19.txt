@@ -1,0 +1,22 @@
+== CK-MARK.1/.2: where the synthetic marker is written
+evals/corpus.py:114:        return self.manifest().get("synthetic") is True
+evals/synthetic.py:600:        corpus.save_manifest({**corpus.manifest(), "synthetic": True})
+-- intake init writes marker?
+Corpus ready at /tmp/hm-validation/ik.
+{
+  "format": "home-manager-corpus/1",
+  "bundles": [],
+  "withdrawn": []
+}
+== git check-ignore .runtime/synthetic-corpus
+exit=0
+== SC-19 diffs vs d20e91e
+-- tests/test_reading_stages_unchanged.py, tests/reading_stages_baseline.py, tests/reading_stages_data/:
+(empty above = pass)
+-- evals/decision.py:
+0
+-- src files changed:
+ src/home_manager/models/model_client.py | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+-- removed/changed assert lines in tests/test_evals.py tests/test_eval_tasks.py:
+(empty above = pass)

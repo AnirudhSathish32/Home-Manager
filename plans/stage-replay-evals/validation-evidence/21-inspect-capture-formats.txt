@@ -1,0 +1,19 @@
+run.json: format home-manager-eval-run/1 | replay_of None | stage {'stages': True, 'mode': 'capture'} | finished_at set True
+stages.json files: 16 valid-by-schema: 16 invalid: 0; artifact files: 220
+variants: {'synthetic@spans': 8, 'synthetic@v7-lines': 8}
+  stage reader: {'ran': 16}
+  stage parser: {'ran': 16}
+  stage shared_page: {'ran': 16}
+  stage engine: {'ran': 12, 'not_run:no_positions': 4}
+  stage handoff: {'ran': 16}
+  stage reasoning: {'ran': 16}
+  stage final: {'ran': 16}
+truth-line texts found inside any stages.json: 0
+check_summary: PASS
+truth-line texts in summary.json: 0 | absolute paths in summary.json: 0 | 'home/anirudh' in summary: 0
+stage/scorecard count cells in 1..2 (should be suppressed): []
+report.md headings: ['## Leaderboard', '## Decision', '## Vision candidates at the reading boundary', '### Reader (photo)', '### Reader (text-PDF extraction)', '### Parser fidelity', '## Per-stage scorecard', '### Reader (photo)', '### Reader (text-PDF extraction)', '### Parser fidelity', '### Shared page', '### Engine', '### Handoff', '### Shadow engine on positioned photo pages (the app does not use it)', '### Amount lines of text PDFs, counted at each boundary', '### Reasoning and final result', '## Where to look', '### synthetic@v7-lines', '### synthetic@spans', '## synthetic@v7-lines', '## synthetic@spans']
+causal wording hits in scorecard: [] | in where-to-look: []
+'no model is ranked' note present: True
+test-cases sentence present: False
+measures lines: 16

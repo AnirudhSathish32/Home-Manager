@@ -1,0 +1,8 @@
+[server]
+base_url = "http://127.0.0.1:37931/v1"
+[run]
+case_timeout_seconds = 120
+[[candidate]]
+name = "synthetic"
+vision = "synthetic-vision"
+reasoning = "synthetic-reasoning"

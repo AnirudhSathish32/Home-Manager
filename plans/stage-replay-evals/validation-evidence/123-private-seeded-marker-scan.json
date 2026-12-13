@@ -1,0 +1,39 @@
+{
+ "markers_seeded": 29,
+ "rcs": [
+  0,
+  0,
+  0
+ ],
+ "markers_in_terminal_output(capture,replay,reasoning replay)": [
+  0,
+  0,
+  0
+ ],
+ "case_ids_in_terminal_output": [
+  0,
+  0,
+  0
+ ],
+ "markers_in_reader_artifacts_of_capture(expected>0, private)": 29,
+ "per_run": {
+  "b8ad5b": {
+   "summary.json markers": 0,
+   "run.json markers": 0,
+   "stages.json markers": 0,
+   "summary.json case ids": 0
+  },
+  "0e0c0b": {
+   "summary.json markers": 0,
+   "run.json markers": 0,
+   "stages.json markers": 0,
+   "summary.json case ids": 0
+  },
+  "b53aeb": {
+   "summary.json markers": 0,
+   "run.json markers": 0,
+   "stages.json markers": 0,
+   "summary.json case ids": 0
+  }
+ }
+}

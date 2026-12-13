@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage reasoning
+exit=1
+
+--- stderr ---
+error: A reasoning replay needs a config naming the reasoning candidates to run (--config).
+

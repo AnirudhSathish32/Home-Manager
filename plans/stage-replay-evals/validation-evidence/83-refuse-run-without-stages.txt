@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/unmarked --run 20261213T071808102389Z-1f3235 --stage parser --private
+exit=1
+
+--- stderr ---
+error: That run saved no stages (it was not captured). Capture one with --capture-stages, or use a synthetic corpus.
+

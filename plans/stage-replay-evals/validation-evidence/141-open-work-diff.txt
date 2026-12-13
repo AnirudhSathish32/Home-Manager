@@ -1,0 +1,55 @@
+diff --git a/docs/open-work.md b/docs/open-work.md
+index be37b31..55f2f86 100644
+--- a/docs/open-work.md
++++ b/docs/open-work.md
+@@ -92,41 +92,15 @@ and link here for what isn't. When an item is built, remove it from this list an
+   for the shared page, the converters and format parsers, the kept raw replies, the stage record and the shadow engine.
+   Three features remain, each with its own spec, test contract where needed, and approvals, built in this order (the
+   fourth may come any time):
+-  2. **`stage-replay-evals`.** Today each candidate runs the whole pipeline (`evals/run.py` `pipeline`), so a score change
+-     alone cannot say whether the reader, format parser, shared representation, handoff or reasoning caused it. The suite
+-     must (a) compare vision and reasoning models, each at its own stage on the same saved inputs, (b) inform improving
+-     each stage, and (c) run on the user's own receipts donated through the Donate tab (today's intake and `--case`; no
+-     new selection). Do not treat an end-to-end error as proof of a particular cause.
+-     - **Capture and replay.** Per case and repeat, keep the raw reader answer, parsed output, shared page, engine rows,
+-       exact handoff and final output, with model and server identity, sampling, preprocessing and coordinate transforms,
+-       and each stage's version. Replay a saved raw answer through parser variants, a fixed shared page through engine and
+-       handoff variants, and run reasoning candidates on the same saved handoff, all without another reader call, and
+-       report incompatible or missing artifacts as such. Synthetic runs always capture; donated-corpus runs capture only
+-       with an explicit flag, into `results/<run_id>/stages/` inside the corpus. Replay reads only from a run folder.
+-     - **Measure each boundary.** Use synthetic documents with known text and layout, plus raw-response fixtures with
+-       known parses. Check parser fidelity to the reader's output separately from the reading's accuracy against the
+-       source: missing or extra text, page and reading order, usable and correctly transformed boxes, split or merged
+-       rows, indent, cells, columns and relationships where ground truth exists. Measure what the shared page and handoff
+-       preserve, omit or change, including traceable citations and input size. Mark unsupported or unchecked features as
+-       such, not correct. Reuse the existing transcription, receipt layout and table-placement graders.
+-     - **Cover text PDFs as well as images.** Replay saved PDF readings and shared pages to compare converter, engine and
+-       handoff changes on the same input, and compare PDF extraction changes against the same original and known
+-       synthetic layout. Reuse the native-PDF engine counts, the old-versus-new statement reader comparison, the layout
+-       generators and engine tests. Distinguish PDF extraction errors from shared-layout, engine and reasoning errors, and
+-       report cases the engines cannot place or do not support. Run the engines on photo pages with boxes (`spans`) here,
+-       in shadow, against the model's amounts.
+-     - **Reports.** One-stage A/B: paired per-case changes against a baseline (better, worse, same) with denominators. A
+-       synthetic per-stage scorecard against known truth, including a known-good reading or shared page to test whether
+-       errors persist without reader mistakes. Final checked fields and rows, missing or extra items, wrong-column and
+-       wrong money values, citation failures, review flags, processing failures and latency, with document and
+-       photo-condition breakdowns, regressions and repeats. A private where-to-look list in `report.md`: plausible stages
+-       and their evidence, never a definitive root cause where several stages could explain the result. Keep held-out
+-       cases for checking generalization.
+-     - **Privacy and lifecycle.** Synthetic fixtures and results may be inspected by an agent. Donated documents and every
+-       content-bearing intermediate stay on the private corpus under its existing rules; only the allowlisted,
+-       counts-only `summary.json` may be shared. Extend its allowlist and small-cell suppression for any new metrics. A
+-       donor's withdrawal deletes their captured outputs from every run. The user runs private corpus evaluations in
+-       their own terminal.
++  2. **`stage-replay-evals`: built, with what is left.** Capture, replay, the scorecard, the where-to-look list and the
++     privacy rules are in [evals](evals.md#stage-capture-and-replay). Not built:
++     - No numbers yet from the donated corpus: capture and replay on it are for you to run in your own terminal.
++     - The image reader can't be replayed (it is a model call): vision models are compared by capturing each on the same
++       cases.
++     - A code-stage replay compares the saved artifacts with the current checkout's code. There is no registry of
++       alternative parsers or engines to run side by side.
++     - Captured artifacts are never pruned automatically, and there is no locking: run one capture, replay or withdrawal
++       at a time per corpus.
+   3. **`eval-model-servers`, with the `spotting` format (eval suite only; the app keeps LM Studio and `v7-lines`).**
+      PaddleOCR-VL-1.8 (released 2026-12-03, Apache-2.0) has two modes. Document parsing runs PP-DocLayoutV4 (34M
+      parameters) to find regions and their reading order, then the 0.9B model reads each region; on a receipt the layout

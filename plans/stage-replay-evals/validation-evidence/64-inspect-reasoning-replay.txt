@@ -1,0 +1,19 @@
+run.json: format home-manager-eval-run/1 | replay_of 20261213T071541336557Z-962b1f | stage {'stages': True, 'mode': 'replay'} | finished_at set True
+stages.json files: 32 valid-by-schema: 32 invalid: 0; artifact files: 192
+variants: {'synthetic+r-one': 16, 'synthetic+r-two': 16}
+  stage reader: {'ran': 32}
+  stage parser: {'ran': 32}
+  stage shared_page: {'ran': 32}
+  stage engine: {'ran': 16, 'not_run:no_positions': 16}
+  stage handoff: {'ran': 32}
+  stage reasoning: {'ran': 32}
+  stage final: {'ran': 32}
+truth-line texts found inside any stages.json: 0
+check_summary: PASS
+truth-line texts in summary.json: 0 | absolute paths in summary.json: 0 | 'home/anirudh' in summary: 0
+stage/scorecard count cells in 1..2 (should be suppressed): []
+report.md headings: ['## Decision', '## Reasoning candidates on the saved readings', '## Per-stage scorecard', '### Shared page', '### Engine', '### Handoff', '### Reasoning and final result', '## Where to look', '### synthetic+r-one', '### synthetic+r-two', '## synthetic+r-one', '## synthetic+r-two']
+causal wording hits in scorecard: [] | in where-to-look: []
+'no model is ranked' note present: True
+test-cases sentence present: True
+measures lines: 32

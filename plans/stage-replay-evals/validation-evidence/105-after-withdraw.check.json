@@ -1,0 +1,32 @@
+{
+ "manifest_after": {
+  "format": "home-manager-corpus/1",
+  "bundles": [],
+  "withdrawn": [
+   "donor-a"
+  ]
+ },
+ "case_ids_still_anywhere_under_results": {
+  "027471486bed59e9": false,
+  "676b7e8b027d200b": false,
+  "07c01896b2146016": true,
+  "4b861d72c46112da": true
+ },
+ "donor_a_folder_exists": false,
+ "donor_b_folder_exists": true,
+ "unfinished_run_folder_covered": true,
+ "stage_dirs_remaining_per_run": {
+  "eeeeee": [
+   "v-synthetic"
+  ],
+  "0bb3e9": [
+   "v-synthetic"
+  ],
+  "279fad": [
+   "v-synthetic"
+  ],
+  "a35704": [
+   "v-synthetic"
+  ]
+ }
+}

@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage reasoning --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/reasoning2.toml --dry-run
+exit=0
+Dry run of a reasoning replay of run <run>: 8 cases x 1 variants x 2 repeats x 2 candidates.
+8 test cases included.
+  stages to recompute: reasoning, final
+  artifacts missing: 0, incompatible: 0, not applicable: 0
+  artifact units: 96 (variants x cases x repeats x pages x 2 stages), estimated size 272667 bytes
+  model calls: 0 vision calls, 32 reasoning calls (cases sent x repeats x candidates x variants; one attempt each, a correction turn or a rescue is not predicted)
+

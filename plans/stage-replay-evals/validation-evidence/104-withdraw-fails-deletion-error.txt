@@ -1,0 +1,6 @@
+$ python -m evals.intake withdraw /tmp/hm-validation/don donor-a
+exit=1
+
+--- stderr ---
+error: [Errno 13] Permission denied: PosixPath('/tmp/hm-validation/don/results/<run>/stages/v-synthetic/<case-1>')
+

@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage parser
+exit=1
+
+--- stderr ---
+error: This run holds stage folders of a case that is no longer in the corpus or whose donor's withdrawal is pending. Run `python -m evals.intake withdraw` again for that donor before replaying.
+

@@ -1,0 +1,5 @@
+$ python -m evals.run --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/capture.toml --case 027471486bed59e9 --case 0006a97946c31789 --case 676b7e8b027d200b --case 153b92cc5fbf3b2a --case 4b861d72c46112da --case 07c01896b2146016 --case 0ee8656cc07e3f90 --case 1624455754c3ed3d --dry-run
+exit=0
+Dry run: 8 test cases x 1 candidates x 1 repeats = 8 documents. Server http://127.0.0.1:PORT/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.
+  synthetic: vision synthetic-vision, reasoning synthetic-reasoning
+

@@ -1,0 +1,9 @@
+{
+ "rc": 1,
+ "corpus_tree_unchanged": true,
+ "manifest": {
+  "format": "home-manager-corpus/1",
+  "bundles": [],
+  "withdrawn": []
+ }
+}

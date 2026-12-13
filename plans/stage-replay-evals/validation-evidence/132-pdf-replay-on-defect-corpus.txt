@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/pdfe --run 20261213T072313181066Z-4e14c0 --stage pdf
+exit=0
+2 test cases included.
+[1/2] synthetic <case-1> replayed
+[2/2] synthetic <case-2> replayed
+Replay run <run> of run <run> (stage pdf) finished.
+Done. Report: /tmp/hm-validation/pdfe/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation/pdfe/results/<run>/summary.json
+

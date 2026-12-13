@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage engine --dry-run
+exit=0
+Dry run of a engine replay of run <run>: 8 cases x 1 variants x 2 repeats.
+8 test cases included.
+  stages to recompute: engine, handoff
+  artifacts missing: 0, incompatible: 0, not applicable: 0
+  artifact units: 48 (variants x cases x repeats x pages x 2 stages), estimated size 245946 bytes
+  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)
+

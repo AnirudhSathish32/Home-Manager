@@ -1,0 +1,6 @@
+$ python -m evals.synthetic /tmp/hm-validation/unmarked
+exit=1
+
+--- stderr ---
+error: /tmp/hm-validation/unmarked is not a synthetic corpus: it holds documents that were not made by this generator. Give a new or empty folder.
+

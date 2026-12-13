@@ -1,0 +1,562 @@
+{
+  "format": "home-manager-eval-summary/1",
+  "run_id": "<run>",
+  "split": "test",
+  "repeat": 2,
+  "git": "ae5e270",
+  "extraction_version": "typed-extraction-v61-no-printed-grid",
+  "vision_version": "receipt-vision-v7-indent",
+  "started_at": "2026-12-13T07:19:32Z",
+  "finished_at": "2026-12-13T07:20:00Z",
+  "candidates": {
+    "synthetic+r-one": {
+      "vision": "synthetic-vision",
+      "reasoning": "test-reasoning",
+      "quantization": {
+        "vision": "unknown",
+        "reasoning": "unknown"
+      },
+      "runs": 16,
+      "cases": 8,
+      "status": {
+        "extract_failed": 16
+      },
+      "type": {
+        "unknown": 16
+      },
+      "fields": {},
+      "rows": {
+        "scored": 0,
+        "expected": 0,
+        "predicted": 0,
+        "matched": 0,
+        "missing": 0,
+        "extra": 0,
+        "duplicate": 0,
+        "description_errors": 0
+      },
+      "documents": {
+        "fully_checked": 0,
+        "perfect": 0
+      },
+      "strata": {
+        "document_type": {
+          "receipt": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "bank_statement": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "credit_card_statement": {
+            "suppressed": true
+          },
+          "paystub": {
+            "suppressed": true
+          },
+          "bill": {
+            "suppressed": true
+          }
+        },
+        "source_kind": {
+          "scan": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "native_pdf": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "pages": {
+          "1": {
+            "cases": 10,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "2-3": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "tag": {
+          "multi_page": {
+            "suppressed": true
+          },
+          "duplicates": {
+            "suppressed": true
+          },
+          "date_format": {
+            "suppressed": true
+          },
+          "aligned": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        }
+      },
+      "consistency": {
+        "cases": 8,
+        "pass_all": 0,
+        "pass_any": 0,
+        "repeats": 2,
+        "score_spread": 0.0
+      },
+      "mean_score": 0.0,
+      "failures": {
+        "schema_fail": 16
+      },
+      "first_try": {
+        "valid": 0,
+        "of": 16
+      },
+      "arithmetic": {
+        "consistent": 0,
+        "of": 0
+      },
+      "attempts": {
+        "calls": 32,
+        "follow_ups": 16,
+        "truncated": 0
+      },
+      "timing": {
+        "wall_seconds_p50": 0.3,
+        "wall_seconds_p95": 0.6,
+        "model_seconds_p50": 0.0,
+        "model_seconds_p95": 0.0,
+        "model_calls": 32,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "regressions": {
+        "newly_failing": [],
+        "newly_passing": []
+      },
+      "stages": {
+        "reasoning": {
+          "ran": 16
+        },
+        "final": {
+          "ran": 16
+        }
+      },
+      "scorecard": {
+        "final": {
+          "fields_wrong": {
+            "not_checked": 16
+          },
+          "rows_missing": {
+            "not_checked": 16
+          },
+          "rows_extra": {
+            "not_checked": 16
+          },
+          "wrong_money_values": {
+            "not_checked": 16
+          },
+          "wrong_column_values": {
+            "not_checked": 16
+          },
+          "citation_failures": {
+            "of": 16
+          },
+          "review_flags": {
+            "not_checked": 16
+          },
+          "processing_failures": {
+            "n": 16,
+            "of": 16
+          }
+        },
+        "outcome": {
+          "not_passed": {
+            "n": 16,
+            "of": 16
+          }
+        }
+      },
+      "ab": {},
+      "replay": {},
+      "table_readers": {
+        "legacy": {
+          "documents": 4,
+          "rows": 200,
+          "recorded": 10,
+          "exact": 10,
+          "reconcilable": 4,
+          "reconciled": 0,
+          "dropped": 78,
+          "failed": 0,
+          "unplaced": null,
+          "exact_share": 0.05,
+          "reconciled_share": 0.0
+        },
+        "engine": {
+          "documents": 4,
+          "rows": 200,
+          "recorded": 58,
+          "exact": 58,
+          "reconcilable": 4,
+          "reconciled": 2,
+          "dropped": 142,
+          "unplaced": 118,
+          "failed": 0,
+          "exact_share": 0.29,
+          "reconciled_share": 0.5
+        }
+      },
+      "pay_readers": {
+        "suppressed": true
+      },
+      "receipt_tables": {
+        "suppressed": true
+      },
+      "guesses": {
+        "headings_overruled": {
+          "made": 0,
+          "right": 0
+        },
+        "columns_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "group_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "box_columns_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "split_changed": {
+          "made": 0,
+          "right": 0
+        },
+        "item_column": {
+          "made": 0,
+          "right": 0
+        },
+        "unclassified_row": {
+          "made": 0,
+          "right": 0
+        },
+        "line_total_worked_out": {
+          "made": 0,
+          "right": 0
+        }
+      },
+      "receipt_rows": {
+        "documents": 6,
+        "items": 24,
+        "on_row": 24,
+        "split_rows": 0,
+        "amount_only": 0,
+        "amount_missing": 0,
+        "receipts_whole": 6,
+        "failed": 0,
+        "on_row_share": 1.0
+      }
+    },
+    "synthetic+r-two": {
+      "vision": "synthetic-vision",
+      "reasoning": "reasoner",
+      "quantization": {
+        "vision": "unknown",
+        "reasoning": "unknown"
+      },
+      "runs": 16,
+      "cases": 8,
+      "status": {
+        "extract_failed": 16
+      },
+      "type": {
+        "unknown": 16
+      },
+      "fields": {},
+      "rows": {
+        "scored": 0,
+        "expected": 0,
+        "predicted": 0,
+        "matched": 0,
+        "missing": 0,
+        "extra": 0,
+        "duplicate": 0,
+        "description_errors": 0
+      },
+      "documents": {
+        "fully_checked": 0,
+        "perfect": 0
+      },
+      "strata": {
+        "document_type": {
+          "receipt": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "bank_statement": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "credit_card_statement": {
+            "suppressed": true
+          },
+          "paystub": {
+            "suppressed": true
+          },
+          "bill": {
+            "suppressed": true
+          }
+        },
+        "source_kind": {
+          "scan": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "native_pdf": {
+            "cases": 8,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "pages": {
+          "1": {
+            "cases": 10,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          },
+          "2-3": {
+            "cases": 6,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        },
+        "tag": {
+          "multi_page": {
+            "suppressed": true
+          },
+          "duplicates": {
+            "suppressed": true
+          },
+          "date_format": {
+            "suppressed": true
+          },
+          "aligned": {
+            "cases": 4,
+            "passed": 0,
+            "fields": {
+              "suppressed": true
+            }
+          }
+        }
+      },
+      "consistency": {
+        "cases": 8,
+        "pass_all": 0,
+        "pass_any": 0,
+        "repeats": 2,
+        "score_spread": 0.0
+      },
+      "mean_score": 0.0,
+      "failures": {
+        "schema_fail": 16
+      },
+      "first_try": {
+        "valid": 0,
+        "of": 16
+      },
+      "arithmetic": {
+        "consistent": 0,
+        "of": 0
+      },
+      "attempts": {
+        "calls": 32,
+        "follow_ups": 16,
+        "truncated": 0
+      },
+      "timing": {
+        "wall_seconds_p50": 0.3,
+        "wall_seconds_p95": 0.6,
+        "model_seconds_p50": 0.0,
+        "model_seconds_p95": 0.0,
+        "model_calls": 32,
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      },
+      "regressions": {
+        "newly_failing": [],
+        "newly_passing": []
+      },
+      "stages": {
+        "reasoning": {
+          "ran": 16
+        },
+        "final": {
+          "ran": 16
+        }
+      },
+      "scorecard": {
+        "final": {
+          "fields_wrong": {
+            "not_checked": 16
+          },
+          "rows_missing": {
+            "not_checked": 16
+          },
+          "rows_extra": {
+            "not_checked": 16
+          },
+          "wrong_money_values": {
+            "not_checked": 16
+          },
+          "wrong_column_values": {
+            "not_checked": 16
+          },
+          "citation_failures": {
+            "of": 16
+          },
+          "review_flags": {
+            "not_checked": 16
+          },
+          "processing_failures": {
+            "n": 16,
+            "of": 16
+          }
+        },
+        "outcome": {
+          "not_passed": {
+            "n": 16,
+            "of": 16
+          }
+        }
+      },
+      "ab": {},
+      "replay": {},
+      "table_readers": {
+        "legacy": {
+          "documents": 4,
+          "rows": 200,
+          "recorded": 10,
+          "exact": 10,
+          "reconcilable": 4,
+          "reconciled": 0,
+          "dropped": 78,
+          "failed": 0,
+          "unplaced": null,
+          "exact_share": 0.05,
+          "reconciled_share": 0.0
+        },
+        "engine": {
+          "documents": 4,
+          "rows": 200,
+          "recorded": 58,
+          "exact": 58,
+          "reconcilable": 4,
+          "reconciled": 2,
+          "dropped": 142,
+          "unplaced": 118,
+          "failed": 0,
+          "exact_share": 0.29,
+          "reconciled_share": 0.5
+        }
+      },
+      "pay_readers": {
+        "suppressed": true
+      },
+      "receipt_tables": {
+        "suppressed": true
+      },
+      "guesses": {
+        "headings_overruled": {
+          "made": 0,
+          "right": 0
+        },
+        "columns_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "group_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "box_columns_guessed": {
+          "made": 0,
+          "right": 0
+        },
+        "split_changed": {
+          "made": 0,
+          "right": 0
+        },
+        "item_column": {
+          "made": 0,
+          "right": 0
+        },
+        "unclassified_row": {
+          "made": 0,
+          "right": 0
+        },
+        "line_total_worked_out": {
+          "made": 0,
+          "right": 0
+        }
+      },
+      "receipt_rows": {
+        "documents": 6,
+        "items": 24,
+        "on_row": 24,
+        "split_rows": 0,
+        "amount_only": 0,
+        "amount_missing": 0,
+        "receipts_whole": 6,
+        "failed": 0,
+        "on_row_share": 1.0
+      }
+    }
+  },
+  "sampling": {
+    "temperature": 0.1,
+    "seed": null,
+    "schema_enforced": true
+  },
+  "replay_of": "<run>",
+  "replay_stage": "reasoning",
+  "stage_versions": {
+    "reasoning": "typed-extraction-v61-no-printed-grid",
+    "final": "typed-extraction-v61-no-printed-grid"
+  }
+}

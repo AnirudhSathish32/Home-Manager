@@ -1,0 +1,2 @@
+handoff.json top-level keys: ['characters', 'lines', 'prompt_tokens', 'tables', 'version']
+cases whose handoff line texts equal the shared page's line texts, in order: 6 of 8

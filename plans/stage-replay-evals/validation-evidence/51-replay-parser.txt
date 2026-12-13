@@ -1,0 +1,23 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage parser
+exit=0
+8 test cases included.
+[1/16] synthetic <case-1> not_scored
+[2/16] synthetic <case-2> replayed
+[3/16] synthetic <case-3> replayed
+[4/16] synthetic <case-4> replayed
+[5/16] synthetic <case-5> not_scored
+[6/16] synthetic <case-6> replayed
+[7/16] synthetic <case-7> not_scored
+[8/16] synthetic <case-8> not_scored
+[9/16] synthetic <case-1> not_scored
+[10/16] synthetic <case-2> replayed
+[11/16] synthetic <case-3> replayed
+[12/16] synthetic <case-4> replayed
+[13/16] synthetic <case-5> not_scored
+[14/16] synthetic <case-6> replayed
+[15/16] synthetic <case-7> not_scored
+[16/16] synthetic <case-8> not_scored
+Replay run <run> of run <run> (stage parser) finished.
+Done. Report: /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus/results/<run>/report.md
+Shareable summary (counts only): /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus/results/<run>/summary.json
+

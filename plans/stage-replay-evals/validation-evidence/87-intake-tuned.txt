@@ -1,0 +1,4 @@
+$ python -m evals.intake tuned /tmp/hm-validation/rp 027471486bed59e9
+exit=0
+<case-1> is now a dev case.
+

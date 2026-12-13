@@ -1,0 +1,16 @@
+{
+ "rc": 0,
+ "chat_posts": 3,
+ "vision_posts": 1,
+ "reasoning_posts": 2,
+ "stored_request_files": 2,
+ "byte_equal_each": [
+  true,
+  true
+ ],
+ "counts_match": true,
+ "replies_files": [
+  "attempt-1.reply.txt",
+  "attempt-2.reply.txt"
+ ]
+}

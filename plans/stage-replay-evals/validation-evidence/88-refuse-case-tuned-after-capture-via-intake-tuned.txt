@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage parser
+exit=1
+
+--- stderr ---
+error: Test cases were used to tune prompts, so they no longer measure anything: <case-1>. Move them to dev with `python -m evals.intake tuned`.
+

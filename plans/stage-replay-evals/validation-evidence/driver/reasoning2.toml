@@ -1,0 +1,13 @@
+[server]
+base_url = "http://127.0.0.1:18765/v1"
+
+[run]
+case_timeout_seconds = 120
+
+[[candidate]]
+name = "r-one"
+reasoning = "test-reasoning"
+
+[[candidate]]
+name = "r-two"
+reasoning = "reasoner"

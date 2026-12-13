@@ -1,0 +1,19 @@
+BOUNDARY TABLE
+
+
+| Measure | synthetic |
+|---|---|
+| Counted at the PDF extraction | 0 of 62 |
+| Counted at the converter and shared page | 0 of 62 |
+| Counted at the engine | 4 of 62 |
+| Counted at the handoff and reasoning | 0 of 62 |
+
+
+WHERE TO LOOK
+
+
+Private: this list holds case ids. Each document that did not pass, or was not graded and differs, is listed with every stage whose own measure differs from its input or from the truth or the answers, and the counts. Several stages can differ at once; the list counts each and does not rank them.
+
+- `<case-1>` (repeat 1). Stages where this case differs: Engine: Amount lines with no engine row 2 of 31; Final result: Processing failures 1 of 1.
+- `<case-2>` (repeat 1). Stages where this case differs: Reader (text-PDF extraction): Lines missing 1 of 56, Characters wrong 25 of 1580; Engine: Amount lines with no engine row 2 of 31; Final result: Processing failures 1 of 1.
+

@@ -1,0 +1,66 @@
+{
+ "50-replay-parser-dryrun": {
+  "rc": 0,
+  "requests": 0,
+  "results_unchanged": true
+ },
+ "51-replay-parser": {
+  "rc": 0,
+  "requests": 0
+ },
+ "50-replay-pdf-dryrun": {
+  "rc": 0,
+  "requests": 0,
+  "results_unchanged": true
+ },
+ "51-replay-pdf": {
+  "rc": 0,
+  "requests": 0
+ },
+ "50-replay-shared_page-dryrun": {
+  "rc": 0,
+  "requests": 0,
+  "results_unchanged": true
+ },
+ "51-replay-shared_page": {
+  "rc": 0,
+  "requests": 0
+ },
+ "50-replay-engine-dryrun": {
+  "rc": 0,
+  "requests": 0,
+  "results_unchanged": true
+ },
+ "51-replay-engine": {
+  "rc": 0,
+  "requests": 0
+ },
+ "50-replay-handoff-dryrun": {
+  "rc": 0,
+  "requests": 0,
+  "results_unchanged": true
+ },
+ "51-replay-handoff": {
+  "rc": 0,
+  "requests": 0
+ },
+ "baseline_hash_unchanged_after_all": true,
+ "52-replay-parser-again": {
+  "rc": 0,
+  "requests": 0
+ },
+ "parser_twice_stage_artifacts_byte_equal": true,
+ "parser_twice_distinct_folders": true,
+ "chain": {
+  "rc": 0,
+  "requests": 0,
+  "replay_of": "20261213T071905302106Z-e407fa",
+  "expected_parent": "20261213T071905302106Z-e407fa"
+ },
+ "baseline_hash_unchanged_after_chain": true,
+ "54-replay-parser-on-formats-run": {
+  "rc": 0,
+  "requests": 0
+ },
+ "formats_run_baseline_unchanged": true
+}

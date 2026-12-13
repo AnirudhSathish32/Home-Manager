@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-corpus --run 20261213T071541336557Z-962b1f --stage parser --dry-run
+exit=0
+Dry run of a parser replay of run <run>: 8 cases x 1 variants x 2 repeats.
+8 test cases included.
+  stages to recompute: parser, shared_page, engine, handoff
+  artifacts missing: 0, incompatible: 0, not applicable: 16
+  artifact units: 96 (variants x cases x repeats x pages x 4 stages), estimated size 3480528 bytes
+  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)
+

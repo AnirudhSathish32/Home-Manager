@@ -1,0 +1,4 @@
+$ python -m evals.intake add /tmp/hm-validation/don /tmp/hm-validation/bundle-work/donor-x-donation-0e0047dbff92.zip --donor donor-c
+exit=0
+Took in 1 case(s), pending your check: <case-1>
+

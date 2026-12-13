@@ -1,0 +1,6 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T000200000000Z-cccccc --stage engine
+exit=1
+
+--- stderr ---
+error: That run did not finish, so it is not a baseline. Run it again, or replay another run.
+

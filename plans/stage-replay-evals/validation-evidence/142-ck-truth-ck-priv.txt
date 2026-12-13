@@ -1,0 +1,7 @@
+CK-TRUTH.1: case folders (ids) old/new: 68 68 | same ids: True
+  originals + answers.json + case.json + stubs.json byte-identical, old vs new generator: False (208 files)
+  truth.json files in the new corpus: 68 of 68 cases; present in old: 0
+  old corpus.json: {'format': 'home-manager-corpus/1', 'bundles': [], 'withdrawn': []} | new corpus.json: {'format': 'home-manager-corpus/1', 'bundles': [], 'withdrawn': [], 'synthetic': True}
+?? plans/stage-replay-evals/validation-evidence/
+files differing by kind: {'case.json': 55}
+case.json files that differ in anything other than added_at: 0

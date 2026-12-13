@@ -1,0 +1,6 @@
+$ python -m evals.run --corpus /home/anirudh/Documents/Projects/Home-Manager/tests/.tmp/val-link2 --config /home/anirudh/Documents/Projects/Home-Manager/.runtime/validation-tools/capture.toml --case 027471486bed59e9 --case 0006a97946c31789
+exit=1
+
+--- stderr ---
+error: This corpus is inside the repository checkout. Only a corpus made by `python -m evals.synthetic` may live there, under `.runtime/` (for example `.runtime/synthetic-corpus`); keep any other corpus outside the checkout.
+

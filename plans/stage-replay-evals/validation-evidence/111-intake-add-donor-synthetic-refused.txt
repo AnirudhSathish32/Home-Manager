@@ -1,0 +1,6 @@
+$ python -m evals.intake add /tmp/hm-validation/don /tmp/hm-validation/bundle-work/donor-x-donation-0e0047dbff92.zip --donor synthetic
+exit=1
+
+--- stderr ---
+error: The donor ID synthetic is the synthetic corpus's own; give the donor another ID.
+

@@ -1,0 +1,9 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/rp --run 20261213T071541336557Z-962b1f --stage pdf --dry-run
+exit=0
+Dry run of a pdf replay of run <run>: 8 cases x 1 variants x 2 repeats.
+8 test cases included.
+  stages to recompute: reader, parser, shared_page, engine, handoff
+  artifacts missing: 2, incompatible: 0, not applicable: 8
+  artifact units: 120 (variants x cases x repeats x pages x 5 stages), estimated size 97260 bytes
+  model calls: 0 vision calls, 0 reasoning calls (a code stage replay calls no model)
+

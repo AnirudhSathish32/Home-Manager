@@ -1,0 +1,29 @@
+| reader | Lines missing | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Lines extra | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Lines out of order | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Rows split | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Rows merged | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Money off its row | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Money wrong | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Money missing | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| reader | Characters wrong | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| parser | Rows split | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Rows merged | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Boxes unusable | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Words missing from the parse | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Words added by the parse | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Order changed | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| parser | Boxes transformed wrongly | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| shared_page | Lines omitted | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| shared_page | Lines changed | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| shared_page | Lines added | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| shared_page | Indent changed | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| shared_page | Cells changed | 0 of 10 | 0 of 10 | 0 of 10 | 10 of 10 (missing 2, not applicable 8) |
+| engine | Amount lines with no engine row | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| engine | Amount lines placed with other amounts | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| engine | Answers' amounts no engine row holds | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| handoff | Lines omitted | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| handoff | Lines changed | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| handoff | Lines added | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| handoff | Citations that resolve to no shared-page line | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2, not applicable 8) |
+| boundary | Counted at the PDF extraction | 0 of 16 | 0 of 16 | 6 of 16 | 10 of 16 (missing 2,

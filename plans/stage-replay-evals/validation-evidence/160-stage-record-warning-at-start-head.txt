@@ -1,0 +1,3 @@
+START_HEAD d20e91e, `--formats spans`, one photo case, rc=0
+warning lines: 1
+stage record not written run=<id> error=FormatError

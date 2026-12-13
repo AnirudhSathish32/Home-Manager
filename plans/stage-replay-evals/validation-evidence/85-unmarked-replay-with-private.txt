@@ -1,0 +1,14 @@
+$ python -m evals.replay --corpus /tmp/hm-validation/unmarked --run 20261213T071815908354Z-3d114d --stage parser --private
+exit=0
+8 test cases included.
+[1/8] not_scored
+[2/8] replayed
+[3/8] replayed
+[4/8] replayed
+[5/8] not_scored
+[6/8] replayed
+[7/8] not_scored
+[8/8] not_scored
+Replay run <run> of run <run> (stage parser) finished.
+Done. Replay run <run>.
+

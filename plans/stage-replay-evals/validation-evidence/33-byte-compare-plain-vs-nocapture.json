@@ -1,0 +1,27 @@
+{
+ "marked_vs_unmarked_noflag_equal_lines": true,
+ "unmarked_noflag_vs_unmarked_capture_equal_lines": true,
+ "n_lines": [
+  8,
+  8,
+  8
+ ],
+ "unmarked_noflag_has_stages_folder": false,
+ "unmarked_noflag_files": [
+  "report.md",
+  "results.jsonl",
+  "run.json",
+  "summary.json"
+ ],
+ "unmarked_capture_has_stages_folder": true,
+ "unmarked_capture_files": [
+  "report.md",
+  "results.jsonl",
+  "run.json",
+  "stage-measures.jsonl",
+  "stages",
+  "summary.json"
+ ],
+ "summary_equal_after_strip (noflag vs marked, minus new stage keys)": true,
+ "summary_noflag_has_stage_keys": []
+}
