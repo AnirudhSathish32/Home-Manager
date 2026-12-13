@@ -24,6 +24,7 @@ from pathlib import Path
 import re
 
 from home_manager.core.answers import kind_of
+from home_manager.documents.shared_page import SharedPage, model_grids
 from home_manager.documents.vision_layout import usable
 
 from ..layout_grading import grade_reading
@@ -463,7 +464,7 @@ def table_cells(tables):
 
 def grid_cells(page):
     """The cell texts of the page's model grids (not the printed ones, which no parser claimed)."""
-    return [norm(cell["text"]) for grid in page.get("tables", []) if grid.get("origin") != "pdf_text" for cell in grid["cells"]]
+    return [norm(cell.text) for grid in model_grids(SharedPage.model_validate(page)) for cell in grid.cells]
 
 
 def shared_unit(artifacts, at, reader, parser, shared):
