@@ -1,6 +1,7 @@
-"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-15, SC-23, SC-27, SC-28, CK-PRIV). Tests: `marker`, `intake`, `boundary`, `sc28`, `sc23`, `sc15`, `sc27`, `ck_priv`."""
+"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-15, SC-16, SC-23, SC-24, SC-27, SC-28, CK-PRIV). Tests: `marker`, `intake`, `boundary`, `sc28`, `sc23`, `sc15`, `sc27`, `ck_priv`, `sc16`, `sc24`."""
 
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,7 @@ from evals.stages import paths
 from evals.stages import report as stage_report
 from model_server import vision_answer
 import stage_replay_fixtures as fx
+from test_extraction import receipt_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -891,3 +893,276 @@ def test_ck_priv_3_the_terminal_output_of_a_capture_and_two_replays_holds_no_mar
         assert not fx.markers_in(text) and not fx.markers_in(text, marked["seeded"] + [marked["raised"]]), run
         assert fx.MARK_DIRECTORY not in text and str(marked["corpus"].root) not in text and "PRIVATE" not in text, run
         assert not any(line in text for case in marked["corpus"].cases(("admitted",), "all") for line in fx.truth_lines(case.id)), run
+
+
+# --- SC-16, SC-24: withdrawal (FR-26, FR-32) -------------------------------------------------------------------------------------------------------------------
+# FX-DON (donor-a and donor-b) with a capture (outputs kept), a parser replay and a reasoning replay, all over both donors' cases. Every test works on a copy.
+
+@pytest.fixture(scope="module")
+def withdrawing(tmp_path_factory):
+    root = tmp_path_factory.mktemp("sc16")
+    with fx.recording_model() as server:
+        corpus = fx.make_donated(root / "corpus", root / "work", server)
+        server["outputs"] = [*fx.donated_outputs(), *fx.donated_outputs()]
+        capture = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=silent_echo, capture_stages=True, keep_outputs=True)
+        parser = eval_replay.replay(corpus, capture, "parser", private=True, network_guard=False, echo=silent_echo)
+        config = fx.config_for(server)
+        config["candidates"] = [{"name": "r-one", "vision": "", "reasoning": "synthetic-reasoning"}]
+        server["outputs"] = [*fx.reasoning_outputs(receipt_summary()), *fx.reasoning_outputs(receipt_summary())]
+        reasoning = eval_replay.replay(corpus, capture, "reasoning", config=config, private=True, network_guard=False, echo=silent_echo)
+    cases = {case.info.donor: case.id for case in corpus.cases(("admitted",), "all")}
+    assert set(cases) == {"donor-a", "donor-b"}
+    return {"corpus": corpus, "runs": [capture.name, parser.name, reasoning.name], "capture": capture.name, "parser": parser.name, "reasoning": reasoning.name, "cases": cases}
+
+
+def withdraw_copy(withdrawing, root):
+    return Corpus(shutil.copytree(withdrawing["corpus"].root, root, symlinks=True))
+
+
+def donor_lines(corpus, case_id):
+    """{(run, file): the lines of that file about `case_id`} for the three JSON-lines files of every run."""
+    found = {}
+    for run in corpus.results():
+        for name in ("results.jsonl", "outputs.jsonl", "stage-measures.jsonl"):
+            if (run / name).is_file():
+                found[(run.name, name)] = [text for text in (run / name).read_text(encoding="utf-8").splitlines() if json.loads(text)["case_id"] == case_id]
+    return found
+
+
+def stage_files(corpus, case_id):
+    return [(path, found) for path, found in fx.tree_of(corpus) if path.startswith("results/") and case_id in path]
+
+
+def nothing_of(corpus, case_id):
+    """No path under the corpus and no byte of any file under results/ holds the case id."""
+    assert not [path for path in corpus.root.rglob("*") if case_id in path.relative_to(corpus.root).as_posix() and "donors" not in path.relative_to(corpus.root).parts[:1]]
+    assert not [path for path in (corpus.root / "results").rglob("*") if path.is_file() and case_id.encode() in path.read_bytes()]
+
+
+class DeleteFails:
+    """A `shutil.rmtree` that raises OSError once for the first path holding `fragment`, then deletes as usual."""
+
+    def __init__(self, patch, fragment):
+        self.real, self.fragment, self.failed = shutil.rmtree, fragment, False
+        patch.setattr(shutil, "rmtree", self)
+
+    def __call__(self, path, *arguments, **options):
+        if not self.failed and self.fragment in Path(path).as_posix():
+            self.failed = True
+            raise OSError("simulated deletion failure")
+        return self.real(path, *arguments, **options)
+
+
+def withdrawn_state(withdrawing, tmp_path, name="reference"):
+    corpus = withdraw_copy(withdrawing, tmp_path / name)
+    assert intake.withdraw(corpus, "donor-a") == 1
+    return corpus
+
+
+def test_sc16_fixture_both_donors_are_in_every_run_and_the_outputs_were_kept(withdrawing):
+    corpus = withdrawing["corpus"]
+    for donor, case_id in withdrawing["cases"].items():
+        assert stage_files(corpus, case_id)
+        lines = donor_lines(corpus, case_id)
+        assert all(lines[(run, "results.jsonl")] for run in withdrawing["runs"]), donor
+        assert lines[(withdrawing["capture"], "outputs.jsonl")] and lines[(withdrawing["capture"], "stage-measures.jsonl")]
+        assert any((corpus.root / "results" / run / "stages").glob(f"*/{case_id}") for run in withdrawing["runs"])
+
+
+def test_sc16_1_to_3_withdraw_removes_every_artifact_and_line_of_the_donor_and_nothing_of_the_other(withdrawing, tmp_path):
+    a, b = withdrawing["cases"]["donor-a"], withdrawing["cases"]["donor-b"]
+    before = withdrawing["corpus"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    assert intake.withdraw(corpus, "donor-a") == 1
+    nothing_of(corpus, a)  # 1
+    assert all(not lines for lines in donor_lines(corpus, a).values())
+    assert stage_files(corpus, b) == stage_files(before, b) and donor_lines(corpus, b) == donor_lines(before, b)  # 2
+    for run in corpus.results():
+        old = json.loads((before.root / "results" / run.name / "summary.json").read_text(encoding="utf-8"))
+        new = eval_report.check_summary(json.loads((run / "summary.json").read_text(encoding="utf-8")))
+        assert new != old  # the denominators dropped
+        again = Corpus(shutil.copytree(corpus.root, tmp_path / f"again-{run.name}", symlinks=True))
+        eval_report.rebuild(again, again.root / "results" / run.name)  # the rebuilt reports are what a fresh rebuild writes from the remaining lines
+        assert fx.tree(again.root / "results" / run.name) == fx.tree(run)
+    manifest = corpus.manifest()  # 3
+    assert manifest["withdrawn"] == ["donor-a"] and not manifest.get("pending_withdrawals") and not (corpus.root / "donors" / "donor-a").exists()
+    assert (corpus.root / "donors" / "donor-b").is_dir() and [case.id for case in corpus.cases(("admitted",), "all")] == [b]
+
+
+def test_sc16_v1_a_deletion_that_fails_in_a_replay_run_leaves_the_donor_pending_and_a_retry_ends_as_an_uninterrupted_withdrawal(withdrawing, tmp_path, monkeypatch):
+    reference = withdrawn_state(withdrawing, tmp_path)
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    failing = DeleteFails(monkeypatch, f"results/{withdrawing['reasoning']}/stages/")
+    with pytest.raises(OSError):
+        intake.withdraw(corpus, "donor-a")
+    assert failing.failed
+    manifest = corpus.manifest()
+    assert "donor-a" not in manifest.get("withdrawn", []) and manifest["pending_withdrawals"]["donor-a"]["case_ids"] == [a]
+    assert (corpus.root / "donors" / "donor-a").is_dir() and list(corpus.root.glob(f"donors/donor-a/cases/{a}"))  # the donor folder goes last
+    monkeypatch.undo()
+    assert intake.withdraw(corpus, "donor-a") == 1
+    assert fx.tree_of(corpus) == fx.tree_of(reference)
+
+
+def test_sc16_v1_the_command_exits_non_zero_when_a_deletion_fails_and_zero_on_the_retry(withdrawing, tmp_path, monkeypatch, capsys):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    DeleteFails(monkeypatch, f"results/{withdrawing['reasoning']}/stages/")
+    assert intake.main(["withdraw", str(corpus.root), "donor-a"]) == 1
+    heard = capsys.readouterr()
+    assert heard.err.startswith("error:") and withdrawing["cases"]["donor-a"] not in heard.out + heard.err and str(tmp_path) not in heard.out + heard.err.replace("simulated", "")
+    assert "donor-a" in corpus.manifest()["pending_withdrawals"]
+    assert intake.main(["withdraw", str(corpus.root), "donor-a"]) == 0
+    assert capsys.readouterr().out.startswith("Deleted 1 case(s) of donor-a")
+
+
+def test_sc16_v2_a_second_withdraw_after_success_changes_nothing(withdrawing, tmp_path):
+    corpus = withdrawn_state(withdrawing, tmp_path)
+    before = fx.tree_of(corpus)
+    assert intake.withdraw(corpus, "donor-a") == 0
+    assert fx.tree_of(corpus) == before and corpus.manifest()["withdrawn"] == ["donor-a"]
+
+
+def test_sc16_v3_a_failure_deleting_the_donor_folder_leaves_every_stage_artifact_gone_and_the_donor_pending(withdrawing, tmp_path, monkeypatch):
+    reference = withdrawn_state(withdrawing, tmp_path)
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    failing = DeleteFails(monkeypatch, "donors/donor-a")
+    with pytest.raises(OSError):
+        intake.withdraw(corpus, "donor-a")
+    assert failing.failed
+    nothing_of(corpus, a)
+    assert all(not lines for lines in donor_lines(corpus, a).values())
+    manifest = corpus.manifest()
+    assert "donor-a" not in manifest.get("withdrawn", []) and manifest["pending_withdrawals"]["donor-a"]["case_ids"] == [a]
+    assert (corpus.root / "donors" / "donor-a").is_dir()
+    monkeypatch.undo()
+    assert intake.withdraw(corpus, "donor-a") == 1
+    assert fx.tree_of(corpus) == fx.tree_of(reference)
+
+
+def test_sc16_a_retry_uses_the_recorded_case_ids_even_when_the_donors_folders_are_gone(withdrawing, tmp_path):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    manifest = corpus.manifest()
+    corpus.save_manifest({**manifest, "pending_withdrawals": {"donor-a": {"case_ids": [a], "started_at": "2026-01-01T00:00:00Z"}}})
+    shutil.rmtree(corpus.root / "donors" / "donor-a")
+    assert intake.withdraw(corpus, "donor-a") == 1
+    nothing_of(corpus, a)
+    assert corpus.manifest()["withdrawn"] == ["donor-a"] and not corpus.manifest().get("pending_withdrawals")
+
+
+def test_sc16_withdrawal_touches_nothing_outside_the_corpus_through_a_link(withdrawing, tmp_path):
+    a = withdrawing["cases"]["donor-a"]
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    outside = tmp_path / "outside" / "keep"
+    outside.mkdir(parents=True)
+    (outside / "note.txt").write_text("outside", encoding="utf-8")
+    stage = next((corpus.root / "results" / withdrawing["capture"] / "stages").glob(f"*/{a}"))
+    shutil.rmtree(stage)
+    try:
+        stage.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    before = fx.tree(tmp_path / "outside")
+    assert intake.withdraw(corpus, "donor-a") == 1
+    assert fx.tree(tmp_path / "outside") == before and not stage.is_symlink() and not stage.exists()
+
+
+def test_sc08_5_and_8_end_to_end_a_replay_is_refused_while_a_withdrawal_is_pending_and_after_it_leaves_stages_of_a_gone_case(withdrawing, tmp_path, monkeypatch):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    baseline = corpus.root / "results" / withdrawing["capture"]
+    DeleteFails(monkeypatch, f"results/{withdrawing['capture']}/stages/")  # the baseline's own stage folders of the donor are still there
+    with pytest.raises(OSError):
+        intake.withdraw(corpus, "donor-a")
+    monkeypatch.undo()
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="withdraw") as refused:  # .8: a withdrawal is pending
+        eval_replay.replay(corpus, baseline, "parser", private=True, network_guard=False, echo=silent_echo)
+    assert withdrawing["cases"]["donor-a"] not in str(refused.value) and str(corpus.root) not in str(refused.value) and fx.tree_of(corpus) == before
+    assert intake.withdraw(corpus, "donor-a") == 1  # the retry completes; the baseline holds only the other donor now
+    made = eval_replay.replay(corpus, baseline, "parser", private=True, network_guard=False, echo=silent_echo)
+    assert [json.loads(text)["donor"] for text in (made / "results.jsonl").read_text(encoding="utf-8").splitlines()] == ["donor-b"]
+    nothing_of(corpus, withdrawing["cases"]["donor-a"])
+    reference = withdraw_copy(withdrawing, tmp_path / "left-over")  # .5: stage folders of a case that is no longer in the corpus (built by hand)
+    shutil.rmtree(reference.root / "donors" / "donor-a")
+    reference.save_manifest({**reference.manifest(), "withdrawn": ["donor-a"]})
+    before = fx.tree_of(reference)
+    with pytest.raises(ValueError, match="withdraw") as refused:
+        eval_replay.replay(reference, reference.root / "results" / withdrawing["capture"], "parser", private=True, network_guard=False, echo=silent_echo)
+    assert withdrawing["cases"]["donor-a"] not in str(refused.value) and fx.tree_of(reference) == before
+
+
+# SC-24: the clock. `started_at` is written relative to now; the exact hour patches `intake.now`.
+
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def unfinished(corpus, run, minutes, finished=False):
+    path = corpus.root / "results" / run / "run.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["started_at"] = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime(STAMP)
+    manifest["finished_at"] = manifest["started_at"] if finished else None
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def test_sc24_1_a_run_unfinished_for_59_minutes_makes_withdraw_refuse_and_change_nothing(withdrawing, tmp_path, capsys):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    unfinished(corpus, withdrawing["capture"], 59)
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="not finished") as refused:
+        intake.withdraw(corpus, "donor-a")
+    assert not fx.markers_in(str(refused.value)) and not fx.CASE_ID.search(str(refused.value)) and str(tmp_path) not in str(refused.value)
+    assert fx.tree_of(corpus) == before and "pending_withdrawals" not in corpus.manifest() and "donor-a" not in corpus.manifest()["withdrawn"]
+    assert intake.main(["withdraw", str(corpus.root), "donor-a"]) == 1
+    assert capsys.readouterr().err.startswith("error:") and fx.tree_of(corpus) == before
+
+
+def test_sc24_1_an_unfinished_replay_run_blocks_withdrawal_too(withdrawing, tmp_path):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    unfinished(corpus, withdrawing["parser"], 5)
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="not finished"):
+        intake.withdraw(corpus, "donor-a")
+    assert fx.tree_of(corpus) == before
+
+
+def test_sc24_2_exactly_60_minutes_proceeds_and_covers_that_runs_folders_and_lines(withdrawing, tmp_path, monkeypatch):
+    reference = withdrawn_state(withdrawing, tmp_path)
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    path = unfinished(corpus, withdrawing["capture"], 60)
+    began = datetime.strptime(json.loads(path.read_text(encoding="utf-8"))["started_at"], STAMP).replace(tzinfo=timezone.utc)
+    monkeypatch.setattr(intake, "now", lambda: began + timedelta(hours=1))
+    before = fx.tree_of(corpus)
+    assert intake.withdraw(corpus, "donor-a") == 1
+    a = withdrawing["cases"]["donor-a"]
+    nothing_of(corpus, a)
+    assert fx.tree_of(corpus) != before and corpus.manifest()["withdrawn"] == ["donor-a"]
+    assert stage_files(corpus, withdrawing["cases"]["donor-b"]) == stage_files(reference, withdrawing["cases"]["donor-b"])
+
+
+def test_sc24_2_one_second_short_of_the_hour_still_refuses(withdrawing, tmp_path, monkeypatch):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    path = unfinished(corpus, withdrawing["capture"], 60)
+    began = datetime.strptime(json.loads(path.read_text(encoding="utf-8"))["started_at"], STAMP).replace(tzinfo=timezone.utc)
+    monkeypatch.setattr(intake, "now", lambda: began + timedelta(hours=1) - timedelta(seconds=1))
+    before = fx.tree_of(corpus)
+    with pytest.raises(ValueError, match="not finished"):
+        intake.withdraw(corpus, "donor-a")
+    assert fx.tree_of(corpus) == before
+
+
+def test_sc24_3_an_unfinished_run_61_minutes_old_is_abandoned_and_withdrawal_proceeds(withdrawing, tmp_path):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    unfinished(corpus, withdrawing["capture"], 61)
+    assert intake.withdraw(corpus, "donor-a") == 1
+    nothing_of(corpus, withdrawing["cases"]["donor-a"])
+    assert corpus.manifest()["withdrawn"] == ["donor-a"]
+
+
+def test_sc24_4_a_finished_run_that_began_a_minute_ago_does_not_block(withdrawing, tmp_path):
+    corpus = withdraw_copy(withdrawing, tmp_path / "corpus")
+    unfinished(corpus, withdrawing["capture"], 1, finished=True)
+    assert intake.withdraw(corpus, "donor-a") == 1
+    nothing_of(corpus, withdrawing["cases"]["donor-a"])

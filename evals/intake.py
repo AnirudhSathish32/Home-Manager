@@ -12,8 +12,9 @@ Answers are fixed by editing answers.json by hand before admitting; `admit` vali
 """
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path, PurePosixPath
 import random
 import shutil
@@ -129,24 +130,103 @@ def tuned(corpus, case_id):
     return case
 
 
+def now():
+    """The clock the withdrawal guard reads: aware UTC, so a test can set it (docs/evals.md "Stage capture and replay")."""
+    return datetime.now(timezone.utc)
+
+
+RUN_WAIT = timedelta(hours=1)  # An unfinished run younger than this may still be writing; an older one is treated as abandoned (FR-32).
+
+
+def started(manifest):
+    """When a run began, as aware UTC; None when run.json holds nothing readable there."""
+    text = manifest.get("started_at")
+    if not isinstance(text, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def refuse_recent_runs(corpus):
+    """FR-32: withdrawal waits while a run that has not finished began less than an hour ago (one that cannot be dated counts as recent)."""
+    for run in corpus.results():
+        manifest = json.loads((run / "run.json").read_text(encoding="utf-8"))
+        if manifest.get("finished_at") is not None:
+            continue
+        began = started(manifest)
+        if began is None or now() - began < RUN_WAIT:
+            raise ValueError("A run in this corpus has not finished and began less than an hour ago. Let it finish, or stop it and wait an hour, then run withdraw again. Nothing was deleted.")
+
+
+def inside(corpus, path):
+    return os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(corpus.root)) + os.sep)
+
+
+def remove(corpus, path):
+    """Delete a folder of this corpus. A link is unlinked and never followed; a path that really lies outside the corpus is left alone."""
+    if path.is_symlink():
+        path.unlink()
+    elif inside(corpus, path):
+        shutil.rmtree(path)
+
+
+def drop_lines(path, case_ids):
+    """Remove the lines about `case_ids` from a JSON-lines file; the other lines keep their exact text. Nothing is rewritten when no line goes."""
+    if not path.is_file():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if not line.strip() or json.loads(line).get("case_id") not in case_ids]
+    if len(kept) != len(lines):
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text("".join(line + "\n" for line in kept if line.strip()), encoding="utf-8")
+        temporary.replace(path)
+
+
 def withdraw(corpus, donor):
-    """Delete a donor's cases and every result row about them; reports are rebuilt without them."""
+    """Delete a donor's cases and every artifact and result row about them; reports are rebuilt without them (FR-26, FR-32).
+    The donor and their case IDs are recorded as a pending withdrawal first and the donor's folder goes last, so a failure part way leaves the donor pending
+    and a second call finishes with the recorded IDs. Only this corpus's own folders are touched."""
     from .report import rebuild
     if not DONOR_ID.fullmatch(donor):
         raise ValueError("Invalid donor ID.")
     manifest = corpus.manifest()
-    cases = {case.id for case in corpus.cases(("pending", "admitted", "dropped")) if case.info.donor == donor}
+    refuse_recent_runs(corpus)
+    pending = manifest.setdefault("pending_withdrawals", {})
+    if donor in pending:
+        cases = set((pending[donor] or {}).get("case_ids", []))
+    else:
+        folder = corpus.root / "donors" / donor / "cases"
+        cases = {case.id for case in corpus.cases(("pending", "admitted", "dropped")) if case.info.donor == donor}
+        cases |= {path.name for path in folder.glob("*") if CASE_ID.fullmatch(path.name)} if folder.is_dir() and not folder.is_symlink() else set()
+        pending[donor] = {"case_ids": sorted(cases), "started_at": stamp()}
+        corpus.save_manifest(manifest)
+    if not all(isinstance(case_id, str) and CASE_ID.fullmatch(case_id) for case_id in cases):
+        raise ValueError("The pending withdrawal holds an invalid case ID.")
+    results = corpus.root / "results"
+    runs = sorted(path for path in results.glob("*") if path.is_dir() and not path.is_symlink()) if results.is_dir() and not results.is_symlink() else []
+    for run in runs:  # Capture and replay runs alike, finished or abandoned.
+        stages = run / "stages"
+        if stages.is_dir() and not stages.is_symlink():
+            for case_id in sorted(cases):
+                for path in sorted(stages.glob(f"*/{case_id}")):
+                    remove(corpus, path)
+        for name in ("results.jsonl", "outputs.jsonl", "stage-measures.jsonl"):  # outputs.jsonl exists only for runs made with --keep-outputs.
+            drop_lines(run / name, cases)
+    for run in runs:
+        if (run / "run.json").is_file():
+            rebuild(corpus, run)
     folder = corpus.root / "donors" / donor
-    if folder.exists():
-        shutil.rmtree(folder)
-    for run in corpus.results():
-        for name in ("results.jsonl", "outputs.jsonl"):  # outputs.jsonl exists only for runs made with --keep-outputs.
-            if (run / name).exists():
-                lines = (run / name).read_text(encoding="utf-8").splitlines()
-                kept = [line for line in lines if line.strip() and json.loads(line)["case_id"] not in cases]
-                (run / name).write_text("".join(line + "\n" for line in kept), encoding="utf-8")
-        rebuild(corpus, run)
-    manifest.setdefault("withdrawn", []).append(donor)
+    if folder.exists() or folder.is_symlink():
+        remove(corpus, folder)
+    manifest = corpus.manifest()
+    if donor not in manifest.setdefault("withdrawn", []):
+        manifest["withdrawn"].append(donor)
+    manifest.get("pending_withdrawals", {}).pop(donor, None)
+    if not manifest.get("pending_withdrawals"):
+        manifest.pop("pending_withdrawals", None)
     corpus.save_manifest(manifest)
     return len(cases)
 
