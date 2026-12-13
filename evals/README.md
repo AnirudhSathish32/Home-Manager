@@ -17,6 +17,8 @@ python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.tom
 
 Edit `evals\models.toml` to list your LM Studio model IDs. Each candidate pairs a vision model with a reasoning model.
 
+A synthetic corpus may live under the git-ignored `.runtime\` folder, and any other corpus inside the checkout is refused (FR-36): capture and replay write only under the corpus's `results\`, and never into the repository.
+
 The synthetic corpus is the same every time (a fixed seed): 27 receipts, 9 bank statements, 6 card statements, 12 pay stubs, 10 bills (two of them invoice files) and 4 investment statements. 38 are images read by the vision model, and 30 are PDFs with a text layer, up to 7 pages long. Each case's tags name the edge it tests, and the report shows results by tag:
 
 | Tag | What it tests |
@@ -53,7 +55,7 @@ If you look at a test case's failures to change a prompt, run `tuned CASE_ID`: t
 ## Running
 
 ```powershell
-python -m evals.run --corpus P:\EvalCorpus --config my-models.toml [--split test|dev|all] [--repeat 3] [--case ID] [--dry-run] [--keep-outputs] [--formats v7-lines,spans]
+python -m evals.run --corpus P:\EvalCorpus --config my-models.toml [--split test|dev|all] [--repeat 3] [--case ID] [--dry-run] [--keep-outputs] [--formats v7-lines,spans] [--capture-stages] [--vision-only] [--known-good]
 ```
 
 `--dry-run` checks the server, the models and the cases, prints how many documents the run would read, and stops without reading any.
@@ -107,6 +109,32 @@ For every native-PDF investment statement file with a text page and a confirmed-
 For every receipt whose items were checked, a run counts from the saved reading, with no model, whether each item's name and price were read on one line ([design](../docs/evals.md#receipt-items-on-their-printed-row)). `results.jsonl` holds `details.receipt_rows` (`items`, `on_row`, `split_rows`, `amount_only`, `amount_missing`, `whole`, `failed`); `summary.json` has `receipt_rows` per candidate (`documents`, `items`, `on_row`, `split_rows`, `amount_only`, `amount_missing`, `receipts_whole`, `failed`, `on_row_share`). Counts and a share only; fewer than 3 receipts are suppressed. Run it with `--formats` to compare the formats on your own receipts.
 
 The design and the limits are in [docs/evals.md](../docs/evals.md#the-two-table-readers).
+
+## Capture and replay
+
+A run saves every stage of every case (reader, parser, shared page, engine, handoff, reasoning, final), and a replay recomputes one stage from the saved outputs without calling the earlier models again. What each stage is, the folder layout, the scorecard and the privacy rules are in [docs/evals.md "Stage capture and replay"](../docs/evals.md#stage-capture-and-replay).
+
+```powershell
+# Capture. A synthetic corpus always captures; any other corpus only with --capture-stages.
+python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --dry-run --capture-stages   # also prints the artifact count, estimated size and model calls
+python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --vision-only                # reader to handoff only: no reasoning model is called
+python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --known-good                 # synthetic corpus only: read from the truth files, never ranked
+python -m evals.run --corpus P:\EvalCorpus --config my-models.toml --capture-stages --split dev               # your own terminal
+
+# Replay one stage of a finished run: parser, pdf, shared_page, engine, handoff or reasoning.
+python -m evals.replay --corpus .runtime\synthetic-corpus --run <run_id> --stage parser --dry-run
+python -m evals.replay --corpus .runtime\synthetic-corpus --run <run_id> --stage parser
+python -m evals.replay --corpus .runtime\synthetic-corpus --run <run_id> --stage reasoning --config evals\models.toml
+python -m evals.replay --corpus P:\EvalCorpus --run <run_id> --stage engine --private --split dev               # your own terminal
+```
+
+- A dry run of a capture prints its artifact and model-call lines only with `--capture-stages` or `--vision-only`; without either, a synthetic corpus prints the usual lines. Add the flag to get the disk estimate.
+- `--run` is a run id or the run's folder under `<corpus>\results`. `--split` and `--case` narrow the replay as they do a run. The replay's report and summary go in a new run folder.
+- Code-stage replays (`parser`, `pdf`, `shared_page`, `engine`, `handoff`) call no model. `reasoning` calls only the reasoning models named in `--config`, on this computer, and never a vision model. A vision model's reading can only come from a new capture, so compare vision models by capturing each on the same cases.
+- `--private` is required to replay a corpus that is not synthetic: the replay writes the documents' contents under `results\`. Its terminal output is counts, stage names and run ids only.
+- A replay is refused for a test case used for tuning, and prints how many test cases it includes: a test case you inspect counts as tuning if you change code from it.
+- Run one capture, replay or withdrawal at a time per corpus. `withdraw` removes a donor's stage folders from every run too, and refuses while a run started in the last hour is unfinished.
+- Capture and replay reports hold a per-stage scorecard and a "Where to look" list. They rank no model. Share only `summary.json`.
 
 ## Grading
 
@@ -230,5 +258,6 @@ These cover the suites and the app's donation export, using synthetic data only:
 - `tests/test_eval_tasks.py`: the task suite, the decision rule, the judge and `--formats` on the task runner;
 - `tests/test_receipt_layout_task.py`, `tests/test_receipt_layouts.py`, `tests/test_vision_layout.py`, `tests/test_reading_formats.py`: the `receipt_layout` task and grader, the receipt drawing, the row builder and the four reading formats;
 - `tests/test_donations.py`: the donation export.
+- `tests/test_stage_replay_capture.py`, `tests/test_stage_replay_replay.py`, `tests/test_stage_replay_measures.py`, `tests/test_stage_replay_privacy.py`, `tests/test_stage_replay_docs.py`: capture, replay, the per-stage measures, the privacy rules and these docs' headings, on synthetic data only.
 
 The task tests check that a perfect answer passes every case of every task.

@@ -633,6 +633,207 @@ and the Donate page's bulk panel build the same finished check; `documents/donat
   A check left on a document that was in Trash before this feature stays until you empty Trash and can't be donated meanwhile.
 - **Retention.** Removing a check deletes its row and page images; nothing is sent anywhere.
 
+## Stage capture and replay
+
+A reading is a chain of named, versioned stages ([Reading documents](documents.md#reading-documents)): the reader (a
+vision model for photos and scans, the PDF extraction for text pages), the format parser or converter, the shared page,
+the engines, the handoff, reasoning and the final record. A documents run saves every stage's output for every case, and
+a replay recomputes one stage from those saved outputs, so one stage can be changed and measured without calling the
+earlier models again. Reports show where in the chain the results differ; they rank no model and name no single stage as the reason. The
+commands are in [evals/README.md](../evals/README.md#capture-and-replay). All of it lives in `evals/`; the app is unchanged.
+
+### Capture
+
+- **When a run captures.** A run on a synthetic corpus ([the marker](#the-synthetic-marker)) always captures. A run on any
+  other corpus captures only with `--capture-stages`; without it no `stages/` folder and no new content file is written,
+  and `results.jsonl`, `report.md`, `summary.json` and the terminal output are as before.
+- **Where it goes.** `results/<run_id>/stages/<variant>/<case_id>/<run_index>/`, one folder per candidate variant, case and
+  repeat. The variant folder is `v-` followed by the variant's name (`name`, `name@spans`, `name@no-schema`) with every
+  byte outside `a-z 0-9 _ -` written as `%XX`, so names that differ only in case never share a folder; `stages.json`
+  holds the real name. Inside are `reader/`, `parser/`, `shared_page/`, `engine/`, `handoff/`, `reasoning/` and
+  `final/`, one file per page (and per region) where a stage works by page:
+  - the reader's raw reply (photo pages) or the PDF extraction output (text pages);
+  - the parsed reading, the shared page (with its positioned page where the format gives boxes) and the engine rows;
+  - the handoff the reasoning model is given, with its size in characters (and tokens when the server reports them);
+  - every reasoning attempt's request body exactly as sent, and its reply text;
+  - the final record, its review status and review reasons.
+- **`stages.json`.** The index of one case and repeat. It names each stage's version (reader prompt, parser or converter,
+  shared page, engine, handoff, extraction), its status, the model identity, sampling, preprocessing (rotation, scale,
+  image size sent), the coordinate transform from the reader's frame to the shared page, and the case's split and
+  `used_for_tuning` at capture. A stage's status is `ran`, `not_run` with a reason (for example `vision_only`,
+  `no_positions`, `engine_unsupported`) or `missing` with a reason (`write_failed`, `too_large`, `not_produced`,
+  `index_write_failed`, and in replays `not_in_chain`, `original_absent`, `incompatible`). The index holds no document text.
+- **Limits and failures.** An artifact over 16 MiB is `missing: too_large`; so is a raw reply over the app's 1 MiB reply
+  limit. A write that fails leaves no partial file. If `stages.json` cannot be written the case's folder is removed and the
+  case counts `missing: index_write_failed` for every stage. A capture failure never changes a grade or a status.
+  A case that raises is recorded as `error` with its exception class only, and its later stages are `missing: not_produced`.
+- **`--vision-only`** stops each case after the handoff: reader to handoff are captured and measured, `reasoning` and
+  `final` are `not_run: vision_only`, no reasoning model is called, and a candidate may name none. On a corpus that is not
+  synthetic it needs `--capture-stages`. A vision-only run is never the previous run of a normal one.
+- **`--known-good`** (synthetic corpus only) skips the vision model: each document is read from its truth file (a `v7-lines`
+  reading of the printed lines, and a `spans` reading where the generator knows the boxes) and the reasoning model works
+  from that. A text page whose extracted lines differ from the printed ones is read from the printed lines instead. It is
+  reported as its own variant, `<candidate>@known-good`, and is never ranked or given to `decision.py`.
+- **`--dry-run`** with `--capture-stages` or `--vision-only` adds three lines after the usual ones: cases, variants and
+  repeats; the artifact units that would be written (variants x cases x repeats x pages x stages); and the model calls
+  (about the vision calls, and the reasoning calls). The size is the mean size per stage of the most recent finished
+  run in the corpus that has files of that stage, or "unknown" when there is none. A dry run of a synthetic corpus
+  without either flag prints the usual lines only, though a real run there still captures. Nothing is pruned
+  automatically: delete old run folders yourself.
+- **No replay of the reader.** A vision model's reading can only come from a new capture, because it is a model call.
+  Compare vision models by capturing each on the same cases (with `--vision-only` to skip reasoning).
+
+The synthetic corpus has a truth file per case (`truth.json`: the printed lines of each page in order, and where the
+generator knows them, row amounts, cells and boxes). The 68 cases, their ids, originals and answers are unchanged.
+
+### Replay
+
+`python -m evals.replay --corpus C --run RUN --stage STAGE` replays one stage of a finished run that has a `stages/` folder
+and writes a new run folder (`results/<replay_run_id>/`); the baseline is never changed. The stages:
+
+| Stage | Reads | Recomputes |
+|---|---|---|
+| `parser` | the saved raw reader replies | the current format parser, then every later code stage |
+| `pdf` | each case's original text PDF (read-only, the one exception to "reads only from a run folder") | the PDF extraction and the converter, then every later code stage; no model |
+| `shared_page` | the saved parsed reading | the shared page, then the engines and the handoff |
+| `engine` | the saved shared page | the engines and the handoff |
+| `handoff` | the saved shared page and engine rows | the handoff |
+| `reasoning` | the saved reading and handoff | the reasoning candidates named by `--config`, and the final record |
+
+- **Code against code.** A code-stage replay compares what the baseline saved with what the current checkout's code
+  computes, and shows each side's stage versions. There is no registry of alternative parsers or engines: change the
+  code, replay, and read the A/B. Replaying an unchanged stage gives the saved artifacts byte for byte, and replaying the
+  same stage twice gives two runs with equal artifacts.
+- **No vision call.** Code stages call no model. A reasoning replay calls only the named reasoning models, through the same
+  loopback and relay guard as `evals.run`, and sends no image. Every captured variant is replayed apart, and each is
+  paired with each candidate as `<variant>+<candidate>`. The recomputed handoff must equal the saved one before a case is
+  sent; otherwise the case is `incompatible`, not sent and not scored.
+- **What it refuses**, with a message that holds no document text and writes nothing: a path that is not a run of this
+  corpus's `results/`; a run with no stages saved, or not finished; a case that is a test case marked
+  `used_for_tuning`, and a case that was a test case at capture and has since been marked tuned; a stage folder of a case
+  that is gone or whose donor's withdrawal is pending (run `withdraw` again); a corpus inside the checkout that
+  [the placement rule](#the-synthetic-marker) refuses; an unmarked corpus without `--private`
+  ([below](#private-runs)).
+- **Not scored.** A saved artifact that is `missing`, whose version the current code does not accept (`incompatible`), or
+  for a stage a page does not have (`not_applicable`: a text-PDF page has no parser, a photo page no PDF extraction) is never
+  scored and never counted right. Each is counted apart, with its reason and a denominator. A case that raises is one
+  `error` line with the exception class only.
+- **A replay of a replay** follows `replay_of` back to the original capture for the artifacts its direct baseline lacks;
+  one found nowhere on the chain is `missing: not_in_chain`. Replays and known-good runs are never the "previous run" of a
+  normal run.
+- **Repeats and splits.** Every captured repeat is replayed. The case's current split and `used_for_tuning` apply, and dev
+  and test results are reported apart. A replay that includes test cases prints "N test cases included", and its
+  `report.md` says "Test cases inspected here count as tuning if you change code from them." No case is flagged
+  automatically.
+- **`--dry-run`** runs every refusal, recomputes the code stages in memory, and prints the cases, variants and repeats,
+  the artifacts missing, incompatible and not applicable, the artifact units and size estimate, and the model calls (none
+  for a vision model; a reasoning replay counts only the cases it would send). It writes nothing.
+- **The report.** A replay's `report.md` says no model is ranked and shows a **one-stage A/B** against the baseline: for
+  each candidate variant, case and measure of the replayed stage and every later stage, `better`, `worse`, `same` or `not
+  comparable` (with the reason `missing`, `incompatible`, `not_applicable`, `error`, `not_checked` or `unsupported`), with
+  the denominator of each count, regressions by case id, and breakdowns by document type, source and tag (a group of fewer
+  than three cases is marked "few"). Sizes and the shadow-engine counts have no better side and are left out of it.
+  On a corpus that is not synthetic the measures are taken against the answers and the previous stage's output, since no
+  truth exists. A reasoning replay has no A/B: it sets the candidates side by side on the same saved handoffs.
+
+### Per-stage scorecard
+
+A capture's `report.md` has a **Per-stage scorecard** in the private report, with one table per stage and a denominator for
+every count. A measure that cannot be checked reads `not_checked`, one the format cannot give reads `unsupported`, one
+that does not apply to the page reads `not_applicable`; none counts as wrong or right. Against synthetic truth:
+
+- **Reader** (photo pages: lines missing or extra, order, rows split or merged, money off its row, characters, key lines,
+  indent, cells, boxes and their overlap with the drawn ones; text-PDF pages: the same counts the old-versus-new statement
+  comparison uses). The reader's accuracy against the source is kept apart from the parser's fidelity to the reader's own
+  reply.
+- **Parser fidelity** to the reader's reply, with no truth needed: text missing or added, order, boxes kept usable and in
+  the shared page's frame, rows split or merged. Committed raw-reply fixtures with known parses (at least one good and one
+  planted defect per parser) score this with no model.
+- **Shared page, engine, handoff**: lines omitted, changed or added; indent and cells; the handoff's citations that name no
+  line; sizes; engine lines left unplaced and amounts placed on the wrong line. An engine that did not run (no positions)
+  is `not_applicable`, never right or wrong.
+- **Shadow engine** on photo pages with boxes (`spans`): the engine's amounts against the model's, each answer row counted
+  `shadow_right`, `shadow_wrong` or `not_placed`, and, where a final record exists, rows only the engine got right, only
+  the model got right, both or neither. Engine amounts on photos are measured here and never recorded in the app.
+- **Boundary counts** for text PDFs: an amount line counted at the PDF extraction, the converter, the engine, or the
+  handoff and reasoning; a line that is lost at several boundaries is counted at each. The labels say "counted at".
+- **Reasoning and final**: checked fields and rows, missing or extra items, wrong-column and wrong money values, citation
+  failures, review flags, processing failures and latency, with breakdowns by document type and photo condition.
+- **Vision candidates**: with two or more variants, a table of reader and parser measures per variant on the same cases,
+  before reasoning, under "No model is ranked."
+
+A **known-good** run shows what the later stages do when the reader makes no mistake. The per-stage scorecard is for
+synthetic runs; on a donated corpus the measures that need truth read `not_checked`.
+
+### Where to look
+
+`report.md` ends its scorecard with a **Where to look** list. For each case and repeat that did not pass (or has no grade
+and differs), it lists every stage whose own measure is above zero, with the counts: "Stages where this case differs:
+`<stage>`: `<measure>` n of m, ...". A case that differs at two stages lists both. The list is evidence to read, not a ranking;
+neither it nor the scorecard says that a stage produced the result. Shadow counts, sizes, review flags and latency are never
+a difference. It is private because it names case ids.
+
+### Summary keys for stages
+
+`summary.json` gains counts, shares and fixed labels only, each added to the allowlist, with a cell of one or two cases shown
+as `{"suppressed": true}`:
+
+- `stages`, per candidate: `{stage: {ran, not_run: {reason: n}, missing: {reason: n}}}`;
+- `scorecard`, per candidate: stage, then measure, as counts with their denominator (`n`, `of`) or `not_checked`,
+  `unsupported`, `not_applicable`; groups `photo` and `text_pdf` under the reader; `shadow`, `boundary` and `outcome`;
+- for a replay: `replay_of` (the baseline's run id), `replay_stage`, `stage_versions` (stage to a version label from a fixed
+  list, else `unlabelled`), and per candidate `ab` (`better`, `worse`, `same`, `not_comparable` by reason, `of`) and
+  `replay` (what was not scored: `incompatible` by stage, `not_applicable`, `missing` by reason);
+- a candidate with no vision model has `vision: null`.
+
+A model name, git label or version that is not a plain label is written `unlabelled`. `rebuild` reads `stages.json` only for
+statuses, reasons and versions, never for transforms, sampling or preprocessing values. No text, line id, amount, box, path,
+hash, model reply or case id is added. Where a cell of one or two is suppressed, the total beside it still shows.
+
+### The synthetic marker
+
+A corpus is synthetic only when its `corpus.json` holds `"synthetic": true`, which only `python -m evals.synthetic` writes,
+and only when it creates a new corpus. It refuses a folder that already holds an unmarked `corpus.json` and never marks an
+existing corpus. Intake refuses to add a bundle to a marked corpus and refuses the donor id `synthetic`. A synthetic corpus
+captures without the flag, may be inspected by an agent, and is the only kind that takes `--known-good` and truth-based
+measures.
+
+Capture and replay write only inside `<corpus>/results/<run_id>/`, judged on resolved real paths (symlinks followed,
+case-insensitive on Windows). A corpus outside the checkout is allowed. A corpus inside the checkout is allowed only when it
+is marked synthetic and its resolved root is the git-ignored `.runtime\` folder or below it (`.runtime\synthetic-corpus` is
+the documented place); every other corpus inside the checkout is refused before anything is written (FR-36), including an
+unmarked corpus under `.runtime\` and a corpus symlinked into the checkout. The same rule applies to the run folder, so a
+`results\` linked into another part of the checkout is refused. The check is a fixed path comparison, not a call to `git`.
+An artifact whose resolved path would leave the run folder is not written and is `missing: write_failed`.
+
+### Private runs
+
+Everything saved under `stages/`, `outputs.jsonl` and `report.md` holds the documents' contents. It stays in the private
+corpus under its existing rules; only the counts-only `summary.json` may be shared.
+
+- **Run these in your own terminal**, never through an AI coding agent.
+- **Capture** on a donated corpus needs `--capture-stages`. **Replay** of a run on a corpus that is not synthetic is refused
+  unless you pass `--private`, which says the corpus holds donated documents and the replay writes their contents under
+  `results\`.
+- **Terminal output** on a corpus that is not synthetic is counts, stage names, reasons and run ids only: no document text,
+  no case id, no path inside the corpus, no model reply. The run's report and summary are in the corpus's `results\` folder.
+- **Withdrawal** (`python -m evals.intake withdraw DONOR`) first records the donor and their case ids as pending in
+  `corpus.json`, then deletes that donor's `stages/<variant>/<case_id>` folders in every run (capture and replay, finished
+  or not), their lines in every run's `results.jsonl`, `outputs.jsonl` and `stage-measures.jsonl`, rebuilds each run's
+  reports, deletes the donor folder last, and records the donor as withdrawn. If a deletion fails the command exits
+  non-zero with the donor still pending; running it again finishes from the recorded case ids. It refuses, and
+  changes nothing, while any run folder has no `finished_at` and started less than an hour ago; at an hour or more that
+  folder counts as abandoned and is covered too.
+- **Test cases** you look at count as tuning if you change code from them (the notice above). Keep held-out cases for
+  checking that a change generalizes.
+
+### One run at a time per corpus
+
+Run one capture, replay or withdrawal at a time per corpus. Each capture or replay writes only its own new run folder, so two
+at once do not overwrite each other, and withdrawal refuses while a recent run is unfinished; nothing more is guaranteed for
+runs that overlap. An interrupted capture or replay leaves a run with no `finished_at`: reports skip it as the previous run,
+replay refuses it as a baseline, and a new replay always makes a new folder.
+
 ## The private corpus
 
 - **Location and layout.** `P:\EvalCorpus`, outside the repo, on a BitLocker-encrypted volume.
