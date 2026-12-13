@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: fde66b0
-end_head: <filled by commit>
-commit: <see git log>
+end_head: 97af80e
+commit: 97af80e
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_replay.py tests/test_stage_replay_measures.py -k sl14 -q"
     exit_code: 0   # new regression tests; all but R1-10's (a test-only fix) failed on START_HEAD's evals/ (checked with evals/ stashed)
