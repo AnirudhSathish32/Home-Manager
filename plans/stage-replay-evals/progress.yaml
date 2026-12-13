@@ -139,7 +139,24 @@ slices:
       Orchestrator rerun on fd422c5: all stage_replay test files + test_evals + test_reading_stages_shadow 324 passed (covers
       -k "sc11_capture or sc12 or sc14"). Protected paths untouched; plan hash unchanged. Two SL-06 allowlist tests widened only by the new group names.
     for_review: "SC-11.1 'one count each' is asserted as exact +1 deltas over an unpatched baseline, because the engine leaves balance/total lines unplaced at baseline; SC-12.2 uses a hand-written final.json beside a real vision-only capture."
-  SL-08: {status: todo}
+  SL-08:
+    status: done
+    attempts:
+      - start_head: e75ef81
+        task: "node:delegated-task:command%3Amcp%3A9278cda4-f2d9-422f-ab44-3a18f1974517%3Adelegate-task%3Astage-replay-evals-implement-SL-08-r1"
+        result: "failed: Claude API rate limit; left untracked evals/stages/chain.py, recompute.py for attempt 2"
+    start_head: e75ef81
+    task: "node:delegated-task:command%3Amcp%3Ad697bc1d-0eb8-4b42-9b5e-7aaf88753684%3Adelegate-task%3Astage-replay-evals-implement-SL-08-r2"
+    end_head: 06fe75d
+    commits: [06fe75d]
+    provider: claude
+    model: claude-sonnet-5-5
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-08.md
+    verification: >-
+      Orchestrator rerun on 06fe75d: all four stage_replay test files + test_evals + test_eval_tasks 404 passed (covers the row's
+      targeted replay/sc11_replay/privacy commands). Identity checkpoint P9.3 passed (10 parametrizations). Protected paths
+      untouched; plan hash a43c64502090 unchanged. Reasoning replay left to SL-09 as planned.
+    for_review: "A/B summary counts are suppressed per cell below 3, but total and an unsuppressed 'same' count stay visible, so a suppressed cell can be inferred (complementary disclosure); check against FR privacy rules in review-code."
   SL-09: {status: todo}
   SL-10: {status: todo}
   SL-11: {status: todo}
