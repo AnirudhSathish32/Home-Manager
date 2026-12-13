@@ -188,6 +188,20 @@ slices:
       -k "sc15 or sc23 or sc27 or ck_priv" and test_evals -k summary). Only evals/report.py, privacy tests and handoff changed;
       protected paths untouched; plan hash a43c64502090 unchanged.
     for_review: "Complementary disclosure: spec FR-25/SC-15.4 require per-cell suppression only; a suppressed cell is derivable as total minus shown cells in ab/stage/replay summaries. Possible spec gap for the human, not a slice defect."
-  SL-11: {status: todo}
+  SL-11:
+    status: done
+    start_head: e90beac
+    end_head: 7d8e3ad
+    commits: [7d8e3ad]
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-11-r1"
+    note: "r1 hit the Claude rate limit; T3 limit-resume run of the same task finished and committed"
+    handoff: plans/stage-replay-evals/handoffs/slice-SL-11.md
+    verification: >-
+      Orchestrator rerun on 7d8e3ad: all four stage_replay test files + test_evals + test_eval_tasks 454 passed (covers
+      -k "sc16 or sc24", test_evals -k "intake or withdraw", replay -k sc08). Only evals/intake.py, privacy tests and handoff changed;
+      protected paths untouched; plan hash a43c64502090 unchanged.
+    for_review: "intake add refuses only withdrawn donors, not donors with a pending withdrawal (plan does not require it)."
   SL-12: {status: todo}
 final_verification: pending
