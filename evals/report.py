@@ -450,16 +450,39 @@ def version_label(value):
     return value if isinstance(value, str) and value in STAGE_VERSION_LABELS else UNLABELLED
 
 
+def plain_label(value):
+    """A string read from `run.json` for the summary (a model id, a quantization, a git revision, a run id), written only when it is a plain label (`LABEL`, not
+    `PATHLIKE`; FR-35); any other string becomes `unlabelled`. None and numbers pass: `check_summary` judges them."""
+    if isinstance(value, str) and not (LABEL.fullmatch(value) and not PATHLIKE.search(value)):
+        return UNLABELLED
+    return value
+
+
+def candidate_keys(manifest):
+    """{candidate name: the key it has in the summary}: the name when it is a plain label, else `unlabelled` (numbered when several are not), so a name read from a
+    `run.json` that was edited by hand never reaches the file as text."""
+    keys, plain = {}, 0
+    for candidate in manifest["candidates"]:
+        name = candidate["name"]
+        if plain_label(name) == name:
+            keys[name] = name
+        else:
+            plain += 1
+            keys[name] = UNLABELLED if plain == 1 else f"{UNLABELLED}-{plain}"
+    return keys
+
+
 def summary(manifest, results, regressions, stages=None, measures=None, ab=None, unscored=None):
     """The shareable summary: built only from allowlisted keys, enums and counts. `stages`: stage_counts of a capture run; `measures`: its stage-measures lines (the scorecard counts).
     `ab`: the A/B rows of a replay and `unscored`: its cases that were not scored, by reason (both counts only)."""
     scorecard = stage_report.scorecard_summary(measures, count_cell) if measures else {}
-    candidates = {}
+    candidates, keys = {}, candidate_keys(manifest)
     for candidate in manifest["candidates"]:
         name = candidate["name"]
         stats = results.get(name)
         if stats is None:
             continue
+        key = keys[name]
         fields = {}
         for kind in DOCUMENT_TYPES:
             for field in CRITICAL[kind]:
@@ -479,9 +502,9 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
                     strata.setdefault(dimension, {})[value] = ({"suppressed": True} if stratum["cases"] < MIN_CELL else
                                                                {"cases": stratum["cases"], "passed": stratum["passed"], "fields": ratio(stratum["wrong"], stratum["checked"])})
         identity = candidate.get("identity", {})
-        candidates[name] = {
-            "vision": candidate["vision"] or None, "reasoning": candidate["reasoning"] or None,  # None: a vision-only candidate names no reasoning model; a known-good one no vision model.
-            "quantization": {role: identity.get(role, {}).get("quantization", "unknown") for role in ("vision", "reasoning")},
+        candidates[key] = {
+            "vision": plain_label(candidate["vision"] or None), "reasoning": plain_label(candidate["reasoning"] or None),  # None: a vision-only candidate names no reasoning model; a known-good one no vision model.
+            "quantization": {role: plain_label(identity.get(role, {}).get("quantization", "unknown")) for role in ("vision", "reasoning")},
             "runs": stats["runs"], "cases": stats["cases"],
             "status": {status: stats["status"][status] for status in STATUSES if stats["status"][status]},
             "type": dict(stats["type"]), "fields": fields,
@@ -501,35 +524,35 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
         if candidate.get("reading_format"):  # Copied only as one of the known format names.
             if not (isinstance(candidate["reading_format"], str) and candidate["reading_format"] in READING_FORMATS):
                 raise ValueError("A candidate's reading_format is not a known reading format.")
-            candidates[name]["reading_format"] = candidate["reading_format"]
+            candidates[key]["reading_format"] = candidate["reading_format"]
         if stages and name in stages:
-            candidates[name]["stages"] = stage_summary(stages[name])
+            candidates[key]["stages"] = stage_summary(stages[name])
         if name in scorecard:
-            candidates[name]["scorecard"] = scorecard[name]
+            candidates[key]["scorecard"] = scorecard[name]
         if ab is not None:
-            candidates[name]["ab"] = stage_report.ab_summary([row for row in ab if row["candidate"] == name], count_cell)
-            candidates[name]["replay"] = stage_report.replay_summary((unscored or {}).get(name), count_cell)
+            candidates[key]["ab"] = stage_report.ab_summary([row for row in ab if row["candidate"] == name], count_cell)
+            candidates[key]["replay"] = stage_report.replay_summary((unscored or {}).get(name), count_cell)
         if reader_summary(stats):
-            candidates[name]["table_readers"] = reader_summary(stats)
+            candidates[key]["table_readers"] = reader_summary(stats)
         if pay_reader_summary(stats):
-            candidates[name]["pay_readers"] = pay_reader_summary(stats)
+            candidates[key]["pay_readers"] = pay_reader_summary(stats)
         if bill_reader_summary(stats):
-            candidates[name]["bill_readers"] = bill_reader_summary(stats)
+            candidates[key]["bill_readers"] = bill_reader_summary(stats)
         if receipt_table_summary(stats):
-            candidates[name]["receipt_tables"] = receipt_table_summary(stats)
+            candidates[key]["receipt_tables"] = receipt_table_summary(stats)
         if investment_table_summary(stats):
-            candidates[name]["investment_tables"] = investment_table_summary(stats)
+            candidates[key]["investment_tables"] = investment_table_summary(stats)
         if guess_summary(stats) is not None:
-            candidates[name]["guesses"] = guess_summary(stats)
+            candidates[key]["guesses"] = guess_summary(stats)
         if receipt_row_summary(stats):
-            candidates[name]["receipt_rows"] = receipt_row_summary(stats)
-    data = {"format": SUMMARY_FORMAT, "run_id": manifest["run_id"], "split": manifest["split"], "repeat": manifest["repeat"],
-            "git": manifest["git"], "extraction_version": manifest["extraction_version"], "vision_version": manifest["vision_version"],
-            "started_at": manifest["started_at"], "finished_at": manifest["finished_at"], "candidates": candidates}
+            candidates[key]["receipt_rows"] = receipt_row_summary(stats)
+    data = {"format": SUMMARY_FORMAT, "run_id": plain_label(manifest["run_id"]), "split": manifest["split"], "repeat": manifest["repeat"],
+            "git": plain_label(manifest["git"]), "extraction_version": plain_label(manifest["extraction_version"]), "vision_version": plain_label(manifest["vision_version"]),
+            "started_at": plain_label(manifest["started_at"]), "finished_at": plain_label(manifest["finished_at"]), "candidates": candidates}
     if "sampling" in manifest:
         data["sampling"] = {key: manifest["sampling"][key] for key in ("temperature", "seed", "schema_enforced")}
     if stage_run(manifest):
-        data["replay_of"], data["replay_stage"] = manifest["replay_of"], manifest["stage"]
+        data["replay_of"], data["replay_stage"] = plain_label(manifest["replay_of"]), manifest["stage"]
         data["stage_versions"] = {stage: version_label(version) for stage, version in (manifest.get("stage_versions") or {}).items() if stage in stage_index.STAGES}
     check_summary(data)
     return data

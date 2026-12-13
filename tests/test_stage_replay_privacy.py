@@ -1,5 +1,6 @@
-"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-23, SC-28). Tests: `marker`, `intake`, `boundary`, `sc28`, `sc23`."""
+"""specs/stage-replay-evals privacy and refusal checks on synthetic data only (test-contract.md SC-03, CK-MARK, SC-15, SC-23, SC-27, SC-28, CK-PRIV). Tests: `marker`, `intake`, `boundary`, `sc28`, `sc23`, `sc15`, `sc27`, `ck_priv`."""
 
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -12,9 +13,12 @@ import pytest
 
 from evals import intake, synthetic
 from evals import replay as eval_replay
+from evals import report as eval_report
 from evals import run as eval_run
 from evals.corpus import Corpus
+from evals.stages import index as stage_index
 from evals.stages import paths
+from evals.stages import report as stage_report
 from model_server import vision_answer
 import stage_replay_fixtures as fx
 
@@ -585,3 +589,305 @@ def test_replay_sc23_2_to_4_a_corpus_without_the_marker_needs_the_flag_and_a_mar
     assert made.is_dir() and heard.out.splitlines()[-1] == f"Done. Replay run {made.name}."
     for text in (heard.out, heard.err):
         assert not any(case.id in text for case in plain.cases(("admitted",), "all")) and str(tmp_path) not in text and "synthetic" not in text.replace("Done.", "")
+
+
+# --- SC-15, SC-27, CK-PRIV: what summary.json may hold (FR-25, FR-31, FR-35) ---------------------------------------------------------------------------------------
+# One marked FX-SUB corpus (private markers in every reply, the corpus folder name and an exception message raised from a patched stage), captured once, then replayed at
+# `parser` and at `reasoning`. Tests that rebuild or edit a run work on a copy.
+
+def silent_echo(_):
+    return None
+
+
+def summary_text(folder):
+    return (folder / "summary.json").read_text(encoding="utf-8")
+
+
+def summary_of(folder):
+    return json.loads(summary_text(folder))
+
+
+def results_of(folder):
+    return [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def strings_of(value):
+    """Every string of a JSON value, keys and values alike."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from strings_of(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings_of(item)
+    elif isinstance(value, str):
+        yield value
+
+
+@pytest.fixture(scope="module")
+def marked(syn, tmp_path_factory, monkeypatch_module):
+    """FX-SUB under a folder whose name is a private marker: its capture (a replies' marker on every photo line, one text PDF whose table reader raises a marked message), its
+    parser replay and its reasoning replay, with what each printed."""
+    corpus = fx.make_sub(syn.root, tmp_path_factory.mktemp("sc15") / fx.MARK_DIRECTORY)
+    seeded = []
+    replies = []
+    for case in fx.photo_cases(corpus):
+        lines, found = fx.seed_marked(case.id, fx.truth_lines(case.id))
+        seeded += found
+        replies.append(fx.vision_reply(case.id, lines))
+    real = eval_run.table_readers
+    raised = fx.marker("raised", "stage", 1)
+    calls = []
+
+    def broken(*arguments, **options):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError(f"{raised} in {corpus.root}")
+        return real(*arguments, **options)
+
+    monkeypatch_module.setattr(eval_run, "table_readers", broken)
+    said = {"capture": [], "parser": [], "reasoning": []}
+    with fx.recording_model() as server:
+        server["by_schema"] = {"document_transcription": replies}
+        capture = eval_run.run(corpus, fx.config_for(server), split="all", network_guard=False, echo=said["capture"].append, capture_stages=True)
+    monkeypatch_module.undo()
+    parser = eval_replay.replay(corpus, capture, "parser", network_guard=False, echo=said["parser"].append)
+    with fx.recording_model() as server:
+        config = fx.config_for(server)
+        config["candidates"] = [{"name": "r-one", "vision": "", "reasoning": "synthetic-reasoning"}]
+        reasoning = eval_replay.replay(corpus, capture, "reasoning", config=config, network_guard=False, echo=said["reasoning"].append)
+    return {"corpus": corpus, "capture": capture, "parser": parser, "reasoning": reasoning, "said": said, "seeded": seeded, "raised": raised}
+
+
+@pytest.fixture(scope="module")
+def monkeypatch_module():
+    with pytest.MonkeyPatch.context() as patch:
+        yield patch
+
+
+def copy_of(marked_run, root):
+    """A copy of the marked corpus (with every run), so a test that edits or rebuilds a run changes nothing another test reads."""
+    return Corpus(shutil.copytree(marked_run["corpus"].root, root, symlinks=True))
+
+
+def counted(value, path=()):
+    """(path, int) of every number under `value`, booleans left out."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from counted(item, (*path, key))
+    elif isinstance(value, int) and not isinstance(value, bool):
+        yield path, value
+
+
+RUNS = ("capture", "parser", "reasoning")
+
+
+def test_sc15_fixture_the_markers_are_in_the_artifacts_and_the_patched_stage_raised(marked):
+    """The control: the private values are really in the run folders, so their absence from every summary means something."""
+    capture = marked["capture"]
+    saved = b"".join(path.read_bytes() for path in (capture / "stages").rglob("*") if path.is_file())
+    assert any(found.encode() in saved for found in marked["seeded"])
+    assert [line["details"] for line in results_of(capture) if line["status"] == "error"] == [{"error": "RuntimeError"}]
+    assert {path.name for path in marked["corpus"].results()} == {marked[run].name for run in RUNS}
+
+
+@pytest.mark.parametrize("run", RUNS)
+def test_sc15_1_to_3_a_rebuilt_summary_passes_the_allowlist_and_holds_labels_counts_and_enums_only(marked, tmp_path, run):
+    corpus = copy_of(marked, tmp_path / "corpus")
+    folder = corpus.root / "results" / marked[run].name
+    eval_report.rebuild(corpus, folder)
+    data = summary_of(folder)
+    assert eval_report.check_summary(data) == data and eval_report.allowed_keys() >= {"stages", "replay", "ab", "stage_versions", "replay_of", "replay_stage", "scorecard"}
+    text = summary_text(folder)
+    assert not fx.markers_in(text) and not fx.markers_in(text, marked["seeded"] + [marked["raised"]])  # 2: no marker, in UTF-8 or JSON-escaped form
+    assert fx.MARK_DIRECTORY not in text and str(tmp_path) not in text and not any(case.id in text for case in corpus.cases(("admitted",), "all"))
+    assert not any(line in text for case in corpus.cases(("admitted",), "all") for line in fx.truth_lines(case.id))  # no reply, line or amount of a document
+    assert all(not value for candidate in data["candidates"].values() for value in candidate["regressions"].values())  # no case id listed
+    hex_text = json.dumps({key: value for key, value in data.items() if key != "git"})
+    assert not re.search(r"(?<![0-9a-f])[0-9a-f]{16,}(?![0-9a-f])", fx.RUN_ID.sub("", hex_text))  # no hash-like id but a run id (and the commit label)
+    labels = {*eval_report.allowed_keys(), "unlabelled"}
+    for found in strings_of({key: value for key, value in data.items() if key != "candidates"}):  # 3: every string is a plain label or an allowlisted key
+        assert found in labels or (eval_report.LABEL.fullmatch(found) and not eval_report.PATHLIKE.search(found)), found
+    for name, candidate in data["candidates"].items():
+        assert eval_report.LABEL.fullmatch(name) and not eval_report.PATHLIKE.search(name)
+        for key in ("stages", "replay", "ab", "scorecard"):
+            assert all(found in labels for found in strings_of(candidate.get(key, {}))), (key, name)
+
+
+def test_sc15_3_the_new_keys_of_a_capture_and_of_each_replay(marked, tmp_path):
+    corpus = copy_of(marked, tmp_path / "corpus")
+    for run in RUNS:
+        eval_report.rebuild(corpus, corpus.root / "results" / marked[run].name)
+    capture, parser, reasoning = (summary_of(corpus.root / "results" / marked[run].name) for run in RUNS)
+    assert "replay_of" not in capture and "replay_stage" not in capture and "stages" in capture["candidates"]["synthetic"]
+    assert parser["replay_of"] == marked["capture"].name == reasoning["replay_of"] and (parser["replay_stage"], reasoning["replay_stage"]) == ("parser", "reasoning")
+    versions = eval_report.STAGE_VERSION_LABELS | {"unlabelled"}
+    assert set(parser["stage_versions"].values()) <= versions and set(reasoning["stage_versions"].values()) <= versions
+    assert set(parser["stage_versions"]) <= set(stage_index.STAGES)
+    assert set(parser["candidates"]["synthetic"]["ab"]) <= set(stage_index.STAGES) and parser["candidates"]["synthetic"]["ab"]
+    for data in (capture, parser, reasoning):
+        for candidate in data["candidates"].values():
+            for key in ("stages", "replay", "ab", "scorecard"):
+                for path, number in counted(candidate.get(key, {})):  # 4: a count cell is 3 or more, or `{"suppressed": true}`; a zero is left out
+                    assert number >= eval_report.MIN_CELL, (key, path, number)
+            for stage, entry in candidate.get("stages", {}).items():
+                assert stage in stage_index.STAGES and set(entry) <= {"ran", "not_run", "missing"}
+                assert set(entry.get("not_run", {})) <= set(stage_index.NOT_RUN_REASONS) and set(entry.get("missing", {})) <= set(stage_index.MISSING_REASONS)
+            for measures in candidate.get("ab", {}).values():
+                for cell in measures.values():
+                    assert set(cell) <= {"better", "worse", "same", "not_comparable", "of"}
+
+
+def test_sc15_4_a_cell_of_two_is_suppressed_and_a_cell_of_three_is_shown():
+    counts = {"incompatible": {"parser": 3, "engine": 2}, "not_applicable": 2, "missing": {"original_absent": 2, "not_in_chain": 3}}
+    assert stage_report.replay_summary(counts, eval_report.count_cell) == {
+        "incompatible": {"engine": {"suppressed": True}, "parser": 3}, "not_applicable": {"suppressed": True},
+        "missing": {"not_in_chain": 3, "original_absent": {"suppressed": True}}}
+    held = {stage: {"ran": 3, "not_run": Counter({"not_applicable": 2}), "missing": Counter({"original_absent": 3})} for stage in ("parser",)}
+    assert eval_report.stage_summary(held) == {"parser": {"ran": 3, "not_run": {"not_applicable": {"suppressed": True}}, "missing": {"original_absent": 3}}}
+    rows = [{"stage": "parser", "measure": "rows_split", "verdict": "better", "reason": None}] * 2 + [{"stage": "parser", "measure": "rows_split", "verdict": "same", "reason": None}] * 3
+    cell = stage_report.ab_summary([{**row, "candidate": "synthetic"} for row in rows], eval_report.count_cell)["parser"]["rows_split"]
+    assert cell == {"better": {"suppressed": True}, "same": 3, "of": 5}
+
+
+def test_sc15_5_a_summary_with_a_key_or_text_outside_the_allowlist_fails_the_check(marked, tmp_path):
+    data = summary_of(marked["parser"])
+    assert eval_report.check_summary(data) == data
+    name = next(iter(data["candidates"]))
+    for change in (lambda found: found.update({"case_text": "x"}),
+                   lambda found: found["candidates"][name].update({"ab_extra": {}}),
+                   lambda found: found["candidates"][name]["replay"].update({"missing": {"a note": 3}}),
+                   lambda found: found["candidates"][name].update({"stages": {"parser": {"ran": "PRIVATE-text"}}}),
+                   lambda found: found.update({"replay_of": "C:\\private\\run"}),
+                   lambda found: found["stage_versions"].update({"engine": "some free text"}),
+                   lambda found: found.update({"replay_stage": "not-a-stage"})):
+        changed = json.loads(json.dumps(data))
+        change(changed)
+        with pytest.raises(ValueError):
+            eval_report.check_summary(changed)
+
+
+# --- SC-27: only plain labels reach the summary (FR-35) -----------------------------------------------------------------------------------------------------------
+
+PATH_ID = "C:\\PRIVATE-PATH\\model x"
+
+
+def stage_indexes(folder):
+    return sorted((folder / "stages").rglob("stages.json"))
+
+
+def edit_json(path, change):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    change(data)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_sc27_1_a_path_like_model_id_and_transform_values_never_reach_the_summary_and_unlabelled_stands_in(marked, tmp_path):
+    corpus = copy_of(marked, tmp_path / "corpus")
+    folder = corpus.root / "results" / marked["capture"].name
+    eval_report.rebuild(corpus, folder)
+    plain = summary_of(folder)
+    assert "unlabelled" not in json.dumps(plain)  # the control: nothing is odd yet
+
+    def odd_index(data):
+        data["identity"]["reasoning"] = {"model": PATH_ID, "quantization": "model x"}
+        data["versions"]["engine"] = PATH_ID
+        data["sampling"]["temperature"] = 123.456
+        data["transform"] = [[0.5, 0, 123.456]]
+
+    for path in stage_indexes(folder):
+        edit_json(path, odd_index)
+
+    def odd_manifest(data):
+        data["candidates"][0]["vision"] = "model x"  # a candidate model id with a space
+        data["candidates"][0]["reasoning"] = PATH_ID
+        data["candidates"][0]["identity"] = {"vision": {"quantization": "q 4"}, "reasoning": {"quantization": PATH_ID}}
+
+    edit_json(folder / "run.json", odd_manifest)
+    eval_report.rebuild(corpus, folder)
+    odd = summary_of(folder)
+    text = summary_text(folder)
+    assert eval_report.check_summary(odd) == odd
+    for private in ("PRIVATE-PATH", "model x", "q 4", "123.456", "C:\\\\", PATH_ID):
+        assert private not in text
+    candidate = odd["candidates"]["synthetic"]
+    assert candidate["vision"] == candidate["reasoning"] == "unlabelled" and candidate["quantization"] == {"vision": "unlabelled", "reasoning": "unlabelled"}
+    assert {key: value for key, value in candidate.items() if key not in ("vision", "reasoning", "quantization")} == \
+        {key: value for key, value in plain["candidates"]["synthetic"].items() if key not in ("vision", "reasoning", "quantization")}  # every count is as before
+
+
+def test_sc27_1_a_candidate_name_and_a_run_label_that_are_not_plain_become_unlabelled(marked, tmp_path):
+    corpus = copy_of(marked, tmp_path / "corpus")
+    folder = corpus.root / "results" / marked["capture"].name
+    lines = results_of(folder)
+    (folder / "results.jsonl").write_text("".join(json.dumps({**line, "candidate": "model x"}) + "\n" for line in lines), encoding="utf-8")
+
+    def odd_manifest(data):
+        data["candidates"][0]["name"] = "model x"
+        data["git"] = "C:\\PRIVATE-PATH"
+
+    edit_json(folder / "run.json", odd_manifest)
+    eval_report.rebuild(corpus, folder)
+    data = summary_of(folder)
+    assert eval_report.check_summary(data) == data and list(data["candidates"]) == ["unlabelled"] and data["git"] == "unlabelled"
+    assert "model x" not in summary_text(folder) and "PRIVATE-PATH" not in summary_text(folder)
+
+
+def test_sc27_2_sampling_preprocessing_and_transform_values_in_stages_json_change_no_byte_of_the_summary(marked, tmp_path):
+    corpus = copy_of(marked, tmp_path / "corpus")
+    folder = corpus.root / "results" / marked["capture"].name
+    for path in stage_indexes(folder):
+        edit_json(path, lambda data: data.update({"transform": [[0.5, 0, 123.456]], "sampling": {"temperature": 123.456, "seed": 7, "schema_enforced": True}}))
+    eval_report.rebuild(corpus, folder)
+    first = (folder / "summary.json").read_bytes()
+    for path in stage_indexes(folder):
+        edit_json(path, lambda data: data.update({"transform": "PRIVATE-PATH", "sampling": {"temperature": -1, "seed": "x y", "schema_enforced": "no"}, "preprocessing": [9.9, "q"]}))
+    eval_report.rebuild(corpus, folder)
+    assert (folder / "summary.json").read_bytes() == first and b"PRIVATE-PATH" not in first and b"123.456" not in first
+
+
+def test_sc27_a_plain_run_summary_is_unchanged_by_the_label_rule(marked, tmp_path):
+    """A run whose labels are plain keeps its summary byte for byte (the rule only replaces what was not a label)."""
+    corpus = copy_of(marked, tmp_path / "corpus")
+    for run in RUNS:
+        folder = corpus.root / "results" / marked[run].name
+        before = (folder / "summary.json").read_bytes()
+        eval_report.rebuild(corpus, folder)
+        assert (folder / "summary.json").read_bytes() == before
+
+
+# --- CK-PRIV: artifacts stay in the run folder, terminal output holds no marker ---------------------------------------------------------------------------------
+
+def git_status():
+    try:
+        found = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    except OSError:
+        pytest.skip("git is not available")
+    if found.returncode != 0:
+        pytest.skip("not a git work tree")
+    return found.stdout
+
+
+def test_ck_priv_1_every_new_file_of_a_capture_and_two_replays_is_under_results_and_the_checkout_is_untouched(syn, tmp_path, local_model):
+    corpus = fx.make_sub(syn.root, tmp_path / "corpus", [case.id for case in fx.photo_cases(syn)][:2])
+    before_tree, before_status = fx.tree_of(corpus), git_status()
+    local_model["by_schema"] = {"document_transcription": fx.stub_outputs(corpus)}
+    capture = eval_run.run(corpus, fx.config_for(local_model), split="all", network_guard=False, echo=silent_echo, capture_stages=True)
+    parser = eval_replay.replay(corpus, capture, "parser", network_guard=False, echo=silent_echo)
+    config = fx.config_for(local_model)
+    config["candidates"] = [{"name": "r-one", "vision": "", "reasoning": "synthetic-reasoning"}]
+    reasoning = eval_replay.replay(corpus, capture, "reasoning", config=config, network_guard=False, echo=silent_echo)
+    new = [path for path, _ in fx.tree_of(corpus) if path not in dict(before_tree)]
+    assert new and all(path.startswith("results/") for path in new)
+    assert {path.split("/")[1] for path in new} == {capture.name, parser.name, reasoning.name}  # each under its own run folder
+    assert [(path, found) for path, found in before_tree if (path, found) not in fx.tree_of(corpus)] == []  # nothing that was there changed
+    assert git_status() == before_status
+
+
+def test_ck_priv_3_the_terminal_output_of_a_capture_and_two_replays_holds_no_marker_path_or_message(marked):
+    heard = {run: "\n".join(lines) for run, lines in marked["said"].items()}
+    assert all(heard.values())
+    for run, text in heard.items():
+        assert not fx.markers_in(text) and not fx.markers_in(text, marked["seeded"] + [marked["raised"]]), run
+        assert fx.MARK_DIRECTORY not in text and str(marked["corpus"].root) not in text and "PRIVATE" not in text, run
+        assert not any(line in text for case in marked["corpus"].cases(("admitted",), "all") for line in fx.truth_lines(case.id)), run
