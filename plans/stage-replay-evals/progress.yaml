@@ -274,6 +274,32 @@ review_code:
         - {id: R1-11, sev: MINOR, where: "docs/open-work.md:93", what: "'Three features remain' contradicts built item 2 (validator F-3)", disposition: "fix SL-14"}
         - {id: R1-I1, sev: INFO, what: "complementary disclosure: per-cell suppression leaves suppressed cells derivable from totals/siblings; spec gap", disposition: "E3: spec amended, SL-15"}
         - {id: R1-I2, sev: INFO, what: "FR-09 names pdf replay as the only original-read exception, but approved P9.4 reasoning replay copies/rereads originals", disposition: "E3: FR-09 amended, SL-15"}
+    - round: 2
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      independence: model-family
+      task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-review-code-r2"
+      head: 96fb3a0
+      scope: "changed hunks ed2366d..96fb3a0 plus round-1 findings and dispositions"
+      status: done
+      verdict: "changes required; R1-1,2,4..11, I1, I2 resolved; R1-3 not resolved (R2-1)"
+      findings:
+        - {id: R2-1, sev: MAJOR, where: "evals/stages/chain.py:80-85 Chain", what: "ancestor run.json opened before resolved containment check; run.json leaf symlink accepted (FR-09)", disposition: "fix SL-16"}
+        - {id: R2-2, sev: MINOR, where: "evals/report.py:671 check_summary", what: "replay-run status group check skipped when candidate omits replay (validator gap, producer always emits)", disposition: "fix SL-16"}
+      notes: "Reviewer accepted case-level link unlink-only behaviour as meeting SC-16; older captures without indent intentionally incompatible."
+    - round: 3
+      provider: codex
+      model: gpt-6.1-sol
+      effort: high
+      independence: model-family
+      task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-review-code-r3"
+      head: 826c9d2
+      scope: "changed hunks 96fb3a0..826c9d2 plus round-2 findings"
+      status: done
+      verdict: "approve; R2-1 and R2-2 resolved; no new findings"
+      residual: "path checks and opens are separate operations (concurrent replacement possible); spec excludes concurrent-operation guarantees; Windows behaviour not exercised"
+  loop_exit: "round 3 approve, no BLOCKER/MAJOR open (3 rounds used)"
   fix_slices:
     SL-13:
       status: done
@@ -305,6 +331,19 @@ review_code:
         test_table_finder_sites + test_extraction 593 passed. Regression tests failed on old evals/ code (worker stash check), except
         R1-10 (test-only). docs change limited to the open-work intro sentence; no protected path changed.
       notes: "Baselines captured before SL-14 lack handoff indent: their reasoning replays of indented lines become incompatible. New measures cells_omitted/cells_changed and multi-version stage_versions lists need docs/evals.md lines (SL-15)."
+    SL-16:
+      status: done
+      scope: "R2-1, R2-2"
+      start_head: 96fb3a0
+      end_head: 826c9d2
+      commits: [39d443e, 826c9d2]
+      provider: claude
+      model: claude-sonnet-5-5
+      task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-implement-SL-16-r1"
+      handoff: plans/stage-replay-evals/handoffs/slice-SL-16.md
+      verification: >-
+        Orchestrator rerun on 826c9d2: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        test_table_finder_sites + test_extraction 599 passed. 4 new regression tests fail on pre-fix code (worker). No protected path changed.
     SL-15:
       status: done
       scope: "E3 (plan slice SL-15)"
