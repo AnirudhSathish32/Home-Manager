@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: da0b548
-end_head: 8770685
-commit: 8770685
+end_head: c6da1c5
+commit: c6da1c5
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py -k sl13 -q"
     exit_code: 0   # 24 new regression tests; each failed on START_HEAD's evals/ (checked with the evals/ changes stashed), except the one that pins a fixed refusal text
