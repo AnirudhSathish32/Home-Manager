@@ -364,4 +364,9 @@ review_code:
         test_table_finder_sites + test_extraction 595 passed. test_evals.py unchanged and green; docs citations resolve;
         open-work one hunk (item 2); no protected path changed.
       note: "Worker also applied the pdf replay's link guard to the reasoning replay's original (a link out of the case folder = original_absent) and counts such cases missing in the reasoning dry run; accepted (FR-09 read boundary)."
-final_acceptance: pending (human)
+final_acceptance:
+  status: accepted
+  by: Anirudh Sathish
+  date: 2026-12-14
+  words: "commit and merge"
+  merged_into: main (local fast-forward, not pushed)
