@@ -27,8 +27,7 @@ import sys
 import tempfile
 
 from home_manager.documents.extraction import EXTRACTION_VERSION
-from home_manager.models.model_client import check_connection
-from home_manager.models.vision import VISION_VERSION, VisionConfig
+from home_manager.models.vision import VISION_VERSION
 
 from .corpus import CASE_ID, Corpus, write_json
 from .guard import GuardError, check_server, install_network_guard
@@ -37,16 +36,19 @@ from .run import (
     LABEL,
     RUN_FORMAT,
     candidate_format,
+    candidate_run_sampling,
     candidate_sampling,
+    candidate_sampling_of,
     effective_sampling,
     git_revision,
     grade_case,
-    identity,
     load_config,
     marked,
     run_case,
     utc,
 )
+from .servers import check_servers, lmstudio_servers, openai_servers, role_server, roles_entry, tidy
+from .servers import identity as server_identity
 from .stages import index as stage_index
 from .stages import seed as stage_seed
 from .stages.chain import Chain, leaf_contained
@@ -55,6 +57,7 @@ from .stages.measures import case_measures
 from .stages.paths import Refusal, check_placement, check_variants, dec, private_message
 from .stages.recompute import RECOMPUTED, Replayed
 
+REPLAY_KEYS = ("reasoning_url", "reasoning_provider", "reasoning_thinking", "temperature")  # The candidate's keys a reasoning replay sends (FR-19).
 REASONING_STAGES = ("reasoning", "final")  # What a reasoning replay recomputes: the stages before them are the baseline's.
 
 STAGES = ("parser", "pdf", "shared_page", "engine", "handoff", "reasoning")
@@ -206,13 +209,8 @@ def replay(corpus, run_folder, stage, config=None, *, split="all", case_ids=None
         raise Refusal(f"No admitted {split} cases to replay.")
     refuse_tuned(corpus, cases, chain, donated)
     base_url = None
-    if stage == "reasoning":  # The same guard as `evals.run` (FR-07): a remote server, the relay or a role alias is refused before any request.
-        models = [candidate["reasoning"] for candidate in config["candidates"]]
-        base_url = check_server(config["base_url"], models, probe=probe)
-        for model in dict.fromkeys(models):
-            state = check_connection(VisionConfig(base_url=base_url, model=model))
-            if not state["model_listed"]:
-                raise ValueError(f"{model}: {state['problem']}")
+    if stage == "reasoning":  # The same guard as `evals.run` (FR-02, FR-19): every role server and `[server] base_url`, a remote server, the relay or a role alias is refused before any request.
+        base_url = check_servers(config, config["candidates"], probe=probe, check=check_server)
     if network_guard:
         install_network_guard()
     entries = {entry["name"]: entry for entry in base_manifest.get("candidates", []) if entry.get("name")}
@@ -360,19 +358,14 @@ def reasoning_replay(corpus, baseline, base_manifest, chain, found, cases, varia
     """The reasoning stage of a replay (FR-06 - FR-08, FR-24): per baseline variant x case x repeat x reasoning candidate, the saved reading seeds the app's own
     extraction with that candidate's model, once the recomputed handoff equals the handoff in use; otherwise the case is `incompatible` (or `missing`) and nothing is sent."""
     pairs = reasoning_pairs(variants, config)
-    sampling = candidate_sampling({}, config.get("sampling"))
     timeout = config.get("timeout_seconds", CASE_TIMEOUT)
     if dry_run:
         return reasoning_dry(corpus, baseline, chain, found, cases, entries, repeat, tests, pairs, config, echo)
     run_id = new_run_id()
     folder = corpus.root / "results" / run_id
     check_placement(corpus, folder, repo_root)
-    described = []
-    for variant, candidate, name in pairs:
-        entry = entries[variant]
-        described.append({**{key: value for key, value in entry.items() if key not in ("identity", "name", "reasoning", "baseline_variant")}, "name": name,
-                          "reasoning": candidate["reasoning"], "baseline_variant": variant,
-                          "identity": {"vision": (entry.get("identity") or {}).get("vision") or {}, "reasoning": identity(base_url, candidate["reasoning"])}})
+    described = [described_pair(base_manifest, entries[variant], variant, candidate, name, config, base_url) for variant, candidate, name in pairs]
+    servers = lmstudio_servers({**config, "base_url": base_url}, config["candidates"]), openai_servers(config["candidates"])  # Every LM Studio server of the replay is emptied before an `openai` request.
     folder.mkdir(parents=True)
     manifest = {"format": RUN_FORMAT, "run_id": run_id, "started_at": utc(), "finished_at": None, "split": base_manifest.get("split", "all"), "repeat": repeat,
                 "cases": len(cases), "git": git_revision(), "extraction_version": EXTRACTION_VERSION, "vision_version": base_manifest.get("vision_version", VISION_VERSION),
@@ -393,7 +386,8 @@ def reasoning_replay(corpus, baseline, base_manifest, chain, found, cases, varia
                     done += 1
                     if (variant, case.id, run_index) not in found:
                         continue
-                    line, measures, version = reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url, sampling, timeout)
+                    line, measures, version = reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url,
+                                                             candidate_sampling(candidate, config.get("sampling")), timeout, candidate_sampling_of(candidate, config), servers)
                     if version:
                         baseline_versions.setdefault("reasoning", version)
                         baseline_versions.setdefault("final", version)
@@ -412,19 +406,21 @@ def reasoning_replay(corpus, baseline, base_manifest, chain, found, cases, varia
     return folder
 
 
-def reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url, sampling, timeout):
+def reasoning_case(corpus, folder, chain, run_id, variant, candidate, name, entry, fmt, case, run_index, base_url, sampling, timeout, sampled, servers=None):
     """One pair x case x repeat: (result line, measures, the baseline's extraction version). A case that cannot be sent is `not_scored` with the reason (a stage that
-    could not be made, never a guess); an exception is one `error` line with the class name only."""
+    could not be made, never a guess); an exception is one `error` line with the class name only. `sampling` is what the candidate's requests send and `sampled` what its
+    stage index records (its temperature and thinking setting included, FR-07, FR-08); `servers` is the replay's `(lmstudio URLs, openai URLs)`, so that LM Studio that cannot
+    be emptied before a request to an `openai` server makes the case `load_fail` (FR-05, FR-19)."""
     found = chain.first_index(variant, case.id, run_index)
     base = found[1] if found else None
     held = {"vision": (base.identity.model_dump(mode="json")["vision"] if base else None) or (entry["identity"] or {}).get("vision") or {}, "reasoning": entry["identity"]["reasoning"]}
-    sampled = {"temperature": effective_sampling(sampling)["temperature"], "seed": effective_sampling(sampling)["seed"], "schema_enforced": effective_sampling(sampling)["schema_enforced"]}
     one = stage_seed.ReasonedCase(folder, name, variant, case, run_index, chain=chain, base=base, identity=held, sampling=sampled, fmt=fmt)
     status, record, details, unscored = "not_scored", None, {}, None
     try:
         seed = reasoning_check(chain, variant, case, run_index, entry)
         stage_seed.check_original(case)  # FR-09, E3: the original is copied into a temporary workspace; one that is gone is `missing: original_absent`, with no request.
-        status, record, details, _ = run_case(case, {"name": name, "vision": "", "reasoning": candidate["reasoning"]}, base_url, timeout, sampling, one, False, seed)
+        status, record, details, _ = run_case(case, {"name": name, "vision": "", "reasoning": candidate["reasoning"],
+                                                     **{key: candidate[key] for key in REPLAY_KEYS if key in candidate}}, base_url, timeout, sampling, one, False, seed, servers)
     except stage_seed.Unscored as exc:
         unscored = exc
     except stage_seed.SeedRefused:  # The app no longer accepts the saved reading.
@@ -461,6 +457,21 @@ def reasoning_measures(case, folder, name, run_index, line):
     except Exception:  # noqa: BLE001 - measuring never changes a result
         raw = {}
     return {key: raw[key] for key in ("final", "outcome") if key in raw}
+
+
+def described_pair(base_manifest, entry, variant, candidate, name, config, base_url):
+    """The replay's `run.json` entry of one (baseline variant, candidate) pair (FR-19): the baseline entry's keys that still hold, and what the replay sent: the candidate's own
+    keys under their names, `roles` (the vision role the baseline recorded, the reasoning role the candidate's server), `sampling` (the candidate's effective one) and the
+    reasoning model's identity on its own server. A baseline written before this feature has no `roles`: its vision ran on its `base_url` with `lmstudio`."""
+    held = {key: value for key, value in entry.items() if key not in ("identity", "name", "reasoning", "baseline_variant", "roles", "sampling", *REPLAY_KEYS)}
+    roles = {}
+    if entry.get("vision"):
+        roles["vision"] = (entry.get("roles") or {}).get("vision") or {"url": tidy(base_manifest.get("base_url") or ""), "provider": "lmstudio", "thinking": None}
+    roles["reasoning"] = roles_entry(candidate, base_url)["reasoning"]
+    return {**held, "name": name, "reasoning": candidate["reasoning"], "baseline_variant": variant, **{key: candidate[key] for key in REPLAY_KEYS if key in candidate},
+            "roles": roles, "sampling": candidate_run_sampling(candidate, config),
+            "identity": {"vision": (entry.get("identity") or {}).get("vision") or {},
+                         "reasoning": server_identity(*role_server(candidate, "reasoning", base_url), candidate["reasoning"])}}
 
 
 def reasoning_dry(corpus, baseline, chain, found, cases, entries, repeat, tests, pairs, config, echo):

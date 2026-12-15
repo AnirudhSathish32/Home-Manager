@@ -31,11 +31,11 @@ from ..run import (
     budget_retried,
     candidate_format,
     candidate_prompt_version,
+    candidate_run_sampling,
     candidate_sampling,
     check_formats,
     completion_tokens,
     effective_sampling,
-    format_context,
     check_names,
     format_variants,
     git_revision,
@@ -46,7 +46,8 @@ from ..run import (
     utc,
     VARIANT_FORMATS,
 )
-from ..servers import own_format, server_lines
+from ..servers import ROLES, case_scope, check_servers, lmstudio_servers, openai_servers, own_format, role_server, role_url, roles_entry, server_lines
+from ..servers import identity as server_identity
 from . import TASKS
 
 RUN_FORMAT = "home-manager-eval-tasks/1"
@@ -55,23 +56,33 @@ ANSWER_FAILURES = ("parse_fail", "schema_fail", "validator_fail", "truncated")
 
 
 def task_config(module, candidate, base_url, sampling):
+    """The task's model config: a vision or reasoning model on its own role server (`role_url`, default the run's `[server] base_url`), a decision model on its `decision_url`."""
     if module.ROLE == "decision":  # Reads probabilities, so sampling overrides don't apply.
         return DecisionConfig(provider=candidate["decision_provider"], base_url=candidate["decision_url"], model=candidate["decision"])
-    model, sampling = candidate[module.ROLE], candidate_sampling(candidate, sampling)
+    model, sampling, url = candidate[module.ROLE], candidate_sampling(candidate, sampling), role_url(candidate, module.ROLE, base_url)
     if module.ROLE == "vision":
-        return VisionConfig(base_url=base_url, model=model, **sampling)
+        return VisionConfig(base_url=url, model=model, **sampling)
     if getattr(module, "REVIEWER", False):
-        return ReviewerConfig(base_url=base_url, model=model, provider="chat", **sampling)
-    return ReasoningConfig(base_url=base_url, model=model, **sampling)
+        return ReviewerConfig(base_url=url, model=model, provider="chat", **sampling)
+    return ReasoningConfig(base_url=url, model=model, **sampling)
 
 
-def run_one(module, case, config, candidate=None):
+def load_fail_fields(error):
+    """The result-line fields of a case that was never sent because its models could not be loaded or LM Studio could not be emptied."""
+    return {"status": "load_fail", "failure": "load_fail", "error": error, "output": None, "grades": {"passed": False, "score": 0.0, "checks": {}},
+            "attempts": attempt_counts([]), "tokens": completion_tokens([]), "budget_retry": False, "first_try_valid": None, "latency_s": 0.0}
+
+
+def run_one(module, case, config, candidate=None, servers=None):
     """One case once. Returns the result-line fields: status, failure, output, grades, attempts, tokens, budget_retry, first_try_valid, latency.
-    A candidate that names a reading format reads under it (docs/evals.md "Reading formats")."""
+    The case runs in `servers.case_scope` (docs/evals.md "Model servers"): a candidate that names a reading format reads under it (docs/evals.md "Reading formats"),
+    its thinking setting is sent, and before a request to an `openai` server every LM Studio server of the run is emptied. `servers` is `(lmstudio URLs, openai URLs)` of the
+    whole run, none when unset. LM Studio that cannot be emptied makes the case `load_fail`, which names that server and no case."""
     attempts, work = [], Work.detached()
     status, failure, error, output = "ok", None, None, None
     started = time.monotonic()
-    with recording(attempts.append), format_context(candidate or {}), work.attribute(module.NAME, case["id"], module.VERSION):
+    lmstudio, openai = servers or ((), ())
+    with recording(attempts.append), case_scope(candidate or {}, lmstudio, openai) as emptying, work.attribute(module.NAME, case["id"], module.VERSION):
         try:
             output = module.run(case, config, work)
         except GuardError:
@@ -81,6 +92,8 @@ def run_one(module, case, config, candidate=None):
             failure = failure_kind(error, attempts)
         except Exception as exc:  # A broken case is reported, never stops the run.
             status, error, failure = "error", type(exc).__name__, "other"
+    if emptying.failure:
+        return load_fail_fields(emptying.failure[:300])
     latency = round(time.monotonic() - started, 2)
     grades = module.grade(case, output) if status == "ok" else {"passed": False, "score": 0.0, "checks": {}}
     if getattr(module, "MULTI_STEP", False):
@@ -125,23 +138,24 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
     missing = [f"{candidate['name']} ({role})" for candidate in candidates for role in sorted(roles) if not candidate.get(role)]
     if missing:
         raise ValueError("These candidates have no model for a chosen task's role: " + ", ".join(missing) + ".")
-    # Models on the [server] LM Studio; a decision model elsewhere (another port, a /v1/systemone server) is checked on its own.
-    models = [candidate[role] for candidate in candidates for role in sorted(roles)
-              if role != "decision" or (candidate["decision_provider"] == "lmstudio" and candidate["decision_url"] == config["base_url"])]
-    for candidate in candidates:
-        if "decision" in roles and candidate["decision_url"] != config["base_url"]:
-            check_server(candidate["decision_url"], [candidate["decision"]], probe=probe)
+    # Every role server, `[server] base_url` (with the judge's model) and each called decision URL goes through the guard, and each vision and reasoning model of a chosen task is
+    # checked listed on its own role server (FR-02). The roles no chosen task uses are left out, as they always were; a decision model on another server is only checked, as it was.
     if judge:
-        models.append(judge)
-        own = {candidate[role] for candidate in config["candidates"] for role in ("vision", "reasoning")}
+        own = {candidate[role] for candidate in config["candidates"] for role in ROLES}
         if judge in own and not allow_self_judge:
             raise ValueError(f"The judge {judge} is also a candidate's model, and a model favours its own answers. "
                              "Choose another judge, or pass --allow-self-judge to mark its scores as self-judged.")
-    base_url = check_server(config["base_url"], models, probe=probe)
-    for model in dict.fromkeys(models):
-        state = check_connection(VisionConfig(base_url=base_url, model=model))
-        if not state["model_listed"]:
-            raise ValueError(f"{model}: {state['problem']}")
+    called = [{**candidate, **{role: "" for role in ROLES if role not in roles}} for candidate in candidates]
+    decision_urls = [candidate["decision_url"] for candidate in candidates] if "decision" in roles else []
+    base_url = check_servers(config, called, judge or "", decision_urls, probe=probe, check=check_server)
+    for candidate in candidates:
+        if "decision" in roles:
+            check_server(candidate["decision_url"], [candidate["decision"]], probe=False)  # A role alias is no model ID, wherever it is asked for.
+    for candidate in candidates:  # A decision model on `[server] base_url` is listed there, as every model of `[server] base_url` was.
+        if "decision" in roles and candidate["decision_provider"] == "lmstudio" and candidate["decision_url"] == config["base_url"]:
+            state = check_connection(VisionConfig(base_url=base_url, model=candidate["decision"]))
+            if not state["model_listed"]:
+                raise ValueError(f"[server] base_url server {base_url}: {candidate['decision']}: {state['problem']}")
     datasets = {name: TASKS[name].cases()[:case_limit] for name in names}
     sampling = config.get("sampling") or {}
     total = sum(len(cases) for cases in datasets.values()) * len(config["candidates"]) * repeat
@@ -167,14 +181,18 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
                                  "prompt_version": getattr(TASKS[name], "PROMPT_VERSION", None), "rubric": getattr(TASKS[name], "RUBRIC", None)}
                           for name in names},
                 "candidates": [{**candidate, **({"prompt_version": candidate_prompt_version(candidate)} if candidate.get("vision") else {}),
-                                "identity": {role: identity(candidate["decision_url"] if role == "decision" else base_url, candidate[role])
-                                             for role in sorted(roles)}}
+                                "roles": roles_entry(candidate, base_url), "sampling": candidate_run_sampling(candidate, config),
+                                "identity": {role: identity(candidate["decision_url"], candidate[role]) if role == "decision"
+                                             else server_identity(*role_server(candidate, role, base_url), candidate[role]) for role in sorted(roles)}}
                                for candidate in config["candidates"]]}
     write_json(folder / "run.json", manifest)
     done = 0
+    # The LM Studio servers of the run, emptied before a request to an `openai` server: `[server] base_url`, the role servers of the chosen roles and the decision URLs a chosen task calls.
+    lmstudio = lmstudio_servers({**config, "base_url": base_url}, called, calls_decisions="decision" in roles)
+    openai = openai_servers(called)
     with open(folder / "results.jsonl", "a", encoding="utf-8") as results:
-        for candidate in config["candidates"]:
-            load_error = load_models(candidate, base_url)
+        for candidate, loadable in zip(config["candidates"], called):  # Only the models of the chosen roles, which the guard has checked on their servers.
+            load_error = load_models(loadable, base_url)
             for name in names:
                 module = TASKS[name]
                 task_settings = task_config(module, candidate, base_url, sampling)
@@ -182,11 +200,9 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
                     for case in datasets[name]:
                         done += 1
                         if load_error:
-                            fields = {"status": "load_fail", "failure": "load_fail", "error": load_error, "output": None,
-                                      "grades": {"passed": False, "score": 0.0, "checks": {}}, "attempts": attempt_counts([]),
-                                      "tokens": completion_tokens([]), "budget_retry": False, "first_try_valid": None, "latency_s": 0.0}
+                            fields = load_fail_fields(load_error)
                         else:
-                            fields = run_one(module, case, task_settings, candidate)
+                            fields = run_one(module, case, task_settings, candidate, (lmstudio, openai))
                         labels = {"reading_format": candidate_format(candidate), "prompt_version": candidate_prompt_version(candidate)} \
                             if module.ROLE == "vision" else {}
                         line = {"run_id": run_id, "candidate": candidate["name"], "model": candidate[module.ROLE], "task": name,

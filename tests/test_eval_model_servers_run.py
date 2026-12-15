@@ -1,8 +1,11 @@
 """The per-role servers of specs/eval-model-servers in the documents suite (SL-06): the guard of every role server (SC-03, SC-24.5, SC-24.6), today's config still running as it does
 (SC-01 .2 – .4), the requests going to the server of their role (SC-04.1, .2, .5, .7, .9) and `run.json`'s `roles`, `sampling` and per-role identity.
 
-SL-07 (the second half of this file): emptying LM Studio before an `openai` request, `load_fail`, thinking and per-candidate temperature in the documents runner. The task suite and the
-replay are SL-08's, and the `report.md` half of SC-07.4 is SL-10's.
+SL-07 (the second half of this file): emptying LM Studio before an `openai` request, `load_fail`, thinking and per-candidate temperature in the documents runner. The `report.md` half
+of SC-07.4 is SL-10's.
+
+SL-08 (the last part of this file): the same in the task suite (`python -m evals.tasks`: the guard of every role server and called decision URL, `run.json`, the judge) and in the reasoning
+replay (SC-20, SC-05-V8).
 
 Synthetic data and loopback doubles only (tests/eval_server_fixtures.py): a synthetic corpus in `tmp_path`, every double started before any request. The process-wide network guard is
 not installed (`network_guard=False`, as tests/test_evals.py does): it is permanent for the process, and what is under test is the server guard, not the socket hook.
@@ -19,7 +22,11 @@ import pytest
 
 from evals import servers as eval_servers
 from evals.guard import GuardError
+from evals.replay import replay
 from evals.run import load_config, main, run
+from evals.tasks import TASKS
+from evals.tasks import runner as task_runner
+from evals.tasks.runner import run_tasks
 from home_manager.models import model_client
 from home_manager.models.gpu_host import PORT as RELAY_PORT
 from home_manager.models.residency import MANAGED_MARKER
@@ -1016,3 +1023,509 @@ def test_sc24_empty_the_run_wide_lm_studio_set_has_base_url_first_then_each_role
         candidate = load_config(write_config(Path(sub.root).parent / "x.toml", s.A.url, mixed(s.B.url, reasoning_url=s.A2.url)))["candidates"]
         assert eval_servers.lmstudio_servers({"base_url": s.A.url}, candidate) == [s.A.url, s.A2.url]
         assert eval_servers.openai_servers(candidate) == [s.B.url]
+
+
+# ======================================================================================================================================================================
+# SL-08: the task suite and the reasoning replay
+# ======================================================================================================================================================================
+
+DESCRIBE_CASE = TASKS["describe"].cases()[0]
+JUDGE_MODEL = "synthetic-judge"
+JUDGE_REPLY = {"score": 4, "reason": "Specific.", "cited_span": "Groceries"}
+VISION_TASKS = ["transcription", "receipt_layout"]
+
+
+def describe_reply():
+    """A valid `describe` answer for the first case, so its line is `ok` and the judge has an answer to score."""
+    return {"description": "Groceries", "category": "groceries", "recurrence": None, "item_categories": ["groceries"] * len(DESCRIBE_CASE["input"]["items"])}
+
+
+def task_run(path, tasks, out, **options):
+    """`run_tasks` of the config at `path`, one case of each task, without the process-wide network guard (see the module doc)."""
+    options.setdefault("case_limit", 1)
+    return run_tasks(load_config(path), tasks, out=out, network_guard=False, echo=options.pop("echo", silent), **options)
+
+
+def task_lines(folder):
+    return lines_of(folder)
+
+
+def refused_tasks(path, tasks, out, error=GuardError, match=None, **options):
+    """A task run of the config at `path` is refused: the exception, and the output folder is never made."""
+    with pytest.raises(error, match=match) as caught:
+        task_run(path, tasks, out, **options)
+    assert not Path(out).exists()
+    return str(caught.value)
+
+
+def judge_chats(order, label="A", after=0):
+    return [body for body in chats(order, label, after) if body["model"] == JUDGE_MODEL]
+
+
+# --- SC-01 (task half): today's config runs as it did ---------------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def todays_tasks(tmp_path_factory):
+    work = tmp_path_factory.mktemp("sl08-today")
+    with esf.servers(("A",)) as s:
+        config = load_config(esf.config_today(work / "models.toml", s.A.url))
+        base.script(s.A, by_schema={"document_transcription": base.task_replies()})
+        capture = base.Capture(s.order)
+        with capture.around("tasks_v7_lines"):
+            folder = run_tasks(config, VISION_TASKS, out=work / "tasks-out", network_guard=False, echo=silent, case_limit=1)
+        return {"url": s.A.url, "folder": folder, "found": base.folder_capture(folder), "bodies": capture.bodies["tasks_v7_lines"]}
+
+
+def test_sc01_tasks_2_run_json_of_todays_config_equals_ch2_but_for_roles_and_sampling_in_each_candidate(todays_tasks):
+    ch2 = json.loads((base.DATA / "ch2.json").read_text(encoding="utf-8"))["tasks"]
+    found = todays_tasks["found"]
+    added = {"roles", "sampling"}
+    for candidate in found["run"]["candidates"]:
+        assert added <= set(candidate)
+    assert found["run"]["candidates"][0]["sampling"] == found["run"]["sampling"]
+    roles_of(found["run"]["candidates"][0], vision=("http://127.0.0.1:PORT/v1", "lmstudio", None), reasoning=("http://127.0.0.1:PORT/v1", "lmstudio", None))
+    without = {**found["run"], "candidates": [{key: value for key, value in candidate.items() if key not in added} for candidate in found["run"]["candidates"]]}
+    assert without == ch2["run"]
+    assert found["files"] == ch2["files"] and found["report"] == ch2["report"]
+    raw = run_json(todays_tasks["folder"])
+    assert re.fullmatch(r"[0-9a-f]{64}", raw["candidates"][0]["identity"]["vision"]["fingerprint"]) and set(raw["candidates"][0]["identity"]) == {"vision"}
+    assert raw["candidates"][0]["roles"]["vision"]["url"] == todays_tasks["url"] == raw["base_url"]
+
+
+def test_sc01_tasks_3_result_lines_of_todays_config_equal_ch2_and_have_no_new_key(todays_tasks):
+    ch2 = json.loads((base.DATA / "ch2.json").read_text(encoding="utf-8"))["tasks"]
+    found = todays_tasks["found"]
+    assert found["results"] == ch2["results"] and found["result_keys"] == ch2["result_keys"]
+    new = {"provider", "url", "thinking", "chat_template_kwargs", "temperature", "sampling", "roles"}
+    assert all(not (new & set(item["keys"] + (item["details"] or []))) for item in found["result_keys"])
+
+
+def test_sc01_tasks_4_request_bytes_of_todays_config_equal_ch4_and_carry_no_chat_template_kwargs(todays_tasks):
+    ch4 = json.loads((base.DATA / "ch4.json").read_text(encoding="utf-8"))["requests"]["tasks_v7_lines"]
+
+    def same(items):
+        return [{**item, "body": IMAGE_HASH.sub("sha256:<image>", item["body"])} for item in items]
+
+    assert todays_tasks["bodies"] and same(todays_tasks["bodies"]) == same(ch4)
+    assert all("chat_template_kwargs" not in item["body"] for item in todays_tasks["bodies"])
+    assert all('"temperature": 0.1' in item["body"] for item in todays_tasks["bodies"])
+
+
+# --- SC-03 (task half): each role server and each called decision URL passes the guard before anything starts ---------------------------------------------------------------
+
+def decider(url_b, decision_url, **extra):
+    """A candidate with vision on B `openai` (v7-lines) and an `lmstudio` decision model on `decision_url`."""
+    return {"name": "D", "vision": "paddle-ocr-vl", "vision_url": url_b, "vision_provider": "openai", "decision": REASONER, "decision_provider": "lmstudio",
+            "decision_url": decision_url, **extra}
+
+
+def test_sc03_tasks_6_a_vision_url_on_the_relays_port_and_a_model_unlisted_on_its_own_server_are_refused_with_no_output_folder_and_no_post(tmp_path):
+    with esf.servers(("A", "B")) as s:
+        relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
+        message = refused_tasks(write_config(tmp_path / "relay.toml", s.A.url, mixed(relay, vision_provider="lmstudio")), ["transcription"], tmp_path / "out1", match="relay")
+        assert f"vision server {relay}" in message
+        s.B.state["models"] = []
+        message = refused_tasks(write_config(tmp_path / "unlisted.toml", s.A.url, mixed(s.B.url)), ["transcription"], tmp_path / "out2", error=ValueError,
+                                match="does not list this model ID")
+        assert f"vision server {s.B.url}: paddle-ocr-vl" in message
+        silent_servers(s)
+
+
+def test_sc03_tasks_6_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_output_folder(tmp_path, capsys):
+    with esf.servers(("A", "B")) as s:
+        relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
+        path = write_config(tmp_path / "m.toml", s.A.url, mixed(relay, vision_provider="lmstudio"))
+        assert task_runner.main(["--config", str(path), "--tasks", "transcription", "--out", str(tmp_path / "out")]) == 1
+        assert f"vision server {relay}" in capsys.readouterr().err and not (tmp_path / "out").exists()
+        silent_servers(s)
+
+
+def test_sc03_tasks_4_a_decision_url_on_the_relays_port_is_refused_beside_valid_role_servers_only_when_the_run_calls_decisions(tmp_path):
+    with esf.servers(("A", "B", "A3")) as s:
+        relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
+        path = write_config(tmp_path / "m.toml", s.A.url, decider(s.B.url, relay))
+        message = refused_tasks(path, ["transcription", "decisions"], tmp_path / "out", match="relay")
+        assert f"decision server {relay}" in message
+        silent_servers(s)
+        assert [entry for entry in s.order.since(0) if entry[2] == "GET" and entry[1] in ("A", "B")]  # The role servers were checked together with it.
+        # A decision model the run does not call is not checked: the same config running only the vision task is not refused.
+        s.B.state["outputs"] = []
+        base.script(s.B, by_schema={"document_transcription": base.task_replies()[:1]})
+        folder = task_run(path, ["transcription"], tmp_path / "ok")
+        assert folder.is_dir() and not [entry for entry in s.order.since(0) if entry[1] == "A3"]
+
+
+def test_sc03_tasks_5_a_role_server_whose_native_listing_carries_the_relays_marker_is_refused_by_the_probe(tmp_path):
+    with esf.servers(("A", "B")) as s, RelayMarked("paddle-ocr-vl") as relay:
+        message = refused_tasks(write_config(tmp_path / "m.toml", s.A.url, mixed(relay.url)), ["transcription"], tmp_path / "out", match="GPU relay")
+        assert f"vision server {relay.url}" in message and not [seen for seen in relay.paths if seen.startswith("POST")]
+        silent_servers(s)
+
+
+# --- SC-04-V1: a mixed candidate in the task suite, with the judge --------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def task_mixed(tmp_path_factory):
+    """One task run of `M` (vision on B `openai` in spotting, reasoning on A) of `transcription,receipt_layout,describe`, 1 case each, judged by `synthetic-judge` on A."""
+    work = tmp_path_factory.mktemp("sl08-mixed")
+    with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+        script_b(s)
+        base.script(s.A, outputs=[describe_reply()], by_schema={"judge_verdict": [JUDGE_REPLY]})
+        path = write_config(work / "m.toml", s.A.url, mixed(s.B.url), sampling="temperature = 0.1")
+        attempts, said = [], []
+        with model_client.recording(attempts.append):
+            folder = task_run(path, VISION_TASKS + ["describe"], work / "out", judge=JUDGE_MODEL, echo=said.append)
+        yield {"folder": folder, "attempts": attempts, "a": chats(s.order, "A"), "b": chats(s.order, "B"), "order": s.order, "urls": (s.A.url, s.B.url), "said": said}
+
+
+def test_sc04_tasks_1_the_run_finishes_with_a_line_per_task_that_is_neither_load_fail_nor_a_lost_connection_and_describe_is_ok(task_mixed):
+    lines = task_lines(task_mixed["folder"])
+    assert [line["task"] for line in lines] == [*VISION_TASKS, "describe"]
+    assert all(line["status"] != "load_fail" and line["failure"] not in ("load_fail", "model_connection") for line in lines)
+    assert [line["status"] for line in lines if line["task"] == "describe"] == ["ok"] and run_json(task_mixed["folder"])["finished_at"]
+    assert all(line["reading_format"] == "spotting" and line["prompt_version"] == READING_FORMATS["spotting"] for line in lines if line["task"] in VISION_TASKS)
+
+
+def test_sc04_tasks_2_every_image_request_is_a_spotting_request_on_b_and_every_other_chat_but_the_judges_is_on_a_with_the_attempt_counts(task_mixed):
+    b, a = task_mixed["b"], task_mixed["a"]
+    assert b and all(has_image(body) for body in b) and not any(has_image(body) for body in a)
+    for body in b:
+        assert body["model"] == "paddle-ocr-vl" and "response_format" not in body and [message["role"] for message in body["messages"]] == ["user"]
+        assert [part.get("text") for part in body["messages"][0]["content"] if part["type"] == "text"] == ["Spotting:"]
+    vision = [attempt for attempt in task_mixed["attempts"] if attempt["task"] in VISION_TASKS]
+    reasoning = [attempt for attempt in task_mixed["attempts"] if attempt["task"] == "describe"]  # The judge's attempt is `unattributed`: not among them.
+    assert len(b) == len(vision) and reasoning
+    assert [body["model"] for body in a if body["model"] != JUDGE_MODEL] == [REASONER] * len(reasoning)  # describe's chats count as reasoning attempts; the judge's do not.
+
+
+def test_sc04_tasks_3_a_holds_no_generative_model_at_any_b_chat_and_keeps_the_embedding_model(task_mixed):
+    empty_at_b_chats(task_mixed["order"], ["A"])
+
+
+def test_sc04_tasks_4_b_received_only_chats_and_plain_listings_and_a_still_gets_its_own_api_v0_lookups(task_mixed):
+    order = task_mixed["order"]
+    on_b = order.method_paths(0, "B")
+    assert on_b and set(on_b) <= B_ALLOWED and not [path for _, path in on_b if path.startswith("/api/v0") or path.endswith(("/load", "/unload"))]
+    assert [entry for entry in order.since(0, "B") if entry[2] == "GET" and entry[3] == "/v1/models"]  # The run's own identity step asked B for its listing, and nothing more.
+    assert [entry for entry in order.since(0, "A") if entry[3] == f"/api/v0/models/{REASONER}"]  # The skip is per server: A still gets its own.
+
+
+def test_sc04_tasks_5_run_json_gives_the_mixed_candidate_its_role_servers_sampling_and_per_role_identity(task_mixed):
+    a_url, b_url = task_mixed["urls"]
+    manifest = run_json(task_mixed["folder"])
+    [entry] = manifest["candidates"]
+    roles_of(entry, vision=(b_url, "openai", None), reasoning=(a_url, "lmstudio", None))
+    assert entry["sampling"] == manifest["sampling"] == {"temperature": 0.1, "seed": None, "schema_enforced": True} and manifest["base_url"] == a_url
+    assert entry["reading_format"] == "spotting" and entry["vision_url"] == b_url and entry["vision_provider"] == "openai"
+    vision, reasoning = entry["identity"]["vision"], entry["identity"]["reasoning"]
+    assert vision["model"] == "paddle-ocr-vl" and re.fullmatch(r"[0-9a-f]{64}", vision["fingerprint"]) and (vision["quantization"], vision["architecture"], vision["context_length"]) == ("unknown",) * 3
+    assert vision["reported"]["owned_by"] == "llamacpp" and vision["reported"]["meta"] == esf.B_META
+    assert reasoning["model"] == REASONER and (reasoning["quantization"], reasoning["architecture"], reasoning["context_length"]) == ("Q4_K_M", "synthetic-arch", 8192)
+    assert "reported" not in reasoning
+
+
+def test_sc04_judge_tasks_8_the_judge_chats_are_on_a_never_on_b_and_carry_the_run_wide_temperature(task_mixed):
+    judged = judge_chats(task_mixed["order"])
+    assert judged  # At least one, asserted first, so an empty set can't pass the checks below.
+    lines = [json.loads(text) for text in (task_mixed["folder"] / "judge" / f"{JUDGE_MODEL}.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(line["task"], line["candidate"], isinstance(line["score"], int)) for line in lines] == [("describe", "M", True)]
+    assert judge_chats(task_mixed["order"], "B") == [] and all(body["model"] == "paddle-ocr-vl" for body in task_mixed["b"])
+    assert all(body["temperature"] == 0.1 for body in judged)
+    assert any(line.startswith("[judge 1/1]") for line in task_mixed["said"])
+
+
+# --- SC-07.5: the judge keeps the run-wide temperature, whatever the candidates' --------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def judged_temperatures(tmp_path_factory):
+    """`P0` (`temperature = 0`) and `L` of `transcription,describe`, 1 case each, `[sampling] temperature = 0.1`, judged by `synthetic-judge` on A."""
+    work = tmp_path_factory.mktemp("sl08-judged")
+    with esf.servers(("A",)) as s:
+        reply = base.task_replies()[0]
+        base.script(s.A, outputs=[describe_reply(), describe_reply()], by_schema={"document_transcription": [reply, reply], "judge_verdict": [JUDGE_REPLY, JUDGE_REPLY]})
+        marks, attempts = [0], []
+
+        def note(message):
+            if message.startswith("[") and not message.startswith("[judge"):
+                marks.append(s.order.mark())
+
+        with model_client.recording(attempts.append):
+            folder = task_run(temperature_config(work / "m.toml", s.A.url), ["transcription", "describe"], work / "out", judge=JUDGE_MODEL, echo=note)
+        bodies = [[json.loads(entry[4]) for entry in s.order.posts(low, "A") if entry[0] <= high] for low, high in zip(marks, marks[1:])]
+        rest = [json.loads(entry[4]) for entry in s.order.posts(marks[-1], "A")]
+        yield {"folder": folder, "bodies": bodies, "judge": rest, "attempts": attempts, "order": s.order}
+
+
+def test_sc07_judge_tasks_5_the_judge_chats_carry_the_run_wide_temperature_and_each_candidates_task_requests_their_own(judged_temperatures):
+    judged = judge_chats(judged_temperatures["order"])
+    assert judged  # Asserted first.
+    lines = [json.loads(text) for text in (judged_temperatures["folder"] / "judge" / f"{JUDGE_MODEL}.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(line["candidate"], line["task"]) for line in lines] == [("P0", "describe"), ("L", "describe")] and all(isinstance(line["score"], (int, float)) for line in lines)
+    assert [line["status"] for line in task_lines(judged_temperatures["folder"]) if line["task"] == "describe"] == ["ok", "ok"]
+    assert all(body["temperature"] == 0.1 for body in judged) and all(body["model"] == JUDGE_MODEL for body in judged_temperatures["judge"])
+    p0_transcription, p0_describe, l_transcription, l_describe = judged_temperatures["bodies"]
+    assert any(has_image(body) for body in p0_transcription) and p0_describe and any(has_image(body) for body in l_transcription) and l_describe
+    assert all(body["temperature"] == 0 for body in p0_transcription + p0_describe)  # `describe` included.
+    assert all(body["temperature"] == 0.1 for body in l_transcription + l_describe)
+
+
+def test_sc07_judge_tasks_the_run_json_and_the_attempts_agree_with_the_requests(judged_temperatures):
+    manifest = run_json(judged_temperatures["folder"])
+    p0, l_entry = manifest["candidates"]
+    assert manifest["sampling"]["temperature"] == 0.1 and p0["sampling"] == {**manifest["sampling"], "temperature": 0} and l_entry["sampling"] == manifest["sampling"]
+    tasks = [attempt for attempt in judged_temperatures["attempts"] if attempt["task"] in ("transcription", "describe")]
+    assert [attempt["params"]["temperature"] for attempt in tasks] == [0, 0, 0.1, 0.1]
+    assert [attempt["params"]["temperature"] for attempt in judged_temperatures["attempts"] if attempt["task"] == "unattributed"] == [0.1, 0.1]  # The judge's.
+
+
+# --- SC-05-V4: LM Studio can't be emptied, in the task suite ------------------------------------------------------------------------------------------------------------------
+
+def test_sc05_tasks_v4_an_unload_that_always_fails_makes_every_vision_task_line_load_fail_naming_a_and_b_saw_no_chat(tmp_path):
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        s.A.fail(unload_status=500, once=False)
+        folder = task_run(write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url)), ["transcription"], tmp_path / "out", case_limit=2, repeat=2)
+        lines = task_lines(folder)
+        assert len(lines) == 4 and all(line["status"] == "load_fail" and line["failure"] == "load_fail" for line in lines)
+        for line in lines:
+            assert 0 < len(line["error"]) <= 300 and s.A.url in line["error"] and "EEE" not in line["error"] and line["case_id"] not in line["error"]
+            assert line["output"] is None and line["grades"] == {"passed": False, "score": 0.0, "checks": {}} and line["latency_s"] == 0.0
+        assert s.order.posts(0, "B") == [] and run_json(folder)["finished_at"]
+        report = (folder / "report.md").read_text(encoding="utf-8")
+        assert "load_fail" in report
+
+
+def test_sc05_tasks_1_a_refused_unload_makes_one_case_load_fail_and_the_next_cases_run_normally(tmp_path):
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        s.A.fail(unload_status=500)
+        folder = task_run(write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url)), ["transcription"], tmp_path / "out", case_limit=2)
+        first, second = task_lines(folder)
+        assert first["status"] == "load_fail" and second["status"] != "load_fail" and second["failure"] not in ("load_fail", "model_connection")
+        assert len(s.order.posts(0, "B")) >= 1 and run_json(folder)["finished_at"]
+        empty_at_b_chats(s.order, ["A"])
+
+
+@pytest.mark.parametrize("kind", ["closed", "no_native"])
+def test_sc05_tasks_a_base_url_nothing_answers_or_without_the_native_api_is_load_fail_for_every_vision_task_case(tmp_path, kind):
+    with esf.servers(("A2", "B", "N")) as s:
+        script_b(s)
+        base_url = s.closed if kind == "closed" else s.N.url
+        folder = task_run(write_config(tmp_path / "m.toml", base_url, mixed(s.B.url, reasoning_url=s.A2.url)), ["transcription"], tmp_path / "out", case_limit=2)
+        lines = task_lines(folder)
+        assert [line["status"] for line in lines] == ["load_fail"] * 2 and run_json(folder)["finished_at"]
+        assert all(base_url in line["error"] for line in lines) and s.order.posts(0, "B") == []
+
+
+# --- SC-06 (task half): thinking off per role ----------------------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def task_thinking(tmp_path_factory):
+    """`T` (vision on B `openai`, `vision_thinking = false`) and `U` (the same, no keys) over `transcription`, 1 case; then `V` (vision on A, `vision_thinking = true`) and `R`
+    (`reasoning_thinking = false`, `describe`)."""
+    work = tmp_path_factory.mktemp("sl08-thinking")
+    out = {}
+    with esf.servers(("A", "B")) as s:
+        reply = base.task_replies()[0]
+        base.script(s.B, by_schema={"document_transcription": [reply, reply]})
+        marks, attempts = [0], []
+
+        def note(message):
+            if message.startswith("["):
+                marks.append(s.order.mark())
+
+        def one(name, **extra):
+            return {"name": name, "vision": "paddle-ocr-vl", "vision_url": s.B.url, "vision_provider": "openai", "reasoning": REASONER, **extra}
+
+        with model_client.recording(attempts.append):
+            out["folder"] = task_run(write_config(work / "m.toml", s.A.url, one("T", vision_thinking=False), one("U"), sampling="temperature = 0.1"), ["transcription"], work / "out",
+                                     echo=note)
+        out["bodies"] = [[entry[4] for entry in s.order.posts(low, "B") if entry[0] <= high] for low, high in zip(marks, marks[1:])]
+        out["attempts"] = attempts
+        # The same setting sent to LM Studio, and the reasoning setting.
+        base.script(s.A, by_schema={"document_transcription": [reply]}, outputs=[describe_reply()])
+        mark = s.order.mark()
+        v_folder = task_run(write_config(work / "v.toml", s.A.url, {"name": "V", "vision": VISION, "reasoning": REASONER, "vision_thinking": True}), ["transcription"], work / "out-v")
+        out["on"] = [entry[4] for entry in s.order.posts(mark, "A")]
+        mark = s.order.mark()
+        r_folder = task_run(write_config(work / "r.toml", s.A.url, {"name": "R", "vision": VISION, "reasoning": REASONER, "reasoning_thinking": False}), ["describe"], work / "out-r")
+        out["off"] = [entry[4] for entry in s.order.posts(mark, "A")]
+        out.update(v=v_folder, r=r_folder)
+        yield out
+
+
+def test_sc06_tasks_1_every_vision_request_of_t_is_u_s_request_plus_exactly_the_chat_template_kwargs_key_and_u_s_carries_none(task_thinking):
+    t, u = task_thinking["bodies"]
+    assert t and len(t) == len(u)
+    assert all(json.loads(body)["chat_template_kwargs"] == OFF for body in t) and not any(b"chat_template_kwargs" in body for body in u)
+    assert [{key: value for key, value in json.loads(body).items() if key != "chat_template_kwargs"} for body in t] == [json.loads(body) for body in u]
+    assert [body.replace(b', "chat_template_kwargs": {"enable_thinking": false}', b"") for body in t] == u  # The key follows today's keys, byte for byte.
+
+
+def test_sc06_tasks_3_u_s_request_equals_ch4s_transcription_request_but_for_the_model(task_thinking):
+    ch4 = json.loads((base.DATA / "ch4.json").read_text(encoding="utf-8"))["requests"]["tasks_v7_lines"]
+    [wanted] = [json.loads(IMAGE_HASH.sub("sha256:<image>", item["body"])) for item in ch4[:1]]
+    [sent] = [json.loads(IMAGE_HASH.sub("sha256:<image>", esf.mask(esf.hash_images(body)))) for body in task_thinking["bodies"][1]]
+    assert {**sent, "model": wanted["model"]} == wanted
+
+
+def test_sc06_tasks_4_5_the_key_goes_on_the_roles_that_set_it_on_lm_studio_too_and_only_there(task_thinking):
+    on, off = task_thinking["on"], task_thinking["off"]
+    vision = [body for body in on if has_image(json.loads(body))]
+    assert vision and all(json.loads(body)["chat_template_kwargs"] == {"enable_thinking": True} for body in vision)
+    reasoning = [body for body in off if not has_image(json.loads(body))]
+    assert reasoning and all(json.loads(body)["chat_template_kwargs"] == OFF for body in reasoning)
+    assert not any(b"chat_template_kwargs" in body for body in off if has_image(json.loads(body)))
+
+
+def test_sc06_tasks_6_the_setting_is_recorded_in_run_json_and_the_attempts_but_not_in_result_lines(task_thinking):
+    t_entry, u_entry = run_json(task_thinking["folder"])["candidates"]
+    t_url, u_url = t_entry["roles"]["vision"]["url"], u_entry["roles"]["vision"]["url"]
+    roles_of(t_entry, vision=(t_url, "openai", False), reasoning=(t_entry["roles"]["reasoning"]["url"], "lmstudio", None))
+    roles_of(u_entry, vision=(u_url, "openai", None), reasoning=(u_entry["roles"]["reasoning"]["url"], "lmstudio", None))
+    first, second = task_thinking["attempts"][:2]
+    assert first["params"]["chat_template_kwargs"] == OFF and sorted(first["params"]) == sorted([*CH8_KEYS, "chat_template_kwargs"])
+    assert sorted(second["params"]) == CH8_KEYS  # A role without the setting has exactly CH-8's key set.
+    t_line, u_line = task_lines(task_thinking["folder"])
+    assert sorted(t_line) == sorted(u_line)
+    text = (task_thinking["folder"] / "results.jsonl").read_text(encoding="utf-8")
+    assert "thinking" not in text and "chat_template_kwargs" not in text
+    [r_entry] = run_json(task_thinking["r"])["candidates"]
+    assert r_entry["roles"]["reasoning"]["thinking"] is False and r_entry["roles"]["vision"]["thinking"] is None
+
+
+# --- SC-24.7: a called `lmstudio` decision URL is emptied before a request to an `openai` server --------------------------------------------------------------------------------
+
+def test_sc24_decision_7_a_called_decision_url_is_emptied_before_each_b_chat_and_an_uncalled_one_is_never_touched(tmp_path):
+    with esf.servers(("A", "A3", "B")) as s:
+        script_b(s)
+        path = write_config(tmp_path / "m.toml", s.A.url, decider(s.B.url, s.A3.url, reading_format="spotting"))
+        folder = task_run(path, ["transcription", "decisions"], tmp_path / "out-called")
+        assert [line["task"] for line in task_lines(folder)] == ["transcription", "decisions"]
+        assert all(line["status"] != "load_fail" for line in task_lines(folder))
+        empty_at_b_chats(s.order, ["A", "A3"])  # C-ORDER-EMPTY(A, A3, B)
+        assert [entry for entry in s.order.since(0, "A3") if entry[3] == "/api/v1/models/unload" and s.order.ok(entry)]
+        assert set(s.order.method_paths(0, "B")) <= B_ALLOWED
+    with esf.servers(("A", "A3", "B")) as s:
+        script_b(s)
+        task_run(write_config(tmp_path / "n.toml", s.A.url, decider(s.B.url, s.A3.url, reading_format="spotting")), ["transcription"], tmp_path / "out-uncalled")
+        assert s.order.since(0, "A3") == []  # Not guarded, not emptied, not loaded.
+        empty_at_b_chats(s.order, ["A"])
+
+
+# --- SC-20: a reasoning replay on another server ---------------------------------------------------------------------------------------------------------------------------
+
+REASONER_B = "synthetic-reasoner-b"
+
+
+def replay_config(path, base_url, **extra):
+    """`replay.toml` of SC-20: candidate `R`, reasoning `synthetic-reasoner-b` on B `openai`, thinking off, temperature 0."""
+    return write_config(path, base_url, {"name": "R", "reasoning": REASONER_B, **extra})
+
+
+def captured_with_a(syn, work, s):
+    """FX-SUB captured once on A alone with `L` (a documents run of a synthetic corpus always saves its stages): returns (corpus, the capture's run folder)."""
+    corpus = esf.make_sub(syn.root, work / "sub")
+    base.script(s.A, by_schema={"document_transcription": base.photo_replies(corpus)})
+    folder = run(corpus, load_config(write_config(work / "capture.toml", s.A.url, {"name": "L", "vision": VISION, "reasoning": REASONER}, sampling="temperature = 0.1")), split="all",
+                 network_guard=False, echo=silent)
+    return corpus, folder
+
+
+def replay_on_b(corpus, folder, path, **options):
+    return replay(corpus, folder.name, "reasoning", load_config(path, reasoning_only=True), network_guard=False, echo=silent, **options)
+
+
+def replay_candidate(s, work, **extra):
+    s.B.state["models"] = [REASONER_B]
+    return replay_config(work / "replay.toml", s.A.url, reasoning_url=s.B.url, reasoning_provider="openai", reasoning_thinking=False, temperature=0, **extra)
+
+
+@pytest.fixture(scope="module")
+def replayed(syn, tmp_path_factory):
+    work = tmp_path_factory.mktemp("sl08-replay")
+    with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+        corpus, baseline = captured_with_a(syn, work, s)
+        mark = s.order.mark()
+        folder = replay_on_b(corpus, baseline, replay_candidate(s, work))
+        yield {"corpus": corpus, "baseline": baseline, "folder": folder, "order": s.order, "mark": mark, "urls": (s.A.url, s.B.url)}
+
+
+def test_sc20_1_every_reasoning_chat_of_the_replay_is_on_b_a_is_emptied_first_and_b_gets_only_chats_and_plain_listings(replayed):
+    order, mark = replayed["order"], replayed["mark"]
+    assert chats(order, "B") and chats(order, "A", mark) == []
+    assert all(body["model"] == REASONER_B and not has_image(body) for body in chats(order, "B"))
+    empty_at_b_chats(order, ["A"])
+    assert set(order.method_paths(0, "B")) <= B_ALLOWED
+    lines = lines_of(replayed["folder"])
+    assert len(lines) == len(replayed["corpus"].cases(("admitted",), "all")) and all(line["status"] != "load_fail" for line in lines)
+
+
+def test_sc20_2_every_b_request_carries_thinking_off_and_the_replays_temperature_0(replayed):
+    sent = chats(replayed["order"], "B")
+    assert sent and all(body["chat_template_kwargs"] == OFF and body["temperature"] == 0 for body in sent)
+
+
+def test_sc20_3_the_replays_run_json_entry_records_what_it_sent_and_the_identity_of_b_with_no_api_v0_request(replayed):
+    a_url, b_url = replayed["urls"]
+    manifest = run_json(replayed["folder"])
+    [entry] = manifest["candidates"]
+    assert entry["name"] == "L+R" and entry["baseline_variant"] == "L" and entry["reasoning"] == REASONER_B
+    roles_of(entry, vision=(a_url, "lmstudio", None), reasoning=(b_url, "openai", False))
+    assert entry["sampling"] == {"temperature": 0, "seed": None, "schema_enforced": True} and manifest["sampling"]["temperature"] == 0.1
+    assert (entry["reasoning_url"], entry["reasoning_provider"], entry["reasoning_thinking"], entry["temperature"]) == (b_url, "openai", False, 0)
+    assert entry["vision"] == VISION and entry["identity"]["vision"]["model"] == VISION  # The baseline's vision role: what made the saved reading.
+    identity = entry["identity"]["reasoning"]
+    assert identity["model"] == REASONER_B and identity["quantization"] == "unknown" and re.fullmatch(r"[0-9a-f]{64}", identity["fingerprint"]) and "reported" in identity
+    assert not [path for _, path in replayed["order"].method_paths(0, "B") if path.startswith("/api/v0")]
+
+
+def test_sc20_3_the_replays_stage_index_records_the_candidates_temperature_and_thinking_setting(replayed):
+    indexes = [json.loads(path.read_text(encoding="utf-8")) for path in (replayed["folder"] / "stages").rglob("stages.json")]
+    assert len(indexes) == len(lines_of(replayed["folder"]))
+    assert all(index["sampling"] == {"temperature": 0, "seed": None, "schema_enforced": True, "thinking": {"vision": None, "reasoning": False}} for index in indexes)
+
+
+def test_sc20_a_replay_candidate_without_the_new_keys_runs_as_it_did_and_records_the_run_wide_sampling(syn, tmp_path):
+    with esf.servers(("A",)) as s:
+        corpus, baseline = captured_with_a(syn, tmp_path, s)
+        mark = s.order.mark()
+        path = write_config(tmp_path / "plain.toml", s.A.url, {"name": "P", "reasoning": REASONER}, sampling="temperature = 0.1")
+        folder = replay_on_b(corpus, baseline, path)
+        sent = chats(s.order, "A", mark)
+        assert sent and all(body["temperature"] == 0.1 and "chat_template_kwargs" not in body for body in sent)
+        [entry] = run_json(folder)["candidates"]
+        assert entry["sampling"] == run_json(folder)["sampling"] and "temperature" not in entry
+        roles_of(entry, vision=(s.A.url, "lmstudio", None), reasoning=(s.A.url, "lmstudio", None))
+        assert [json.loads(p.read_text(encoding="utf-8"))["sampling"] for p in (folder / "stages").rglob("stages.json")] == [{"temperature": 0.1, "seed": None, "schema_enforced": True}] * len(lines_of(folder))
+
+
+def test_sc20_v2_a_reasoning_url_on_the_relays_port_is_refused_before_the_replay_folder_exists(syn, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        corpus, baseline = captured_with_a(syn, tmp_path, s)
+        relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
+        path = replay_config(tmp_path / "relay.toml", s.A.url, reasoning_url=relay)
+        before, mark = sorted(p.name for p in (corpus.root / "results").iterdir()), s.order.mark()
+        with pytest.raises(GuardError, match="relay") as caught:
+            replay_on_b(corpus, baseline, path)
+        assert f"reasoning server {relay}" in str(caught.value)
+        assert sorted(p.name for p in (corpus.root / "results").iterdir()) == before
+        assert [entry for entry in s.order.since(mark) if entry[2] == "POST"] == []
+
+
+@pytest.mark.parametrize("persistent", [True, False])
+def test_sc05_replay_v8_and_sc20_v1_an_unload_that_fails_makes_the_cases_load_fail_b_saw_no_chat_for_them_and_later_cases_run(syn, tmp_path, persistent):
+    with esf.servers(("A", "B")) as s:
+        corpus, baseline = captured_with_a(syn, tmp_path, s)
+        s.A.fail(unload_status=500, once=not persistent)
+        folder = replay_on_b(corpus, baseline, replay_candidate(s, tmp_path))
+        lines = lines_of(folder)
+        assert len(lines) == len(corpus.cases(("admitted",), "all")) == 2
+        first = lines[0]
+        assert first["status"] == "load_fail" and first["details"]["failure"] == "load_fail" and s.A.url in first["details"]["error"] and len(first["details"]["error"]) <= 300
+        assert "EEE" not in first["details"]["error"] and first["case_id"] not in first["details"]["error"]
+        assert run_json(folder)["finished_at"]
+        if persistent:
+            assert [line["status"] for line in lines] == ["load_fail"] * 2 and chats(s.order, "B") == []
+        else:  # Later cases run: the second case reaches B.
+            assert lines[1]["status"] != "load_fail" and chats(s.order, "B") and empty_at_b_chats(s.order, ["A"]) is None
