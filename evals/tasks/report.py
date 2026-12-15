@@ -9,7 +9,7 @@ import statistics
 from ..decision import decide
 from ..decision import markdown as decision_markdown
 from ..decision import rules as decision_rules
-from ..report import format_decision, format_run, percentile, schema_comparison, schema_pairs
+from ..report import compared_not_ranked, format_decision, format_ranked, format_run, percentile, schema_comparison, schema_pairs, server_notes
 
 
 def read_lines(folder):
@@ -73,7 +73,7 @@ def decision_rows(manifest, stats, judges):
     for candidate in manifest["candidates"]:
         name = candidate["name"]
         mine = {task: value for (who, task), value in stats.items() if who == name and task not in measured}
-        if not mine or candidate.get("schema_enforced") is False or candidate.get("reading_format"):  # Schema (A15) and format variants are measured, never ranked.
+        if not mine or candidate.get("schema_enforced") is False or not format_ranked(candidate, manifest):  # Schema (A15) and format variants, and own formats other than v7-lines, are measured, never ranked.
             continue
         calibrated = []
         for judge in judges.values():
@@ -126,7 +126,8 @@ def rebuild(folder):
     regressions = regression_diff(lines, read_lines(previous)) if previous else {}
     settings = decision_rules(manifest.get("decision"))
     decision = decide(decision_rows(manifest, stats, judges), settings)
-    (folder / "report.md").write_text(markdown(manifest, stats, judges, decision, settings, regressions, previous.name if previous else None, lines),
+    notes = server_notes(manifest, json.loads((previous / "run.json").read_text(encoding="utf-8"))) if previous else None
+    (folder / "report.md").write_text(markdown(manifest, stats, judges, decision, settings, regressions, previous.name if previous else None, lines, notes),
                                       encoding="utf-8")
     return decision
 
@@ -142,7 +143,7 @@ def task_extras(task, manifest, lines):
     return extra({name: rows for name, rows in grouped.items() if rows})
 
 
-def markdown(manifest, stats, judges, decision, settings, regressions, previous, lines=()):
+def markdown(manifest, stats, judges, decision, settings, regressions, previous, lines=(), notes=None):
     sampling = manifest["sampling"]
     tasks = list(manifest["tasks"])
     measured = measured_only()
@@ -154,7 +155,7 @@ def markdown(manifest, stats, judges, decision, settings, regressions, previous,
            "| Candidate | Weighted accuracy | Valid answers | " + " | ".join(tasks) + " |", "|---|---|---|" + "---|" * len(tasks)]
     for candidate in manifest["candidates"]:
         name = candidate["name"]
-        if name not in decision["accuracy"] and not (candidate.get("reading_format") and candidate.get("schema_enforced") is not False):
+        if name not in decision["accuracy"] and not (candidate.get("reading_format") and not format_ranked(candidate, manifest) and candidate.get("schema_enforced") is not False):
             continue  # A schema variant has its own table below.
         mine = {task: stats.get((name, task)) for task in tasks}
         runs = sum(value["runs"] for task, value in mine.items() if value and task not in measured)
@@ -163,7 +164,8 @@ def markdown(manifest, stats, judges, decision, settings, regressions, previous,
         accuracy = f"{decision['accuracy'][name]:.1%}" if name in decision["accuracy"] else "not ranked"  # A format variant is compared, never ranked.
         out.append(f"| {name} | {accuracy} | {valid} of {runs} | " + " | ".join(cells) + " |")
     out += ["", "Each task cell is the mean score with the cases passed on the first repeat.", ""]
-    out += format_decision() if format_run(manifest) else decision_markdown(decision, settings)
+    out += format_decision() if format_run(manifest) else decision_markdown(decision, settings) + compared_not_ranked(manifest)
+    noted = set()  # A server change belongs to the candidate, not to a task: its note goes on its line in the first task section it has results in (P8, GR-5).
     summaries = {}
     for (name, task), value in stats.items():
         if task in measured:
@@ -199,9 +201,13 @@ def markdown(manifest, stats, judges, decision, settings, regressions, previous,
             if value and value["failed_cases"]:
                 out.append(f"\n{candidate['name']} did not pass: {', '.join(value['failed_cases'])}.")
             diff = regressions.get((candidate["name"], task))
-            if previous and diff and (diff["newly_failing"] or diff["newly_passing"]):
+            changed = (notes or {}).get(candidate["name"]) if previous and value and candidate["name"] not in noted else None
+            if previous and ((diff and (diff["newly_failing"] or diff["newly_passing"])) or changed):
+                diff = diff or {"newly_failing": [], "newly_passing": []}
                 out.append(f"\n{candidate['name']} compared with {previous}: newly failing {', '.join(diff['newly_failing']) or 'none'}; "
-                           f"newly passing {', '.join(diff['newly_passing']) or 'none'}.")
+                           f"newly passing {', '.join(diff['newly_passing']) or 'none'}." + (f" {changed}" if changed else ""))
+                if changed:
+                    noted.add(candidate["name"])
         out += task_extras(task, manifest, lines)
         out.append("")
     if judges:

@@ -31,6 +31,7 @@ from .stages import abtest
 from .stages import index as stage_index
 from .stages import report as stage_report
 from .stages.paths import enc
+from .servers import NO_SCHEMA, ROLES, tidy
 from .stages.truth import KNOWN_GOOD_SUFFIX
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
@@ -712,7 +713,8 @@ def rebuild(corpus, folder):
             ab = []
         unscored = abtest.unscored_counts(folder, lines)
     write_json(folder / "summary.json", summary(manifest, results, regressions, stages, measures, ab, unscored))
-    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages, measures, ab, unscored), encoding="utf-8")
+    notes = server_notes(manifest, json.loads((previous / "run.json").read_text(encoding="utf-8"))) if previous else None
+    (folder / "report.md").write_text(markdown(manifest, results, regressions, previous.name if previous else None, stages, measures, ab, unscored, notes), encoding="utf-8")
 
 
 def schema_comparison(pairs):
@@ -734,7 +736,6 @@ def schema_comparison(pairs):
 
 def schema_pairs(manifest, summaries):
     """[(name, enforced, prompt_only)] for every candidate that ran with a @no-schema variant."""
-    from .run import NO_SCHEMA
     names = [candidate["name"] for candidate in manifest["candidates"]]
     return [(name, summaries.get(name), summaries.get(name + NO_SCHEMA)) for name in names
             if not name.endswith(NO_SCHEMA) and name + NO_SCHEMA in names]
@@ -765,12 +766,13 @@ def known_good_decision(manifest):
 
 def decision_rows(manifest, results):
     """One decision row per candidate for evals.decision: the documents suite counts as a single task. Schema variants
-    (A15), reading-format variants and known-good variants are measurements only: the app always enforces the schema and reads with one format, and a known-good
-    reading is not one a model made, so they are never ranked."""
+    (A15), `--formats` variants, candidates reading in a format other than v7-lines and known-good variants are measurements only: the app always enforces the schema and
+    reads with one format, and a known-good reading is not one a model made, so they are never ranked (docs/evals.md "Reading formats"). A candidate that sets
+    `reading_format = "v7-lines"` itself is ranked."""
     rows = []
     for candidate in manifest["candidates"]:
         stats = results.get(candidate["name"])
-        if stats is None or candidate.get("schema_enforced") is False or candidate.get("reading_format") or known_good_name(candidate["name"]):
+        if stats is None or candidate.get("schema_enforced") is False or not format_ranked(candidate, manifest) or known_good_name(candidate["name"]):
             continue
         consistency = stats["consistency"]
         share = (consistency["pass_all"] if consistency["repeats"] > 1 else len(stats["passed_cases"])) / consistency["cases"] if consistency["cases"] else 0.0
@@ -781,10 +783,85 @@ def decision_rows(manifest, results):
     return rows
 
 
+def format_ranked(candidate, manifest):
+    """True when the candidate's reading format does not keep it out of the ranking (specs/eval-model-servers FR-11): it has none, or reads in `v7-lines` by its own
+    config and is not a `--formats` variant. A variant is named `<candidate>@<format>` (less a `@no-schema` suffix) in a run that was given `--formats`."""
+    fmt = candidate.get("reading_format")
+    if not fmt:
+        return True
+    variant = bool(manifest.get("formats")) and candidate["name"].removesuffix(NO_SCHEMA).endswith("@" + fmt)
+    return fmt == "v7-lines" and not variant
+
+
+def format_unranked(candidate, manifest):
+    """True for a candidate that is measured and compared but kept out of the ranking by its reading format alone (a schema variant is unranked for its own reason)."""
+    return bool(candidate.get("reading_format")) and not format_ranked(candidate, manifest) and candidate.get("schema_enforced") is not False
+
+
 def format_run(manifest):
-    """True when every candidate of the run is a reading-format variant: a format comparison names no model winner (docs/evals.md "Reading formats")."""
+    """True when every candidate of the run reads in a format that keeps it unranked (a `--formats` variant, or a format of its own other than v7-lines): a format
+    comparison names no model winner (docs/evals.md "Reading formats")."""
     candidates = manifest["candidates"]
-    return bool(candidates) and all(candidate.get("reading_format") for candidate in candidates)
+    return bool(candidates) and all(candidate.get("reading_format") and not format_ranked(candidate, manifest) for candidate in candidates)
+
+
+def compared_not_ranked(manifest):
+    """The line that ends the decision when some candidates are ranked and others are not because of their format; nothing when none is (FR-11)."""
+    names = [candidate["name"] for candidate in manifest["candidates"] if format_unranked(candidate, manifest)]
+    if not names:
+        return []
+    return [f"Compared, not ranked: {', '.join(names)} (a reading format other than v7-lines, or a --formats variant).", ""]
+
+
+def roles_of(entry, manifest):
+    """A candidate entry's role servers, `{role: {"url", "provider", ...}}`: its `roles` when the run recorded them, else (a run from before per-role servers) each role
+    that names a model on the run's `base_url` with `lmstudio` (docs/evals.md "Model servers")."""
+    if entry.get("roles"):
+        return entry["roles"]
+    return {role: {"url": tidy(manifest.get("base_url")), "provider": "lmstudio"} for role in ROLES if entry.get(role)}
+
+
+def server_changes(entry, manifest, before, previous_manifest):
+    """The note for a candidate whose vision or reasoning role changed server URL or provider since the previous run (FR-23): `Servers changed: vision from <url>
+    (<provider>) to <url> (<provider>); reasoning from …`, or None. Thinking and temperature are not compared."""
+    now, then = roles_of(entry, manifest), roles_of(before, previous_manifest)
+    parts = []
+    for role in ROLES:
+        if role in now and role in then:
+            old, new = (tidy(then[role]["url"]), then[role]["provider"]), (tidy(now[role]["url"]), now[role]["provider"])
+            if old != new:
+                parts.append(f"{role} from {old[0]} ({old[1]}) to {new[0]} ({new[1]})")
+    return f"Servers changed: {'; '.join(parts)}." if parts else None
+
+
+def server_notes(manifest, previous_manifest):
+    """`{candidate name: note}` for each candidate present in both runs whose role servers changed; `summary.json` never reads it."""
+    before = {candidate["name"]: candidate for candidate in previous_manifest["candidates"]}
+    notes = {candidate["name"]: server_changes(candidate, manifest, before[candidate["name"]], previous_manifest)
+             for candidate in manifest["candidates"] if candidate["name"] in before}
+    return {name: note for name, note in notes.items() if note}
+
+
+def reload_note(entry, manifest):
+    """The sentence for a documents candidate split across LM Studio and an `openai` server (OD-7, S-5, FR-23): LM Studio is emptied before each request to the
+    `openai` server, so its wall time holds a reload per case. None for any other candidate and for a replay, whose entry carries the baseline's vision role
+    beside the replay's reasoning role and which sends no vision request."""
+    if stage_run(manifest):
+        return None
+    roles = roles_of(entry, manifest)
+    if len(roles) < 2 or {value["provider"] for value in roles.values()} != {"lmstudio", "openai"}:
+        return None
+    url = next(value["url"] for value in roles.values() if value["provider"] == "openai")
+    return f"Wall time includes a model reload per case: LM Studio is emptied before each request to {tidy(url)}."
+
+
+def temperature_note(entry, manifest):
+    """`Temperature: <t> (this candidate's own; the run's is <r>).` when the candidate's effective temperature differs from the run's (G-6); None otherwise, and for a run
+    from before per-candidate sampling."""
+    own, run = (entry.get("sampling") or {}).get("temperature"), (manifest.get("sampling") or {}).get("temperature")
+    if own is None or run is None or own == run:
+        return None
+    return f"Temperature: {own} (this candidate's own; the run's is {run})."
 
 
 def format_decision():
@@ -1000,7 +1077,7 @@ def replay_markdown(manifest, results, stages, measures, ab, unscored):
     return "\n".join(out)
 
 
-def markdown(manifest, results, regressions, previous, stages=None, measures=None, ab=None, unscored=None):
+def markdown(manifest, results, regressions, previous, stages=None, measures=None, ab=None, unscored=None, notes=None):
     if stage_run(manifest):
         return replay_markdown(manifest, results, stages, measures, ab, unscored)
     out = [f"# Eval run {manifest['run_id']}", "",
@@ -1020,7 +1097,7 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
     elif known_good_run(manifest):
         out += known_good_decision(manifest)
     else:
-        out += format_decision() if format_run(manifest) else decision_markdown(decide(decision_rows(manifest, results), settings), settings)
+        out += format_decision() if format_run(manifest) else decision_markdown(decide(decision_rows(manifest, results), settings), settings) + compared_not_ranked(manifest)
     summaries = {name: {"runs": stats["runs"], "valid": stats["status"]["ok"] + stats["status"]["split"], "failures": stats["failures"],
                         "first_try": (stats["first_try"]["valid"], stats["first_try"]["of"]), "score": stats["mean_score"] or 0.0}
                  for name, stats in results.items()}
@@ -1040,6 +1117,8 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
                    else "no reasoning model (vision only)."), ""]
         if candidate.get("reading_format"):
             out += [f"Reading format: {candidate['reading_format']} ({READING_FORMATS[candidate['reading_format']]}).", ""]
+        if temperature_note(candidate, manifest):
+            out += [temperature_note(candidate, manifest), ""]
         statuses = ", ".join(f"{count} {status}" for status, count in stats["status"].most_common())
         out += [f"- Runs: {stats['runs']} ({statuses}). Document type right in {stats['type']['correct']} of {stats['runs']}.",
                 f"- Fully checked documents: {stats['documents']['fully_checked']}; read perfectly: {stats['documents']['perfect']}."]
@@ -1088,10 +1167,13 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
         wall = stats["wall"]
         out += ["", f"Time per document: median {percentile(wall, .5)} s, 95th percentile {percentile(wall, .95)} s (whole pipeline). "
                 f"{stats['tokens']['model_calls']} model calls, {stats['tokens']['prompt_tokens']} prompt and {stats['tokens']['completion_tokens']} completion tokens."]
+        if reload_note(candidate, manifest):
+            out += ["", reload_note(candidate, manifest)]
         diff = regressions.get(candidate["name"])
         if previous:
+            changed = (notes or {}).get(candidate["name"])
             out += ["", f"Compared with {previous}: newly failing {', '.join(diff['newly_failing']) if diff and diff['newly_failing'] else 'none'}; "
-                    f"newly passing {', '.join(diff['newly_passing']) if diff and diff['newly_passing'] else 'none'}."]
+                    f"newly passing {', '.join(diff['newly_passing']) if diff and diff['newly_passing'] else 'none'}." + (f" {changed}" if changed else "")]
         if stats["failed_cases"]:
             out += ["", "Cases that did not pass (first repeat): " + ", ".join(sorted(stats["failed_cases"])) + "."]
         out.append("")

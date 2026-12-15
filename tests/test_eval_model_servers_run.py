@@ -1620,3 +1620,114 @@ def test_sc08_run_an_all_ungraded_candidate_reports_0_passed_without_crashing_an
     assert all(total[key] == 0 for key in ("indent_reported", "cells_reported", "position_reported"))
     table = "\n".join(layout.report_lines({"X": ungraded}))
     assert "| X | 0 of 2 |" in table and "not reported" in table
+
+
+# ======================================================================================================================================================================
+# SL-10: ranking (SC-08.4, .5, SC-25), and a candidate's temperature in `report.md` (SC-07.4's report half)
+# ======================================================================================================================================================================
+
+def section_of(report, title):
+    """The text of the `## <title>` section of a report.md (up to the next `## ` heading), or None."""
+    for part in report.split("\n## ")[1:]:
+        if part.split("\n", 1)[0] == title:
+            return part
+    return None
+
+
+def test_sc07_report_4_report_md_shows_p0s_temperature_and_nothing_for_l(temperatures):
+    report = (temperatures["folder"] / "report.md").read_text(encoding="utf-8")
+    assert "Temperature: 0 (this candidate's own; the run's is 0.1)." in section_of(report, "P0")
+    assert "emperature" not in section_of(report, "L")
+    assert "Sampling: temperature 0.1," in report  # The run-wide value stays where it was.
+
+
+def test_sc08_report_4_the_task_report_ranks_none_of_the_three_variants_and_names_no_winner(own_format):
+    report = (own_format["variants"]["folder"] / "report.md").read_text(encoding="utf-8")
+    for name in ("A@v7-lines", "A@spans", "P"):
+        assert f"| {name} | not ranked |" in report
+    assert "**Format comparison: no model is ranked.**" in report and "| Rank |" not in report and "passes the gate" not in report and "Compared, not ranked" not in report
+
+
+RANKED_TASKS = ["transcription", "receipt_layout"]  # `receipt_layout` alone is MEASURED_ONLY (evals/tasks/receipt_layout.py): it gives no candidate a weighted accuracy, so `transcription` joins it.
+
+
+def ranked_task_run(work, name, candidates, formats=None, tasks=RANKED_TASKS):
+    """A task run of `tasks` (one case each) for `candidates` (a function of B's URL) on A and B, `A`'s requests answered in v7-lines and `P`'s in spotting."""
+    replies = layout_replies()
+    with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+        s.B.state["raw_outputs"] = [SPOTTING, replies["spotting"]] * 2
+        base.script(s.A, by_schema={"document_transcription": base.task_replies() * 4})
+        path = write_config(work / f"{name}.toml", s.A.url, *candidates(s.B.url), sampling="temperature = 0.1")
+        return task_run(path, tasks, work / f"out-{name}", formats=formats)
+
+
+@pytest.fixture(scope="module")
+def ranked_plain(tmp_path_factory):
+    return ranked_task_run(tmp_path_factory.mktemp("sl10-sc08-report"), "plain", format_candidates)
+
+
+def leaderboard_cells(report):
+    """{candidate: its "Weighted accuracy" cell} from a task report's leaderboard."""
+    return {line.split("|")[1].strip(): line.split("|")[2].strip() for line in section_of(report, "Leaderboard").splitlines() if line.startswith("| ") and "---" not in line}
+
+
+def test_sc08_report_5_without_formats_a_has_a_weighted_accuracy_p_is_not_ranked_and_the_decision_is_not_the_format_block(ranked_plain):
+    report = (ranked_plain / "report.md").read_text(encoding="utf-8")
+    cells = leaderboard_cells(report)
+    assert re.fullmatch(r"\d+\.\d%", cells["A"]) and cells["P"] == "not ranked"
+    assert "Format comparison" not in report and "Compared, not ranked: P (" in report
+
+
+def sc25_candidates(url_b):
+    """FX-CFG-FMT's `O` (own `v7-lines`, vision on the run's server), `A` (no format) and `P` (spotting on B)."""
+    return [{"name": "O", "vision": VISION, "reasoning": REASONER, "reading_format": "v7-lines"}, *format_candidates(url_b)]
+
+
+@pytest.fixture(scope="module")
+def own_v7(syn, tmp_path_factory):
+    """SC-25: `O`, `A` and `P` in a documents run over FX-SUB, then in a task run (`transcription` and `receipt_layout`, one case each) with `--formats v7-lines`."""
+    work = tmp_path_factory.mktemp("sl10-sc25")
+    corpus = esf.make_sub(syn.root, work / "sub")
+    found = {"corpus": corpus}
+    with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+        script_b(s)
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(corpus) * 2})
+        path = write_config(work / "docs.toml", s.A.url, *sc25_candidates(s.B.url), sampling="temperature = 0.1")
+        found["documents"] = run(corpus, load_config(path), network_guard=False, echo=silent)
+        found["documents_a"], found["documents_b"] = chats(s.order, "A"), chats(s.order, "B")
+    found["tasks"] = ranked_task_run(work, "tasks", sc25_candidates, formats=["v7-lines"])
+    return found
+
+
+def test_sc25_1_the_documents_decision_ranks_o_and_a_and_lists_p_as_compared_not_ranked_and_o_runs_once_in_v7_lines(own_v7):
+    from evals import report as eval_report
+    folder = own_v7["documents"]
+    manifest = run_json(folder)
+    assert [entry["name"] for entry in manifest["candidates"]] == ["O", "A", "P"]
+    lines = lines_of(folder)
+    results = {name: eval_report.aggregate([line for line in lines if line["candidate"] == name]) for name in ("O", "A", "P")}
+    assert [row["name"] for row in eval_report.decision_rows(manifest, results)] == ["O", "A"]
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert "Format comparison" not in report and "Compared, not ranked: P (a reading format other than v7-lines, or a --formats variant)." in report
+    assert "Compared, not ranked: O" not in report and "Compared, not ranked: P, " not in report
+    assert all(has_image(body) and schema_of(body) == "document_transcription" for body in own_v7["documents_a"] if has_image(body))
+    assert len([body for body in own_v7["documents_a"] if has_image(body)]) == 2 * photo_pages(own_v7["corpus"])  # O and A, one read per page each.
+    assert len([body for body in own_v7["documents_b"] if has_image(body)]) == photo_pages(own_v7["corpus"])  # P alone, on B.
+
+
+def test_sc25_2_o_carries_v7_lines_and_its_prompt_version_in_every_line_and_in_run_json(own_v7):
+    folder = own_v7["documents"]
+    mine = [line for line in lines_of(folder) if line["candidate"] == "O"]
+    assert mine and all(line["reading_format"] == "v7-lines" and line["prompt_version"] == READING_FORMATS["v7-lines"] for line in mine)
+    entry = run_json(folder)["candidates"][0]
+    assert entry["reading_format"] == "v7-lines" and entry["prompt_version"] == READING_FORMATS["v7-lines"] and entry["name"] == "O"
+
+
+def test_sc25_3_the_task_run_has_o_a_at_v7_lines_and_p_and_ranks_only_o(own_v7):
+    folder = own_v7["tasks"]
+    assert [entry["name"] for entry in run_json(folder)["candidates"]] == ["O", "A@v7-lines", "P"]
+    assert [name for name in dict.fromkeys(line["candidate"] for line in task_lines(folder))] == ["O", "A@v7-lines", "P"]
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    leaderboard = leaderboard_cells(report)
+    assert re.fullmatch(r"\d+\.\d%", leaderboard["O"]) and leaderboard["A@v7-lines"] == "not ranked" and leaderboard["P"] == "not ranked"
+    assert "Format comparison" not in report and "Compared, not ranked: A@v7-lines, P (" in report
