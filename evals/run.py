@@ -39,7 +39,7 @@ from home_manager.finance.ledger import HouseholdConfig
 from home_manager.library.scanner import ScanLimits
 from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, model_identity, recording
 from home_manager.models.residency import ensure_loaded
-from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_VERSION, Sampling, VisionConfig, reading_format
+from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_VERSION, Sampling, VisionConfig, endpoint_url, reading_format
 
 from .corpus import Corpus, write_json
 from .decision import rules as decision_rules
@@ -57,6 +57,7 @@ from .graders import (
     table_reader,
 )
 from .guard import GuardError, check_server, install_network_guard
+from .servers import NO_SCHEMA, PROVIDERS, ROLES, netloc, own_format, role_url, server_lines
 from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
 from .stages.measures import case_measures
@@ -84,7 +85,11 @@ def load_config(path, vision_only=False, reasoning_only=False):
 
     A candidate may also name a decision model (models/decisions.py) for the decisions task: decision (its model ID),
     decision_provider ("lmstudio", the default, or "systemone") and decision_url (default: the [server] base_url).
-    A candidate with only a decision model runs the decisions task only."""
+    A candidate with only a decision model runs the decisions task only.
+
+    A candidate may also set, each only when it means to (docs/evals.md "Model servers"): vision_url and reasoning_url (default: the [server] base_url),
+    vision_provider and reasoning_provider ("lmstudio", the default, or "openai"), vision_thinking and reasoning_thinking (true or false), temperature (0 to 2)
+    and reading_format (a name in READING_FORMATS, `spotting` included). A candidate that sets none of them loads to the dict it always did."""
     data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     # Only the overrides set in [sampling]; the rest stay the app's own. A bad value raises ValueError.
     sampling = Sampling.model_validate(data.get("sampling", {})).model_dump()
@@ -110,23 +115,89 @@ def load_config(path, vision_only=False, reasoning_only=False):
             if provider not in ("lmstudio", "systemone"):
                 raise ValueError(f"Candidate decision_provider must be lmstudio or systemone (got {provider!r}).")
             candidate.update(decision=decision, decision_provider=provider, decision_url=item.get("decision_url", base_url))
+        candidate.update(server_settings(candidate["name"], item))
         candidates.append(candidate)
     if not candidates:
         raise ValueError("The config lists no [[candidate]] with a vision and a reasoning model.")
-    if len({candidate["name"] for candidate in candidates}) != len(candidates):
-        raise ValueError("Candidate names must be different.")
+    check_names(candidates)
+    check_one_provider_per_url(base_url, candidates)
     return {"base_url": base_url, "timeout_seconds": int(data.get("run", {}).get("case_timeout_seconds", CASE_TIMEOUT)), "sampling": sampling,
             "decision": decision_rules(data.get("decision")), "candidates": candidates}
 
 
-NO_SCHEMA = "@no-schema"
+def server_settings(name, item):
+    """The keys of a [[candidate]] that name its servers, thinking, temperature and reading format (docs/evals.md "Model servers"), checked, and only those it sets.
+    A ValueError names the candidate and the key."""
+    found = {}
+    for role in ROLES:
+        if f"{role}_url" in item:
+            value = item[f"{role}_url"]
+            try:
+                if not isinstance(value, str):
+                    raise ValueError(value)
+                found[f"{role}_url"] = endpoint_url(value)
+            except ValueError:
+                raise ValueError(f"Candidate {name}: {role}_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got {value!r}).") from None
+        if f"{role}_provider" in item:
+            value = item[f"{role}_provider"]
+            if value not in PROVIDERS:
+                raise ValueError(f"Candidate {name}: {role}_provider must be {' or '.join(PROVIDERS)} (got {value!r}).")
+            found[f"{role}_provider"] = value
+        if f"{role}_thinking" in item:
+            value = item[f"{role}_thinking"]
+            if not isinstance(value, bool):
+                raise ValueError(f"Candidate {name}: {role}_thinking must be true or false (got {value!r}).")
+            found[f"{role}_thinking"] = value
+    if "temperature" in item:
+        value = item["temperature"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"Candidate {name}: temperature must be a number from 0 to 2 (got {value!r}).")
+        try:
+            Sampling(temperature=value)  # The range check the run's own [sampling] gets.
+        except ValueError:
+            raise ValueError(f"Candidate {name}: temperature must be a number from 0 to 2 (got {value!r}).") from None
+        found["temperature"] = value
+    if "reading_format" in item:
+        value = item["reading_format"]
+        if value not in READING_FORMATS:
+            raise ValueError(f"Candidate {name}: reading_format must be one of: {', '.join(READING_FORMATS)} (got {value!r}).")
+        found["reading_format"] = value
+    return found
+
+
+def check_names(candidates):
+    """Candidate names must be different, and still are once `--formats` has made its variants (an own-format candidate named like another's variant is refused)."""
+    if len({candidate["name"] for candidate in candidates}) != len(candidates):
+        raise ValueError("Candidate names must be different.")
+
+
+def check_one_provider_per_url(base_url, candidates):
+    """One URL has one provider in a run (specs/eval-model-servers FR-01): `[server] base_url`, every `lmstudio` role URL and every `lmstudio` decision URL are LM Studio,
+    so an `openai` role may not name any of them. URLs are compared by host and port, as the residency code does; one `endpoint_url` refuses is left to the guard."""
+    lmstudio = {netloc(base_url)}
+    for candidate in candidates:
+        for role in ROLES:
+            if candidate.get(role) and candidate.get(f"{role}_provider", "lmstudio") == "lmstudio":
+                lmstudio.add(netloc(role_url(candidate, role, base_url)))
+        if candidate.get("decision") and candidate.get("decision_provider") == "lmstudio":
+            lmstudio.add(netloc(candidate["decision_url"]))
+    lmstudio.discard(None)
+    for candidate in candidates:
+        for role in ROLES:
+            if candidate.get(role) and candidate.get(f"{role}_provider") == "openai":
+                url = role_url(candidate, role, base_url)
+                if netloc(url) in lmstudio:
+                    key = f"{role}_url" if f"{role}_url" in candidate else f"{role}_provider"
+                    raise ValueError(f"Candidate {candidate['name']}: {key} is {url}, an LM Studio server of this config, so its {role}_provider cannot be openai. "
+                                     "One URL has one provider: use another port for the openai server.")
 
 
 def schema_variants(candidates):
     """docs/evals.md: each candidate twice, as configured and with the JSON schema only in the prompt (the server
-    enforces nothing), to measure how well each model keeps to the format unaided."""
+    enforces nothing), to measure how well each model keeps to the format unaided. A spotting candidate sends no schema, so it has no such variant."""
     return [variant for candidate in candidates
-            for variant in (candidate, {**candidate, "name": candidate["name"] + NO_SCHEMA, "schema_enforced": False})]
+            for variant in ((candidate,) if candidate.get("reading_format") == "spotting"
+                            else (candidate, {**candidate, "name": candidate["name"] + NO_SCHEMA, "schema_enforced": False}))]
 
 
 # The formats --formats accepts (docs/evals.md "Reading formats"): `spotting` is set per candidate, never as a variant.
@@ -151,10 +222,13 @@ def check_formats(names):
 
 
 def format_variants(candidates, formats):
-    """docs/evals.md "Reading formats": each candidate once per format, named `<name>@<format>`. Variants are compared, never ranked."""
+    """docs/evals.md "Reading formats": each candidate once per format, named `<name>@<format>`. Variants are compared, never ranked.
+    A candidate with a reading format of its own (docs/evals.md "Model servers") runs once, under its own name and format."""
     if not formats:
         return candidates
-    return [{**candidate, "name": f"{candidate['name']}@{name}", "reading_format": name} for candidate in candidates for name in formats]
+    return [variant for candidate in candidates
+            for variant in ([candidate] if "reading_format" in candidate
+                            else [{**candidate, "name": f"{candidate['name']}@{name}", "reading_format": name} for name in formats])]
 
 
 def candidate_format(candidate):
@@ -706,11 +780,15 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     capture = corpus.synthetic or capture_stages  # A synthetic corpus always captures (FR-03); a donated one only when asked.
     if vision_only and not capture:
         raise ValueError("Vision-only reads are a capture option: add --capture-stages (a synthetic corpus needs nothing).")
+    own_formats = {candidate["name"] for candidate in config["candidates"] if "reading_format" in candidate}  # Set in the config, not by --formats.
     config = {**config, "candidates": format_variants(config["candidates"], formats)}
+    check_names(config["candidates"])  # Before the guard: an own-format candidate named like another's variant.
     if vision_only:  # Whatever the config names, no reasoning model is used.
         config = {**config, "candidates": [{**candidate, "reasoning": ""} for candidate in config["candidates"]]}
     if known_good:  # No vision model is named, listed, loaded or called.
-        config = {**config, "candidates": [{**candidate, "name": candidate["name"] + KNOWN_GOOD_SUFFIX, "vision": ""} for candidate in config["candidates"]]}
+        # No image is read, so an own reading format goes with the vision model (docs/evals.md "Model servers").
+        config = {**config, "candidates": [{**{key: value for key, value in candidate.items() if key != "reading_format"}, "name": candidate["name"] + KNOWN_GOOD_SUFFIX,
+                                            "vision": ""} for candidate in config["candidates"]]}
     if compare_schema:
         config = {**config, "candidates": schema_variants(config["candidates"])}
     if capture:
@@ -754,12 +832,14 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
         for name in formats:
             # A text page of a PDF is never sent to the vision model (pdf_reader), so only the pages of other cases count.
             pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
-            mine = sum(candidate.get("reading_format") == name for candidate in config["candidates"])
+            mine = sum(candidate.get("reading_format") == name and not own_format(candidate, own_formats) for candidate in config["candidates"])
             echo(f"  {name}: {len(cases)} documents x {mine} candidate{'s' if mine != 1 else ''} x {repeat} repeat{'s' if repeat != 1 else ''}, "
                  f"about {pages * mine * repeat} vision calls")
         if capture_stages or vision_only:  # After every existing line (FR-28, FR-33); an unflagged dry run prints exactly the lines above.
             for line in capture_lines(corpus, config["candidates"], cases, repeat, vision_only=vision_only):
                 echo(line)
+        for line in server_lines(config, config["candidates"], base_url, own_formats, compare_schema=compare_schema):  # After every existing line (FR-18).
+            echo(line)
         return None
     # Microseconds, so runs started in the same second still sort in order for the regression diff.
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + secrets.token_hex(3)

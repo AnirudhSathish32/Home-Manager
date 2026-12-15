@@ -36,6 +36,7 @@ from ..run import (
     completion_tokens,
     effective_sampling,
     format_context,
+    check_names,
     format_variants,
     git_revision,
     identity,
@@ -45,6 +46,7 @@ from ..run import (
     utc,
     VARIANT_FORMATS,
 )
+from ..servers import own_format, server_lines
 from . import TASKS
 
 RUN_FORMAT = "home-manager-eval-tasks/1"
@@ -97,7 +99,9 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
     """Run the chosen tasks (all by default) for every candidate, once per reading format when formats are named. Returns the run folder,
     or None for a dry run. With formats, the default tasks are the vision tasks, and a task that reads no image is refused."""
     formats = check_formats(formats)  # Before the guard and any model call.
+    own_formats = {candidate["name"] for candidate in config["candidates"] if "reading_format" in candidate}  # Set in the config, not by --formats.
     config = {**config, "candidates": format_variants(config["candidates"], formats)}
+    check_names(config["candidates"])  # Before the guard: an own-format candidate named like another's variant.
     if compare_schema:
         config = {**config, "candidates": schema_variants(config["candidates"])}
     if network_guard:
@@ -145,10 +149,13 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
         echo(f"Dry run: {', '.join(f'{name} ({len(cases)})' for name, cases in datasets.items())} x {len(config['candidates'])} candidates "
              f"x {repeat} repeats = {total} cases. Server {base_url}; every model is listed.")
         for name in formats:
-            mine = sum(candidate.get("reading_format") == name for candidate in config["candidates"])
+            mine = sum(candidate.get("reading_format") == name and not own_format(candidate, own_formats) for candidate in config["candidates"])
             count = sum(len(cases) for cases in datasets.values()) * mine * repeat
             echo(f"  {name}: " + " + ".join(f"{len(cases)} {task} cases" for task, cases in datasets.items())
                  + f" x {mine} candidate{'s' if mine != 1 else ''} x {repeat} repeat{'s' if repeat != 1 else ''} = {count} cases, at least {count} vision calls")
+        # After every existing line (FR-18). A decision model's server counts only when a chosen task calls it.
+        for line in server_lines(config, candidates, base_url, own_formats, calls_decisions="decision" in roles, compare_schema=compare_schema):
+            echo(line)
         return None
     # Microseconds, so runs started in the same second still sort in order for the regression diff.
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + secrets.token_hex(3)
