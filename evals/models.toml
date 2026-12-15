@@ -40,6 +40,24 @@ reasoning = "qwen3-8b"
 # vision = "qwen2.5-vl-7b-instruct"
 # reasoning = "qwen3-14b"
 
+# A candidate may name another model server and its own settings (docs/evals.md "Model servers"). Every key is optional; none is set above.
+#   vision_url / reasoning_url             "http://127.0.0.1:PORT/v1", loopback only (default: [server] base_url above)
+#   vision_provider / reasoning_provider   "lmstudio" (default) or "openai", any other OpenAI-compatible server such as llama-server
+#   vision_thinking / reasoning_thinking   true or false: sends chat_template_kwargs {"enable_thinking": ...}; unset sends nothing
+#   temperature                            0 to 2, this candidate's own (default: [sampling] above, else 0.1)
+#   reading_format                         v7-lines, v6-text, layout-text, spans or spotting, this candidate's own
+# LM Studio is emptied before every request to an "openai" server, so it must be running at [server] base_url. Start llama-server with --special.
+# PaddleOCR-VL spotting on llama-server (see docs/evals.md "Model servers" for the llama-server command and the order to run it):
+# [[candidate]]
+# name = "paddle-spotting"
+# vision = "paddle-ocr-vl"                      # the --alias llama-server was started with
+# vision_url = "http://127.0.0.1:8081/v1"
+# vision_provider = "openai"
+# vision_thinking = false
+# reading_format = "spotting"
+# temperature = 0
+# reasoning = "qwen3-8b"                        # still on LM Studio at [server] base_url
+
 # Decision models (models/decisions.py) for `python -m evals.tasks --tasks decisions`. Add `decision` to a candidate
 # above, or list decision-only candidates. The report shows calibration and a fitted temperature for each.
 # [[candidate]]

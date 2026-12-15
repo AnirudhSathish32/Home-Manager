@@ -90,8 +90,9 @@ and link here for what isn't. When an item is built, remove it from this list an
 
   The first feature, **`reading-stages`** (the app side), is built; see [Reading documents](documents.md#reading-documents)
   for the shared page, the converters and format parsers, the kept raw replies, the stage record and the shadow engine.
-  Items 3 and 4 are features still to build, each with its own spec, test contract where needed, and approvals, built in
-  this order (item 4 may come any time); item 2 is built and lists only what it left:
+  Items 3 and 4 were planned as features to build, each with its own spec, test contract where needed, and approvals, in
+  this order (item 4 may come any time). Item 3 is built and item 4 is not; item 2 is built and lists only what it left,
+  as item 3 does:
   2. **`stage-replay-evals`: built, with what is left.** Capture, replay, the scorecard, the where-to-look list and the
      privacy rules are in [evals](evals.md#stage-capture-and-replay). Not built:
      - No numbers yet from the donated corpus: capture and replay on it are for you to run in your own terminal.
@@ -107,43 +108,22 @@ and link here for what isn't. When an item is built, remove it from this list an
      - A new cell can be derived from the exact counts that predate the feature and sit beside it: `runs`, `cases`, a
        capture's `status` and `failures`.
      - Differencing two runs of one corpus can still reveal a suppressed count.
-  3. **`eval-model-servers`, with the `spotting` format (eval suite only; the app keeps LM Studio and `v7-lines`).**
-     PaddleOCR-VL-1.8 (released 2026-12-03, Apache-2.0) has two modes. Document parsing runs PP-DocLayoutV4 (34M
-     parameters) to find regions and their reading order, then the 0.9B model reads each region; on a receipt the layout
-     stage returns regions, not rows (the title, the header lines and the whole item block as one `table`). Text spotting
-     runs the 0.9B model on the whole page with the prompt `Spotting:` and no layout stage, and returns each piece of text
-     with a four-point box (eight `<|LOC_n|>` tokens, 0–1000 of the page, parsed by `paddlex`
-     `post_process_for_spotting`). Spotting is the receipt reader: its pieces and boxes are the shape `spans` already
-     turns into rows. Compare it with a general vision model on the same runs (Qwen3.5-9B works in LM Studio today with
-     no changes), and with TeleOCR for phone photos.
-     - **Models on any local server.** One `[server] base_url` per run (`evals/run.py` `load_config`): a candidate needs
-       its own vision and reasoning URL and provider, as decision models have `decision_url` and `decision_provider`. The
-       guard already accepts any loopback port but the relay's. `load_models` and the app's residency
-       (`models/residency.py`) load and unload through LM Studio's own API only; another server falls back to "relying on
-       JIT loading", so LM Studio's model stays on the GPU beside it, which skews timings and fails cases as `memory`, so
-       LM Studio must be unloaded before calling another server. `run.json` identity reads quantization from LM Studio's
-       `/api/v0/models` only (`model_client.model_identity`); other servers record the ID alone. Thinking must be
-       switchable off per candidate: the app never sends `chat_template_kwargs` (`enable_thinking: false`), which Qwen3.5
-       needs for reading on any server but LM Studio, where it is a manual setting.
-     - **A `spotting` reading format** in `models/vision.py` (`FORMAT_READERS`, beside `spans`) with its own prompt
-       version. It sends the image and `Spotting:` with no `response_format`; doubles an image under 1500 px on both sides
-       and caps it at 2048×28×28 pixels, as `paddlex` `pre_process_for_spotting` does; keeps the `<|LOC_n|>` tokens in the
-       streamed text; and its format parser turns each piece's eight tokens (0–1000 of the image, corners TL, TR, BR, BL)
-       into a box on the shared page, with rows, indent and positions from `build_rows`. No tables, as for `spans`. Every
-       format today asks for JSON, so this is also the first reading sent without a schema. Spotting reports text
-       instances, not words: it was trained on PP-OCRv5 detection labels, which box a run of text and break where the
-       print has a gap, so an item and the price at the right edge are separate pieces while the words of "Bottled Water"
-       are one. That gives each amount its own box, as the engines' runs need; measure it before relying on it.
-     - **A reading format and sampling per candidate.** `--formats` runs every candidate in every format (`evals/run.py`
-       `format_variants`), so gemma would be asked to spot and PaddleOCR to follow the v7 prompt; a candidate needs its
-       own `reading_format` in `models.toml`, and the report keeps comparing formats without ranking them. PaddleOCR runs
-       the model at temperature 0, the app at 0.1, and `[sampling]` applies to the whole run.
-     - **The server setup in [evals](evals.md):** `llama-server` with `PaddlePaddle/PaddleOCR-VL-1.8-GGUF` (BF16, 936 MB
-       model and 882 MB `mmproj`), an alias, `--ctx-size 16384`, on a loopback port, and the GGUF card's `mmproj`
-       pixel-limit setting for spotting where it applies.
-     - **The order to run it:** `receipt_layout` with the spotting candidate beside `v7-lines` and `spans` (usable boxes,
-       overlap with the drawn boxes, rows split or merged, money on its own row), then the synthetic documents suite,
-       then the donated corpus in your own terminal.
+  3. **`eval-model-servers`: built, with what is left.** A candidate can name its own server, provider, thinking,
+     temperature and reading format, and the `spotting` format reads PaddleOCR-VL on `llama-server`; it is in
+     [evals](evals.md#model-servers), and is for the eval suites only (the app keeps LM Studio and `v7-lines`; its own
+     items are under "Later" below). Not built:
+     - No numbers yet. The order to run it ([evals](evals.md#model-servers)) ends with the donated corpus, which is for you
+       to run in your own terminal; spotting is not yet compared on it with a general vision model (Qwen3.5-9B works in LM
+       Studio today with no changes) or with TeleOCR, the model proposed for phone photos.
+     - A reasoning replay's report counts a `load_fail` case as "Scored" (`reasoning_markdown`, `evals/report.py`: `sent`
+       is the cases not `not_scored`), so a candidate whose server could not be emptied looks scored.
+     - The image hashes in the request captures the tests compare against (`tests/eval_model_servers_data/ch/`, CH-4)
+       depend on the platform's font: the synthetic corpus draws with `arial.ttf` when there is one, else Pillow's default,
+       so a comparison on another platform can differ in those hashes only.
+     - A spotting reply that fails to parse (no `<|LOC_n|>` token) leaves no captured stage artifact: capture copies the
+       stages out of the app's saved reading, and the app saves none for a reply it cannot parse, so every stage of that
+       case is `not_produced` and the reader's reply is not kept. The case's line still says `parse_fail`. The same is true
+       today of a `v7-lines` or `spans` reply that fails to parse.
   4. **`donate-raw-replies`.** A donation carries the reading's saved raw answer only when the donor redacted nothing (the
      answer was read from the unredacted original, so any redaction drops it). The Donate page says plainly that the
      model's reading of the text is included, and [donation-consent.md](donation-consent.md) gains a line about it before

@@ -101,7 +101,8 @@ in `tests/test_layout_consumers.py`. No configured-model or private-corpus accur
   real call path. They would bring Node or many dependencies, and they assume concurrent calls, which the
   one-model-at-a-time GPU rules out. The suite is plain Python plus Pydantic.
 - **One model at a time.** Each candidate's models are loaded with `residency.ensure_loaded` before its cases. A load
-  failure is scored as `load_fail` on each case.
+  failure is scored as `load_fail` on each case. A candidate may name another loopback model server for either model
+  ([Model servers](#model-servers)); LM Studio is then emptied before that server is called.
 - **Throwaway libraries.** Each case runs in a temporary library, never the live one.
 - **Sampling.** An optional `[sampling]` section in `evals/models.toml` sets temperature, seed and schema enforcement
   for a whole run. Without it, runs use the app's temperature of 0.1, and `--repeat` measures consistency
@@ -170,6 +171,144 @@ The report names a winner, or says that no model passes the gate.
   cases, and Cohen's kappa at least 0.6. An uncalibrated judge's scores are labelled as such and left out of the
   decision rule.
 - **No hand labels exist yet,** so no judge is calibrated.
+
+### Model servers
+
+Built by `specs/eval-model-servers`. By default every candidate's vision and reasoning models run on LM Studio at
+`[server] base_url`. A candidate may name another server for either one, so a model LM Studio cannot run well (PaddleOCR-VL
+on `llama-server`) is measured beside the others. This is for the eval suites only: the app keeps LM Studio and the
+`v7-lines` reading ([open work](open-work.md)).
+
+**The keys of a `[[candidate]]`.** Each is optional, and a candidate that sets none of them loads, runs, reports and dry-runs
+exactly as before.
+
+| Key | Meaning |
+|---|---|
+| `vision_url`, `reasoning_url` | The server that model is called on: `http://127.0.0.1:PORT/v1`, loopback only. Default: `[server] base_url`. |
+| `vision_provider`, `reasoning_provider` | `lmstudio` (the default) or `openai`. A model on LM Studio is loaded and unloaded through LM Studio's own API; `openai` is any other OpenAI-compatible loopback server, such as `llama-server`, which is never sent an LM Studio call. |
+| `vision_thinking`, `reasoning_thinking` | `true` or `false`. That model's requests carry `chat_template_kwargs` `{"enable_thinking": <value>}`. Unset sends nothing, as the app does. |
+| `temperature` | A number from 0 to 2: this candidate's temperature in place of `[sampling]`'s (or the app's 0.1), on its models' requests. The judge keeps the run's. The documents report shows it when it differs from the run's. |
+| `reading_format` | A reading format of this candidate alone, `spotting` included ([Reading formats](#reading-formats)). |
+
+One URL has one provider in a run: an `openai` role may not name `[server] base_url` or any `lmstudio` role's URL, and the
+config is refused at load with the candidate and the key. Every other bad value is refused at load too, naming the candidate
+and the key, before any server is contacted.
+
+**The guard** is the one of every eval run, applied to each distinct server of the run (`[server] base_url`, each role's
+server and, when decisions run, each decision server): it must be on this computer, never the GPU relay's port or a server
+that says it is the relay, and each model must be listed on its own server. A refusal names the server and the role.
+
+**LM Studio is emptied before another server is called.** Before every request to an `openai` server, every generative model
+loaded on each LM Studio server of the run is unloaded (embedding models stay), so the other server has the GPU to itself.
+LM Studio loads its own model again on its next request. So **LM Studio must be running at `[server] base_url` for any run
+with an `openai` role**. If an LM Studio server cannot be emptied (it does not answer, it has no native load API, or an
+unload is refused), the request to the `openai` server is not sent: the case is recorded as `load_fail`, with the first 300
+characters of an error that names LM Studio's URL and no document, and the run goes on with the next case. A `[server]
+base_url` where nothing listens, or that is not LM Studio, passes the guard, so each such case is `load_fail`. This is the
+same in the documents suite, the task suite and a reasoning replay. A dry run says which servers will be emptied.
+
+**`llama-server` keeps its model loaded until you stop it.** The evals never load, unload or probe an `openai` server, and
+they do not detect that one is running. So stop `llama-server` before a run that uses LM Studio only: its model would stay on
+the GPU beside LM Studio's, which skews the timings and can fail cases as `memory`.
+
+**Setting up `llama-server` for PaddleOCR-VL.** Download `PaddlePaddle/PaddleOCR-VL-1.8-GGUF` from Hugging Face: the BF16
+model (936 MB) and its `mmproj` (882 MB). Start it on a loopback port with an alias, which is the model ID the config uses:
+
+```powershell
+llama-server --model <model>.gguf --mmproj <mmproj>.gguf --alias paddle-ocr-vl --ctx-size 16384 --special --host 127.0.0.1 --port 8081
+```
+
+- **`--special` is required.** A stock `llama-server` does not write control tokens into the reply, so it sends the
+  `<|LOC_n|>` location tokens as empty text and every reading would lose its positions. With `--special` it also writes the
+  other control markers (`<|LOC_BEGIN|>`, `<|TEXT_START|>` and so on, and perhaps a closing `</s>`); the parser drops them.
+  Without it, a reply with text and no `<|LOC_n|>` token fails as `parse_fail` with "The model server dropped the location
+  tokens (<|LOC_n|>) from the reply: start llama-server with --special."
+- **The `mmproj` pixel limit.** Both published `mmproj` files carry `clip.vision.image_max_pixels` = 1,003,520, and
+  `llama-server` reads the limit from the file (`--image-max-tokens` has no effect on this model). Spotting sends images up
+  to 2048×28×28 = 1,605,632 pixels, so raise it, as the GGUF card's spotting setting does, with `gguf_set_metadata.py <mmproj>
+  clip.vision.image_max_pixels 1605632 --force` (a script of llama.cpp's `gguf-py`). Left at the published value, the server scales
+  the image down to 1,003,520 pixels, below the size the evals send it at.
+- **The reply layout the parser reads** (the layouts of PaddleX's `post_process_for_spotting`). *Plain*: each piece's text
+  followed by its eight `<|LOC_n|>` tokens (x1, y1, … x4, y4: the corners as top left, top right, bottom right, bottom left, 0
+  to 1000 of the image), with any separator, a newline or none, between pieces. *Annotated*: `<|TEXT_START|>text<|TEXT_END|>`
+  and `<|LOC_BEGIN|>` + eight tokens + `<|LOC_END|>`, the texts and location blocks paired by index. A reply that is blank fails
+  like any empty reply (one larger retry, then the empty-completion error, kind `truncated`); one with text and no
+  `<|LOC_n|>` token is `parse_fail`; one whose pieces all have blank text is `BLANK_RESPONSE`, as for `spans`. A piece without
+  exactly eight tokens in 0 to 1000, or with a box of no width or height, is kept with an unusable box and noted
+  (`vision_positions_unusable`).
+
+**Notes on what a run measures.**
+- **Context size.** A 2048×28×28-pixel image is about 2,048 image tokens, and a long receipt has a long reply after it, so a
+  long receipt can run out of room at `--ctx-size 16384`. The failure kind `truncated` is the signal: raise `--ctx-size`,
+  and read a `truncated` count on `spotting` as a setting, not as the model.
+- **Thinking on LM Studio.** The `thinking` a run records (`run.json` `roles.<role>.thinking`, and `sampling.thinking` in a
+  stage index) is what was requested. LM Studio may ignore `chat_template_kwargs`, and then its own setting for that model
+  governs; set it there too.
+- **Timing.** A candidate whose roles are split across LM Studio and an `openai` server reloads a model on every case,
+  because LM Studio is emptied before each request to the other server. Its wall time includes those reloads, and its section
+  of the documents report says so (it is the only one that does). A candidate on one provider has no such sentence.
+- **Identity.** Each role's model identity is in `run.json` (`identity.vision`, `identity.reasoning`). For an `openai` server
+  it is the fingerprint of the model's `/v1/models` entry, with its quantization (`meta.ftype`) and context length
+  (`meta.n_ctx`) when the server reports them. Anything it does not say is `unknown`, and `architecture` always is.
+- **Reports.** A candidate whose vision or reasoning server or provider differs from the previous run's gets `Servers
+  changed: …` on its "Compared with" line (a previous run that predates this reads as `[server] base_url` and `lmstudio`).
+  Thinking and temperature changes are not noted. A candidate with a `reading_format` other than `v7-lines`, and every
+  `--formats` variant, is listed as "Compared, not ranked" and never wins; the rest are ranked as before.
+
+**An example.** A complete config: LM Studio runs the reasoning model and the baseline, and `llama-server` (above) runs
+PaddleOCR-VL twice, as `paddle-spotting` (its own format) and as `paddle` (which `--formats` runs in each format):
+
+```toml
+[server]
+base_url = "http://127.0.0.1:1234/v1"
+
+[run]
+case_timeout_seconds = 1800
+
+[[candidate]]
+name = "baseline"
+vision = "qwen2.5-vl-7b-instruct"
+reasoning = "qwen3-8b"
+
+[[candidate]]
+name = "paddle-spotting"
+vision = "paddle-ocr-vl"
+vision_url = "http://127.0.0.1:8081/v1"
+vision_provider = "openai"
+vision_thinking = false
+reading_format = "spotting"
+temperature = 0
+reasoning = "qwen3-8b"
+
+[[candidate]]
+name = "paddle"
+vision = "paddle-ocr-vl"
+vision_url = "http://127.0.0.1:8081/v1"
+vision_provider = "openai"
+vision_thinking = false
+temperature = 0
+reasoning = "qwen3-8b"
+```
+
+**The order to run it.** Copy the config above to `my-models.toml`, start `llama-server`, and run these in order. Each
+`--dry-run` first checks the servers and models and prints what would run.
+
+```powershell
+python -m evals.tasks --config my-models.toml --tasks receipt_layout --formats v7-lines,spans --dry-run
+python -m evals.synthetic synthetic
+python -m evals.run --corpus synthetic --config my-models.toml --dry-run
+```
+
+1. **`receipt_layout`**: the spotting candidate beside the same model's `v7-lines` and `spans` variants (`paddle@v7-lines`,
+   `paddle@spans`), on drawn receipts with known rows. Read the share of usable boxes, the overlap with the drawn boxes,
+   rows split or merged, and money on its own row ([Reading formats](#reading-formats)). Drop `--dry-run` to run it. The task
+   is measured only, so it ranks nothing.
+2. **The synthetic documents suite**: `python -m evals.synthetic synthetic` makes the 68-case corpus, and `python -m
+   evals.run --corpus synthetic --config my-models.toml` runs it end to end (drop `--dry-run`). It shows how a reading from
+   each candidate goes through the engines and the reasoning model.
+3. **The donated corpus**, in your own terminal and never in an AI session: the same `python -m evals.run` against the
+   corpus, sharing only `summary.json` ([The private corpus](#the-private-corpus)). The commands above are the only ones
+   checked by tests, on synthetic data and fake servers.
 
 ## The two table readers
 
@@ -379,7 +518,7 @@ that reading splits printed rows: "Bottled Water" and "$3.95" come back as two l
 line below its item. This section measures four ways of reading an image on the vision model you run, so the change to
 how the app reads is made from numbers. It is measured only. Nothing here changes what the app does.
 
-**The four formats.** They live in `models/vision.py` and only the evals can select them (`reading_format(name)`, a
+**The four formats, and `spotting`.** They live in `models/vision.py` and only the evals can select them (`reading_format(name)`, a
 process-wide choice like `model_client.recording`). It is never a field of `VisionConfig`, a setting, an API field or a
 page, so no saved setting, run option or stored result changes. Each format has its own prompt version label, written
 with every result. The same format applies to every vision call in a run: images, scanned PDF pages and combined images.
@@ -390,6 +529,18 @@ with every result. The same format applies to every vision call in a run: images
 | `v6-text` | `receipt-vision-v6-tables` | `{full_text, tables}`: the earlier prompt, word for word, as the control that kept rows whole | none | asked for |
 | `layout-text` | `receipt-vision-layout-text-1` | `{full_text, tables}`: one printed row per line, a tab between pieces printed apart, one leading tab per indent step | from leading tabs (more than two counts as 2) | asked for |
 | `spans` | `receipt-vision-spans-1` | `{spans: [{bbox_2d, text_content, handwritten}]}`: text pieces with boxes, nothing about rows or layout | built in code from the boxes | none |
+| `spotting` | `receipt-vision-spotting-1` | each piece's text followed by eight `<\|LOC_n\|>` tokens (0 to 1000 of the image): no JSON, no schema; set per candidate | built in code from the boxes, as `spans` | none |
+
+`spotting` is for PaddleOCR-VL (`Spotting:` is its prompt) and is set **per candidate** with `reading_format = "spotting"`
+([Model servers](#model-servers)), never by `--formats`, which refuses it and lists the four it accepts. A candidate with a
+`reading_format` of its own runs once, under its own name, beside the `<candidate>@<format>` variants of the others. It is read
+by `spotting-parser-1` through `build_rows` like `spans` and is compared with the formats, never ranked; it has no
+`@no-schema` variant, because it sends no schema, and no handwriting count. The image is sent as PNG, doubled when it is under
+1500 px on both sides and then resized to a multiple of 28 with at most 2048×28×28 pixels, as PaddleX does. The reply layouts
+the parser reads are under [Model servers](#model-servers). Spotting reports text instances, not words (it was trained on
+PP-OCRv5 detection labels, which box a run of text and break where the print has a gap), so an item and the price at the right
+edge are separate pieces while the words of "Bottled Water" are one, which gives each amount its own box. Measure that before
+relying on it.
 
 `spans` follows the text-PDF engine: `documents/vision_layout.py` `build_rows` puts pieces that sit on one printed row
 together (even on a tilted photo), joins pieces closer than a small gap into one cell, and takes indent from groups of the
@@ -470,7 +621,7 @@ python -m evals.run --corpus P:\EvalCorpus --config my-models.toml --formats v7-
 
 - **Refusals.** An unknown or repeated format is refused with the list of known ones before any request. With
   `--formats`, `python -m evals.tasks` runs only the vision tasks (`transcription`, `receipt_layout`), and naming a task
-  that reads no image is refused. The guard is unchanged: LM Studio on this computer only, never the GPU relay.
+  that reads no image is refused. The guard is unchanged: a model server on this computer (LM Studio, or another loopback server a candidate names, [Model servers](#model-servers)), never the GPU relay.
 - **Dry run.** It adds one line per format with the cases and vision calls it would make. The documents suite counts the
   pages of cases that are not native PDFs, because a text page is never sent to the vision model.
 - **Cost.** Four formats take four times the GPU time. Narrow a run with `--tasks`, `--limit` or `--case` as usual.
@@ -856,7 +1007,7 @@ replay refuses it as a baseline, and a new replay always makes a new folder.
   4. Looking at a test case's failures to change a prompt counts as tuning, and moves it to dev. A run that includes a
      test case flagged `used_for_tuning` fails.
 - **Local-only guard** (`evals/guard.py`):
-  - inference must use a loopback LM Studio server;
+  - inference must use a loopback model server (LM Studio, or another server a candidate names, [Model servers](#model-servers)), each checked on its own;
   - the guard refuses the shared GPU relay (a loopback address alone isn't enough if it is a relay) and any non-local
     endpoint, with no fallback;
   - a process audit hook blocks every non-loopback connection;

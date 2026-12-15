@@ -16,7 +16,7 @@ is in [open work](open-work.md). Git history keeps the older plans and proposals
 | [assistant](assistant.md) | The Ask panel, how questions are answered, every tool and route, the web lookup agents, the independent reviewer. |
 | [family](family.md) | Profiles, families and the family hub, the family inbox, ledger and corrections, `.hmshare` sharing, the shared GPU relay. |
 | [ui](ui.md) | Pages, Review, the document page, Processing and Settings; the design system; accessibility; money on screen; the proposed restyle. Rules to apply: its "Screen rules". |
-| [evals](evals.md) | Why and how models are evaluated; donating documents; the private corpus and its AI boundary. Runbook: [evals/README.md](../evals/README.md). |
+| [evals](evals.md) | Why and how models are evaluated; running candidates on other local model servers (`llama-server`, PaddleOCR-VL spotting); donating documents; the private corpus and its AI boundary. Runbook: [evals/README.md](../evals/README.md). |
 | [open work](open-work.md) | Everything known to be unbuilt or broken. |
 | [donation consent](donation-consent.md) | The consent form given to people who donate documents. |
 
