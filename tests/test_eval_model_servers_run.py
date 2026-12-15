@@ -1529,3 +1529,94 @@ def test_sc05_replay_v8_and_sc20_v1_an_unload_that_fails_makes_the_cases_load_fa
             assert [line["status"] for line in lines] == ["load_fail"] * 2 and chats(s.order, "B") == []
         else:  # Later cases run: the second case reaches B.
             assert lines[1]["status"] != "load_fail" and chats(s.order, "B") and empty_at_b_chats(s.order, ["A"]) is None
+
+
+# ======================================================================================================================================================================
+# SL-09: an own `reading_format` beside `--formats` variants in the task suite (SC-08.1 - .3), and a candidate whose receipt_layout lines are all ungraded
+# ======================================================================================================================================================================
+
+def layout_replies():
+    """What each format answers for the first `receipt_layout` case: the case, and the replies of `v7-lines`, `spans` (on A) and `spotting` (on B, built from the drawn boxes)."""
+    from evals import receipt_layouts
+    from model_server import spans_answer, vision_answer
+    case = TASKS["receipt_layout"].cases()[0]
+    rows = case["expected"]["rows"]
+    receipt = receipt_layouts.make(case["input"]["family"], case["input"]["condition"], case["input"]["index"])
+    image, boxes = receipt_layouts.draw(receipt)
+    cells = [(cell["text"], cell["box"], cell["handwritten"]) for row in rows for cell in row["cells"]]
+    pieces = []
+    for text, (left, top, right, bottom), _ in cells:
+        xs, ys = [round(value * 1000 / image.width) for value in (left, right)], [round(value * 1000 / image.height) for value in (top, bottom)]
+        pieces.append((text, [xs[0], ys[0], xs[1], ys[0], xs[1], ys[1], xs[0], ys[1]]))
+    return {"v7-lines": vision_answer([" ".join(cell["text"] for cell in row["cells"]) for row in rows], [row["indent"] for row in rows]),
+            "spans": spans_answer(cells), "spotting": esf.spotting_answer(pieces)}
+
+
+def format_candidates(url_b):
+    """FX-CFG-FMT's `A` (no format, vision on the run's server) and `P` (`reading_format = "spotting"`, vision on B `openai`)."""
+    return [{"name": "A", "vision": VISION, "reasoning": REASONER},
+            {"name": "P", "vision": "paddle-ocr-vl", "vision_url": url_b, "vision_provider": "openai", "reading_format": "spotting", "reasoning": REASONER}]
+
+
+@pytest.fixture(scope="module")
+def own_format(tmp_path_factory):
+    """`A` and `P` in one `receipt_layout` task run with `--formats v7-lines,spans`, and the same without `--formats`; one case each."""
+    work = tmp_path_factory.mktemp("sl09-formats")
+    found = {}
+    replies = layout_replies()
+    for name, formats in (("variants", ["v7-lines", "spans"]), ("plain", None)):
+        with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+            s.B.state["raw_outputs"] = [replies["spotting"]] * 4
+            base.script(s.A, by_schema={"document_transcription": [replies["v7-lines"]] * 2, "document_text_spans": [replies["spans"]] * 2})
+            path = write_config(work / f"{name}.toml", s.A.url, *format_candidates(s.B.url), sampling="temperature = 0.1")
+            folder = task_run(path, ["receipt_layout"], work / f"out-{name}", formats=formats)
+            found[name] = {"folder": folder, "a": chats(s.order, "A"), "b": chats(s.order, "B"), "urls": (s.A.url, s.B.url)}
+    return found
+
+
+def schema_of(body):
+    return (body.get("response_format") or {}).get("json_schema", {}).get("name")
+
+
+def test_sc08_run_1_the_variants_are_the_formats_of_a_in_config_order_and_p_once_under_its_own_name(own_format):
+    names = [entry["name"] for entry in run_json(own_format["variants"]["folder"])["candidates"]]
+    assert names == ["A@v7-lines", "A@spans", "P"]
+    assert [line["candidate"] for line in task_lines(own_format["variants"]["folder"])] == names
+
+
+def test_sc08_run_2_p_sends_spotting_requests_on_b_and_each_variant_of_a_its_own_formats_request_on_a(own_format):
+    found = own_format["variants"]
+    assert len(found["b"]) == 1 and has_image(found["b"][0]) and "response_format" not in found["b"][0]
+    assert [part.get("text") for part in found["b"][0]["messages"][0]["content"] if part["type"] == "text"] == ["Spotting:"]
+    assert [schema_of(body) for body in found["a"] if has_image(body)] == ["document_transcription", "document_text_spans"]
+    assert all(body["model"] == VISION for body in found["a"] if has_image(body))
+
+
+def test_sc08_run_3_every_line_and_run_json_entry_of_p_carry_spotting_and_its_prompt_version_and_the_variants_carry_theirs(own_format):
+    folder = own_format["variants"]["folder"]
+    lines = {line["candidate"]: line for line in task_lines(folder)}
+    for name, fmt in (("A@v7-lines", "v7-lines"), ("A@spans", "spans"), ("P", "spotting")):
+        assert lines[name]["reading_format"] == fmt and lines[name]["prompt_version"] == READING_FORMATS[fmt], name
+        assert lines[name]["status"] == "ok" and lines[name]["failure"] is None, name
+    entries = {entry["name"]: entry for entry in run_json(folder)["candidates"]}
+    assert [(name, entry["reading_format"], entry["prompt_version"]) for name, entry in entries.items()] == [
+        ("A@v7-lines", "v7-lines", READING_FORMATS["v7-lines"]), ("A@spans", "spans", READING_FORMATS["spans"]), ("P", "spotting", READING_FORMATS["spotting"])]
+    assert lines["P"]["output"]["format"] == "spotting" and lines["P"]["grades"]["checks"]["position_reported"] is True
+
+
+def test_sc08_run_5_without_formats_the_candidates_are_a_and_p_and_a_sends_the_apps_own_request(own_format):
+    found = own_format["plain"]
+    assert [entry["name"] for entry in run_json(found["folder"])["candidates"]] == ["A", "P"]
+    lines = {line["candidate"]: line for line in task_lines(found["folder"])}
+    assert lines["A"]["status"] == "ok" and lines["P"]["status"] == "ok"
+    assert lines["P"]["reading_format"] == "spotting" and len(found["b"]) == 1 and [schema_of(body) for body in found["a"] if has_image(body)] == ["document_transcription"]
+
+
+def test_sc08_run_an_all_ungraded_candidate_reports_0_passed_without_crashing_and_graded_counts_stay_as_they_were():
+    from evals.tasks import receipt_layout as layout
+    ungraded = [{"status": "load_fail", "grades": {"passed": False, "score": 0.0, "checks": {}}, "output": None, "tags": ["grocery"], "failure": "load_fail"}] * 2
+    total = layout.sums(ungraded)
+    assert total["passed"] == total["pieces"] == total["unusable"] == total["graded"] == 0 and total["cases"] == total["failed"] == 2
+    assert all(total[key] == 0 for key in ("indent_reported", "cells_reported", "position_reported"))
+    table = "\n".join(layout.report_lines({"X": ungraded}))
+    assert "| X | 0 of 2 |" in table and "not reported" in table

@@ -18,8 +18,9 @@ from home_manager.models.vision import READING_FORMATS
 # thousands commas, a leading or trailing minus or parentheses, not followed by `%` or a digit.
 MONEY = re.compile(r"(?<![\d.,])(\()?(-)?\$?(-)?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d%])(-)?(\))?")
 
-CELL_FORMATS = ("layout-text", "spans")  # The formats that report where a row's parts split.
-POSITION_FORMATS = ("spans",)            # The formats that report alignment, handwriting and boxes.
+CELL_FORMATS = ("layout-text", "spans", "spotting")  # The formats that report where a row's parts split.
+POSITION_FORMATS = ("spans", "spotting")             # The formats that report alignment and boxes.
+HANDWRITING_FORMATS = ("spans",)                     # The formats that report which pieces are handwritten; `spotting` has no such field.
 PAIRABLE = 0.5       # Rows and lines further apart than this share of their length are never paired.
 HELD = 0.3           # A cell is held by a line when it sits in it within this share of its length.
 BAND = 15            # Lines either side of the proportional diagonal the alignment looks at.
@@ -28,7 +29,7 @@ EXTRA_PIECE = 0.05   # What a split or a merge costs for each piece beyond the f
 NEAR_LINES = 3       # A missing cell is looked for on unpaired lines this close to its row's line.
 ANCHOR_RUN = 2      # Equal rows and lines in runs this long are paired before the alignment looks at the rest.
 MOST_PIECES = 4      # A row is split over, or merged into, at least this many lines at most (more when a row has more cells; dining's tip rows have four).
-INDENT_FORMATS = ("v7-lines", "layout-text", "spans")  # The formats that report an indent for every line; v6-text reports none.
+INDENT_FORMATS = ("v7-lines", "layout-text", "spans", "spotting")  # The formats that report an indent for every line; v6-text reports none.
 
 
 def parse_amounts(text):
@@ -411,9 +412,10 @@ def grade_reading(expected, output):
         counts["align_right"] += reported.get("align") == rows[i]["align"]
         if same and len(reported.get("cells") or []) == len(rows[i]["cells"]):
             for want, have in zip(rows[i]["cells"], reported["cells"]):
-                counts["handwritten_expected"] += bool(want["handwritten"])
-                counts["handwritten_reported"] += bool(have.get("handwritten"))
-                counts["handwritten_correct"] += bool(want["handwritten"]) and bool(have.get("handwritten"))
+                if format_name in HANDWRITING_FORMATS:
+                    counts["handwritten_expected"] += bool(want["handwritten"])
+                    counts["handwritten_reported"] += bool(have.get("handwritten"))
+                    counts["handwritten_correct"] += bool(want["handwritten"]) and bool(have.get("handwritten"))
                 if want.get("box") and usable(have.get("box")):
                     pairs.append((list(have["box"]), list(want["box"])))
     pieces = output.get("spans") or []

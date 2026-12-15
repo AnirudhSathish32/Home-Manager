@@ -23,7 +23,7 @@ import tempfile
 from pydantic import ValidationError
 
 from home_manager.documents import format_parsers, pdf_reader
-from home_manager.documents.format_parsers import FORMAT_PARSERS
+from home_manager.documents.format_parsers import FORMAT_PARSERS, POSITIONED_FORMATS
 from home_manager.documents.layout_context import HANDOFF_VERSION
 from home_manager.documents.page_converters import PDF_CONVERTER_VERSION
 from home_manager.documents.pdf_reader import PDF_VERSION, PDFPage, PDFResult, read_result
@@ -271,6 +271,7 @@ class Replayed(CaseCapture):
                     ids = {line.id: at for at, line in enumerate(lines)}
                     unit.first_line = ids.get(box.first_line, len(lines)) if box.first_line else len(lines)
                 unit.image_size = tuple(entry.preprocessing.image_size) if entry.preprocessing else None
+                unit.transform = tuple(entry.transform) if entry.transform else None
                 objects.append(unit)
             except (IndexError, ValueError):
                 raise Incompatible from None
@@ -328,7 +329,7 @@ class Replayed(CaseCapture):
     def step_shared_page(self):
         reading = self.current_reading()
         self.objects = units = self.unit_objects(reading)
-        if self.fmt == "spans":  # The positioned page is the reply parsed with the index's frame.
+        if self.fmt in POSITIONED_FORMATS:  # The positioned page is the reply parsed with the index's frame.
             replies = self.replies({(unit.page, unit.region) for unit in units if unit.path == "photo"})
             for unit in units:
                 if unit.path == "photo":

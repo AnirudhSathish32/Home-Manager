@@ -31,7 +31,7 @@ from PIL import Image
 
 from home_manager.documents import item_tables, reading_stages, table_engine
 from home_manager.documents.extraction import EXTRACTION_VERSION, line_payload
-from home_manager.documents.format_parsers import FORMAT_PARSERS, ImageFrame, parse_reply
+from home_manager.documents.format_parsers import FORMAT_PARSERS, POSITIONED_FORMATS, ImageFrame, parse_reply
 from home_manager.documents.layout_context import HANDOFF_VERSION, context_tables, evidence_lines
 from home_manager.documents.page_converters import PDF_CONVERTER_VERSION, convert_saved_image, lines_of, saved_image_page, shared_of
 from home_manager.documents.pdf_reader import PDF_VERSION, PDFResult, read_result
@@ -40,7 +40,7 @@ from home_manager.documents.receipt_schema import VisionTables
 from home_manager.documents.shadow_engine import shadow_engine_rows
 from home_manager.documents.shared_page import SHARED_PAGE_VERSION
 from home_manager.documents.table_engine import ENGINES_VERSION
-from home_manager.models.vision import READING_FORMATS, VISION_VERSION
+from home_manager.models.vision import READING_FORMATS, VISION_VERSION, spotting_sent_size
 
 from . import index as stage_index
 from .paths import ArtifactWriter, Written, enc, under
@@ -117,6 +117,7 @@ class Unit:
     image: Path | None = None
     image_size: tuple | None = None
     rotation: int = 0
+    transform: tuple | None = None  # A spotting unit's frame: the six numbers that carry the sent image to the preview (plan P3); `image_size` is then the sent size.
     attempt: str | None = None
     reply: str | None = None
     absent: str = "not_produced"  # Why there is no kept reply.
@@ -253,8 +254,14 @@ class CaseCapture:
                 size = unit.image_size or Image.open(unit.image).size
                 unit.image_size = size
                 offset = tuple(unit.region_box.bbox[:2]) if unit.region_box else (0.0, 0.0)
-                frame = ImageFrame.of(size, 0, 1.0, offset)
-                entry["preprocessing"] = {"clockwise_rotation": unit.rotation, "scale": 1.0, "image_size": [int(size[0]), int(size[1])]}
+                if self.reading_format == "spotting":  # Boxes are 0 - 1000 of the image sent, which is not the preview's size (plan P3).
+                    sent_width, sent_height = spotting_sent_size(*size)
+                    frame = ImageFrame(sent_width, sent_height, (size[0] / sent_width, 0, 0, size[1] / sent_height, offset[0], offset[1]))
+                    entry["preprocessing"] = {"clockwise_rotation": unit.rotation, "scale": size[0] / sent_width, "image_size": [sent_width, sent_height]}
+                    unit.image_size, unit.transform = (sent_width, sent_height), frame.to_preview
+                else:
+                    frame = ImageFrame.of(size, 0, 1.0, offset)
+                    entry["preprocessing"] = {"clockwise_rotation": unit.rotation, "scale": 1.0, "image_size": [int(size[0]), int(size[1])]}
                 entry["transform"] = [float(number) for number in frame.to_preview]
             except Exception:  # noqa: BLE001 - an unreadable image leaves the entry without them
                 pass
@@ -320,11 +327,14 @@ class CaseCapture:
                 self.stages["shared_page"].append(missing("not_produced", at))
                 continue
             positioned = None
-            if unit.path == "photo" and self.reading_format == "spans" and unit.reply is not None:
+            if unit.path == "photo" and self.reading_format in POSITIONED_FORMATS and unit.reply is not None:
                 try:
-                    offset = tuple(unit.region_box.bbox[:2]) if unit.region_box else (0.0, 0.0)
-                    frame = ImageFrame.of(unit.image_size, 0, 1.0, offset)
-                    positioned = FORMAT_PARSERS["spans"](unit.reply, attempt=unit.attempt, line_prefix=unit.prefix, start=unit.first_line, page=unit.page, frame=frame)
+                    if self.reading_format == "spotting":  # The frame the index records, never sizes worked out again (plan P3).
+                        frame = ImageFrame(*unit.image_size, tuple(unit.transform))
+                    else:
+                        offset = tuple(unit.region_box.bbox[:2]) if unit.region_box else (0.0, 0.0)
+                        frame = ImageFrame.of(unit.image_size, 0, 1.0, offset)
+                    positioned = FORMAT_PARSERS[self.reading_format](unit.reply, attempt=unit.attempt, line_prefix=unit.prefix, start=unit.first_line, page=unit.page, frame=frame)
                 except Exception:  # noqa: BLE001
                     positioned = None
             self.apps[at], self.positioned[at] = app, positioned

@@ -85,8 +85,8 @@ def grade(case, output):
               "low_error": cer <= MAX_CER, "all_key_lines": found == len(key),
               "no_unreadable": case["input"]["faded"] or "[unreadable]" not in got.lower()}
     required = ["low_error", "all_key_lines", "no_unreadable"]
-    if "tables" in case["expected"] and (output or {}).get("format") == "spans":
-        checks["tables"] = NOT_PRODUCED  # `spans` asks for no tables (spec OD-4): table cases are graded on their text alone.
+    if "tables" in case["expected"] and (output or {}).get("format") in ("spans", "spotting"):
+        checks["tables"] = NOT_PRODUCED  # `spans` and `spotting` ask for no tables (spec OD-4): table cases are graded on their text alone.
     elif "tables" in case["expected"]:
         checks.update(table_checks(case["expected"]["tables"], output or {}))
         required += ["all_table_cells", "no_wrong_column_values"]

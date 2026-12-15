@@ -14,7 +14,7 @@ import tempfile
 from home_manager.documents.vision_layout import usable
 from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_VERSION, active_format, transcribe
 
-from ..layout_grading import grade_reading
+from ..layout_grading import HANDWRITING_FORMATS, grade_reading
 from ..receipt_layouts import CASES, answers, draw, make, png_bytes
 from ..report import MIN_CELL, wilson
 from .common import make_case, result
@@ -39,13 +39,26 @@ def cases():
     return list(_cases())
 
 
+def drawn_box(box, width, height):
+    """A spotting box of 0 - 1000 in the pixels of the drawn image; a missing or unusable box stays as it is."""
+    if not usable(box):
+        return box
+    left, top, right, bottom = box
+    return [left * width / 1000, top * height / 1000, right * width / 1000, bottom * height / 1000]
+
+
 def run(case, config, work):
     receipt = make(case["input"]["family"], case["input"]["condition"], case["input"]["index"])
     with tempfile.TemporaryDirectory(prefix="hm-eval-") as folder:
         path = Path(folder) / "receipt.png"
         path.write_bytes(png_bytes(draw(receipt)[0]))
         reading = transcribe(config, path, work)
-    return {"format": active_format(), "lines": [[text, indent] for text, indent in reading.lines], "rows": reading.rows, "spans": reading.spans,
+    rows, spans = reading.rows, reading.spans
+    if active_format() == "spotting":  # Its boxes are 0 - 1000 of the image sent: in pixels of the drawn image they compare with the drawn boxes (docs/evals.md "Reading formats").
+        width, height = draw(receipt)[0].size
+        rows = [{**row, "cells": [{**cell, "box": drawn_box(cell.get("box"), width, height)} for cell in row.get("cells") or []]} for row in rows]
+        spans = [{**piece, "box": drawn_box(piece.get("box"), width, height)} for piece in spans]
+    return {"format": active_format(), "lines": [[text, indent] for text, indent in reading.lines], "rows": rows, "spans": spans,
             "notes": reading.notes, "text": reading.full_text, "table_issue": bool(reading.table_issue)}
 
 
@@ -90,7 +103,7 @@ def format_of(candidate, line):
 def sums(lines):
     """Counts added up over the cases that were read and graded, and how many were not."""
     total = dict.fromkeys(TOTALS, 0)
-    reported = defaultdict(int)
+    reported = dict.fromkeys(("indent_reported", "cells_reported", "position_reported", "passed", "pieces", "unusable"), 0)
     graded = [line for line in lines if line["status"] == "ok" and line["grades"]["checks"]]
     for line in graded:
         checks = line["grades"]["checks"]
@@ -138,11 +151,12 @@ def reading_table(name, rows):
         align = of(total["align_right"], total["align_rows"]) if total["position_reported"] else "not reported"
         hand = "not reported"
         boxes = overlap = "not reported"
-        if total["position_reported"]:
+        if total["position_reported"] and name in HANDWRITING_FORMATS:
             precision = share(total["handwritten_correct"], total["handwritten_reported"])
             recall = share(total["handwritten_correct"], total["handwritten_expected"])
             hand = f"{'—' if precision is None else format(precision, '.0%')} / {'—' if recall is None else format(recall, '.0%')} " \
                    f"({total['handwritten_correct']} of {total['handwritten_expected']} written by hand)"
+        if total["position_reported"]:
             boxes = of(total["pieces"] - total["unusable"], total["pieces"])
             overlaps = [line["grades"]["checks"]["overlap"] for line in found if line["status"] == "ok" and line["grades"]["checks"].get("overlap") is not None]
             overlap = f"{sorted(overlaps)[len(overlaps) // 2]:.2f}" if overlaps else "—"
