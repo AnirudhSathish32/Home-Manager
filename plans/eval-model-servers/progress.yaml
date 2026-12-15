@@ -1,0 +1,34 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: eval-model-servers
+plan_sha256: 591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca  # approved 2026-12-15 (delegated: "approve the plan and spec ... go ahead and built it all out")
+session_plan_hash: 591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca
+spec_sha256: 9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848  # re-approved 2026-12-15 after S-1..S-7; earlier c6446e493101
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
+planned_at_head: 6605121
+baseline_failures: plans/eval-model-servers/baseline-failures.txt
+baseline_run:
+  full_suite: >-
+    Reused, not rerun: git diff --stat e9791e8 6605121 -- src tests evals scripts pyproject.toml is empty; stage-replay-evals
+    full suite at e9791e8 matched its baseline-failures.txt (67 ids, 0 new, 0 fixed), copied here.
+human_decisions:
+  OD-1..OD-7: "defaults ok"
+  R-3: "accepted (defaults ok)"
+  G-1..G-14, GR-1..GR-5: "orchestrator proposals (defaults ok)"
+  S-1..S-6: "go ahead"
+  S-7: "orchestrator, under the S-series go-ahead; re-approved with the bundle"
+  milestones: "single approval, build all slices ('you dont have to approve the plan as three milestones')"
+human_decisions_pending: []
+open_notes:
+  - "Contract wording F-23 (Conventions lists only receipt_layout/transcription) and F-24 (SC-04-V1 'reviewer tasks'): wording only, left as approved."
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
+  SL-08: {status: todo}
+  SL-09: {status: todo}
+  SL-10: {status: todo}
+  SL-11: {status: todo}

@@ -1,0 +1,18 @@
+{
+  "feature": "eval-model-servers",
+  "spec": {
+    "sha256": "9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-15T00:28:19-05:00",
+    "approved_via": "agent",
+    "permission": "approve the plan and spec you dont have to approve the plan as three milestones go ahead and built it all out"
+  },
+  "plan": {
+    "sha256": "591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-15T00:28:19-05:00",
+    "approved_via": "agent",
+    "permission": "approve the plan and spec you dont have to approve the plan as three milestones go ahead and built it all out",
+    "spec_sha256": "9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848"
+  }
+}
