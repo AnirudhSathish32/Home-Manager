@@ -84,7 +84,21 @@ slices:
     notes:
       - "Tests using CH5_PORTS (fixed ports) must not run concurrently with each other (one overlapping run failed once)."
       - "Emptying.empty(work, openai_url=None) takes the target URL (plan wrote scope.empty(work)); comments cite docs/evals.md 'Model servers', written in SL-11."
-  SL-05: {status: todo}
+  SL-05:
+    status: done
+    start_head: 6882261
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-05-r1"
+    end_head: 63a3b82
+    commits: [63a3b82, e49db97]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-05.md
+    verification: >-
+      Orchestrator rerun on e49db97: test_eval_model_servers_config 85 passed; regression test_evals+test_eval_tasks+ch 124 passed (137 s); no existing test or src change; plan hash unchanged.
+    notes:
+      - "Dry-run thinking prints 'thinking vision off' per plan P5 format (contract SC-19.1 says 'vision false'; same meaning, accepted)."
+      - "check_names added after format_variants in both runners (SC-02.7); runners record own-format candidate names before expansion."
+      - "Real routing/guard/run.json still to base_url until SL-06; replay reads the new keys from SL-08."
   SL-06: {status: todo}
   SL-07: {status: todo}
   SL-08: {status: todo}
