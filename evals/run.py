@@ -57,7 +57,8 @@ from .graders import (
     table_reader,
 )
 from .guard import GuardError, check_server, install_network_guard
-from .servers import NO_SCHEMA, PROVIDERS, ROLES, check_servers, netloc, own_format, role_server, role_url, roles_entry, server_lines
+from .servers import (NO_SCHEMA, PROVIDERS, ROLES, case_scope, check_servers, lmstudio_servers, netloc, openai_servers, own_format, role_server, role_url,
+                      roles_entry, server_lines)
 from .servers import identity as server_identity
 from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
@@ -247,13 +248,16 @@ def format_context(candidate):
 
 
 def candidate_sampling(candidate, sampling):
-    """The run's sampling with a schema variant's override."""
-    return {**(sampling or {}), **({"schema_enforced": False} if candidate.get("schema_enforced") is False else {})}
+    """The run's sampling with a schema variant's override and the candidate's own `temperature` (FR-08), which both roles' requests then send. The judge keeps the run's."""
+    return {**(sampling or {}), **({"temperature": candidate["temperature"]} if "temperature" in candidate else {}),
+            **({"schema_enforced": False} if candidate.get("schema_enforced") is False else {})}
 
 
 def candidate_sampling_of(candidate, config):
-    """What every request of the candidate's variant sends: the stage index's `sampling`."""
-    return effective_sampling(candidate_sampling(candidate, config.get("sampling")))
+    """What every request of the candidate's variant sends: the stage index's `sampling`, with each role's thinking setting when the candidate sets one (FR-07)."""
+    sampling = effective_sampling(candidate_sampling(candidate, config.get("sampling")))
+    thinking = {role: candidate.get(f"{role}_thinking") for role in ROLES}
+    return {**sampling, "thinking": thinking} if any(value is not None for value in thinking.values()) else sampling
 
 
 def effective_sampling(sampling):
@@ -305,7 +309,7 @@ def budget_retried(attempts):
     return any((attempt.get("params") or {}).get("max_tokens") == 16384 for attempt in attempts)
 
 
-def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None, vision_only=False, seed=None):
+def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, capture=None, vision_only=False, seed=None, servers=None):
     """One case through capture, reading and extraction in a throwaway library, with every model attempt recorded.
 
     Returns (status, record, details, outputs). details counts each stage's attempts and correction turns, names the
@@ -314,10 +318,16 @@ def run_case(case, candidate, base_url, timeout=CASE_TIMEOUT, sampling=None, cap
     `vision_only` configures no reasoning model, so the app publishes the reading and never extracts (FR-30).
     `seed` (stages.seed.SavedReading or KnownGood) puts a reading in the library instead of reading the document: no vision model is configured and the app's own
     extraction runs on it (reasoning replays and known-good inputs, FR-06, FR-20).
+    `servers` is `(lmstudio URLs, openai URLs)` of the whole run (evals.servers); unset, those of this candidate alone. The case runs in `servers.case_scope`: before a request to an
+    `openai` server every LM Studio server is emptied, and when one cannot be the case is `load_fail` (FR-04, FR-05), its details `failure` and the first 300 characters of the
+    error, which name that server and no document.
     """
     attempts = []
-    with recording(attempts.append), format_context(candidate):
+    lmstudio, openai = servers or (lmstudio_servers({"base_url": base_url}, [candidate]), openai_servers([candidate]))
+    with recording(attempts.append), case_scope(candidate, lmstudio, openai) as emptying:
         status, record, details = pipeline(case, candidate, base_url, timeout, sampling or {}, attempts, capture, vision_only, seed)
+    if emptying.failure:
+        return "load_fail", None, {"failure": "load_fail", "error": emptying.failure[:300]}, []
     stages = {stage: [attempt for attempt in attempts if attempt["task"] == stage] for stage in ("transcription", "extraction")}
     details["attempts"] = {stage: attempt_counts(items) for stage, items in stages.items() if items}
     details["budget_retry"] = budget_retried(stages["transcription"])
@@ -873,6 +883,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     captured, missing_stages = 0, {}
     known_pages = known_truth = 0  # Text-PDF pages the known-good inputs read, and those read from the truth lines.
     private = capture and not corpus.synthetic  # A donated corpus: the terminal gets counts only (FR-31).
+    lmstudio, openai = lmstudio_servers({**config, "base_url": base_url}, config["candidates"]), openai_servers(config["candidates"])  # Emptied before an `openai` request.
     try:
         with open(folder / "results.jsonl", "a", encoding="utf-8") as results:
             for candidate, described in zip(config["candidates"], manifest["candidates"]):
@@ -894,7 +905,8 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                                     if stages is not None:
                                         stages.reading_format = seed.format
                                 status, record, details, outputs = run_case(case, candidate, base_url, config.get("timeout_seconds", CASE_TIMEOUT),
-                                                                            candidate_sampling(candidate, config.get("sampling")), stages, vision_only, seed)
+                                                                            candidate_sampling(candidate, config.get("sampling")), stages, vision_only, seed,
+                                                                            (lmstudio, openai))
                             except GuardError:
                                 raise
                             except Exception as exc:  # One broken case never stops the run; its category is reported.

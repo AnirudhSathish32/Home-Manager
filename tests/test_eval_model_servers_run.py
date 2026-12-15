@@ -1,8 +1,8 @@
 """The per-role servers of specs/eval-model-servers in the documents suite (SL-06): the guard of every role server (SC-03, SC-24.5, SC-24.6), today's config still running as it does
 (SC-01 .2 – .4), the requests going to the server of their role (SC-04.1, .2, .5, .7, .9) and `run.json`'s `roles`, `sampling` and per-role identity.
 
-Not here: emptying LM Studio before an `openai` request, thinking, per-candidate temperature on the wire and `load_fail` (SL-07), and the task suite and the replay (SL-08). So no test
-asserts that the `openai` server saw no `/api/v0` request from the pipelines' own identity lookups, or that LM Studio was emptied.
+SL-07 (the second half of this file): emptying LM Studio before an `openai` request, `load_fail`, thinking and per-candidate temperature in the documents runner. The task suite and the
+replay are SL-08's, and the `report.md` half of SC-07.4 is SL-10's.
 
 Synthetic data and loopback doubles only (tests/eval_server_fixtures.py): a synthetic corpus in `tmp_path`, every double started before any request. The process-wide network guard is
 not installed (`network_guard=False`, as tests/test_evals.py does): it is permanent for the process, and what is under test is the server guard, not the socket hook.
@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -450,3 +451,568 @@ def test_sc24_guard_a_role_on_base_url_lists_its_model_there_and_a_role_on_anoth
         s.A2.state["models"] = []
         refused(sub, write_config(tmp_path / "bad.toml", s.A.url, mixed(s.B.url, reasoning_url=s.A2.url)), error=ValueError, match="does not list this model ID",
                 dry_run=True)
+
+
+# ======================================================================================================================================================================
+# SL-07: emptying LM Studio before an `openai` request (FR-04), `load_fail` (FR-05), thinking (FR-07) and temperature (FR-08) in the documents runner
+# ======================================================================================================================================================================
+
+REASONER, VISION, EMBED = "synthetic-reasoner", "synthetic-vision", esf.EMBED
+MANAGEMENT = {"/api/v1/models/unload": "unload", "/api/v1/models/load": "load", "/v1/chat/completions": "chat"}
+B_ALLOWED = {("POST", "/v1/chat/completions"), ("GET", "/v1/models"), ("GET", "/api/v1/models")}  # C-B-ONLY(B)
+OFF = {"enable_thinking": False}
+
+
+def compress(items):
+    """`items` with each run of equal neighbours as one."""
+    found = []
+    for item in items:
+        if not found or found[-1] != item:
+            found.append(item)
+    return found
+
+
+def sequence(order):
+    """The management calls and chats of every server in arrival order, as `kind:label` (a refused unload is `unload!:label`): `unload:A`, `load:A`, `chat:A`, `chat:B`."""
+    return [f"{MANAGEMENT[entry[3]]}{'' if order.ok(entry) else '!'}:{entry[1]}" for entry in order.since(0) if entry[2] == "POST" and entry[3] in MANAGEMENT]
+
+
+def loaded_at(order, label, seq, initial=esf.A_LOADED):
+    """What LM Studio double `label` holds after its requests up to `seq` (C-ORDER-EMPTY's replay)."""
+    states = esf.loaded_over_time(order, label, initial, upto=seq)
+    return set(states[-1][1]) if states else set(initial)
+
+
+def empty_at_b_chats(order, labels, b="B"):
+    """C-ORDER-EMPTY(labels, b): at every chat on `b`, each listed server holds no generative model, and the embedding model stays loaded throughout. Not vacuous: `b` has a chat."""
+    chats_on_b = order.posts(0, b)
+    assert chats_on_b
+    for entry in chats_on_b:
+        for label in labels:
+            assert loaded_at(order, label, entry[0]) <= {EMBED}, (label, entry[0])
+    for label in labels:
+        assert all(EMBED in held for _, held in esf.loaded_over_time(order, label, esf.A_LOADED))
+
+
+def native_calls(order, label):
+    """What the double's own `native["calls"]` log must hold, rebuilt from C-ORDER: every 2xx load, unload and chat it received."""
+    found = []
+    for entry in order.since(0, label):
+        if entry[2] == "POST" and entry[3] in MANAGEMENT and order.ok(entry):
+            body = json.loads(entry[4])
+            found.append((MANAGEMENT[entry[3]], body.get("model") if entry[3] != "/api/v1/models/unload" else body["instance_id"]))
+    return found
+
+
+def doc_run(corpus, s, path, echo=silent, **options):
+    return run(corpus, load_config(path), split="all", network_guard=False, echo=echo, **options)
+
+
+@pytest.fixture(scope="module")
+def emptied(syn, tmp_path_factory):
+    """One documents run of `M` (vision on B `openai` in spotting, reasoning on A) over c1, c2 and the text PDF c3 with every request of both servers in C-ORDER."""
+    work = tmp_path_factory.mktemp("sl07-mixed")
+    corpus = esf.make_sub(syn.root, work / "sub", with_pdf=True)
+    with esf.servers(("A", "B"), owned_by={"B": "llamacpp"}) as s:
+        script_b(s)
+        path = write_config(work / "m.toml", s.A.url, mixed(s.B.url), sampling="temperature = 0.1")
+        folder = doc_run(corpus, s, path)
+        yield {"corpus": corpus, "folder": folder, "order": s.order, "urls": (s.A.url, s.B.url), "native": list(s.A.native["calls"]), "loaded": set(s.A.native["loaded"])}
+
+
+# --- SC-04.3: LM Studio is emptied before each B request and reloaded for the next A request -------------------------------------------------------------------------------
+
+def test_sc04_order_3_each_photo_case_is_unload_on_a_then_b_vision_then_load_on_a_then_a_reasoning_and_a_text_pdf_touches_only_a(emptied):
+    cases = emptied["corpus"].cases(("admitted",), "all")
+    assert any(case.info.source_kind == "native_pdf" for case in cases) and any(case.info.source_kind != "native_pdf" for case in cases)
+    expected = [step for case in cases for step in (["chat:A"] if case.info.source_kind == "native_pdf" else ["unload:A", "chat:B", "load:A", "chat:A"])]
+    assert compress(sequence(emptied["order"])) == compress(expected)  # OD-7: a reload per case.
+
+
+def test_sc04_order_3_a_holds_no_generative_model_at_any_b_chat_keeps_the_embedding_model_and_its_own_log_agrees_with_c_order(emptied):
+    empty_at_b_chats(emptied["order"], ["A"])
+    assert emptied["native"] == native_calls(emptied["order"], "A")
+    assert emptied["loaded"] == {REASONER, EMBED}  # The last case's reasoning reloaded the reasoner; B is untouched by any load.
+
+
+# --- SC-04.4, .5 (run-wide): B gets only chats and plain listings --------------------------------------------------------------------------------------------------------
+
+def test_sc04_b_only_4_b_received_only_chats_and_plain_listings_over_the_whole_run_and_no_api_v0_request(emptied):
+    on_b = emptied["order"].method_paths(0, "B")
+    assert on_b and set(on_b) <= B_ALLOWED
+    assert not [path for _, path in on_b if path.startswith("/api/v0") or path.endswith(("/load", "/unload"))]
+
+
+def test_sc04_b_only_5_the_pipelines_identity_lookups_skip_api_v0_on_b_while_a_still_gets_its_own(emptied):
+    order = emptied["order"]
+    first_b_chat = order.posts(0, "B")[0][0]
+    # The first case's lookups came before this chat; a later case's pipeline asks B for its listing again, and still not for /api/v0.
+    assert [entry for entry in order.since(first_b_chat, "B") if entry[2] == "GET" and entry[3] == "/v1/models"]
+    on_a = [entry for entry in order.since(0, "A") if entry[3] == f"/api/v0/models/{REASONER}"]
+    assert len(on_a) > 1  # The run's identity step and every lookup the pipelines made on A.
+
+
+def test_sc04_b_only_6_every_stage_index_of_the_mixed_run_has_the_run_jsons_per_role_identity(emptied):
+    [entry] = run_json(emptied["folder"])["candidates"]
+    indexes = sorted((emptied["folder"] / "stages").rglob("stages.json"))
+    assert len(indexes) == len(emptied["corpus"].cases(("admitted",), "all"))
+    assert all(json.loads(path.read_text(encoding="utf-8"))["identity"] == entry["identity"] for path in indexes)
+    assert entry["identity"]["vision"]["quantization"] == "unknown" and entry["identity"]["reasoning"]["quantization"] == "Q4_K_M"
+
+
+# --- SC-21.2 with the real scope: two `case_scope`s from two threads take turns ------------------------------------------------------------------------------------------
+
+def test_sc21_2_case_scope_two_real_scopes_in_two_threads_take_turns_each_sees_its_own_values_and_the_defaults_come_back():
+    from concurrent.futures import ThreadPoolExecutor
+    from home_manager.core.jobs import Work
+    from home_manager.documents.reasoning import ReasoningConfig
+    from home_manager.models import residency
+    from home_manager.models.vision import VisionConfig, active_format
+    with esf.servers(("A", "B")) as s:
+        a, b = s.A, s.B
+        first_inside, second_trying, first_done = threading.Event(), threading.Event(), threading.Event()
+        seen = {}
+        p = {"name": "P", "reading_format": "spotting", "vision_thinking": False}
+        q = {"name": "Q", "reading_format": "spans", "reasoning_thinking": True}
+
+        def probe(vision_on, reasoning_on):
+            """What this thread's scope does: the reading format, the key a vision and a reasoning request carry, which identity lookup skips /api/v0, and whether an `openai` server is emptied for."""
+            vision, reasoning = VisionConfig(base_url=vision_on.url, model="m"), ReasoningConfig(base_url=reasoning_on.url, model="m")
+            mark = s.order.mark()
+            model_client.model_identity(VisionConfig(base_url=a.url, model=VISION))
+            model_client.model_identity(VisionConfig(base_url=b.url, model="paddle-ocr-vl"))
+            skipped = {label: ("GET", f"/api/v0/models/{model}") not in s.order.method_paths(mark, label) for label, model in (("A", VISION), ("B", "paddle-ocr-vl"))}
+            mark = s.order.mark()
+            try:
+                residency.ensure_loaded(VisionConfig(base_url=b.url if skipped["B"] else a.url, model="paddle-ocr-vl"), Work.detached())
+                raised = False
+            except ValueError:
+                raised = True
+            return {"format": active_format(), "vision": model_client.apply_sampling(vision, {}).get("chat_template_kwargs"),
+                    "reasoning": model_client.apply_sampling(reasoning, {}).get("chat_template_kwargs"), "skipped": skipped, "raised": raised,
+                    "touched": sorted({entry[1] for entry in s.order.since(mark)})}
+
+        def first():
+            with eval_servers.case_scope(p, [a.url], [b.url]):
+                first_inside.set()
+                assert second_trying.wait(5)
+                time.sleep(0.3)  # Time for the second thread to enter its block, if it could.
+                seen["first"] = probe(a, a)
+                with ThreadPoolExecutor(1) as pool:  # A worker started inside the scope sees it too.
+                    seen["worker"] = pool.submit(lambda: (active_format(), model_client.apply_sampling(VisionConfig(base_url=a.url, model="m"), {}).get("chat_template_kwargs"))).result(5)
+            first_done.set()
+
+        def second():
+            assert first_inside.wait(5)
+            second_trying.set()
+            with eval_servers.case_scope(q, [b.url], [a.url]):
+                assert first_done.is_set()  # It could only enter after the first block exited.
+                seen["second"] = probe(a, a)
+
+        run_threads(first, second)
+        assert seen["first"] == {"format": "spotting", "vision": OFF, "reasoning": None, "skipped": {"A": False, "B": True}, "raised": False, "touched": ["A"]}
+        assert seen["worker"] == ("spotting", OFF)
+        # The second scope names A as `openai` and B as the LM Studio to empty: B has no native API, so A is never asked and the call fails.
+        assert seen["second"]["format"] == "spans" and seen["second"]["vision"] is None and seen["second"]["reasoning"] == {"enable_thinking": True}
+        assert seen["second"]["skipped"] == {"A": True, "B": False} and seen["second"]["raised"] and seen["second"]["touched"] == ["B"]
+        # Today's defaults are back after both.
+        assert active_format() == "v7-lines" and model_client._active_eval() is None and residency._emptying is None
+        assert "chat_template_kwargs" not in model_client.apply_sampling(VisionConfig(base_url=a.url, model="m"), {})
+        mark = s.order.mark()
+        residency.ensure_loaded(VisionConfig(base_url=b.url, model="paddle-ocr-vl"), Work.detached())
+        assert s.order.method_paths(mark) == [("GET", "/api/v1/models")] and s.order.since(mark, "A") == []
+
+
+def run_threads(*targets):
+    threads = [threading.Thread(target=target) for target in targets]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(15)
+    assert not any(thread.is_alive() for thread in threads)
+
+
+def test_sc21_2_case_scope_with_no_openai_server_and_no_new_key_changes_nothing_a_request_carries():
+    from home_manager.models import residency
+    from home_manager.models.vision import VisionConfig, active_format
+    with eval_servers.case_scope({"name": "plain"}, ["http://127.0.0.1:1/v1"], []) as emptying:
+        assert emptying.failure is None and active_format() == "v7-lines"
+        assert "chat_template_kwargs" not in model_client.apply_sampling(VisionConfig(model="m"), {})
+        assert eval_servers.pick_thinking({"name": "plain"})(VisionConfig(model="m")) is None
+    assert residency._emptying is None and model_client._active_eval() is None
+
+
+# --- SC-04-V2 – V7 --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def reverse(s, **extra):
+    """`R`: vision on A (LM Studio, v7-lines), reasoning on B (`openai`)."""
+    s.B.state["models"] = [REASONER]
+    return {"name": "R", "vision": VISION, "reasoning": REASONER, "reasoning_url": s.B.url, "reasoning_provider": "openai", **extra}
+
+
+def test_sc04_v2_reverse_mix_unloads_a_before_each_reasoning_chat_on_b_and_reloads_a_vision_model_for_each_cases_vision_chat(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(sub)})
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, reverse(s)))
+        assert chats(s.order, "B") and not any(has_image(body) for body in chats(s.order, "B")) and all(has_image(body) for body in chats(s.order, "A")[:1])
+        empty_at_b_chats(s.order, ["A"])
+        cases = len(lines_of(folder))
+        steps = "".join({"unload:A": "u", "load:A": "l", "chat:A": "A", "chat:B": "B"}[step] for step in compress(sequence(s.order)))
+        assert re.fullmatch(r"(?:u?lAuB)+", steps) and steps.count("l") == cases  # The vision model is loaded for each case, then unloaded before its reasoning chat on B.
+        assert all(body["model"] == VISION for body in chats(s.order, "A")) and all(body["model"] == REASONER for body in chats(s.order, "B"))
+        assert set(s.order.method_paths(0, "B")) <= B_ALLOWED
+
+
+@pytest.fixture(scope="module")
+def two_lmstudio(syn, tmp_path_factory):
+    """SC-04-V3 and SC-24.1, .2: `M2`, vision on B `openai`, reasoning on A2, `[server] base_url` A (loaded, no role on it)."""
+    work = tmp_path_factory.mktemp("sl07-two")
+    corpus = esf.make_sub(syn.root, work / "sub")
+    with esf.servers(("A", "A2", "B"), owned_by={"B": "llamacpp"}) as s:
+        script_b(s)
+        folder = doc_run(corpus, s, write_config(work / "m.toml", s.A.url, mixed(s.B.url, name="M2", reasoning_url=s.A2.url)))
+        yield {"order": s.order, "folder": folder, "urls": (s.A.url, s.A2.url, s.B.url)}
+
+
+def test_sc04_v3_and_sc24_empty_1_neither_a_nor_a2_holds_a_generative_model_at_any_b_chat_though_no_role_uses_a(two_lmstudio):
+    order = two_lmstudio["order"]
+    empty_at_b_chats(order, ["A", "A2"])
+    assert any(entry[3] == "/api/v1/models/unload" and order.ok(entry) for entry in order.since(0, "A"))  # A's loaded model is unloaded.
+    assert set(order.method_paths(0, "B")) <= B_ALLOWED  # C-B-ONLY(B)
+    assert all(line["status"] != "load_fail" for line in lines_of(two_lmstudio["folder"]))
+
+
+def test_sc24_empty_2_a_is_never_asked_to_load_anything_since_no_role_uses_it(two_lmstudio):
+    order = two_lmstudio["order"]
+    assert [entry for entry in order.since(0, "A") if entry[3] == "/api/v1/models/load"] == []
+    assert [entry for entry in order.since(0, "A2") if entry[3] == "/api/v1/models/load"]  # A2 holds the reasoner and reloads it after each emptying.
+    assert [entry for entry in order.since(0, "A") if entry[2] == "POST" and entry[3] == "/v1/chat/completions"] == []
+
+
+def test_sc04_v4_and_v7_an_openai_server_beside_an_lm_studio_only_candidate_is_not_refused_and_l_sends_nothing_to_b_and_reloads_its_own_models(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(sub)})
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url), {"name": "L", "vision": VISION, "reasoning": REASONER}, sampling="temperature = 0.1"))
+        lines = lines_of(folder)
+        assert {line["candidate"] for line in lines} == {"M", "L"} and all(line["status"] != "load_fail" for line in lines)
+        on_a = [entry for entry in s.order.posts(0, "A") if json.loads(entry[4])["model"] == VISION]
+        assert on_a  # L's own vision requests.
+        first = on_a[0][0]
+        assert [entry for entry in s.order.since(0, "B") if entry[0] > first] == []  # SC-04-V7: after L starts, B is not asked anything.
+        assert len(chats(s.order, "B")) == photo_pages(sub)  # M's vision requests alone.
+        loads = [entry for entry in s.order.since(0, "A") if entry[3] == "/api/v1/models/load" and json.loads(entry[4])["model"] == VISION]
+        assert loads and loads[0][0] < first  # SC-04-V4: L's first vision chat is preceded by a load of its model.
+        for entry in s.order.posts(0, "A"):  # No chat on A ever happens while A's rebuilt loaded set lacks the target.
+            assert json.loads(entry[4])["model"] in loaded_at(s.order, "A", entry[0])
+
+
+def test_sc04_v5_b_stopping_after_c1_makes_c2s_vision_attempt_a_connection_failure_not_a_load_fail_and_the_run_finishes(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        path = write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url))
+
+        def stop_after_first(message):
+            if message.startswith("[1/2]"):
+                s.B.stop()
+
+        attempts = []
+        with model_client.recording(attempts.append):
+            folder = doc_run(sub, s, path, echo=stop_after_first)
+        first, second = lines_of(folder)
+        assert first["status"] != "load_fail" and first["details"].get("failure") != "load_fail"
+        assert second["details"]["failure"] == "model_connection" and second["status"] != "load_fail"
+        assert [attempt["error_category"] for attempt in attempts if attempt["task"] == "transcription"][-1] == "connection"
+        assert run_json(folder)["finished_at"]
+        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+        assert summary["candidates"]["M"]["failures"]["model_connection"] == 1
+
+
+def test_sc04_v6_a_server_that_rejects_chat_template_kwargs_gives_http_422_and_model_http_with_no_second_request_without_the_key(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        s.B.state.update(status=422, error_body="chat_template_kwargs is not supported")
+        attempts = []
+        with model_client.recording(attempts.append):
+            folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url, vision_thinking=False)))
+        vision = [attempt for attempt in attempts if attempt["task"] == "transcription"]
+        assert vision and all(attempt["error_category"] == "http_422" for attempt in vision)
+        assert all(line["details"]["failure"] == "model_http" for line in lines_of(folder))
+        sent = chats(s.order, "B")
+        assert len(sent) == len(vision) == photo_pages(sub) and all(body["chat_template_kwargs"] == OFF for body in sent)  # Nothing retries without it.
+
+
+# --- SC-05: LM Studio can't be emptied: `load_fail` ---------------------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def refused_once(syn, tmp_path_factory):
+    """SC-05.1 – .4: A's unload answers 500 with a 1000-character body for the first case only."""
+    work = tmp_path_factory.mktemp("sl07-once")
+    corpus = esf.make_sub(syn.root, work / "sub")
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        s.A.fail(unload_status=500)
+        folder = doc_run(corpus, s, write_config(work / "m.toml", s.A.url, mixed(s.B.url)))
+        yield {"folder": folder, "order": s.order, "urls": (s.A.url, s.B.url), "corpus": corpus}
+
+
+def test_sc05_documents_1_the_case_whose_unload_was_refused_is_load_fail_with_a_prefix_of_the_error_naming_a_and_no_reply_text(refused_once):
+    first, _ = lines_of(refused_once["folder"])
+    a_url, b_url = refused_once["urls"]
+    assert first["status"] == "load_fail" and first["details"]["failure"] == "load_fail" and set(first["details"]) == {"failure", "error"}
+    full = f"LM Studio at {a_url} could not be emptied before a request to {b_url}: it refused to unload a model (HTTP 500)."
+    error = first["details"]["error"]
+    assert 0 < len(error) <= 300 and full.startswith(error) and a_url in error
+    assert "EEE" not in error and first["case_id"] not in error and "paddle" not in error  # No server body, case id or document name.
+
+
+def test_sc05_documents_2_no_chat_reached_either_server_between_the_refused_unload_and_the_next_successful_one(refused_once):
+    order = refused_once["order"]
+    failed = [entry for entry in order.since(0, "A") if entry[3] == "/api/v1/models/unload" and not order.ok(entry)]
+    assert len(failed) == 1
+    later = [entry for entry in order.since(0, "A") if entry[3] == "/api/v1/models/unload" and order.ok(entry) and entry[0] > failed[0][0]]
+    assert later
+    between = [entry for entry in order.since(failed[0][0]) if entry[0] < later[0][0] and entry[2] == "POST" and entry[3] == "/v1/chat/completions"]
+    assert between == []  # B saw no vision chat for c1, and A no reasoning chat for it.
+
+
+def test_sc05_documents_3_the_next_case_runs_normally_and_empties_before_its_b_chat(refused_once):
+    second = lines_of(refused_once["folder"])[1]
+    assert second["status"] != "load_fail" and second["details"].get("failure") not in ("load_fail", "model_connection")
+    empty_at_b_chats(refused_once["order"], ["A"])
+    pages = [case.info.pages for case in refused_once["corpus"].cases(("admitted",), "all")]
+    assert len(refused_once["order"].posts(0, "B")) == pages[1]  # Only the second case's pages were sent to B.
+
+
+def test_sc05_documents_4_summary_and_report_count_one_load_fail_and_the_run_finished(refused_once):
+    folder = refused_once["folder"]
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert summary["candidates"]["M"]["failures"]["load_fail"] == 1
+    assert "1 load_fail" in (folder / "report.md").read_text(encoding="utf-8") and run_json(folder)["finished_at"]
+
+
+def faulted(sub, tmp_path, fault, repeat=1, config=None):
+    """A documents run of `M` over c1 and c2 with `fault(s)` set before it; returns (folder, order, urls)."""
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        fault(s)
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url)), repeat=repeat)
+        return folder, s.order, (s.A.url, s.B.url)
+
+
+def test_sc05_documents_v1_a_stopped_after_c1_makes_c2_load_fail_not_model_connection_and_nothing_is_sent_to_b_for_it(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        script_b(s)
+        mark = {}
+
+        def stop_a(message):
+            if message.startswith("[1/2]"):
+                mark["b"] = len(s.order.posts(0, "B"))
+                s.A.stop()
+
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, mixed(s.B.url)), echo=stop_a)
+        first, second = lines_of(folder)
+        assert first["status"] != "load_fail" and second["status"] == "load_fail" and second["details"]["failure"] == "load_fail"
+        assert "it did not answer" in second["details"]["error"] and s.A.url in second["details"]["error"]
+        assert len(s.order.posts(0, "B")) == mark["b"]  # B saw no chat for c2.
+
+
+def test_sc05_documents_v2_a_native_listing_that_answers_500_at_emptying_time_is_load_fail_and_b_saw_no_chat(sub, tmp_path):
+    folder, order, (a_url, _) = faulted(sub, tmp_path, lambda s: s.A.fail(listing_status=500, once=False))
+    assert [line["status"] for line in lines_of(folder)] == ["load_fail"] * 2
+    assert all("its model listing failed (HTTP 500)" in line["details"]["error"] and a_url in line["details"]["error"] for line in lines_of(folder))
+    assert order.posts(0, "B") == []
+
+
+def test_sc05_documents_v3_an_unload_that_always_fails_makes_every_case_load_fail_and_the_summary_counts_cases_times_repeats(sub, tmp_path):
+    folder, order, _ = faulted(sub, tmp_path, lambda s: s.A.fail(unload_status=500, once=False), repeat=2)
+    assert [line["status"] for line in lines_of(folder)] == ["load_fail"] * 4
+    assert order.posts(0, "B") == [] and run_json(folder)["finished_at"]
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    assert summary["candidates"]["M"]["failures"]["load_fail"] == 4
+
+
+def test_sc05_documents_v5_a_refused_unload_before_the_reasoning_chat_on_b_is_load_fail_after_the_vision_chat_on_a_ran(sub, tmp_path):
+    with esf.servers(("A", "B")) as s:
+        s.A.native["loaded"] = {EMBED}  # Nothing else is loaded, so the first unload is the emptying before the reasoning chat on B.
+        s.A.fail(unload_status=500)
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(sub)})
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", s.A.url, reverse(s)))
+        first, second = lines_of(folder)
+        assert first["status"] == "load_fail" and first["details"]["failure"] == "load_fail" and second["status"] != "load_fail"
+        failed = [entry for entry in s.order.since(0, "A") if entry[3] == "/api/v1/models/unload" and not s.order.ok(entry)][0]
+        assert [entry for entry in s.order.posts(0, "A") if entry[0] < failed[0] and has_image(json.loads(entry[4]))]  # The vision chat on A ran (allowed).
+        assert [entry for entry in s.order.posts(0, "B") if entry[0] < failed[0]] == []  # B saw no reasoning chat for the case.
+
+
+@pytest.mark.parametrize("kind", ["closed", "no_native"])
+def test_sc05_documents_v6_v7_and_sc24_empty_3_4_a_base_url_nothing_answers_or_without_the_native_api_is_load_fail_for_every_case(sub, tmp_path, kind):
+    with esf.servers(("A2", "B", "N")) as s:
+        script_b(s)
+        base_url = s.closed if kind == "closed" else s.N.url
+        folder = doc_run(sub, s, write_config(tmp_path / "m.toml", base_url, mixed(s.B.url, reasoning_url=s.A2.url)))  # Not refused by the guard (GR-4): the run folder exists.
+        lines = lines_of(folder)
+        assert [line["status"] for line in lines] == ["load_fail"] * 2 and run_json(folder)["finished_at"]
+        assert all(base_url in line["details"]["error"] and line["details"]["failure"] == "load_fail" for line in lines)
+        assert ("it did not answer" if kind == "closed" else "it has no load/unload API") in lines[0]["details"]["error"]
+        assert s.order.posts(0, "B") == []
+
+
+# --- SC-06 (documents half): thinking off per role ------------------------------------------------------------------------------------------------------------------------
+
+CH8_KEYS = json.loads((base.DATA / "ch8.json").read_text(encoding="utf-8"))["attempts"]["documents_rescue"][0]["keys"]
+
+
+def thinking_run(sub, tmp_path, name, **extra):
+    """A documents run of one candidate on A over c1, with its attempts and the bodies of A's chats; returns (folder, attempts, bodies, config path)."""
+    c1 = esf.sub_cases(sub)[0]
+    with esf.servers(("A",)) as s:
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(sub, [c1])})
+        attempts = []
+        with model_client.recording(attempts.append):
+            folder = run(sub, load_config(write_config(tmp_path / f"{name}.toml", s.A.url, {"name": name, "vision": VISION, "reasoning": REASONER, **extra})),
+                         split="all", case_ids=[c1], network_guard=False, echo=silent)
+        return folder, attempts, [entry[4] for entry in s.order.posts(0, "A")]
+
+
+@pytest.fixture(scope="module")
+def thinking(syn, tmp_path_factory):
+    work = tmp_path_factory.mktemp("sl07-thinking")
+    corpus = esf.make_sub(syn.root, work / "sub")
+    off = thinking_run(corpus, work, "R", reasoning_thinking=False)
+    plain = thinking_run(corpus, work, "U")
+    on = thinking_run(corpus, work, "T", vision_thinking=True)
+    return {"off": off, "plain": plain, "on": on, "corpus": corpus}
+
+
+def vision_bodies(raw):
+    return [body for body in raw if has_image(json.loads(body))]
+
+
+def test_sc06_documents_4_reasoning_thinking_false_sends_the_key_on_reasoning_requests_only_and_unset_bodies_are_todays(thinking):
+    _, _, raw = thinking["off"]
+    _, _, plain = thinking["plain"]
+    reasoning = [body for body in raw if not has_image(json.loads(body))]
+    assert reasoning and all(json.loads(body)["chat_template_kwargs"] == OFF for body in reasoning)
+    assert vision_bodies(raw) == vision_bodies(plain) and not any(b"chat_template_kwargs" in body for body in vision_bodies(raw))  # Vision unset: today's bytes.
+    # The key follows today's keys: dropping it gives, byte for byte, the body the same request has with the setting unset.
+    unset = [body for body in plain if not has_image(json.loads(body))]
+    assert [body.replace(b', "chat_template_kwargs": {"enable_thinking": false}', b"") for body in reasoning] == unset
+    assert not any(b"chat_template_kwargs" in body for body in plain)
+
+
+def test_sc06_documents_4_vision_thinking_true_sends_the_key_with_true_on_vision_requests_on_lm_studio_too(thinking):
+    _, _, raw = thinking["on"]
+    vision = vision_bodies(raw)
+    assert vision and all(json.loads(body)["chat_template_kwargs"] == {"enable_thinking": True} for body in vision)
+    assert not any(b"chat_template_kwargs" in body for body in raw if not has_image(json.loads(body)))
+
+
+def test_sc06_documents_6_the_setting_is_recorded_in_run_json_the_stage_index_the_attempts_and_the_captured_request_but_not_in_result_lines(thinking):
+    folder, attempts, _ = thinking["off"]
+    [entry] = run_json(folder)["candidates"]
+    roles_of(entry, vision=(entry["roles"]["vision"]["url"], "lmstudio", None), reasoning=(entry["roles"]["reasoning"]["url"], "lmstudio", False))
+    [index] = [json.loads(path.read_text(encoding="utf-8")) for path in (folder / "stages").rglob("stages.json")]
+    assert index["sampling"] == {"temperature": 0.1, "seed": None, "schema_enforced": True, "thinking": {"vision": None, "reasoning": False}}
+    for attempt in attempts:
+        if attempt["task"] == "transcription":
+            assert sorted(attempt["params"]) == CH8_KEYS  # A role without the setting has exactly CH-8's key set.
+        else:
+            assert attempt["params"]["chat_template_kwargs"] == OFF and sorted(attempt["params"]) == sorted([*CH8_KEYS, "chat_template_kwargs"])
+    captured = sorted((folder / "stages").rglob("reasoning/attempt-*.request.json"))
+    assert captured and all(json.loads(path.read_text(encoding="utf-8"))["chat_template_kwargs"] == OFF for path in captured)
+    plain_folder, plain_attempts, _ = thinking["plain"]
+    assert [sorted(attempt["params"]) for attempt in plain_attempts] == [CH8_KEYS] * len(plain_attempts)
+    [plain_entry] = run_json(plain_folder)["candidates"]
+    roles_of(plain_entry, vision=(plain_entry["roles"]["vision"]["url"], "lmstudio", None), reasoning=(plain_entry["roles"]["reasoning"]["url"], "lmstudio", None))
+    [plain_index] = [json.loads(path.read_text(encoding="utf-8")) for path in (plain_folder / "stages").rglob("stages.json")]
+    assert "thinking" not in plain_index["sampling"]  # Byte-identical to an index of today's.
+    for found in (folder, plain_folder):
+        text = (found / "results.jsonl").read_text(encoding="utf-8")
+        assert "thinking" not in text and "chat_template_kwargs" not in text
+    assert [sorted(line) for line in lines_of(folder)] == [sorted(line) for line in lines_of(plain_folder)]
+    assert [sorted(line["details"]) for line in lines_of(folder)] == [sorted(line["details"]) for line in lines_of(plain_folder)]
+
+
+# --- SC-07: temperature per candidate -----------------------------------------------------------------------------------------------------------------------------------
+
+def temperature_config(path, url, **p0):
+    return write_config(path, url, {"name": "P0", "vision": VISION, "reasoning": REASONER, "temperature": 0, **p0}, {"name": "L", "vision": VISION, "reasoning": REASONER},
+                        sampling="temperature = 0.1")
+
+
+@pytest.fixture(scope="module")
+def temperatures(syn, tmp_path_factory):
+    """SC-07.1 – .3: candidates P0 (`temperature = 0`) and L over c1 with `[sampling] temperature = 0.1`; what each sent, split at the run's per-case lines."""
+    work = tmp_path_factory.mktemp("sl07-temperature")
+    corpus = esf.make_sub(syn.root, work / "sub")
+    c1 = esf.sub_cases(corpus)[0]
+    with esf.servers(("A",)) as s:
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(corpus, [c1]) * 2})
+        marks, counts, attempts = [0], [0], []
+
+        def note(message):
+            if message.startswith("["):  # A case's line; the closing "Stages captured" line is none.
+                marks.append(s.order.mark())
+                counts.append(len(attempts))
+
+        with model_client.recording(attempts.append):
+            folder = run(corpus, load_config(temperature_config(work / "m.toml", s.A.url)), split="all", case_ids=[c1], network_guard=False, echo=note)
+        bodies = [[json.loads(entry[4]) for entry in s.order.posts(low, "A") if entry[0] <= high] for low, high in zip(marks, marks[1:])]
+        yield {"folder": folder, "bodies": bodies, "attempts": [attempts[low:high] for low, high in zip(counts, counts[1:])], "work": work, "url": s.A.url, "corpus": corpus}
+
+
+def test_sc07_1_every_request_of_p0_carries_temperature_0_and_every_request_of_l_carries_the_runs_0_1(temperatures):
+    p0, l_bodies = temperatures["bodies"]
+    assert any(has_image(body) for body in p0) and any(not has_image(body) for body in p0) and any(has_image(body) for body in l_bodies)  # Vision and reasoning, both.
+    assert all(body["temperature"] == 0 for body in p0) and all(body["temperature"] == 0.1 for body in l_bodies)
+
+
+def test_sc07_2_run_json_keeps_the_run_wide_sampling_and_gives_each_candidate_its_effective_one(temperatures):
+    manifest = run_json(temperatures["folder"])
+    assert manifest["sampling"] == {"temperature": 0.1, "seed": None, "schema_enforced": True}
+    p0, l_entry = manifest["candidates"]
+    assert p0["sampling"] == {**manifest["sampling"], "temperature": 0} and l_entry["sampling"] == manifest["sampling"]
+    assert p0["temperature"] == 0 and "temperature" not in l_entry  # The candidate's own key, under its name.
+
+
+def test_sc07_3_result_lines_have_no_sampling_field_and_p0s_and_ls_have_equal_key_sets_and_todays_top_level_keys(temperatures):
+    ch2 = json.loads((base.DATA / "ch2.json").read_text(encoding="utf-8"))["documents"]
+    p0, l_line = lines_of(temperatures["folder"])
+    assert sorted(p0) == sorted(l_line) == ch2["result_keys"][0]["keys"] and sorted(p0["details"]) == sorted(l_line["details"])
+    assert not ({"temperature", "sampling", "thinking"} & (set(p0) | set(p0["details"])))
+
+
+def test_sc07_3_the_stage_index_and_every_recorded_attempts_params_agree_with_the_requests(temperatures):
+    indexes = {json.loads(path.read_text(encoding="utf-8"))["variant"]: json.loads(path.read_text(encoding="utf-8")) for path in (temperatures["folder"] / "stages").rglob("stages.json")}
+    assert indexes["P0"]["sampling"]["temperature"] == 0 and indexes["L"]["sampling"]["temperature"] == 0.1 and "thinking" not in indexes["P0"]["sampling"]
+    p0, l_attempts = temperatures["attempts"]
+    assert p0 and l_attempts
+    assert all(attempt["params"]["temperature"] == 0 and sorted(attempt["params"]) == CH8_KEYS for attempt in p0)
+    assert all(attempt["params"]["temperature"] == 0.1 and sorted(attempt["params"]) == CH8_KEYS for attempt in l_attempts)
+
+
+def test_sc07_4_the_dry_run_shows_p0s_temperature_and_nothing_for_l(temperatures):
+    with esf.servers(("A",)) as s:
+        said = sc24_guard_dry(temperatures["corpus"], temperature_config(temperatures["work"] / "dry.toml", s.A.url))
+    assert any(line.startswith("  P0: ") and "temperature 0" in line for line in said)
+    assert not [line for line in said if line.startswith("  L: ") and "temperature" in line] and not [line for line in said if line.startswith("  L: ") and ";" in line]
+
+
+def test_sc07_6_a_temperature_of_2_is_sent_as_2(syn, tmp_path):
+    corpus = esf.make_sub(syn.root, tmp_path / "sub")
+    c1 = esf.sub_cases(corpus)[0]
+    with esf.servers(("A",)) as s:
+        base.script(s.A, by_schema={"document_transcription": base.photo_replies(corpus, [c1])})
+        run(corpus, load_config(write_config(tmp_path / "m.toml", s.A.url, {"name": "Hot", "vision": VISION, "reasoning": REASONER, "temperature": 2})), split="all", case_ids=[c1],
+            network_guard=False, echo=silent)
+        sent = chats(s.order, "A")
+        assert sent and all(body["temperature"] == 2 for body in sent)
+
+
+# --- SC-24.1 – .4 are above (two_lmstudio, closed or plain `base_url`). `sc24_empty` names the emptying of every LM Studio server of the run. ------------------------------
+
+def test_sc24_empty_the_run_wide_lm_studio_set_has_base_url_first_then_each_role_url_each_once(sub):
+    with esf.servers(("A", "A2", "B")) as s:
+        candidate = load_config(write_config(Path(sub.root).parent / "x.toml", s.A.url, mixed(s.B.url, reasoning_url=s.A2.url)))["candidates"]
+        assert eval_servers.lmstudio_servers({"base_url": s.A.url}, candidate) == [s.A.url, s.A2.url]
+        assert eval_servers.openai_servers(candidate) == [s.B.url]

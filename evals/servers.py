@@ -5,10 +5,13 @@ A candidate's vision and reasoning models each have a role server, a (URL, provi
 server and sends nothing; evals/run.py imports it, so it never imports evals/run.py.
 """
 
+from contextlib import contextmanager, nullcontext
 from urllib.parse import urlsplit
 
+from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, eval_requests, model_identity
-from home_manager.models.vision import DEFAULT_FORMAT, VisionConfig, endpoint_url
+from home_manager.models.residency import empty_before
+from home_manager.models.vision import DEFAULT_FORMAT, VisionConfig, endpoint_url, reading_format
 
 from .guard import GuardError, check_server
 
@@ -82,6 +85,28 @@ def openai_servers(candidates):
             if candidate.get(f"{role}_provider") == "openai" and f"{role}_url" in candidate:
                 found.setdefault(netloc(candidate[f"{role}_url"]) or candidate[f"{role}_url"], tidy(candidate[f"{role}_url"]))
     return list(found.values())
+
+
+# --- The scope of one case (specs/eval-model-servers FR-04, FR-05, FR-07) ------------------------------------------------------------------------------------------------
+
+def pick_thinking(candidate):
+    """The `template_kwargs` callable of `model_client.eval_requests` for `candidate`: a vision config gets `{"enable_thinking": <vision_thinking>}`, a reasoning config (and so a
+    reviewer, a subclass of it) `{"enable_thinking": <reasoning_thinking>}`, each None when the candidate does not set it, so an unset request body is today's (FR-07)."""
+    def pick(config):
+        key = "vision_thinking" if isinstance(config, VisionConfig) else "reasoning_thinking" if isinstance(config, ReasoningConfig) else None
+        value = candidate.get(key) if key else None
+        return {"enable_thinking": value} if isinstance(value, bool) else None
+    return pick
+
+
+@contextmanager
+def case_scope(candidate, lmstudio=(), openai=()):
+    """What one case of `candidate` runs inside (docs/evals.md "Model servers"), entered in this fixed order so two threads never hold them crosswise: the candidate's reading
+    format (when it has one), the request settings (thinking, and `openai` servers that must see no LM Studio request), then the emptying of `lmstudio` before any request to an
+    `openai` server. Yields the `Emptying`: its `failure` is set when LM Studio could not be emptied, and the case is then `load_fail`. With no `openai` server the last is a no-op."""
+    with reading_format(candidate["reading_format"]) if candidate.get("reading_format") else nullcontext():
+        with eval_requests(pick_thinking(candidate), plain_servers=list(openai)), empty_before(list(openai), list(lmstudio)) as emptying:
+            yield emptying
 
 
 # --- The guard, identity and run.json entries (specs/eval-model-servers FR-02, FR-06) ------------------------------------------------------------------------------

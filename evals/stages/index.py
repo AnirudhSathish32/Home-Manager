@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from evals.corpus import CaseInfo
 from evals.stages.paths import artifact_json
@@ -122,9 +122,19 @@ class Identity(Model):
 
 
 class Sampling(Model):
+    """What every request of the variant sends. `thinking` (docs/evals.md "Model servers") is each role's `chat_template_kwargs.enable_thinking` request, `{"vision": None,
+    "reasoning": False}`, and is set only when a role of the candidate sets it: it is left out of the dump when unset, so an index of a config without it is byte-identical to today's."""
     temperature: float | None = None
     seed: int | None = None
     schema_enforced: bool | None = None
+    thinking: dict[str, bool | None] | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_unset_thinking(self, handler):
+        data = handler(self)
+        if data.get("thinking") is None:
+            data.pop("thinking", None)
+        return data
 
 
 class Versions(Model):
