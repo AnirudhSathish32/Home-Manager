@@ -536,10 +536,9 @@ def test_sc13_3_tokens_but_no_text_is_the_blank_response_and_quotes_nothing(fx_i
 
 
 def test_sc13_1_a_blank_or_whitespace_reply_is_blank_to_the_parser_and_empty_to_the_server_layer(fx_img, tmp_path, local_model):
-    """SC-13.1 says the reading fails with BLANK_RESPONSE for `""` and for whitespace only, with one chat (SC-13.6). Through `request_completion` it does not: the stream reader
-    (`model_stream.py:86-87`) raises EmptyCompletion for a reply that is empty after `strip()`, and the app's one larger retry (`model_client.py:281-287`) asks again and then
-    says the final response was empty. The parser itself does answer BLANK_RESPONSE (asserted here and in test_sc14_the_three_failures...). The v7-lines reading of a blank
-    reply ends the same way today (CH-7: `other`). This test pins what the code does; the escalation is in the SL-03 handoff."""
+    """SC-13.1 (E1, contract round 5): a stream that is empty after `strip()` never reaches a parser, in any format. The stream reader (`model_stream.py:86-87`) raises
+    EmptyCompletion, and the app's one larger retry (`model_client.py:281-287`) asks again and then says the final response was empty. The parser alone still answers
+    BLANK_RESPONSE for the same strings (asserted here and in test_sc14_the_three_failures...). This test pins what the code does."""
     folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
     for blank in ("", "  \r\n "):
         with pytest.raises(ValueError) as parsed:
@@ -594,8 +593,8 @@ def test_sc13_7_8_a_documents_run_counts_the_failure_of_each_reply(raw, status, 
     assert not any(key in json.dumps(summary) for key in ("Bottled", "location tokens"))
 
 
-# `blank` ends as "truncated", not as CH-7's "other": see test_sc13_1 (the empty stream is the app's EmptyCompletion path, which `failure_kind` reads as a spent budget after the
-# larger retry). CH-7's own blank reply is a parsed one (`vision_answer("   ")`), the counterpart of `only-blank`.
+# `blank` ends as "truncated" (SC-13.8, E1), not as CH-7's "other": see test_sc13_1 (the empty stream is the app's EmptyCompletion path, which `failure_kind` reads as a spent budget
+# after the larger retry). CH-7's own blank reply is a parsed one (`vision_answer("   ")`), the counterpart of `only-blank`.
 @pytest.mark.parametrize("raw, failure", [(reply("no-loc"), "parse_fail"), (reply("only-blank"), "other"), (reply("blank"), "truncated")])
 def test_sc13_7_8_a_task_run_names_the_failure_of_the_transcription_line(raw, failure, tmp_path, local_model):
     from evals.tasks.runner import run_tasks

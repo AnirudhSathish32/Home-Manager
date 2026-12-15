@@ -38,6 +38,12 @@ _tokens = {}
 # In-process callbacks that see every attempt's raw output (evals). Never persisted by the app.
 _recorders = []
 _recorders_lock = threading.Lock()
+# Eval-only request settings (docs/evals.md "Model servers"). Process-wide like vision.reading_format: threads started inside a scope see it, and scopes in different
+# threads take turns. `_eval_scope_lock` is held for a whole `with` block; `_eval_lock` only guards `_eval`, which is all the readers take, so a worker that runs while
+# the scope's thread waits on it never waits on the scope lock. Outside a scope `_eval` is None and every function below behaves exactly as it always did.
+_eval_lock = threading.Lock()
+_eval_scope_lock = threading.RLock()
+_eval = None
 
 
 def is_tailnet_host(host):
@@ -134,6 +140,35 @@ def post_json(config, path, payload, timeout=60, limit=65536):
         connection.close()
 
 
+class _EvalRequests:
+    def __init__(self, template_kwargs, plain_servers):
+        self.template_kwargs = template_kwargs
+        self.plain = frozenset(urlsplit(url).netloc for url in plain_servers)
+
+
+@contextmanager
+def eval_requests(template_kwargs=None, plain_servers=()):
+    """Eval runs only: change what requests inside the block carry (docs/evals.md "Model servers"; the app never enters it).
+
+    template_kwargs: a callable config -> dict | None. A dict is sent as the request's `chat_template_kwargs`, after today's keys; None sends nothing.
+    plain_servers: URLs of servers that must receive no LM Studio request. `model_identity` skips its `/api/v0/models/<id>` lookup for a config on one of them.
+    The block holds a scope lock, so overlapping blocks in different threads wait for each other; threads started inside the block see its values."""
+    global _eval
+    with _eval_scope_lock:
+        with _eval_lock:
+            previous, _eval = _eval, _EvalRequests(template_kwargs, plain_servers)
+        try:
+            yield
+        finally:
+            with _eval_lock:
+                _eval = previous
+
+
+def _active_eval():
+    with _eval_lock:
+        return _eval
+
+
 def model_identity(config):
     """Fingerprint of server-reported metadata for this model ID, or None when unavailable.
 
@@ -147,11 +182,13 @@ def model_identity(config):
         if len(entries) != 1:
             return None, {}
         metadata = {"listing": {key: value for key, value in entries[0].items() if key not in VOLATILE_METADATA}}
-        try:  # LM Studio's native API adds architecture, format and quantization.
-            details = get_json(config, "/api/v0/models/" + quote(config.model, safe=""))
-            metadata["details"] = {key: value for key, value in details.items() if key not in VOLATILE_METADATA}
-        except (OSError, ValueError, AttributeError):
-            pass
+        scope = _active_eval()
+        if scope is None or urlsplit(config.base_url).netloc not in scope.plain:  # An eval scope names servers that must see no LM Studio request.
+            try:  # LM Studio's native API adds architecture, format and quantization.
+                details = get_json(config, "/api/v0/models/" + quote(config.model, safe=""))
+                metadata["details"] = {key: value for key, value in details.items() if key not in VOLATILE_METADATA}
+            except (OSError, ValueError, AttributeError):
+                pass
     except (OSError, ValueError, AttributeError, http.client.HTTPException):
         return None, {}
     canonical = json.dumps({"base_url": config.base_url, "model": config.model, **metadata}, sort_keys=True, ensure_ascii=False)
@@ -228,7 +265,7 @@ def _record_attempt(work, payload, text, metrics, body=None):
     attempt = {"work_id": work.id, "task": task, "owner_id": owner_id, "prompt_version": prompt_version, "text": text, "follow_up": follow_up,
                "finish_reason": metrics["finish_reason"], "status": metrics["status"], "error_category": metrics["error_category"],
                "params": {key: payload.get(key) for key in ("temperature", "seed", "max_tokens")}
-               | {"schema_enforced": "response_format" in payload},
+               | {"schema_enforced": "response_format" in payload} | ({"chat_template_kwargs": payload["chat_template_kwargs"]} if "chat_template_kwargs" in payload else {}),
                "metrics": metrics, "request_body": body}  # The exact bytes sent; only eval recorders ever see them.
     for recorder in recorders:
         try:
@@ -246,6 +283,10 @@ def apply_sampling(config, payload):
         payload["seed"] = config.seed
     if not getattr(config, "schema_enforced", True):
         unenforce_schema(payload)
+    scope = _active_eval()
+    kwargs = scope.template_kwargs(config) if scope is not None and scope.template_kwargs is not None else None
+    if isinstance(kwargs, dict):  # Only an eval asks for this key; the app's request body is unchanged.
+        payload["chat_template_kwargs"] = kwargs
     return payload
 
 
