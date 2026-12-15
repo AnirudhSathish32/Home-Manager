@@ -1,0 +1,885 @@
+{
+ "documents": {
+  "files": [
+   "report.md",
+   "results.jsonl",
+   "run.json",
+   "stage-measures.jsonl",
+   "stages",
+   "summary.json"
+  ],
+  "report": "# Eval run <run>\n\nSplit **test**, 2 cases, repeated 1×. Code <git>, typed-extraction-v61-no-printed-grid, receipt-vision-v7-indent. Private: this report lists case IDs and error kinds; share summary.json instead.\n\nSampling: temperature 0.1, seed none, schema enforced.\n\n## Leaderboard\n\n| Candidate | Cases passed | Mean score | Fields wrong of checked | Rows found | First answers valid | Every repeat / any repeat | Score spread | Failed to process | Time p50 / p95 |\n|---|---|---|---|---|---|---|---|---|---|\n| baseline | 0 of 2 | 0.0% | 0 of 0 | — | 0 of 2 | — | — | 2 of 2 | <time> |\n\nCases passed counts the first repeat. Mean score is the share of checked fields and expected rows that came out right, with unprocessed documents scoring 0. A valid answer is a document that was read and extracted.\n\n## Decision\n\n**No candidate passes the gate.**\n\nGate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.\n\n- baseline is excluded: valid answers 0.0% < 99%; documents: passed every repeat in 0% of cases < 90%.\n\n## Per-stage scorecard\n\nOne table per stage, a column per candidate. Each cell is the stage's own errors over the things it handled (`n of m`); the stage is measured against the synthetic truth where there is one, and the parser against the reply it was given. `not checked`, `unsupported` and `not applicable` count cases and are never wrong answers. Each stage is counted on its own; a count says nothing about why another stage differs.\n\n### Reader (photo)\n\n| Measure | baseline |\n|---|---|\n| Lines missing | 0 of 21 |\n| Lines extra | 0 of 21 |\n| Lines out of order | 0 of 21 |\n| Rows split | 0 of 21 |\n| Rows merged | 0 of 21 |\n| Money off its row | 0 of 13 |\n| Money wrong | 0 of 13 |\n| Money missing | 0 of 13 |\n| Characters wrong | 0 of 278 |\n| Key lines wrong | 0 of 5 |\n| Indent wrong | 0 of 21 |\n| Cells wrong | unsupported 2 cases |\n| Boxes unusable | unsupported 2 cases |\n| Box overlap (median) | unsupported 2 cases |\n\n### Parser fidelity\n\n| Measure | baseline |\n|---|---|\n| Words missing from the parse | 0 of 48 |\n| Words added by the parse | 0 of 48 |\n| Order changed | 0 of 21 |\n| Boxes unusable | unsupported 2 cases |\n| Boxes transformed wrongly | unsupported 2 cases |\n| Rows split | 0 of 21 |\n| Rows merged | 0 of 21 |\n\n### Shared page\n\n| Measure | baseline |\n|---|---|\n| Documents by status | ran 2 |\n| Lines omitted | 0 of 21 |\n| Lines changed | 0 of 21 |\n| Lines added | 0 of 21 |\n| Indent changed | 0 of 21 |\n| Cells changed | unsupported 2 cases |\n| Size in characters | median 148.5, largest 158 (2 documents) |\n\n### Engine\n\n| Measure | baseline |\n|---|---|\n| Documents by status | not run (no_positions) 2 |\n| Amount lines with no engine row | not applicable 2 cases |\n| Amount lines placed with other amounts | not applicable 2 cases |\n| Answers' amounts no engine row holds | not applicable 2 cases |\n| Engine rows found | not applicable 2 cases |\n\n### Handoff\n\n| Measure | baseline |\n|---|---|\n| Documents by status | ran 2 |\n| Lines omitted | 0 of 21 |\n| Lines changed | 0 of 21 |\n| Lines added | 0 of 21 |\n| Cells omitted | unsupported 2 cases |\n| Cells changed | unsupported 2 cases |\n| Citations that resolve to no shared-page line | 0 of 21 |\n| Size in characters | median 148.5, largest 158 (2 documents) |\n| Size in prompt tokens | not checked 2 cases |\n\n### Reasoning and final result\n\n| Measure | baseline |\n|---|---|\n| Reasoning documents by status | ran 2 |\n| Final result documents by status | ran 2 |\n| Checked fields wrong | not checked 2 cases |\n| Rows missing | not checked 2 cases |\n| Rows extra | not checked 2 cases |\n| Wrong money values | not checked 2 cases |\n| Money values from another field | not checked 2 cases |\n| Documents with a citation failure | 0 of 2 |\n| Sent to review | not checked 2 cases |\n| Processing failures | 2 of 2 |\n| Time per document | median <time>, 95th percentile <time> |\n| Documents that did not pass | 2 of 2 |\n\n## Where to look\n\nPrivate: this list holds case ids. Each document that did not pass, or was not graded and differs, is listed with every stage whose own measure differs from its input or from the truth or the answers, and the counts. Several stages can differ at once; the list counts each and does not rank them.\n\n- `<case-1>` (repeat 1). Stages where this case differs: Final result: Processing failures 1 of 1.\n- `<case-2>` (repeat 1). Stages where this case differs: Final result: Processing failures 1 of 1.\n\n## baseline\n\nVision `qwen2.5-vl-7b-instruct` (Q4_K_M), reasoning `qwen3-8b` (Q4_K_M).\n\n- Runs: 2 (2 extract_failed). Document type right in 0 of 2.\n- Fully checked documents: 0; read perfectly: 0.\n- First answers valid without a correction turn: 0 of 2. 6 model calls, 2 correction turns, 0 cut off at the token limit.\n- Why documents failed: 2 schema_fail.\n\n| Document | Field | Wrong of checked | Accuracy (95% interval) | Errors | Donor fixed: wrong of |\n|---|---|---|---|---|---|\n\nReceipt items on their printed row (2 receipts with checked items, counted from the reading's lines with no model): 7 of 7 items (100.0%) read with their price on the same line; 0 split from their price (the price on a line of its own, within two lines of the name); 0 whose price was read but whose name was found nowhere near it; 0 whose price was read on no line. 2 of 2 receipts kept every item whole.\n\n**Stage capture** (docs/evals.md \"Stage capture and replay\"): what each stage of the reading pipeline produced, per document read.\n\n| Stage | Ran | Not run (reason) | Missing (reason) |\n|---|---|---|---|\n| reader | 2 | — | — |\n| parser | 2 | — | — |\n| shared_page | 2 | — | — |\n| engine | 0 | no_positions 2 | — |\n| handoff | 2 | — | — |\n| reasoning | 2 | — | — |\n| final | 2 | — | — |\n\n| Stratum | Value | Cases passed | Fields wrong of checked |\n|---|---|---|---|\n| document_type | receipt | 0 of 2 | 0 of 0 |\n| source_kind | scan | 0 of 2 | 0 of 0 |\n| pages | 1 | 0 of 2 | 0 of 0 |\n| tag | date_format | 0 of 1 | 0 of 0 |\n| tag | duplicates | 0 of 1 | 0 of 0 |\n\nTime per document: median <time>, 95th percentile <time> (whole pipeline). 6 model calls, 0 prompt and 0 completion tokens.\n\nCases that did not pass (first repeat): <case-1>, <case-2>.\n\nAccuracy counts only documents that were read and extracted; the others are counted by status above. A pass means every checked field is right and, where the row list was confirmed complete, every row is found once. Few or no errors in a small sample does not show that errors are rare. Results from different people's documents are different workloads, not a controlled comparison: compare models on the same run.\n",
+  "result_keys": [
+   {
+    "details": [
+     "attempts",
+     "budget_retry",
+     "error",
+     "extraction",
+     "failure",
+     "first_try_valid",
+     "reading",
+     "receipt_rows",
+     "wall_seconds"
+    ],
+    "keys": [
+     "candidate",
+     "case_id",
+     "details",
+     "document_type",
+     "donor",
+     "grades",
+     "pages",
+     "prompt_version",
+     "reading_format",
+     "run_id",
+     "run_index",
+     "source_kind",
+     "split",
+     "status",
+     "tags",
+     "type_correct"
+    ]
+   },
+   {
+    "details": [
+     "attempts",
+     "budget_retry",
+     "error",
+     "extraction",
+     "failure",
+     "first_try_valid",
+     "reading",
+     "receipt_rows",
+     "wall_seconds"
+    ],
+    "keys": [
+     "candidate",
+     "case_id",
+     "details",
+     "document_type",
+     "donor",
+     "grades",
+     "pages",
+     "prompt_version",
+     "reading_format",
+     "run_id",
+     "run_index",
+     "source_kind",
+     "split",
+     "status",
+     "tags",
+     "type_correct"
+    ]
+   }
+  ],
+  "results": [
+   {
+    "candidate": "baseline",
+    "case_id": "027471486bed59e9",
+    "details": {
+     "attempts": {
+      "extraction": {
+       "calls": 2,
+       "failed": 0,
+       "follow_ups": 1,
+       "truncated": 0
+      },
+      "transcription": {
+       "calls": 1,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      }
+     },
+     "budget_retry": false,
+     "error": "Extraction output failed validation: lines: extra_forbidden; document_type: missing; evidence: missing; issuer: missing; document_date: missing. Nothing from this document was published.",
+     "extraction": {
+      "completion_tokens": 0,
+      "model_calls": 2,
+      "prompt_tokens": 0
+     },
+     "failure": "schema_fail",
+     "first_try_valid": false,
+     "reading": {
+      "completion_tokens": 0,
+      "model_calls": 1,
+      "prompt_tokens": 0
+     },
+     "receipt_rows": {
+      "amount_missing": 0,
+      "amount_only": 0,
+      "failed": false,
+      "items": 5,
+      "on_row": 5,
+      "split_rows": 0,
+      "whole": 1
+     }
+    },
+    "document_type": "receipt",
+    "donor": "synthetic",
+    "grades": null,
+    "pages": 1,
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "source_kind": "scan",
+    "split": "test",
+    "status": "extract_failed",
+    "tags": [
+     "duplicates"
+    ],
+    "type_correct": null
+   },
+   {
+    "candidate": "baseline",
+    "case_id": "0ee8656cc07e3f90",
+    "details": {
+     "attempts": {
+      "extraction": {
+       "calls": 2,
+       "failed": 0,
+       "follow_ups": 1,
+       "truncated": 0
+      },
+      "transcription": {
+       "calls": 1,
+       "failed": 0,
+       "follow_ups": 0,
+       "truncated": 0
+      }
+     },
+     "budget_retry": false,
+     "error": "Extraction output failed validation: lines: extra_forbidden; document_type: missing; evidence: missing; issuer: missing; document_date: missing. Nothing from this document was published.",
+     "extraction": {
+      "completion_tokens": 0,
+      "model_calls": 2,
+      "prompt_tokens": 0
+     },
+     "failure": "schema_fail",
+     "first_try_valid": false,
+     "reading": {
+      "completion_tokens": 0,
+      "model_calls": 1,
+      "prompt_tokens": 0
+     },
+     "receipt_rows": {
+      "amount_missing": 0,
+      "amount_only": 0,
+      "failed": false,
+      "items": 2,
+      "on_row": 2,
+      "split_rows": 0,
+      "whole": 1
+     }
+    },
+    "document_type": "receipt",
+    "donor": "synthetic",
+    "grades": null,
+    "pages": 1,
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "source_kind": "scan",
+    "split": "test",
+    "status": "extract_failed",
+    "tags": [
+     "date_format"
+    ],
+    "type_correct": null
+   }
+  ],
+  "run": {
+   "base_url": "http://127.0.0.1:PORT/v1",
+   "candidates": [
+    {
+     "identity": {
+      "reasoning": {
+       "architecture": "synthetic-arch",
+       "context_length": 8192,
+       "fingerprint": "<fp>",
+       "model": "qwen3-8b",
+       "quantization": "Q4_K_M"
+      },
+      "vision": {
+       "architecture": "synthetic-arch",
+       "context_length": 8192,
+       "fingerprint": "<fp>",
+       "model": "qwen2.5-vl-7b-instruct",
+       "quantization": "Q4_K_M"
+      }
+     },
+     "name": "baseline",
+     "prompt_version": "receipt-vision-v7-indent",
+     "reasoning": "qwen3-8b",
+     "vision": "qwen2.5-vl-7b-instruct"
+    }
+   ],
+   "capture": {
+    "mode": "capture",
+    "stages": true
+   },
+   "cases": 2,
+   "decision": {
+    "max_money_errors": 0,
+    "min_pass_all": 0.9,
+    "min_valid_rate": 0.99,
+    "tie_points": 2.0,
+    "weights": {}
+   },
+   "extraction_version": "typed-extraction-v61-no-printed-grid",
+   "format": "home-manager-eval-run/1",
+   "formats": [],
+   "repeat": 1,
+   "sampling": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0.1
+   },
+   "split": "test",
+   "vision_version": "receipt-vision-v7-indent"
+  },
+  "summary": {
+   "candidates": {
+    "baseline": {
+     "arithmetic": {
+      "consistent": 0,
+      "of": 0
+     },
+     "attempts": {
+      "calls": 6,
+      "follow_ups": 2,
+      "truncated": 0
+     },
+     "cases": 2,
+     "consistency": {
+      "cases": 2,
+      "pass_all": 0,
+      "pass_any": 0,
+      "repeats": 1,
+      "score_spread": null
+     },
+     "documents": {
+      "fully_checked": 0,
+      "perfect": 0
+     },
+     "failures": {
+      "schema_fail": 2
+     },
+     "fields": {},
+     "first_try": {
+      "of": 2,
+      "valid": 0
+     },
+     "mean_score": 0.0,
+     "quantization": {
+      "reasoning": "Q4_K_M",
+      "vision": "Q4_K_M"
+     },
+     "reasoning": "qwen3-8b",
+     "receipt_rows": {
+      "suppressed": true
+     },
+     "regressions": {
+      "newly_failing": [],
+      "newly_passing": []
+     },
+     "rows": {
+      "description_errors": 0,
+      "duplicate": 0,
+      "expected": 0,
+      "extra": 0,
+      "matched": 0,
+      "missing": 0,
+      "predicted": 0,
+      "scored": 0
+     },
+     "runs": 2,
+     "scorecard": {
+      "engine": {
+       "amounts_misplaced": {
+        "suppressed": true
+       },
+       "answer_amounts_unplaced": {
+        "suppressed": true
+       },
+       "lines_unplaced": {
+        "suppressed": true
+       },
+       "rows_found": {
+        "suppressed": true
+       }
+      },
+      "final": {
+       "citation_failures": {
+        "suppressed": true
+       },
+       "fields_wrong": {
+        "suppressed": true
+       },
+       "processing_failures": {
+        "suppressed": true
+       },
+       "review_flags": {
+        "suppressed": true
+       },
+       "rows_extra": {
+        "suppressed": true
+       },
+       "rows_missing": {
+        "suppressed": true
+       },
+       "wrong_column_values": {
+        "suppressed": true
+       },
+       "wrong_money_values": {
+        "suppressed": true
+       }
+      },
+      "handoff": {
+       "cells_changed": {
+        "suppressed": true
+       },
+       "cells_omitted": {
+        "suppressed": true
+       },
+       "citations_unresolved": {
+        "of": 21
+       },
+       "lines_added": {
+        "of": 21
+       },
+       "lines_changed": {
+        "of": 21
+       },
+       "lines_omitted": {
+        "of": 21
+       },
+       "tokens": {
+        "suppressed": true
+       }
+      },
+      "outcome": {
+       "not_passed": {
+        "suppressed": true
+       }
+      },
+      "parser": {
+       "boxes_transformed": {
+        "suppressed": true
+       },
+       "boxes_unusable": {
+        "suppressed": true
+       },
+       "order": {
+        "of": 21
+       },
+       "rows_merged": {
+        "of": 21
+       },
+       "rows_split": {
+        "of": 21
+       },
+       "text_added": {
+        "of": 48
+       },
+       "text_missing": {
+        "of": 48
+       }
+      },
+      "reader": {
+       "photo": {
+        "box_overlap": {
+         "suppressed": true
+        },
+        "boxes_unusable": {
+         "suppressed": true
+        },
+        "cells_wrong": {
+         "suppressed": true
+        },
+        "indent_wrong": {
+         "of": 21
+        },
+        "key_lines_wrong": {
+         "of": 5
+        },
+        "lines_extra": {
+         "of": 21
+        },
+        "lines_missing": {
+         "of": 21
+        },
+        "money_missing": {
+         "of": 13
+        },
+        "money_off_row": {
+         "of": 13
+        },
+        "money_wrong": {
+         "of": 13
+        },
+        "out_of_order": {
+         "of": 21
+        },
+        "rows_merged": {
+         "of": 21
+        },
+        "rows_split": {
+         "of": 21
+        },
+        "text_characters_wrong": {
+         "of": 278
+        }
+       }
+      },
+      "shared_page": {
+       "cells_changed": {
+        "suppressed": true
+       },
+       "indent_changed": {
+        "of": 21
+       },
+       "lines_added": {
+        "of": 21
+       },
+       "lines_changed": {
+        "of": 21
+       },
+       "lines_omitted": {
+        "of": 21
+       }
+      }
+     },
+     "stages": {
+      "engine": {
+       "suppressed": true
+      },
+      "final": {
+       "suppressed": true
+      },
+      "handoff": {
+       "suppressed": true
+      },
+      "parser": {
+       "suppressed": true
+      },
+      "reader": {
+       "suppressed": true
+      },
+      "reasoning": {
+       "suppressed": true
+      },
+      "shared_page": {
+       "suppressed": true
+      }
+     },
+     "status": {
+      "extract_failed": 2
+     },
+     "strata": {
+      "document_type": {
+       "receipt": {
+        "suppressed": true
+       }
+      },
+      "pages": {
+       "1": {
+        "suppressed": true
+       }
+      },
+      "source_kind": {
+       "scan": {
+        "suppressed": true
+       }
+      },
+      "tag": {
+       "date_format": {
+        "suppressed": true
+       },
+       "duplicates": {
+        "suppressed": true
+       }
+      }
+     },
+     "timing": {
+      "completion_tokens": 0,
+      "model_calls": 6,
+      "prompt_tokens": 0
+     },
+     "type": {
+      "unknown": 2
+     },
+     "vision": "qwen2.5-vl-7b-instruct"
+    }
+   },
+   "extraction_version": "typed-extraction-v61-no-printed-grid",
+   "format": "home-manager-eval-summary/1",
+   "repeat": 1,
+   "sampling": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0.1
+   },
+   "split": "test",
+   "vision_version": "receipt-vision-v7-indent"
+  }
+ },
+ "note": "today's behaviour at START_HEAD (evals/ and src/ unchanged); never regenerated by changed code",
+ "tasks": {
+  "files": [
+   "report.md",
+   "results.jsonl",
+   "run.json"
+  ],
+  "report": "# Task eval run <run>\n\nTasks: transcription (1 cases, transcription-v2-tables), receipt_layout (1 cases, receipt-layout-v1); repeated 1x. Code <git>. Sampling: temperature 0.1, seed none, schema enforced. Synthetic cases only.\n\n## Leaderboard\n\n| Candidate | Weighted accuracy | Valid answers | transcription | receipt_layout |\n|---|---|---|---|---|\n| baseline | 100.0% | 1 of 1 | 100% (1/1) | 100% (1/1) |\n\nEach task cell is the mean score with the cases passed on the first repeat.\n\n## Decision\n\n**baseline is the only candidate that passes the gate.**\n\nGate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.\n\n| Rank | Candidate | Weighted accuracy |\n|---|---|---|\n| 1 | baseline | 100.0% |\n\n\n## transcription\n\n1 cases, dataset transcription-v2-tables, vision model.\n\n| Candidate | Passed | Mean score | Every / any repeat | Score spread | First answers valid | Failed | Time p50 / p95 |\n|---|---|---|---|---|---|---|---|\n| baseline | 1 of 1 | 100.0% | — | — | 1 of 1 | — | <time> |\n\nStructured table placement (known synthetic cells; separate from text accuracy):\n\n| Candidate | Correct / expected cells | Missing | Wrong | Wrong column values | Table review cases | Text characters |\n|---|---|---|---|---|---|---|\n\nTiming and failed requests are reported above. These placement checks do not establish the end-to-end auto-counting gate.\n\n## receipt_layout\n\n1 cases, dataset receipt-layout-v1, vision model.\n\n| Candidate | Passed | Mean score | Every / any repeat | Score spread | First answers valid | Failed | Time p50 / p95 |\n|---|---|---|---|---|---|---|---|\n| baseline | 1 of 1 | 100.0% | — | — | 1 of 1 | — | <time> |\n\n### Reading formats\n\nDrawn receipts with known rows, read under each reading format. Measured only: this task counts in no ranking, gate or weighted accuracy, and a format comparison names no winner. Counts are against the printed rows and amounts of the cases that were read; intervals are 95% Wilson intervals; \"few\" marks fewer than 3 cases.\n\n#### v7-lines (receipt-vision-v7-indent)\n\n| Candidate | Cases passed | Rows read whole | Split rows | Merged rows | Missing rows | Extra lines | Out of order | Amounts on their row | Amounts read | Wrong amounts | Missing amounts | Character error |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| baseline | 1 of 1 | 27 of 27 (88%–100%) | 0 of 27 | 0 of 27 | 0 of 27 | 0 | 0 | 19 of 19 (83%–100%) | 19 of 19 | 0 of 19 | 0 of 19 | 0.0% |\n\nPositions the model reported (never a measurement):\n\n| Candidate | Indented rows right | Edge rows right | Rows with cells right | Alignment right | Handwriting precision / recall | Usable boxes | Median overlap |\n|---|---|---|---|---|---|---|---|\n| baseline | 5 of 5 (wrong 0, unknown 0) | 22 of 22 (wrong 0, unknown 0) | not reported | not reported | not reported | not reported | not reported |\n\nBy family (v7-lines):\n\n| Candidate | Family | Cases | Rows read whole | Amounts on their row |\n|---|---|---|---|---|\n| baseline | grocery | 1 of 1 read (few) | 27 of 27 | 19 of 19 |\n\nBy photo condition (v7-lines):\n\n| Candidate | Photo condition | Cases | Rows read whole | Amounts on their row |\n|---|---|---|---|---|\n| baseline | clean | 1 of 1 read (few) | 27 of 27 | 19 of 19 |\n\n",
+  "result_keys": [
+   {
+    "details": null,
+    "keys": [
+     "attempts",
+     "budget_retry",
+     "candidate",
+     "case_id",
+     "error",
+     "failure",
+     "first_try_valid",
+     "grades",
+     "latency_s",
+     "model",
+     "output",
+     "prompt_version",
+     "reading_format",
+     "run_id",
+     "run_index",
+     "status",
+     "tags",
+     "task",
+     "tokens"
+    ]
+   },
+   {
+    "details": null,
+    "keys": [
+     "attempts",
+     "budget_retry",
+     "candidate",
+     "case_id",
+     "error",
+     "failure",
+     "first_try_valid",
+     "grades",
+     "latency_s",
+     "model",
+     "output",
+     "prompt_version",
+     "reading_format",
+     "run_id",
+     "run_index",
+     "status",
+     "tags",
+     "task",
+     "tokens"
+    ]
+   }
+  ],
+  "results": [
+   {
+    "attempts": {
+     "calls": 1,
+     "failed": 0,
+     "follow_ups": 0,
+     "truncated": 0
+    },
+    "budget_retry": false,
+    "candidate": "baseline",
+    "case_id": "bf177e97c46f41f3",
+    "error": null,
+    "failure": null,
+    "first_try_valid": true,
+    "grades": {
+     "checks": {
+      "accuracy": 1.0,
+      "all_key_lines": true,
+      "cer": 0.0,
+      "key_lines": 1.0,
+      "low_error": true,
+      "no_unreadable": true,
+      "output_characters": 116,
+      "wer": 0.0
+     },
+     "passed": true,
+     "score": 1.0
+    },
+    "model": "qwen2.5-vl-7b-instruct",
+    "output": {
+     "format": "v7-lines",
+     "table_issue": true,
+     "tables": [],
+     "text": "CORNER COFFEE\n2026-06-27\nCurrency USD\nICED TEA 3.00\nLATTE 4.50\nSubtotal 7.50\nSales tax 0.62\nTotal USD 8.12\nThank you"
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "status": "ok",
+    "tags": [
+     "receipt"
+    ],
+    "task": "transcription",
+    "tokens": {
+     "completion": 0,
+     "partial": true
+    }
+   },
+   {
+    "attempts": {
+     "calls": 1,
+     "failed": 0,
+     "follow_ups": 0,
+     "truncated": 0
+    },
+    "budget_retry": false,
+    "candidate": "baseline",
+    "case_id": "f831f00787495197",
+    "error": null,
+    "failure": null,
+    "first_try_valid": true,
+    "grades": {
+     "checks": {
+      "accuracy": 1.0,
+      "align_right": 0,
+      "align_rows": 0,
+      "amounts": 19,
+      "amounts_missing": 0,
+      "amounts_on_row": 19,
+      "amounts_on_row_share": 1.0,
+      "amounts_on_their_rows": true,
+      "amounts_read": 19,
+      "amounts_wrong": 0,
+      "cell_rows": 0,
+      "cell_rows_match": 0,
+      "cells_reported": false,
+      "cer": 0.0,
+      "characters": 472,
+      "distance": 0,
+      "edge_right": 22,
+      "edge_rows": 22,
+      "edge_unknown": 0,
+      "edge_wrong": 0,
+      "extra": 0,
+      "handwritten_correct": 0,
+      "handwritten_expected": 0,
+      "handwritten_reported": 0,
+      "indent_reported": true,
+      "indent_share": 1.0,
+      "indented_right": 5,
+      "indented_rows": 5,
+      "indented_unknown": 0,
+      "indented_wrong": 0,
+      "indents_right": true,
+      "lines": 27,
+      "merged": 0,
+      "missing": 0,
+      "no_merged_rows": true,
+      "no_missing_rows": true,
+      "no_split_rows": true,
+      "out_of_order": 0,
+      "output_characters": 499,
+      "overlap": null,
+      "position_reported": false,
+      "rows": 27,
+      "split": 0,
+      "usable_share": null,
+      "whole": 27,
+      "whole_share": 1.0
+     },
+     "passed": true,
+     "score": 1.0
+    },
+    "model": "qwen2.5-vl-7b-instruct",
+    "output": {
+     "format": "v7-lines",
+     "lines": [
+      [
+       "Corner Basket Foods",
+       0
+      ],
+      [
+       "16 Elm Court",
+       0
+      ],
+      [
+       "Tel 555-0120",
+       0
+      ],
+      [
+       "08/25/26, 12:16 PM Lane 4",
+       0
+      ],
+      [
+       "Cashier: Sam Reg 6",
+       0
+      ],
+      [
+       "TRASH BAGS 30CT 8.49 T",
+       0
+      ],
+      [
+       "RED ONIONS 1.49 F",
+       0
+      ],
+      [
+       "ORGANIC BANANAS",
+       0
+      ],
+      [
+       "3 @ 0.99 2.97 F",
+       1
+      ],
+      [
+       "TOOTHPASTE 3.79 T",
+       0
+      ],
+      [
+       "RED ONIONS 1.49 F",
+       0
+      ],
+      [
+       "GREEN APPLES",
+       0
+      ],
+      [
+       "3 @ 0.42 1.26 F",
+       1
+      ],
+      [
+       "Loyalty Discount 0.25-",
+       1
+      ],
+      [
+       "SPARKLING WATER",
+       0
+      ],
+      [
+       "4 @ 0.64 2.56 F",
+       1
+      ],
+      [
+       "Loyalty Discount 0.25-",
+       1
+      ],
+      [
+       "GREEK YOGURT 1.19 F",
+       0
+      ],
+      [
+       "FROZEN PEAS 1.99 F",
+       0
+      ],
+      [
+       "COFFEE BEANS 12OZ 11.49 F",
+       0
+      ],
+      [
+       "SUBTOTAL 36.22",
+       0
+      ],
+      [
+       "TAX 8.000% 0.98",
+       0
+      ],
+      [
+       "TOTAL 37.20",
+       0
+      ],
+      [
+       "VISA CREDIT ****1111 37.20",
+       0
+      ],
+      [
+       "Ref 00006006",
+       0
+      ],
+      [
+       "THANK YOU FOR SHOPPING",
+       0
+      ],
+      [
+       "T = Taxable  F = Food",
+       0
+      ]
+     ],
+     "notes": [],
+     "rows": [],
+     "spans": [],
+     "table_issue": true,
+     "text": "Corner Basket Foods\n16 Elm Court\nTel 555-0120\n08/25/26, 12:16 PM Lane 4\nCashier: Sam Reg 6\nTRASH BAGS 30CT 8.49 T\nRED ONIONS 1.49 F\nORGANIC BANANAS\n3 @ 0.99 2.97 F\nTOOTHPASTE 3.79 T\nRED ONIONS 1.49 F\nGREEN APPLES\n3 @ 0.42 1.26 F\nLoyalty Discount 0.25-\nSPARKLING WATER\n4 @ 0.64 2.56 F\nLoyalty Discount 0.25-\nGREEK YOGURT 1.19 F\nFROZEN PEAS 1.99 F\nCOFFEE BEANS 12OZ 11.49 F\nSUBTOTAL 36.22\nTAX 8.000% 0.98\nTOTAL 37.20\nVISA CREDIT ****1111 37.20\nRef 00006006\nTHANK YOU FOR SHOPPING\nT = Taxable  F = Food"
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "reading_format": "v7-lines",
+    "run_index": 0,
+    "status": "ok",
+    "tags": [
+     "grocery",
+     "clean"
+    ],
+    "task": "receipt_layout",
+    "tokens": {
+     "completion": 0,
+     "partial": true
+    }
+   }
+  ],
+  "run": {
+   "base_url": "http://127.0.0.1:PORT/v1",
+   "candidates": [
+    {
+     "identity": {
+      "vision": {
+       "architecture": "synthetic-arch",
+       "context_length": 8192,
+       "fingerprint": "<fp>",
+       "model": "qwen2.5-vl-7b-instruct",
+       "quantization": "Q4_K_M"
+      }
+     },
+     "name": "baseline",
+     "prompt_version": "receipt-vision-v7-indent",
+     "reasoning": "qwen3-8b",
+     "vision": "qwen2.5-vl-7b-instruct"
+    }
+   ],
+   "decision": {
+    "max_money_errors": 0,
+    "min_pass_all": 0.9,
+    "min_valid_rate": 0.99,
+    "tie_points": 2.0,
+    "weights": {}
+   },
+   "format": "home-manager-eval-tasks/1",
+   "formats": [],
+   "repeat": 1,
+   "sampling": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0.1
+   },
+   "tasks": {
+    "receipt_layout": {
+     "cases": 1,
+     "prompt_version": "receipt-vision-v7-indent",
+     "role": "vision",
+     "rubric": null,
+     "version": "receipt-layout-v1"
+    },
+    "transcription": {
+     "cases": 1,
+     "prompt_version": "receipt-vision-v7-indent",
+     "role": "vision",
+     "rubric": null,
+     "version": "transcription-v2-tables"
+    }
+   }
+  }
+ }
+}

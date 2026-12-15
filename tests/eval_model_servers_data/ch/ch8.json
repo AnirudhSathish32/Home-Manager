@@ -1,0 +1,391 @@
+{
+ "attempts": {
+  "documents_rescue": [
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   }
+  ],
+  "documents_spans": [
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   }
+  ],
+  "documents_v7_lines": [
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-vision-v7-indent",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   },
+   {
+    "follow_up": true,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 1024,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "typed-extraction-v61-no-printed-grid",
+    "status": "succeeded",
+    "task": "extraction"
+   }
+  ],
+  "tasks_v7_lines": [
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "transcription-v2-tables",
+    "status": "succeeded",
+    "task": "transcription"
+   },
+   {
+    "follow_up": false,
+    "keys": [
+     "max_tokens",
+     "schema_enforced",
+     "seed",
+     "temperature"
+    ],
+    "params": {
+     "max_tokens": 8192,
+     "schema_enforced": true,
+     "seed": null,
+     "temperature": 0.1
+    },
+    "prompt_version": "receipt-layout-v1",
+    "status": "succeeded",
+    "task": "receipt_layout"
+   }
+  ]
+ },
+ "note": "today's behaviour at START_HEAD (evals/ and src/ unchanged); never regenerated by changed code"
+}

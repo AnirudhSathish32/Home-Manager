@@ -1,3 +1,4 @@
 tests/reading_format_data/** -text
 tests/reading_stages_data/** -text
 tests/stage_replay_data/** -text
+tests/eval_model_servers_data/** -text
