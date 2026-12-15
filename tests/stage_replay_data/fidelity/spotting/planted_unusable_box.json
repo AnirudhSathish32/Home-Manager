@@ -1,0 +1,35 @@
+{
+  "note": "Planted: one piece has seven tokens; the parser keeps its text, the box is counted unusable.",
+  "format": "spotting",
+  "attempt": "main",
+  "reply": "Alpha Cafe<|LOC_100|><|LOC_50|><|LOC_500|><|LOC_50|><|LOC_500|><|LOC_150|><|LOC_100|><|LOC_150|>\nCoffee<|LOC_100|><|LOC_250|><|LOC_300|><|LOC_250|><|LOC_300|><|LOC_350|><|LOC_100|><|LOC_350|>\n3.50<|LOC_700|><|LOC_250|><|LOC_850|><|LOC_250|><|LOC_850|><|LOC_350|><|LOC_700|>\nTotal<|LOC_100|><|LOC_450|><|LOC_250|><|LOC_450|><|LOC_250|><|LOC_550|><|LOC_100|><|LOC_550|>\n3.50<|LOC_700|><|LOC_450|><|LOC_850|><|LOC_450|><|LOC_850|><|LOC_550|><|LOC_700|><|LOC_550|>",
+  "frame": {
+    "size": [
+      400,
+      200
+    ],
+    "clockwise_rotation": 0,
+    "scale": 1.0,
+    "offset": [
+      0,
+      0
+    ]
+  },
+  "expected_to_preview": [
+    1,
+    0,
+    0,
+    1,
+    0,
+    0
+  ],
+  "expected": {
+    "text_missing": 0,
+    "text_added": 0,
+    "order": 0,
+    "rows_split": 0,
+    "rows_merged": 0,
+    "boxes_unusable": 1,
+    "boxes_transformed": 0
+  }
+}

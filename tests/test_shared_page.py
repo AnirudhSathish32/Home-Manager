@@ -581,7 +581,7 @@ def test_parser_rescue_shape_is_accepted_by_its_own_parser_and_not_taken_for_a_m
     page = parser(rescue, attempt="rescue", frame=ImageFrame.of(rsf.PIN_FRAME_SIZE))
     assert page.lines and page.tables == []
     parsed = parse_reply(name, "rescue", rescue)
-    assert parsed.table_issue is (name != "spans")
+    assert parsed.table_issue is (name not in ("spans", "spotting"))  # the formats that ask for no tables
 
 
 @pytest.mark.parametrize("name", sorted(FORMAT_PARSERS))
@@ -624,8 +624,8 @@ def test_parser_pure_the_same_reply_twice_is_equal_and_needs_no_socket_file_or_c
 def test_parser_versions_are_the_pinned_strings():
     assert {name: (parser.NAME, parser.VERSION) for name, parser in FORMAT_PARSERS.items()} == {
         "v7-lines": ("v7-lines-parser", "v7-lines-parser-1"), "spans": ("spans-parser", "spans-parser-1"), "v6-text": ("v6-text-parser", "v6-text-parser-1"),
-        "layout-text": ("layout-text-parser", "layout-text-parser-1")}
-    assert set(format_parsers.FORMAT_PARSERS) == {"v7-lines", "spans", "v6-text", "layout-text"}
+        "layout-text": ("layout-text-parser", "layout-text-parser-1"), "spotting": ("spotting-parser", "spotting-parser-1")}
+    assert set(format_parsers.FORMAT_PARSERS) == {"v7-lines", "spans", "v6-text", "layout-text", "spotting"}
 
 
 def test_parser_the_reader_keeps_the_exact_reply_and_the_attempt_that_parsed_and_never_dumps_them():

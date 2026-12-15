@@ -749,6 +749,10 @@ PIN_SPANS = {"spans": [{"bbox_2d": [40, 40, 200, 70], "text_content": "Corner Ca
                        {"bbox_2d": [60, 140, 160, 168], "text_content": "Oat milk", "handwritten": False},
                        {"bbox_2d": [40, 180, 140, 208], "text_content": "Total", "handwritten": False},
                        {"bbox_2d": [600, 180, 700, 208], "text_content": "$3.50", "handwritten": False}]}
+# The same pieces as a `spotting` reply: each piece's text and the eight `<|LOC_n|>` tokens of its corners (0 - 1000 of the image, PIN_FRAME_SIZE here), the pieces on lines.
+PIN_SPOTTING = "\n".join(entry["text_content"] + "".join(f"<|LOC_{round(value * 1000 / side)}|>" for value, side in zip(
+    (left, top, right, top, right, bottom, left, bottom), (PIN_FRAME_SIZE[0], PIN_FRAME_SIZE[1]) * 4))
+    for entry in PIN_SPANS["spans"] for left, top, right, bottom in [entry["bbox_2d"]])
 # (format, attempt) -> the reply text a model gives for that attempt; the rescue text is the shape the second call asks for.
 PIN_REPLIES = {
     ("v7-lines", "main"): json.dumps({"lines": [{"text": "Item | Price", "indent": 0}, {"text": "Coffee | 3.50", "indent": 0}, {"text": "Two\nlines", "indent": 1}, {"text": "Note", "indent": 3}],
@@ -760,13 +764,15 @@ PIN_REPLIES = {
     ("layout-text", "rescue"): json.dumps({"full_text": "Fallback\n\tTwo\t2.00"}),
     ("spans", "main"): json.dumps(PIN_SPANS),
     ("spans", "rescue"): json.dumps(PIN_SPANS),
+    ("spotting", "main"): PIN_SPOTTING,
+    ("spotting", "rescue"): PIN_SPOTTING,  # spotting has no rescue shape: the reply of "rescue" is parsed as "main"
 }
 
 
 def parser_pin_cases():
-    """[(parser name, shape, make)]: one per format parser and shape. The spans pins carry boxes, mapped by a preview turned 90 degrees clockwise and scaled by one half."""
+    """[(parser name, shape, make)]: one per format parser and shape. The spans and spotting pins carry boxes, mapped by a preview turned 90 degrees clockwise and scaled by one half."""
     frame = format_parsers.ImageFrame.of(PIN_FRAME_SIZE, 90, 0.5)
-    return [(parser.NAME, attempt, lambda parser=parser, name=name, attempt=attempt: [parser(PIN_REPLIES[(name, attempt)], attempt=attempt, frame=frame if name == "spans" else None)])
+    return [(parser.NAME, attempt, lambda parser=parser, name=name, attempt=attempt: [parser(PIN_REPLIES[(name, attempt)], attempt=attempt, frame=frame if name in ("spans", "spotting") else None)])
             for name, parser in format_parsers.FORMAT_PARSERS.items() for attempt in ("main", "rescue")]
 
 

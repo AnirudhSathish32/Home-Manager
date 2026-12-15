@@ -4,7 +4,7 @@ Two layers, both pure (no store, file, clock, network or model):
 - `parse_reply(format, attempt, text)` checks a reply's shape exactly as the image reader always has and returns what it holds (`ParsedReply`). The reader in
   `models/vision.py` calls it, so the app and the parsers below never disagree about a reply.
 - `FORMAT_PARSERS[format](reply, ...)` turns a reply into a `SharedPage`: lines with the ids, texts and indents the reader saves, the model-claimed tables as grids, and for
-  `spans` with a frame the answered boxes as pieces. Only `v7-lines` is read by the app; the other formats and the boxes are for the evals.
+  `spans` and `spotting` with a frame the answered boxes as pieces. Only `v7-lines` is read by the app; the other formats and the boxes are for the evals.
 
 A reply that does not fit raises `FormatError`, whose text never holds any part of the reply.
 """
@@ -23,6 +23,7 @@ from .vision_layout import NO_POSITION, build_rows
 from .vision_tables import validate_tables
 
 BLANK_RESPONSE = "Model response was blank."
+SPOTTING_NO_LOCATION = "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special."
 TOO_LONG = "Model response is too long."
 MAIN, RESCUE = "main", "rescue"
 
@@ -164,7 +165,71 @@ def _spans_reply(format, attempt, text):
                        spans=[{"text": piece, "box": box, "handwritten": handwritten} for piece, box, handwritten in pieces])
 
 
-READERS = {"v7-lines": _v7_reply, "spans": _spans_reply,
+# --- spotting (docs/evals.md "Reading formats"; specs/eval-model-servers FR-13, plan P2) ------------------------------------------------------------------------------
+# PaddleOCR-VL's `Spotting:` reply: each piece is its text and eight `<|LOC_n|>` tokens (x1, y1, ... x4, y4: four corners, 0 - 1000). `llama-server --special` also emits
+# every other control token, so `<|NAME|>` markers and a trailing `</s>` are dropped before the reply is split.
+
+ANNOT_TEXT_RE = re.compile(r"<\|TEXT_START\|>(.*?)<\|TEXT_END\|>", re.DOTALL)
+LOC_BLOCK_RE = re.compile(r"<\|LOC_BEGIN\|>(.*?)<\|LOC_END\|>", re.DOTALL)
+LOC_VALUE = re.compile(r"<\|LOC_(?!BEGIN\|>|END\|>)([^<>|]*)\|>")  # `<|LOC_BEGIN|>` and `<|LOC_END|>` are markers, never values.
+CONTROL_MARKER = re.compile(r"<\|(?:LOC_BEGIN|LOC_END|(?!LOC_)[A-Za-z_][A-Za-z0-9_]*)\|>")
+LOC_RUN = re.compile(r"(?:%s)+" % LOC_VALUE.pattern)  # Tokens that touch: a gap, even a blank one, ends a piece's tokens.
+END_OF_TEXT = "</s>"
+GRID = 1000
+
+
+def _spotting_box(values):
+    """The enclosing `[left, top, right, bottom]` of exactly eight integer values of 0 - 1000, else None (an unusable piece, never an error)."""
+    if len(values) != 8 or not all(re.fullmatch(r"[0-9]+", value) and int(value) <= GRID for value in values):
+        return None
+    xs, ys = [int(value) for value in values[0::2]], [int(value) for value in values[1::2]]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def _spotting_text(text):
+    return CONTROL_MARKER.sub("", text).replace("\r", " ").replace("\n", " ").strip()
+
+
+def _without_end(text):
+    stripped = text.rstrip()
+    return stripped[:-len(END_OF_TEXT)] if stripped.endswith(END_OF_TEXT) else text
+
+
+def spotting_pieces(text):
+    """The pieces of a spotting reply as (text, box in 0 - 1000 or None, False), in the reply's order. Raises ValueError(BLANK_RESPONSE) for a blank reply or one
+    with no piece text, ValueError(SPOTTING_NO_LOCATION) for text without any `<|LOC_n|>` token. Pure; the messages quote nothing."""
+    if not text.strip():
+        raise ValueError(BLANK_RESPONSE)
+    if not LOC_VALUE.search(text):
+        raise ValueError(SPOTTING_NO_LOCATION)
+    body = _without_end(text)
+    texts = ANNOT_TEXT_RE.findall(body)
+    rest = CONTROL_MARKER.sub("", LOC_BLOCK_RE.sub("", ANNOT_TEXT_RE.sub("", body)))
+    if texts and not rest.strip():
+        # PaddleX's annotated layout: the texts and the location blocks pair by index; extra texts have no tokens, extra blocks go.
+        blocks = LOC_BLOCK_RE.findall(body)
+        found = [(piece, LOC_VALUE.findall(blocks[index]) if index < len(blocks) else []) for index, piece in enumerate(texts)]
+    else:
+        # The plain layout: a piece is the text before a run of tokens, and the run; text after the last run is a piece with no tokens.
+        body, found, last = CONTROL_MARKER.sub("", body), [], 0
+        for run in LOC_RUN.finditer(body):
+            found.append((body[last:run.start()], LOC_VALUE.findall(run.group())))
+            last = run.end()
+        found.append((body[last:], []))
+    pieces = [(clean, _spotting_box(values), False) for clean, values in ((_spotting_text(piece), values) for piece, values in found) if clean]
+    if not pieces:
+        raise ValueError(BLANK_RESPONSE)
+    return pieces
+
+
+def _spotting_reply(format, attempt, text):
+    pieces = spotting_pieces(text)  # Spotting has no rescue shape: "rescue" parses exactly as "main".
+    lines, rows, notes = spans_rows(pieces)
+    return ParsedReply(format, check_lines(lines), rows=rows, notes=notes,
+                       spans=[{"text": piece, "box": box, "handwritten": handwritten} for piece, box, handwritten in pieces])
+
+
+READERS = {"v7-lines": _v7_reply, "spans": _spans_reply, "spotting": _spotting_reply,
            "v6-text": lambda format, attempt, text: _text_reply(format, attempt, text, v6_lines),
            "layout-text": lambda format, attempt, text: _text_reply(format, attempt, text, parse_layout_text)}
 
@@ -213,7 +278,8 @@ class FormatParser:
             parsed = parse_reply(self.format, attempt, reply)
             return self.page(parsed, attempt, line_prefix, start, page, frame, table_start)
         except Exception as exc:  # noqa: BLE001 - every failure is one fixed message: a reply's text is never quoted
-            raise FormatError(self.NAME, BLANK_RESPONSE if BLANK_RESPONSE in str(exc) else "The reply did not fit the format.") from None
+            message = BLANK_RESPONSE if BLANK_RESPONSE in str(exc) else SPOTTING_NO_LOCATION if SPOTTING_NO_LOCATION in str(exc) else "The reply did not fit the format."
+            raise FormatError(self.NAME, message) from None
 
     def page(self, parsed, attempt, line_prefix, start, number, frame, table_start):
         prefix = line_prefix[:-len("line-")] if line_prefix.endswith("line-") else ""
@@ -223,8 +289,10 @@ class FormatParser:
             grids = vision_grids(validate_tables(parsed.tables, lines, prefix=prefix, table_start=table_start))
         source = Source(reader="vision_model", path="photo", producer=self.NAME, producer_version=self.VERSION)
         text = "\n".join(line.text for line in lines)
-        if self.format == "spans" and frame is not None:
-            positioned = positions(parsed, lines, prefix, frame)
+        if self.format in POSITIONED_FORMATS and frame is not None:
+            # A spotting reply's boxes are 0 - 1000 of the image sent, so a piece lands in that image's pixels (the frame's size); a spans reply's are pixels already.
+            unit = (frame.width / GRID, frame.height / GRID) if self.format == "spotting" else 1.0
+            positioned = positions(parsed, lines, prefix, frame, unit)
             if positioned:
                 return SharedPage(number=number, source=source, text=text, lines=lines, tables=grids, **positioned)
         return SharedPage(number=number, source=source, text=text, lines=lines, tables=grids, eligibility="no_positions")
@@ -234,9 +302,15 @@ def usable(box):
     return isinstance(box, (list, tuple)) and len(box) == 4 and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in box) and box[2] > box[0] and box[3] > box[1]
 
 
-def positions(parsed, lines, prefix, frame):
-    """The position fields of a `spans` page (None when no piece has a usable box): one piece per answered piece with a box, one positioned line per built row (the id of the
-    saved line of the same row), one text block. A reading whose pieces mostly have no usable box keeps the model's order, so its boxes are untrusted."""
+POSITIONED_FORMATS = ("spans", "spotting")  # The formats that answer boxes.
+
+
+def positions(parsed, lines, prefix, frame, unit=1.0):
+    """The position fields of a `spans` or `spotting` page (None when no piece has a usable box): one piece per answered piece with a box, one positioned line per built row
+    (the id of the saved line of the same row), one text block. A reading whose pieces mostly have no usable box keeps the model's order, so its boxes are untrusted.
+    `unit` is what one answered unit is in the frame's pixels, a number or one per axis: rows and owners are found in the answered units, then each box and the text size
+    are multiplied by it (1.0, every answer of `spans`, changes nothing)."""
+    unit_x, unit_y = unit if isinstance(unit, tuple) else (unit, unit)
     cells = [(index, cell) for index, row in enumerate(parsed.rows) for cell in row["cells"] if cell["box"]]
     pieces, owner = [], {}
     for number, span in enumerate(parsed.spans, 1):
@@ -247,7 +321,7 @@ def positions(parsed, lines, prefix, frame):
         holders = [(((cell["box"][2] - cell["box"][0]) * (cell["box"][3] - cell["box"][1])), index) for index, cell in cells
                    if cell["handwritten"] == span["handwritten"] and cell["box"][0] <= box[0] and cell["box"][1] <= box[1] and box[2] <= cell["box"][2]
                    and box[3] <= cell["box"][3] and span["text"] in cell["text"]]
-        piece = Piece(id=f"{prefix}piece-{number}", text=span["text"], box=box)
+        piece = Piece(id=f"{prefix}piece-{number}", text=span["text"], box=(box[0] * unit_x, box[1] * unit_y, box[2] * unit_x, box[3] * unit_y))
         pieces.append(piece)
         if holders:
             owner[piece.id] = min(holders)[1]
@@ -264,4 +338,5 @@ def positions(parsed, lines, prefix, frame):
 FORMAT_PARSERS = {"v7-lines": FormatParser("v7-lines", "v7-lines-parser", "v7-lines-parser-1"),
                   "spans": FormatParser("spans", "spans-parser", "spans-parser-1"),
                   "v6-text": FormatParser("v6-text", "v6-text-parser", "v6-text-parser-1"),
-                  "layout-text": FormatParser("layout-text", "layout-text-parser", "layout-text-parser-1")}
+                  "layout-text": FormatParser("layout-text", "layout-text-parser", "layout-text-parser-1"),
+                  "spotting": FormatParser("spotting", "spotting-parser", "spotting-parser-1")}

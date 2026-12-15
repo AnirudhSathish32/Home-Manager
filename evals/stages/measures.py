@@ -3,7 +3,7 @@ FR-13, FR-14, FR-22; plan P7). Counts and enums only, never text: the values go 
 
 Every measure is `{"n": errors, "of": denominator}`, or one of three words that are never a wrong answer:
   `not_checked`     there is nothing to check it against (no truth file, a stage that did not run, a missing artifact)
-  `unsupported`     the reading format does not report it (v7-lines has no cells, v6-text no indent, only spans has boxes)
+  `unsupported`     the reading format does not report it (v7-lines has no cells, v6-text no indent, only spans and spotting have boxes)
   `not_applicable`  the stage does not exist for this case (vision-only has no final result)
 `n` counts the stage's own errors, so a smaller `n` is better, except `box_overlap`, whose `n` is the median overlap in percent of 100 (`RIGHT_MEASURES`).
 
@@ -24,6 +24,7 @@ from pathlib import Path
 import re
 
 from home_manager.core.answers import kind_of
+from home_manager.documents.format_parsers import POSITIONED_FORMATS, spotting_pieces
 from home_manager.documents.shared_page import SharedPage, model_grids
 from home_manager.documents.vision_layout import usable
 
@@ -103,7 +104,10 @@ def mapped(box, matrix):
 
 def reply_rows(format, reply):
     """The rows the reply itself holds: (rows, pieces). Each row is the list of its units' texts (a line, or the cells of a layout-text line); `pieces` are a
-    spans reply's (text, box) pairs, whose rows are made here from their boxes. Raises ValueError for a reply that is not JSON of its format."""
+    spans or spotting reply's (text, box) pairs, whose rows are made here from their boxes (a spotting box is in 0 - 1000, as answered). Raises ValueError for a reply
+    that is not JSON of its format, or a spotting reply the parser refuses (its fixed messages)."""
+    if format == "spotting":
+        return [], [(text, box) for text, box, _ in spotting_pieces(reply)]
     try:
         data = json.loads(reply)
     except ValueError as exc:
@@ -185,7 +189,7 @@ def fidelity(reply, attempt, format, parsed, frame=None, expected_frame=None):
     parsed = parsed if isinstance(parsed, dict) else {"lines": parsed.lines, "spans": parsed.spans, "rows": parsed.rows}
     rows, pieces = reply_rows(format, reply)
     lines = [tokens_of(entry[0]) for entry in parsed["lines"]]
-    if format == "spans":
+    if format in POSITIONED_FORMATS:
         units, row_numbers = [text for text, _ in pieces], box_rows(pieces)
     else:
         units, row_numbers = [], []
@@ -208,7 +212,7 @@ def fidelity(reply, attempt, format, parsed, frame=None, expected_frame=None):
             owners.setdefault(line, set()).add(number)
     out["rows_split"] = count(split, len(row_numbers))
     out["rows_merged"] = count(sum(len(rows_on) - 1 for rows_on in owners.values()), len(row_numbers))
-    if format != "spans":
+    if format not in POSITIONED_FORMATS:
         out["boxes_unusable"] = out["boxes_transformed"] = UNSUPPORTED
         return out
     boxes = [piece["box"] for piece in parsed.get("spans") or []]
@@ -359,7 +363,7 @@ def parser_measures(artifacts):
             positioned = artifacts.json(shared[at])["positioned"] if at in shared else None
             used = positioned["to_preview"] if positioned else None
             found = fidelity(reply, index.units[at].attempt or "main", parsed["format"], parsed, used, index.units[at].transform if positioned else None)
-            if positioned is None and parsed["format"] == "spans":
+            if positioned is None and parsed["format"] in POSITIONED_FORMATS:
                 found["boxes_transformed"] = NOT_CHECKED
             results.append(found)
         except (KeyError, ValueError, OSError, IndexError, TypeError):
