@@ -21,7 +21,21 @@ human_decisions_pending: []
 open_notes:
   - "Contract wording F-23 (Conventions lists only receipt_layout/transcription) and F-24 (SC-04-V1 'reviewer tasks'): wording only, left as approved."
 slices:
-  SL-01: {status: todo}
+  SL-01:
+    status: done
+    start_head: 112cbbf
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-01-r1"
+    end_head: 5757858
+    commits: [5757858, 743deba]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-01.md
+    verification: >-
+      Orchestrator rerun on 743deba: tests/eval_model_servers_baseline.py exit 0 and left tests/ unchanged (deterministic);
+      pytest tests/test_eval_model_servers_ch.py 36 passed; git diff 6605121 -- evals src empty; plan hash unchanged.
+    notes:
+      - "CH-4 image sha256 depends on the platform font (evals/synthetic.py:489); mask it if compared on another OS."
+      - "Double B lists owned_by 'synthetic', not 'llamacpp' (tests/model_server.py fixed); SC-04.5's owned_by check (SL-06) must handle it via the fixtures."
   SL-02: {status: todo}
   SL-03: {status: todo}
   SL-04: {status: todo}
