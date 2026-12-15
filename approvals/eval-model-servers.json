@@ -1,18 +1,18 @@
 {
   "feature": "eval-model-servers",
   "spec": {
-    "sha256": "9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848",
+    "sha256": "e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T00:28:19-05:00",
+    "approved_at": "2026-12-15T12:40:42-05:00",
     "approved_via": "agent",
-    "permission": "approve the plan and spec you dont have to approve the plan as three milestones go ahead and built it all out"
+    "permission": "amend the contract then reapprove then continue with the slices"
   },
   "plan": {
-    "sha256": "591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca",
+    "sha256": "45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T00:28:19-05:00",
+    "approved_at": "2026-12-15T12:40:42-05:00",
     "approved_via": "agent",
-    "permission": "approve the plan and spec you dont have to approve the plan as three milestones go ahead and built it all out",
-    "spec_sha256": "9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848"
+    "permission": "amend the contract then reapprove then continue with the slices",
+    "spec_sha256": "e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a"
   }
 }

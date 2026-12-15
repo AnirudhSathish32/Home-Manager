@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: eval-model-servers
-plan_sha256: 591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca  # approved 2026-12-15 (delegated: "approve the plan and spec ... go ahead and built it all out")
-session_plan_hash: 591a5580690f2f27d0e364258da9f444aa8baf5a94563a3d0953106aa1513aca
-spec_sha256: 9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848  # re-approved 2026-12-15 after S-1..S-7; earlier c6446e493101
+plan_sha256: 45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d  # re-approved 2026-12-15 after E1 (delegated: "amend the contract then reapprove then continue with the slices"); earlier 591a5580690f
+session_plan_hash: 45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d
+spec_sha256: e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a  # re-approved 2026-12-15 after E1; earlier 9c94e7b5297c, c6446e493101
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 6605121
 baseline_failures: plans/eval-model-servers/baseline-failures.txt
@@ -18,6 +18,13 @@ human_decisions:
   S-7: "orchestrator, under the S-series go-ahead; re-approved with the bundle"
   milestones: "single approval, build all slices ('you dont have to approve the plan as three milestones')"
 human_decisions_pending: []
+route_backs:
+  - id: E1
+    what: "SL-03: SC-13.1/.6/.8 said an empty spotting stream fails with BLANK_RESPONSE in one chat; the shared request path (model_stream.py:86-87, model_client.py:281-287) retries once and fails as truncated for every format"
+    decided: 2026-12-15
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the contract (round 5) and FR-12/SC-13/Errors in the spec to the app's empty-completion behaviour; no code change. Re-approval delegated ('amend the contract then reapprove then continue with the slices')."
+    status: resolved; spec/contract/plan hash amended, re-approved
 open_notes:
   - "Contract wording F-23 (Conventions lists only receipt_layout/transcription) and F-24 (SC-04-V1 'reviewer tasks'): wording only, left as approved."
 slices:
@@ -50,7 +57,19 @@ slices:
     notes:
       - "Accepted worker decision: a location-token run is contiguous tokens only (any gap ends it), per contract SC-14.6 over plan P2 step 4 wording."
       - "POSITIONED_FORMATS lives in format_parsers.py (not capture.py as P6 says); SL-09 imports it from there."
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    start_head: a5e30c0
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-03-r1"
+    end_head: f9c8e61
+    commits: [f9c8e61, 0b673d6]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-03.md
+    verification: >-
+      Orchestrator rerun on 0b673d6: test_spotting -k 'sc12 or sc13' 24 passed; config -k sc09 11 passed; test_evals+test_eval_tasks -k formats 7 passed; test_reading_formats diff additive (format list, prompt versions). Worker also ran reading_formats+unchanged+ch 117 passed. SC-13 blank behaviour amended by E1.
+    notes:
+      - "Accepted: --formats refuses spotting before unknown names; SC-21.5/.7 tests live in tests/test_spotting.py (SL-04 may repeat them); test_spotting.py docstrings for sc13_1 still call E1 an open escalation (stale comment, tidy later)."
   SL-04: {status: todo}
   SL-05: {status: todo}
   SL-06: {status: todo}

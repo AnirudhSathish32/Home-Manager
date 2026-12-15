@@ -27,6 +27,21 @@ Both checkpoints also assert that at least one judge request reached the judge's
 error can't pass. Changed here: SC-04.8 and V1, SC-07.5, and the FR-03 and FR-08 index rows. No checkpoint ID changed,
 and the spec's rows name no task list, so `spec.md` is unchanged.
 
+Round 5 (amendment E1, approved by the human 2026-12-15: "amend the contract then reapprove"). SL-03 found that SC-13.1,
+.6 and the blank half of .8 contradict the shared request path, which FR-20 keeps byte-identical. A stream that is empty
+after `strip()` never reaches a parser, in any reading format: `read_completion` raises `EmptyCompletion`
+(`src/home_manager/models/model_stream.py:86-87`); `request_completion` asks once more with `max_tokens` raised to
+`min(16384, max(8192, budget * 4))`, 16384 for spotting's 8192, and then raises "The model's final response was empty; …"
+(`src/home_manager/models/model_client.py:281-287`). The failed attempt's category is `invalid_or_truncated_output`
+(`model_client.py:389`) at `RETRY_BUDGET` 16384, so `failure_kind` returns `truncated` (`evals/graders.py:36`, `:140-141`).
+So an empty or whitespace-only spotting stream now fails as every format's empty stream does today: two chats, the
+empty-completion error, failure kind `truncated`. `BLANK_RESPONSE` stays the parser's answer to such a string (SC-14) and
+the reader's answer to `only-blank`, a non-empty stream whose pieces are all blank, which still matches CH-7. CH-7's own
+blank reply is a parsed one (`vision_answer("   ")`, `tests/eval_model_servers_baseline.py:219`), the counterpart of
+`only-blank`. Changed here: SC-13.1, .6, .8, SC-13's environment line and the failure-variant row. In `spec.md`, FR-12's
+(a) clause, its classification sentence and its blank-reply check, and the SC-13 row's first outcome, say the same. No
+checkpoint ID changed, and no code or test changes: the checkpoints say what `tests/test_spotting.py` already asserts.
+
 ## Conventions for every scenario
 - **Environment.** `tmp_path` corpora only: `evals.synthetic.create(tmp_path / "synthetic")` and, for the task suite,
   the built-in synthetic task cases (`receipt_layout`, `transcription`). Never `P:\Finances`, `%LOCALAPPDATA%\HomeManager`,
@@ -505,21 +520,29 @@ Cleanup: `tmp_path`.
 
 ## SC-13 — the three ways a spotting reply fails to parse
 Requirement IDs: FR-12, R-1
-Environment: as SC-12, one image. B returns, in turn, FX-SPOT `blank`, `no-loc` (with FX-MARK text) and `only-blank`.
+Environment: as SC-12, one image. B returns, in turn, FX-SPOT `blank` (and a whitespace-only stream, E1), `no-loc` (with
+FX-MARK text) and `only-blank`.
 Actions/checkpoints:
-1. (a) Blank (`""`, and whitespace only) → the reading fails with `BLANK_RESPONSE` ("Model response was blank.").
+1. (a) Blank (`""`, and whitespace only; E1) → the stream is empty after `strip()`, so the reading fails as every
+   format's empty stream does today (`model_stream.py:86-87`, `model_client.py:281-287`): two chats, with `max_tokens`
+   8192 then 16384, and the error starts "The model's final response was empty". It
+   quotes nothing (no `<|`). The parser alone still answers `BLANK_RESPONSE` for the same strings (SC-14).
 2. (b) `no-loc` → the reading fails with the new fixed location-token message, which says the server dropped the
    location tokens. It is a `FormatError` (a `ValueError`), ≠ `BLANK_RESPONSE`, and ≠ "The reply did not fit the format.".
 3. (c) `only-blank` (tokens present, but no piece has non-blank text after FR-13's text rule) → `BLANK_RESPONSE`, as
    `spans` (`format_parsers.py:98-99`).
 4. No other reply fails to parse: FX-SPOT `bad-tokens`, `seven-tokens` and `zero-area` each parse to a page (SC-14.5).
 5. No message contains any FX-MARK marker or any substring of the reply, in `str()` and `repr()`.
-6. C-ORDER: exactly one chat per reading (no rescue, OD-3).
+6. C-ORDER: exactly one chat per reading for `no-loc` and `only-blank` (no rescue, OD-3). For (a) blank (E1), exactly
+   the two chats of .1, the app's one larger retry, and no rescue.
 7. **Failure kinds (G-10).** `failure_kind(<location-token message>) == "parse_fail"`. In a documents run, a case whose
    reply is `no-loc` has `details.failure == "parse_fail"`, is not graded as unpositioned text, and is counted under
    `parse_fail` in `summary.json`. In a task run (`transcription`) the same reply's line has `failure == "parse_fail"`.
-8. In both suites, a case whose reply is `blank` or `only-blank` has the status and failure that CH-7 records for a
-   blank v7-lines reply today.
+8. In both suites, a case whose reply is `only-blank` has the status and failure that CH-7 records for a blank
+   v7-lines reply today (`read_failed`/`other`; `failed`/`other`), counted under `other` in `summary.json`. A case
+   whose reply is `blank` (E1) is the empty-stream failure of .1: in a documents run `read_failed` with
+   `details.failure == "truncated"`, counted under `truncated` in `summary.json`; in a task run (`transcription`)
+   `failed` with `failure == "truncated"` (`failure_kind`, `evals/graders.py:140-141`).
 9. `FAILURE_KINDS` equals CH-6's (nothing added).
 Cleanup: `tmp_path`.
 
@@ -862,7 +885,7 @@ only shows where each decision is checked.
 | `[server] base_url` unreachable or without the native API | SC-05-V6, V7, SC-24.3, .4 |
 | `openai` server stops mid-run | SC-04-V5 |
 | `chat_template_kwargs` rejected, no retry without it | SC-04-V6 |
-| Blank reply, token-free reply, all-blank pieces, truncation and budget retry, no rescue | SC-13, SC-12.4, SC-12.5 |
+| Blank (empty-stream) reply and its budget retry (E1), token-free reply, all-blank pieces, truncation and budget retry, no rescue | SC-13, SC-12.4, SC-12.5 |
 | Malformed location tokens, zero-area quad | SC-14.5 |
 | Restart: interrupted while LM Studio was empty | SC-04-V4 |
 | Duplicates: own-format name colliding with a variant | SC-02.7 |

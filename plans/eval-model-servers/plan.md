@@ -1,6 +1,6 @@
 # Eval model servers — implementation plan
 Spec: specs/eval-model-servers/spec.md (+ specs/eval-model-servers/test-contract.md)
-Spec sha256: 9c94e7b5297c9d4a62c66436953d3b399737edb820e317d811999c4601950848
+Spec sha256: e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a
 Review-Risk: HIGH
 Review-Risk-Rationale: it changes four shared app modules (model transport, residency, the image reader, the format parsers) that
 must stay byte-identical for the app, adds code that unloads models on the user's LM Studio, and changes the public `run.json`
@@ -574,7 +574,7 @@ Run once, after SL-11:
 | FR-09 | SC-02.5/.7, SC-04.5, SC-08.1 – .3, SC-25.1 – .3 | SL-05, SL-06, SL-09, SL-10 |
 | FR-10 | SC-09, SC-10 | SL-03, SL-05 |
 | FR-11 | SC-08.4/.5, SC-11, SC-25 | SL-10 |
-| FR-12 | SC-12 (.2 the exact U-2 table, S-2), SC-13 (.2 also by `begin-end`, SC-14.12), CH-7 | SL-02, SL-03 |
+| FR-12 | SC-12 (.2 the exact U-2 table, S-2), SC-13 (.2 also by `begin-end`, SC-14.12; .1, .6, .8 amended by E1: an empty stream is the app's empty-completion failure, two chats, `truncated`), CH-7 | SL-02, SL-03 |
 | FR-13 | SC-14 (.12 layouts and control markers, U-1/U-3/S-4) | SL-02 |
 | FR-14 | SC-15 | SL-02, SL-09 |
 | FR-15 | SC-16 | SL-09 |
