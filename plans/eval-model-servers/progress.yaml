@@ -130,7 +130,22 @@ slices:
       - "network_guard=False throughout (install_network_guard is a permanent process-wide audit hook); flag for validate-feature."
       - "SC-05-V2 listing fault made persistent (guard probe consumes a one-shot fault)."
       - "SL-08: confirm the judge keeps the run's temperature (task runner candidate_sampling now applies candidate temperature)."
-  SL-08: {status: todo}
+  SL-08:
+    status: done
+    start_head: 0f930d5
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-08-r1"
+    end_head: 9f0977a
+    commits: [9f0977a, 038ad44]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-08.md
+    verification: >-
+      Orchestrator rerun on 038ad44: run -k 'tasks or replay or sc20 or sc24_decision' 32 passed; regression test_eval_tasks+stage_replay_replay 107 passed (156 s); judge.py unchanged (judge already keeps run temperature, goes to A); no existing test changed; plan hash unchanged.
+    notes:
+      - "Task runner guards/loads/empties only the roles the chosen tasks use (load_models no longer loads an unused role's model)."
+      - "SC-05-V4 uses transcription alone (describe on LM Studio triggers no emptying)."
+      - "Pre-existing bug for SL-09: evals/tasks/receipt_layout.py sums() leaves 'passed' unset when no line is graded, so report.md raises KeyError 'passed' (load_fail makes it reachable)."
+      - "For SL-10: reasoning replay report counts load_fail as Scored (evals/report.py:972)."
   SL-09: {status: todo}
   SL-10: {status: todo}
   SL-11: {status: todo}
