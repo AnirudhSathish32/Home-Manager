@@ -20,7 +20,7 @@ from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.documents.reviewer import ReviewerConfig
 from home_manager.models.decisions import DecisionConfig
 from home_manager.models.model_client import check_connection, recording
-from home_manager.models.vision import READING_FORMATS, VisionConfig
+from home_manager.models.vision import VisionConfig
 
 from ..corpus import write_json
 from ..decision import rules as decision_rules
@@ -43,6 +43,7 @@ from ..run import (
     load_models,
     schema_variants,
     utc,
+    VARIANT_FORMATS,
 )
 from . import TASKS
 
@@ -209,7 +210,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, help="Only the first N cases of each task, for a quick check. Too few to choose a model.")
     parser.add_argument("--compare-schema", action="store_true", help="Also run each candidate with the JSON schema only in the prompt.")
     parser.add_argument("--formats", help="Comma-separated reading formats (vision tasks only): each candidate runs once per format, as "
-                        "<candidate>@<format>. Known: " + ", ".join(READING_FORMATS) + ". Compared, never ranked.")
+                        "<candidate>@<format>. Known: " + ", ".join(VARIANT_FORMATS) + " (spotting is set per candidate). Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
         folder = run_tasks(load_config(args.config), args.tasks.split(",") if args.tasks else None, args.repeat, args.out,

@@ -1,18 +1,28 @@
-"""The `spotting` reading format of specs/eval-model-servers (SC-12 – SC-18). Today this file holds SL-02: the parser (SC-14, SC-13.4) and its box geometry (SC-15, parser half).
+"""The `spotting` reading format of specs/eval-model-servers (SC-12 – SC-18). Today this file holds SL-02: the parser (SC-14, SC-13.4) and its box geometry (SC-15, parser half),
+and SL-03: the reader (SC-12, SC-13) and the constants of SC-21.5 and .7.
 
 The replies are the FX-SPOT files of tests/eval_model_servers_data/spotting/, read as bytes (they hold CR, LF and `<|...|>` control markers that must reach the parser untouched).
 Nothing here starts a server or reads any document outside the repository: the receipts are the synthetic layouts of `evals/receipt_layouts`.
 """
 
+import base64
+import hashlib
+import io
 import json
 from pathlib import Path
+import re
+import struct
 
+from PIL import Image
 import pytest
 
 from evals import receipt_layouts
 from home_manager.documents.format_parsers import (BLANK_RESPONSE, FORMAT_PARSERS, SPOTTING_NO_LOCATION, FormatError, ImageFrame, parse_reply)
 from home_manager.documents.vision_layout import NO_POSITION, usable
-from home_manager.models.vision import READING_FORMATS
+from home_manager.documents.receipt_schema import ReceiptResult
+from home_manager.models.model_client import recording
+from home_manager.models.vision import (DEFAULT_FORMAT, FORMAT_READERS, READING_FORMATS, VISION_VERSION, VisionConfig, active_format, reading_format, spotting_sent_size,
+                                        transcribe, transcribe_preview)
 
 import eval_server_fixtures as esf
 from model_server import spans_answer
@@ -58,7 +68,7 @@ def test_sc14_the_fx_spot_files_are_what_the_fixture_writes():
 
 def test_sc14_1_the_parser_and_the_format_are_named_and_versioned():
     assert (PARSER.NAME, PARSER.VERSION) == ("spotting-parser", "spotting-parser-1")
-    assert READING_FORMATS.get("spotting") in (None, "receipt-vision-spotting-1")  # the reader's own entry is SL-03's; if it is there it has this version
+    assert READING_FORMATS["spotting"] == "receipt-vision-spotting-1"
 
 
 def test_sc14_2_two_rows_give_four_pieces_with_enclosing_boxes_and_two_rows():
@@ -274,20 +284,9 @@ def answer_from(size, cells):
     return esf.spotting_answer(pieces)
 
 
-def sent_size(width, height):
-    """The U-2 rule written out again, only to give the frame a sent size that differs from the preview's (the reader's own `spotting_size` is SL-03's)."""
-    if width < 1500 and height < 1500:
-        width, height = width * 2, height * 2
-    new_h, new_w = round(height / 28) * 28, round(width / 28) * 28
-    if new_h * new_w > 1_605_632:
-        beta = (height * width / 1_605_632) ** 0.5
-        new_h, new_w = int(height / beta / 28) * 28, int(width / beta / 28) * 28
-    return new_w, new_h
-
-
 def frame_for(preview, offset=(0, 0)):
     """The frame as capture builds it (plan P3): the sent image's size and the affine from it to the preview, `(Wp / Ws, 0, 0, Hp / Hs, ox, oy)`."""
-    sent = sent_size(*preview)
+    sent = spotting_sent_size(*preview)
     return ImageFrame(sent[0], sent[1], (preview[0] / sent[0], 0, 0, preview[1] / sent[1], offset[0], offset[1])), sent
 
 
@@ -307,9 +306,9 @@ def within(found, wanted, tolerance=1.0):
 
 
 def test_sc15_parser_the_sent_size_differs_from_the_preview_size():
-    sent = sent_size(760, 1158)
-    assert sent != (760, 1158) and sent[0] * sent[1] <= 1_605_632 and sent_size(600, 1200) == (868, 1764) and sent_size(1600, 900) == (1596, 896)
-    assert sent_size(4000, 3000) == (1456, 1092) and sent_size(1499, 1499) == (1260, 1260) and sent_size(1500, 1000) == (1512, 1008)
+    sent = spotting_sent_size(760, 1158)
+    assert sent != (760, 1158) and sent[0] * sent[1] <= 1_605_632 and spotting_sent_size(600, 1200) == (868, 1764) and spotting_sent_size(1600, 900) == (1596, 896)
+    assert spotting_sent_size(4000, 3000) == (1456, 1092) and spotting_sent_size(1499, 1499) == (1260, 1260) and spotting_sent_size(1500, 1000) == (1512, 1008)
 
 
 def test_sc15_parser_1_2_whole_image_pieces_lines_and_block_and_each_box_within_1_px_of_the_direct_box_and_the_drawn_box():
@@ -377,3 +376,252 @@ def test_sc15_parser_a_spotting_page_without_a_frame_unit_leaves_spans_pages_byt
     text = json.dumps(spans_answer([("Coffee", [40, 100, 140, 128]), ("3.50", [600, 100, 700, 128])]))
     page = FORMAT_PARSERS["spans"](text, frame=ImageFrame.of((800, 600), 90, 0.5))
     assert [piece.box for piece in page.pieces] == [(40.0, 100.0, 140.0, 128.0), (600.0, 100.0, 700.0, 128.0)] and page.text_size == 28.0
+
+
+# --- SC-12, SC-13: the reader ---------------------------------------------------------------------------------------------------------------------------------------
+# A synthetic loopback double (conftest `local_model`) answers with the raw FX-SPOT text; nothing here reads a document outside the repository.
+
+# The plan's U-2 table, as literals (S-2): never computed here with `spotting_size`. width×height of the input -> the PNG sent.
+SENT_SIZES = {(600, 1200): (868, 1764), (1600, 900): (1596, 896), (4000, 3000): (1456, 1092), (1499, 1499): (1260, 1260), (1500, 1000): (1512, 1008),
+              (1499, 1500): (1260, 1260)}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+REQUEST_KEYS = {"model", "messages", "max_tokens", "stream", "stream_options", "temperature"}
+EMPTY_REPLY = "The model's final response was empty"
+
+
+@pytest.fixture(scope="module")
+def fx_img(tmp_path_factory):
+    """FX-IMG: the six synthetic PNGs of the table, by size."""
+    return esf.make_images(tmp_path_factory.mktemp("fx-img"))
+
+
+def prepare(folder, source):
+    """A prepared folder for `transcribe_preview`: `preview.png` (the source's bytes) and a `prepared.json` of no regions, no lines."""
+    folder.mkdir()
+    (folder / "preview.png").write_bytes(Path(source).read_bytes())
+    width, height = Image.open(source).size
+    prepared = ReceiptResult(input_hash="0" * 64, image_format="PNG", original_width=width, original_height=height, width=width, height=height, engine={}, model_hashes={},
+                             blocks=[], lines=[], ocr_text="", extracted_text="", codes=[], issues=[])
+    (folder / "prepared.json").write_text(prepared.model_dump_json(), encoding="utf-8")
+    return folder
+
+
+def folder_state(folder):
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(folder.iterdir())}
+
+
+def sent_png(request):
+    """(PNG bytes, (width, height) from its header) of the one image a spotting request carries."""
+    [part] = [part for part in request["messages"][0]["content"] if part["type"] == "image_url"]
+    url = part["image_url"]["url"]
+    assert url.startswith("data:image/png;base64,")
+    png = base64.b64decode(url[len("data:image/png;base64,"):], validate=True)
+    assert png[:8] == PNG_SIGNATURE and png[12:16] == b"IHDR"
+    return png, struct.unpack(">II", png[16:24])
+
+
+def read_spotting(local_model, folder, raw=None):
+    """One `transcribe_preview` of `folder` under the spotting format against the double, which answers `raw` (default: the two-row reply)."""
+    local_model["raw_outputs"] = [reply("two-rows") if raw is None else raw] * 4
+    local_model["requests"].clear()
+    with reading_format("spotting"):
+        transcribe_preview(folder, local_model["config"])
+    return json.loads((folder / "result.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("size", list(SENT_SIZES))
+def test_sc12_1_2_3_the_request_is_one_user_message_with_the_image_then_spotting_and_the_png_is_the_u2_size_and_the_preview_is_untouched(size, fx_img, tmp_path, local_model):
+    folder = prepare(tmp_path / "prepared", fx_img[size])
+    before = folder_state(folder)
+    result = read_spotting(local_model, folder)
+    [request] = local_model["requests"]
+    assert set(request) == REQUEST_KEYS and request["max_tokens"] == 8192 and "response_format" not in request and "chat_template_kwargs" not in request
+    [message] = request["messages"]  # No system message.
+    assert message["role"] == "user" and [part["type"] for part in message["content"]] == ["image_url", "text"]  # The image first (plan P1).
+    image_part, text_part = message["content"]
+    assert set(image_part) == {"type", "image_url"} and set(image_part["image_url"]) == {"url"}  # The part shape `spans` sends.
+    assert text_part == {"type": "text", "text": "Spotting:"}
+    png, found = sent_png(request)
+    assert found == SENT_SIZES[size] and Image.open(io.BytesIO(png)).size == found  # Read from the sent PNG's header, then by decoding it.
+    assert found[0] * found[1] <= 2048 * 28 * 28 == 1_605_632
+    assert folder_state(folder) == {**before, "result.json": folder_state(folder)["result.json"]} and "preview.png" in before  # SC-12.3: only result.json is new.
+    assert result["engine"]["prompt_version"] == "receipt-vision-spotting-1" and result["parser_version"] == VISION_VERSION
+    assert [line["text"] for line in result["lines"]] == ["Bottled Water 2.50", "Total 2.50"]
+
+
+def test_sc12_2_the_table_is_literal_and_doubling_is_shown_by_600_by_1200():
+    assert list(SENT_SIZES.items()) == [((600, 1200), (868, 1764)), ((1600, 900), (1596, 896)), ((4000, 3000), (1456, 1092)), ((1499, 1499), (1260, 1260)),
+                                        ((1500, 1000), (1512, 1008)), ((1499, 1500), (1260, 1260))]
+    assert SENT_SIZES[(600, 1200)] != (588, 1204)  # Undoubled, 600×1200 would be 588×1204.
+    assert all(width % 28 == 0 and height % 28 == 0 for width, height in SENT_SIZES.values())
+
+
+def test_sc12_6_transcribe_of_a_file_sends_the_same_shape_resize_and_png(fx_img, local_model):
+    local_model["raw_outputs"] = [reply("two-rows")]
+    with reading_format("spotting"):
+        reading = transcribe(local_model["config"], fx_img[(600, 1200)])
+    [request] = local_model["requests"]
+    assert set(request) == REQUEST_KEYS and [part["type"] for part in request["messages"][0]["content"]] == ["image_url", "text"]
+    assert sent_png(request)[1] == (868, 1764) and request["messages"][0]["content"][1]["text"] == "Spotting:" and len(request["messages"]) == 1
+    assert reading.format == "spotting" and [text for text, _ in reading.lines] == ["Bottled Water 2.50", "Total 2.50"]
+
+
+def test_sc12_the_sent_png_is_what_the_u2_steps_make(fx_img):
+    """The bytes are Pillow's default PNG of the LANCZOS-doubled, RGB, BICUBIC-resized image (plan P1)."""
+    from home_manager.models.vision import spotting_png
+    source = fx_img[(600, 1200)].read_bytes()
+    png, size = spotting_png(source)
+    expected = Image.open(io.BytesIO(source)).resize((1200, 2400), Image.Resampling.LANCZOS).convert("RGB").resize((868, 1764), Image.Resampling.BICUBIC)
+    assert size == (868, 1764) and Image.open(io.BytesIO(png)).tobytes() == expected.tobytes()
+    assert spotting_png(source) == (png, size)  # Deterministic.
+    with pytest.raises(ValueError, match="too narrow or too wide") as wide:
+        buffer = io.BytesIO()
+        Image.new("RGB", (2100, 10), "white").save(buffer, format="PNG")
+        spotting_png(buffer.getvalue())
+    assert "2100" not in str(wide.value)
+
+
+def test_sc12_4_a_reply_cut_off_by_the_length_is_asked_once_more_with_the_larger_budget_and_a_second_cut_is_truncated(fx_img, tmp_path, local_model):
+    from evals.graders import failure_kind
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    local_model["finish_reasons"] = ["length", "stop"]
+    local_model["raw_outputs"] = ["Bottled", reply("two-rows")]
+    with reading_format("spotting"):
+        transcribe_preview(folder, local_model["config"])
+    first, second = local_model["requests"]
+    assert first["max_tokens"] == 8192 and second["max_tokens"] == 16384 and {**second, "max_tokens": 8192} == first
+    local_model["requests"].clear()
+    local_model["finish_reasons"] = ["length", "length"]
+    local_model["raw_outputs"] = ["Bottled", "Bottled"]
+    attempts = []
+    with recording(attempts.append), reading_format("spotting"), pytest.raises(ValueError) as cut:
+        transcribe_preview(folder, local_model["config"])
+    assert len(local_model["requests"]) == 2 and "Bottled" not in str(cut.value) and failure_kind(str(cut.value), attempts) == "truncated"
+
+
+@pytest.mark.parametrize("name", ["no-loc", "only-blank", "begin-end"])
+def test_sc12_5_a_reply_that_fails_to_parse_gets_no_second_request_with_another_prompt_or_schema(name, fx_img, tmp_path, local_model):
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    local_model["raw_outputs"] = [reply(name)] * 3
+    with reading_format("spotting"), pytest.raises(ValueError):
+        transcribe_preview(folder, local_model["config"])
+    assert len(local_model["requests"]) == 1 and "response_format" not in local_model["requests"][0]  # C-ORDER: one chat, no rescue (OD-3, SC-13.6).
+
+
+# --- SC-13: the ways a reply fails ------------------------------------------------------------------------------------------------------------------------------------
+
+def failed_with(local_model, folder, raw):
+    local_model["raw_outputs"] = [raw] * 4
+    local_model["requests"].clear()
+    with reading_format("spotting"), pytest.raises(ValueError) as caught:
+        transcribe_preview(folder, local_model["config"])
+    return caught.value
+
+
+def test_sc13_2_text_without_a_location_token_fails_with_the_fixed_message_that_names_the_dropped_tokens(fx_img, tmp_path, local_model):
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    text = reply("no-loc").replace("Bottled Water 2.50", f"{MARKER} Bottled Water 2.50")
+    error = failed_with(local_model, folder, text)
+    assert str(error) == SPOTTING_NO_LOCATION != BLANK_RESPONSE and str(error) != "The reply did not fit the format."
+    assert "dropped the location tokens" in str(error) and "--special" in str(error)
+    assert MARKER not in str(error) + repr(error) and "Water" not in str(error) + repr(error)  # SC-13.5
+    assert len(local_model["requests"]) == 1  # SC-13.6
+
+
+def test_sc13_3_tokens_but_no_text_is_the_blank_response_and_quotes_nothing(fx_img, tmp_path, local_model):
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    error = failed_with(local_model, folder, reply("only-blank"))
+    assert str(error) == BLANK_RESPONSE == "Model response was blank." and "LOC" not in str(error) + repr(error)
+    assert len(local_model["requests"]) == 1
+
+
+def test_sc13_1_a_blank_or_whitespace_reply_is_blank_to_the_parser_and_empty_to_the_server_layer(fx_img, tmp_path, local_model):
+    """SC-13.1 says the reading fails with BLANK_RESPONSE for `""` and for whitespace only, with one chat (SC-13.6). Through `request_completion` it does not: the stream reader
+    (`model_stream.py:86-87`) raises EmptyCompletion for a reply that is empty after `strip()`, and the app's one larger retry (`model_client.py:281-287`) asks again and then
+    says the final response was empty. The parser itself does answer BLANK_RESPONSE (asserted here and in test_sc14_the_three_failures...). The v7-lines reading of a blank
+    reply ends the same way today (CH-7: `other`). This test pins what the code does; the escalation is in the SL-03 handoff."""
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    for blank in ("", "  \r\n "):
+        with pytest.raises(ValueError) as parsed:
+            main(blank)
+        assert str(parsed.value) == BLANK_RESPONSE
+        error = failed_with(local_model, folder, blank)
+        assert str(error).startswith(EMPTY_REPLY) and len(local_model["requests"]) == 2 and "<|" not in str(error)
+        assert [request["max_tokens"] for request in local_model["requests"]] == [8192, 16384]  # The app's one larger retry, and nothing else: no rescue.
+
+
+def test_sc13_4_a_reply_with_bad_token_groups_still_parses_to_a_page(fx_img, tmp_path, local_model):
+    folder = prepare(tmp_path / "prepared", fx_img[(600, 1200)])
+    for name in ("bad-tokens", "seven-tokens", "zero-area"):
+        result = read_spotting(local_model, folder, reply(name))
+        assert result["lines"] and any(issue["code"] == "vision_positions_unusable" for issue in result["issues"])
+
+
+def test_sc13_8_9_blank_and_only_blank_are_classified_as_a_blank_v7_lines_reply_is_today_and_the_failure_kinds_are_unchanged():
+    from evals.graders import FAILURE_KINDS, failure_kind
+    ch6 = json.loads((Path(__file__).parent / "eval_model_servers_data" / "ch" / "ch6.json").read_text(encoding="utf-8"))
+    ch7 = json.loads((Path(__file__).parent / "eval_model_servers_data" / "ch" / "ch7.json").read_text(encoding="utf-8"))
+    assert list(FAILURE_KINDS) == ch6["FAILURE_KINDS"]  # SC-13.9
+    assert failure_kind(SPOTTING_NO_LOCATION) == "parse_fail" and failure_kind(f"Reading failed: {SPOTTING_NO_LOCATION}") == "parse_fail"  # SC-13.7
+    assert failure_kind(BLANK_RESPONSE) == ch7["documents"]["failure"] == ch7["tasks"]["failure"] == "other"  # SC-13.8: only-blank, as a blank v7-lines reply.
+
+
+def spotting_config(local_model, reading="spotting"):
+    return {"base_url": local_model["config"].base_url, "timeout_seconds": 60, "sampling": {},
+            "candidates": [{"name": "synthetic", "vision": "synthetic-vision", "reasoning": "synthetic-reasoning", "reading_format": reading}]}
+
+
+@pytest.fixture(scope="module")
+def two_photos(tmp_path_factory):
+    """FX-SUB: the two photo receipts of FX-SYN (c1, c2), as a marked corpus of two cases."""
+    root = tmp_path_factory.mktemp("fx-syn")
+    synthetic = esf.make_synthetic(root / "synthetic")
+    return esf.make_sub(synthetic.root, root / "sub")
+
+
+@pytest.mark.parametrize("raw, status, failure, counted", [(reply("no-loc"), "read_failed", "parse_fail", "parse_fail"), (reply("only-blank"), "read_failed", "other", "other"),
+                                                           (reply("blank"), "read_failed", "truncated", "truncated")])
+def test_sc13_7_8_a_documents_run_counts_the_failure_of_each_reply(raw, status, failure, counted, two_photos, tmp_path, local_model):
+    from evals.run import run
+    local_model["raw_outputs"] = [raw] * 20
+    folder = run(two_photos, spotting_config(local_model), network_guard=False, echo=lambda _: None, vision_only=True)
+    lines = [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == 2 and {line["status"] for line in lines} == {status}
+    assert {line["details"]["failure"] for line in lines} == {failure} and {line["reading_format"] for line in lines} == {"spotting"}
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    [candidate] = summary["candidates"].values()
+    assert candidate["failures"][counted] == 2 and sum(candidate["failures"].values()) == 2
+    assert not any(key in json.dumps(summary) for key in ("Bottled", "location tokens"))
+
+
+# `blank` ends as "truncated", not as CH-7's "other": see test_sc13_1 (the empty stream is the app's EmptyCompletion path, which `failure_kind` reads as a spent budget after the
+# larger retry). CH-7's own blank reply is a parsed one (`vision_answer("   ")`), the counterpart of `only-blank`.
+@pytest.mark.parametrize("raw, failure", [(reply("no-loc"), "parse_fail"), (reply("only-blank"), "other"), (reply("blank"), "truncated")])
+def test_sc13_7_8_a_task_run_names_the_failure_of_the_transcription_line(raw, failure, tmp_path, local_model):
+    from evals.tasks.runner import run_tasks
+    local_model["raw_outputs"] = [raw] * 20
+    folder = run_tasks(spotting_config(local_model), ["transcription"], out=tmp_path, network_guard=False, echo=lambda _: None, case_limit=1)
+    [line] = [json.loads(text) for text in (folder / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert line["status"] == "failed" and line["failure"] == failure and line["reading_format"] == "spotting"
+
+
+# --- SC-21.5, SC-21.7: what the reader leaves alone -------------------------------------------------------------------------------------------------------------------------
+
+def test_sc21_5_the_ch6_constants_are_unchanged_and_spotting_has_its_own_entries():
+    from home_manager.documents.format_parsers import FORMAT_PARSERS as parsers
+    from home_manager.models.model_client import DEFAULT_TEMPERATURE, VOLATILE_METADATA
+    ch6 = json.loads((Path(__file__).parent / "eval_model_servers_data" / "ch" / "ch6.json").read_text(encoding="utf-8"))
+    assert READING_FORMATS["v7-lines"] == ch6["READING_FORMATS_v7_lines"] and parsers["v7-lines"].VERSION == ch6["FORMAT_PARSERS_v7_lines_VERSION"]
+    assert VISION_VERSION == ch6["VISION_VERSION"] and DEFAULT_FORMAT == ch6["DEFAULT_FORMAT"] == "v7-lines" and DEFAULT_TEMPERATURE == ch6["DEFAULT_TEMPERATURE"]
+    assert sorted(VOLATILE_METADATA) == ch6["VOLATILE_METADATA"]
+    assert READING_FORMATS["spotting"] == "receipt-vision-spotting-1" and FORMAT_READERS["spotting"].__name__ == "_transcribe_spotting"
+
+
+def test_sc21_7_the_app_never_selects_spotting_and_its_reading_still_parses_with_v7_lines_only():
+    assert active_format() == DEFAULT_FORMAT == "v7-lines"
+    src = Path(__file__).parent.parent / "src" / "home_manager"
+    offenders = [str(path.relative_to(src)) for path in [*(src / "app").rglob("*"), src / "documents" / "reading_stages.py"]
+                 if path.is_file() and path.suffix in (".py", ".js", ".html", ".css") and re.search(r"spotting", path.read_text(encoding="utf-8"), re.IGNORECASE)]
+    assert offenders == []
+    stages = (src / "documents" / "reading_stages.py").read_text(encoding="utf-8")
+    assert re.findall(r"FORMAT_PARSERS\[[^\]]*\]", stages) == ['FORMAT_PARSERS["v7-lines"]']

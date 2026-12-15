@@ -11,6 +11,7 @@ from decimal import Decimal
 import re
 
 from home_manager.core.answers import CRITICAL, ROWS, kind_of
+from home_manager.documents.format_parsers import SPOTTING_NO_LOCATION
 from home_manager.finance import bill_tables, document_checks, investment_tables, paystub_tables, receipt_tables
 
 # The kinds of guess the pay engine and Record record on a pay stub (FR-74), the only names the summary may hold for them.
@@ -142,7 +143,7 @@ def failure_kind(error, attempts=()):
             category, "model_http" if category.startswith("http_") else "other")
     if attempts and attempts[-1]["finish_reason"] == "length":
         return "truncated"
-    if "json_invalid" in error:
+    if "json_invalid" in error or SPOTTING_NO_LOCATION in error:  # The second: a spotting reply without location tokens (docs/evals.md "Reading formats").
         return "parse_fail"
     if "output failed validation" in error or "did not match the full-text schema" in error or FORMAT_ERROR.search(error):
         return "schema_fail"

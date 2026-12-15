@@ -129,12 +129,19 @@ def schema_variants(candidates):
             for variant in (candidate, {**candidate, "name": candidate["name"] + NO_SCHEMA, "schema_enforced": False})]
 
 
+# The formats --formats accepts (docs/evals.md "Reading formats"): `spotting` is set per candidate, never as a variant.
+VARIANT_FORMATS = ("v7-lines", "v6-text", "layout-text", "spans")
+SPOTTING_PER_CANDIDATE = "The spotting format is set per candidate (reading_format = \"spotting\" in models.toml), not by --formats."
+
+
 def check_formats(names):
-    """The reading formats named by --formats, as a list: ValueError naming the known ones when a name is unknown or repeated.
+    """The reading formats named by --formats, as a list: ValueError naming the known ones when a name is unknown or repeated, or when it is `spotting`.
     Called first by both runners, before the guard and any contact with the server."""
     names = list(names or [])
-    known = ", ".join(READING_FORMATS)
-    unknown = [name for name in names if name not in READING_FORMATS]
+    known = ", ".join(VARIANT_FORMATS)
+    if "spotting" in names:
+        raise ValueError(f"{SPOTTING_PER_CANDIDATE} Choose from: {known}.")
+    unknown = [name for name in names if name not in VARIANT_FORMATS]
     if unknown:
         raise ValueError(f"Unknown reading formats: {', '.join(repr(name) for name in unknown)}. Choose from: {known}.")
     repeated = sorted({name for name in names if names.count(name) > 1})
@@ -876,7 +883,7 @@ def main(argv=None):
     parser.add_argument("--known-good", action="store_true", help="Synthetic corpus only: read each document from its truth file instead of by a vision model, "
                         "and run the reasoning model on that reading. Reported as <candidate>@known-good, never ranked.")
     parser.add_argument("--formats", help="Comma-separated reading formats: each candidate runs once per format, as <candidate>@<format>. "
-                        "Known: " + ", ".join(READING_FORMATS) + ". Compared, never ranked.")
+                        "Known: " + ", ".join(VARIANT_FORMATS) + " (spotting is set per candidate). Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
         folder = run(Corpus(args.corpus), load_config(args.config, vision_only=args.vision_only), args.split, args.repeat, args.cases, dry_run=args.dry_run,

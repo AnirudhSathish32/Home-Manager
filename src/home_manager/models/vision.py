@@ -6,10 +6,13 @@ set to a shared GPU, that computer on the tailnet. Nothing else is ever accepted
 
 import base64
 from contextlib import contextmanager
+import io
 import json
+import math
 import threading
 from typing import Literal
 from urllib.parse import urlsplit
+import warnings
 
 from pydantic import Field, ValidationError, field_validator, model_serializer, model_validator
 
@@ -35,7 +38,7 @@ from .model_client import DEFAULT_TEMPERATURE, is_tailnet_host, request_completi
 VISION_VERSION = "receipt-vision-v7-indent"
 # Reading formats exist only for the evals (docs/evals.md "Reading formats"): name -> the prompt version a reading under it records.
 READING_FORMATS = {"v7-lines": VISION_VERSION, "v6-text": "receipt-vision-v6-tables",
-                   "layout-text": "receipt-vision-layout-text-1", "spans": "receipt-vision-spans-1"}
+                   "layout-text": "receipt-vision-layout-text-1", "spans": "receipt-vision-spans-1", "spotting": "receipt-vision-spotting-1"}
 DEFAULT_FORMAT = "v7-lines"
 # Members of a shared GPU ask it for a role; its owner maps each role to a model ID.
 ROLE_ALIASES = {"vision": "home-manager/vision", "reasoning_config": "home-manager/reasoning",
@@ -311,7 +314,69 @@ def _transcribe_spans(config, encoded, work):
             _retry_failed(exc)
 
 
-FORMAT_READERS = {"v6-text": _transcribe_v6, "layout-text": _transcribe_layout_text, "spans": _transcribe_spans}
+# spotting: the PaddleOCR-VL reader of docs/evals.md "Reading formats". One request, the image first and the text `Spotting:`, no system message, no schema and
+# no rescue call; the image is resized as PaddleX does before it asks (the U-2 rule of plans/eval-model-servers/plan.md), so the reply's 0 - 1000 values are
+# fractions of the image sent.
+SPOTTING_TEXT = "Spotting:"
+SPOTTING_FACTOR, SPOTTING_MIN_PIXELS, SPOTTING_MAX_PIXELS, SPOTTING_DOUBLE_BELOW = 28, 112896, 1605632, 1500
+SPOTTING_ASPECT = "The image is too narrow or too wide to send to a spotting model (its sides differ by more than 200 times)."
+
+
+def spotting_size(width, height):
+    """(width, height) PaddleX's `smart_resize` gives an image of this size (factor 28, 112,896 to 1,605,632 pixels): the one statement of the rule, as it is written
+    upstream. A side under 28 becomes 28 and the other is scaled with `round`; a ratio over 200 raises ValueError(SPOTTING_ASPECT), which quotes nothing."""
+    factor = SPOTTING_FACTOR
+    if height < factor:
+        width, height = round(width * factor / height), factor
+    if width < factor:
+        width, height = factor, round(height * factor / width)
+    if max(height, width) / min(height, width) > 200:
+        raise ValueError(SPOTTING_ASPECT)
+    new_height, new_width = round(height / factor) * factor, round(width / factor) * factor
+    if new_height * new_width > SPOTTING_MAX_PIXELS:
+        scale = math.sqrt(height * width / SPOTTING_MAX_PIXELS)
+        new_height, new_width = math.floor(height / scale / factor) * factor, math.floor(width / scale / factor) * factor
+    elif new_height * new_width < SPOTTING_MIN_PIXELS:
+        scale = math.sqrt(SPOTTING_MIN_PIXELS / (height * width))
+        new_height, new_width = math.ceil(height * scale / factor) * factor, math.ceil(width * scale / factor) * factor
+    return new_width, new_height
+
+
+def spotting_sent_size(width, height):
+    """The size of the image sent for one of this size: U-2 step 1 (doubled when both sides are under 1500), then `spotting_size`. Capture and replay map boxes with it."""
+    if width < SPOTTING_DOUBLE_BELOW and height < SPOTTING_DOUBLE_BELOW:
+        width, height = width * 2, height * 2
+    return spotting_size(width, height)
+
+
+def spotting_png(image_bytes):
+    """(PNG bytes, (width, height)) of the image as the spotting reader sends it: doubled with LANCZOS when both sides are under 1500, converted to RGB, then resized
+    with BICUBIC to `spotting_size` of that. Nothing is written to disk: the preview and region files stay as they are."""
+    from PIL import Image
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            image = source.copy()
+    size = spotting_sent_size(image.width, image.height)
+    if image.width < SPOTTING_DOUBLE_BELOW and image.height < SPOTTING_DOUBLE_BELOW:
+        image = image.resize((image.width * 2, image.height * 2), Image.Resampling.LANCZOS)
+    image = image.convert("RGB").resize(size, Image.Resampling.BICUBIC)
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue(), size
+
+
+def _transcribe_spotting(config, encoded, work):
+    png, _ = spotting_png(base64.b64decode(encoded))
+    payload = {"max_tokens": 8192, "messages": [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}},
+        {"type": "text", "text": SPOTTING_TEXT}]}]}
+    raw_response = request_completion(config, payload, work)
+    # The parser's own fixed messages (BLANK_RESPONSE, SPOTTING_NO_LOCATION) pass through: there is no rescue call and no message quotes the reply.
+    return _reading(parse_reply("spotting", MAIN, raw_response), raw_response, MAIN)
+
+
+FORMAT_READERS = {"v6-text": _transcribe_v6, "layout-text": _transcribe_layout_text, "spans": _transcribe_spans, "spotting": _transcribe_spotting}
 
 
 def transcribe(config: VisionConfig, image_path, work=None) -> VisionText:

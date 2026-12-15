@@ -89,7 +89,7 @@ def test_an_unknown_format_is_refused_with_the_list():
     with pytest.raises(ValueError) as caught:
         with reading_format("nope"):
             pytest.fail("entered")
-    assert str(caught.value) == "Unknown reading format: nope. Choose from: v7-lines, v6-text, layout-text, spans."
+    assert str(caught.value) == "Unknown reading format: nope. Choose from: v7-lines, v6-text, layout-text, spans, spotting."
     assert active_format() == DEFAULT_FORMAT == "v7-lines"
 
 
@@ -140,7 +140,7 @@ def test_scopes_in_two_threads_run_one_after_another_and_leave_the_default():
 
 def test_the_prompt_version_labels():
     assert READING_FORMATS == {"v7-lines": VISION_VERSION, "v6-text": "receipt-vision-v6-tables", "layout-text": "receipt-vision-layout-text-1",
-                               "spans": "receipt-vision-spans-1"}
+                               "spans": "receipt-vision-spans-1", "spotting": "receipt-vision-spotting-1"}
     assert VISION_VERSION == "receipt-vision-v7-indent"
 
 
