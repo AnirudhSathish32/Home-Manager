@@ -37,7 +37,7 @@ from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.finance import bill_tables, investment_tables, paystub_tables, receipt_tables, statement_rows, statement_tables
 from home_manager.finance.ledger import HouseholdConfig
 from home_manager.library.scanner import ScanLimits
-from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, model_identity, recording
+from home_manager.models.model_client import DEFAULT_TEMPERATURE, recording
 from home_manager.models.residency import ensure_loaded
 from home_manager.models.vision import DEFAULT_FORMAT, READING_FORMATS, VISION_VERSION, Sampling, VisionConfig, endpoint_url, reading_format
 
@@ -57,7 +57,8 @@ from .graders import (
     table_reader,
 )
 from .guard import GuardError, check_server, install_network_guard
-from .servers import NO_SCHEMA, PROVIDERS, ROLES, netloc, own_format, role_url, server_lines
+from .servers import NO_SCHEMA, PROVIDERS, ROLES, check_servers, netloc, own_format, role_server, role_url, roles_entry, server_lines
+from .servers import identity as server_identity
 from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
 from .stages.measures import case_measures
@@ -266,11 +267,19 @@ def refuse(*_args, **_kwargs):
 
 
 def identity(base_url, model):
-    """The model's server-reported identity, with the metadata worth reporting; unknown when the server does not say."""
-    fingerprint, metadata = model_identity(VisionConfig(base_url=base_url, model=model))
-    details = metadata.get("details") or {}
-    return {"model": model, "fingerprint": fingerprint or "unknown", "quantization": str(details.get("quantization") or "unknown"),
-            "architecture": str(details.get("arch") or "unknown"), "context_length": details.get("max_context_length") or "unknown"}
+    """The model's server-reported identity, with the metadata worth reporting; unknown when the server does not say. An LM Studio server's; the identity of a model on
+    a role server is `evals.servers.identity`."""
+    return server_identity(base_url, "lmstudio", model)
+
+
+def candidate_roles_identity(candidate, base_url):
+    """run.json `identity` of a candidate: each role that names a model, identified on its own role server."""
+    return {role: server_identity(*role_server(candidate, role, base_url), candidate[role]) if candidate[role] else {} for role in ROLES}
+
+
+def candidate_run_sampling(candidate, config):
+    """run.json `sampling` of a candidate (FR-06): the run's effective sampling with the candidate's own `temperature` applied."""
+    return effective_sampling({**(config.get("sampling") or {}), **({"temperature": candidate["temperature"]} if "temperature" in candidate else {})})
 
 
 def telemetry(runs):
@@ -657,8 +666,9 @@ def pipeline(case, candidate, base_url, timeout, sampling, attempts, capture=Non
         try:
             manager.rate_fetch = manager.price_fetch = refuse
             manager.configure(str(root / "library"))
-            manager.configure_vision(VisionConfig(base_url=base_url, model="" if seed else candidate["vision"], organize_after_scan=seed is None, **sampling))
-            manager.configure_reasoning(ReasoningConfig(base_url=base_url, model="" if vision_only else candidate["reasoning"], **sampling))
+            manager.configure_vision(VisionConfig(base_url=role_url(candidate, "vision", base_url), model="" if seed else candidate["vision"],
+                                                  organize_after_scan=seed is None, **sampling))
+            manager.configure_reasoning(ReasoningConfig(base_url=role_url(candidate, "reasoning", base_url), model="" if vision_only else candidate["reasoning"], **sampling))
             manager.configure_household(HouseholdConfig(home_currency=case.info.home_currency, auto_identify_items=False,
                                                         fetch_exchange_rates=False, fetch_crypto_prices=False))
             shutil.copyfile(case.original, manager.store.library.inbox / ("document" + case.original.suffix))
@@ -747,13 +757,16 @@ def git_revision():
 
 
 def load_models(candidate, base_url):
-    """Load the candidate's models (its vision model, and its reasoning model unless vision-only) in turn before its cases. A model that cannot load (out of
+    """Load the candidate's models (its vision model, and its reasoning model unless vision-only) in turn before its cases, each on its own role server. A model on an
+    `openai` server is not loaded: that server has no load API and keeps its own model (docs/evals.md "Model servers"). A model that cannot load (out of
     memory, a broken file) is one clear load_fail per case instead of every case failing in its own words. None when all loaded."""
     try:
-        for model in (candidate["vision"], candidate["reasoning"]):
-            if not model:
+        for role in ROLES:
+            model = candidate[role]
+            url, provider = role_server(candidate, role, base_url)
+            if not model or provider != "lmstudio":
                 continue
-            ensure_loaded(VisionConfig(base_url=base_url, model=model), Work.detached())
+            ensure_loaded(VisionConfig(base_url=url, model=model), Work.detached())
     except (ValueError, OSError) as exc:
         return f"{type(exc).__name__}: {str(exc)[:300]}"
     return None
@@ -801,12 +814,8 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     if partial:
         raise ValueError("These candidates have only a decision model, which `python -m evals.tasks --tasks decisions` measures: "
                          + ", ".join(partial) + ".")
-    models = [model for candidate in config["candidates"] for model in (candidate["vision"], candidate["reasoning"]) if model]
-    base_url = check_server(config["base_url"], models, probe=probe)
-    for model in dict.fromkeys(models):  # Fail before the first case, not with every case unread.
-        state = check_connection(VisionConfig(base_url=base_url, model=model))
-        if not state["model_listed"]:
-            raise ValueError(f"{model}: {state['problem']}")
+    # Every role server and `[server] base_url`, and every model on its own server, before the first case, not with every case unread (FR-02).
+    base_url = check_servers(config, config["candidates"], probe=probe, check=check_server)
     cases = corpus.cases(("admitted",), split)
     if case_ids:
         wanted = set(case_ids)
@@ -854,9 +863,8 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     if capture:
         manifest["capture"] = {"stages": True, "mode": "vision_only" if vision_only else "known_good" if known_good else "capture"}
     for candidate in config["candidates"]:
-        manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate),
-                                       "identity": {"vision": identity(base_url, candidate["vision"]) if candidate["vision"] else {},
-                                                    "reasoning": identity(base_url, candidate["reasoning"]) if candidate["reasoning"] else {}}})
+        manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate), "roles": roles_entry(candidate, base_url),
+                                       "sampling": candidate_run_sampling(candidate, config), "identity": candidate_roles_identity(candidate, base_url)})
     write_json(folder / "run.json", manifest)
     total = len(cases) * len(config["candidates"]) * repeat
     done = 0

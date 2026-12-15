@@ -153,10 +153,11 @@ class Server:
         return f"127.0.0.1:{self.port}"
 
 
-def start_labelled(label, order, port=0, native=False, models=None, meta=None, details=None):
+def start_labelled(label, order, port=0, native=False, models=None, meta=None, details=None, owned_by=None):
     """One double wrapped for C-ORDER and the knob. The wrapper is `stage_replay_fixtures.recording_model`'s idea: `model_server.ModelServer` is swapped for one whose handler
     logs the request (the body bytes before `json.loads`), then lets the original handler answer, except where a fault answers or `/api/v0/models/<id>` (which the stock double
-    does not serve, and a native-API server does) is asked."""
+    does not serve, and a native-API server does) is asked. `owned_by` (SL-06, additive) makes `/v1/models` answer with that `owned_by` in every entry, as llama-server's does
+    (`llamacpp`); unset, the stock double's answer is untouched."""
     server = Server(label)
     real = model_server.ModelServer
 
@@ -176,6 +177,11 @@ def start_labelled(label, order, port=0, native=False, models=None, meta=None, d
                     if self.path.startswith("/api/v0/models/") and native is not None:
                         model = unquote(self.path[len("/api/v0/models/"):])
                         self.respond(200, json.dumps({"id": model, **(details or DETAILS)}).encode(), "application/json")
+                        return
+                    if self.path == "/v1/models" and owned_by is not None and server.state.get("models") is not None:  # llama-server's listing says `llamacpp`.
+                        body = {"object": "list", "data": [{"id": model, "object": "model", "owned_by": owned_by, "created": 0, "meta": server.state["model_meta"]}
+                                                           for model in server.state["models"]]}
+                        self.respond(200, json.dumps(body).encode(), "application/json")
                         return
                     super().do_GET()
 
@@ -238,15 +244,16 @@ KINDS = {"A": (True, A_MODELS, None), "A2": (True, A_MODELS, None), "A3": (True,
 
 
 @contextmanager
-def servers(labels=("A", "B"), fixed=False):
+def servers(labels=("A", "B"), fixed=False, owned_by=None):
     """Start the doubles named by `labels` (A, B, A2, A3 or N, the `[server] base_url` without the native API) all together, **before** any request: starting one clears
-    `residency._unsupported`. `fixed=True` puts A and B on CH5_PORTS (the others on free ports). Every one is stopped on exit, however the block ends."""
+    `residency._unsupported`. `fixed=True` puts A and B on CH5_PORTS (the others on free ports). `owned_by` is `{label: owner}`: the `owned_by` that double's `/v1/models` entries
+    carry (`{"B": "llamacpp"}` as llama-server's listing has it; unset keeps the stock double's). Every one is stopped on exit, however the block ends."""
     order = Order()
     found = Servers(order)
     try:
         for label in labels:
             native, models, meta = KINDS[label]
-            found.by_label[label] = start_labelled(label, order, CH5_PORTS.get(label, 0) if fixed else 0, native, models, meta)
+            found.by_label[label] = start_labelled(label, order, CH5_PORTS.get(label, 0) if fixed else 0, native, models, meta, owned_by=(owned_by or {}).get(label))
         yield found
     finally:
         for server in found:

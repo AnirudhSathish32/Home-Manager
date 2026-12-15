@@ -7,8 +7,10 @@ server and sends nothing; evals/run.py imports it, so it never imports evals/run
 
 from urllib.parse import urlsplit
 
-from home_manager.models.model_client import DEFAULT_TEMPERATURE
-from home_manager.models.vision import DEFAULT_FORMAT, endpoint_url
+from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, eval_requests, model_identity
+from home_manager.models.vision import DEFAULT_FORMAT, VisionConfig, endpoint_url
+
+from .guard import GuardError, check_server
 
 ROLES = ("vision", "reasoning")
 PROVIDERS = ("lmstudio", "openai")
@@ -80,6 +82,69 @@ def openai_servers(candidates):
             if candidate.get(f"{role}_provider") == "openai" and f"{role}_url" in candidate:
                 found.setdefault(netloc(candidate[f"{role}_url"]) or candidate[f"{role}_url"], tidy(candidate[f"{role}_url"]))
     return list(found.values())
+
+
+# --- The guard, identity and run.json entries (specs/eval-model-servers FR-02, FR-06) ------------------------------------------------------------------------------
+
+BASE_URL_LABEL = "[server] base_url"
+
+
+def check_servers(config, candidates, judge="", decision_urls=(), probe=True, check=check_server):
+    """The guard of a run, before any run folder or model request (specs/eval-model-servers FR-02; docs/evals.md "Model servers"): every distinct role server, `[server] base_url`
+    (whether or not a role uses it, with the judge's model when there is one) and each called decision URL goes through `check_server` (loopback, not the relay's port, not the
+    relay by probe), then each model is checked listed on its own role server. Returns the checked `[server] base_url`.
+
+    A refusal is a GuardError or ValueError whose message starts `<role> server <url>:` (role `vision`, `reasoning`, `decision` or `[server] base_url`) and holds no case or
+    document. Listings are asked only of role servers, so a `[server] base_url` no role uses is not asked for a model. `check` is the guard (evals.guard.check_server)."""
+    found = {}  # netloc -> {"url", "label", "models": {model: role}}
+
+    def server(url, label):
+        return found.setdefault(netloc(url) or url, {"url": tidy(url), "label": label, "models": {}})
+
+    server(config["base_url"], BASE_URL_LABEL)["models"].update({judge: "judge"} if judge else {})
+    for candidate in candidates:
+        for role in named_roles(candidate):
+            server(role_url(candidate, role, config["base_url"]), role)["models"].setdefault(candidate[role], role)
+    for url in decision_urls:
+        server(url, "decision")
+    for entry in found.values():
+        try:
+            entry["url"] = check(entry["url"], list(entry["models"]), probe=probe)
+        except GuardError as exc:
+            raise GuardError(f"{entry['label']} server {entry['url']}: {exc}") from None
+    for entry in found.values():
+        for model, role in entry["models"].items():
+            state = check_connection(VisionConfig(base_url=entry["url"], model=model))
+            if not state["model_listed"]:
+                raise ValueError(f"{role} server {entry['url']}: {model}: {state['problem']}")
+    return found[netloc(config["base_url"]) or config["base_url"]]["url"]
+
+
+def identity(url, provider, model):
+    """The model's server-reported identity, with the metadata worth reporting; unknown when the server does not say (run.json `identity.<role>`, docs/evals.md "Model servers").
+
+    `lmstudio`: the listing's fingerprint, and quantization, architecture and context length from LM Studio's own details. `openai`: the fingerprint of the listing entry, whose
+    reported fields are kept as `reported`; `quantization` and `context_length` are the entry's `meta.ftype` and `meta.n_ctx` when it has them, `architecture` is always
+    `unknown` (llama-server's is a modality list), and LM Studio's `/api/v0` is never asked of the server (FR-04, FR-06)."""
+    if provider == "openai":
+        with eval_requests(plain_servers=[url]):
+            fingerprint, metadata = model_identity(VisionConfig(base_url=url, model=model))
+        reported = metadata.get("listing") or {}
+        meta = reported.get("meta") if isinstance(reported.get("meta"), dict) else {}
+        quantization, context = meta.get("ftype"), meta.get("n_ctx")
+        return {"model": model, "fingerprint": fingerprint or "unknown", "quantization": quantization if isinstance(quantization, str) and quantization else "unknown",
+                "architecture": "unknown",
+                "context_length": context if isinstance(context, int) and not isinstance(context, bool) and context > 0 else "unknown", "reported": reported}
+    fingerprint, metadata = model_identity(VisionConfig(base_url=url, model=model))
+    details = metadata.get("details") or {}
+    return {"model": model, "fingerprint": fingerprint or "unknown", "quantization": str(details.get("quantization") or "unknown"),
+            "architecture": str(details.get("arch") or "unknown"), "context_length": details.get("max_context_length") or "unknown"}
+
+
+def roles_entry(candidate, base_url):
+    """run.json `roles` of a candidate: for each role that names a model, its server `url` and `provider` and its `thinking` setting (true, false, or None when unset)."""
+    return {role: {"url": tidy(url), "provider": provider, "thinking": candidate.get(f"{role}_thinking")}
+            for role in named_roles(candidate) for url, provider in [role_server(candidate, role, base_url)]}
 
 
 # --- Dry-run lines (specs/eval-model-servers FR-18, FR-10) --------------------------------------------------------------------------------------------------------
