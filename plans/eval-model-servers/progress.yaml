@@ -70,7 +70,20 @@ slices:
       Orchestrator rerun on 0b673d6: test_spotting -k 'sc12 or sc13' 24 passed; config -k sc09 11 passed; test_evals+test_eval_tasks -k formats 7 passed; test_reading_formats diff additive (format list, prompt versions). Worker also ran reading_formats+unchanged+ch 117 passed. SC-13 blank behaviour amended by E1.
     notes:
       - "Accepted: --formats refuses spotting before unknown names; SC-21.5/.7 tests live in tests/test_spotting.py (SL-04 may repeat them); test_spotting.py docstrings for sc13_1 still call E1 an open escalation (stale comment, tidy later)."
-  SL-04: {status: todo}
+  SL-04:
+    status: done
+    start_head: 58ab6b4
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-04-r1"
+    end_head: cbe849f
+    commits: [cbe849f, ffdf827]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-04.md
+    verification: >-
+      Orchestrator rerun on ffdf827: test_eval_model_servers_app 21 passed; regression residency+unchanged+reading_formats+ch 126 passed (266 s); model_client diff reviewed: scope None path unchanged, chat_template_kwargs only when the scope's callable returns a dict; plan hash unchanged.
+    notes:
+      - "Tests using CH5_PORTS (fixed ports) must not run concurrently with each other (one overlapping run failed once)."
+      - "Emptying.empty(work, openai_url=None) takes the target URL (plan wrote scope.empty(work)); comments cite docs/evals.md 'Model servers', written in SL-11."
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
