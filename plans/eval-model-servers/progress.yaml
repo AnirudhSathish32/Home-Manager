@@ -99,7 +99,21 @@ slices:
       - "Dry-run thinking prints 'thinking vision off' per plan P5 format (contract SC-19.1 says 'vision false'; same meaning, accepted)."
       - "check_names added after format_variants in both runners (SC-02.7); runners record own-format candidate names before expansion."
       - "Real routing/guard/run.json still to base_url until SL-06; replay reads the new keys from SL-08."
-  SL-06: {status: todo}
+  SL-06:
+    status: done
+    start_head: 8bd0615
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-06-r1"
+    end_head: 4b996dd
+    commits: [4b996dd, 8ca5db6]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-06.md
+    verification: >-
+      Orchestrator rerun on 8ca5db6: run -k 'sc01_documents or sc03_documents or sc04_routing or sc24_guard' 22 passed; regression test_evals+stage_replay_capture+ch 239 passed (287 s); no existing test changed; plan hash unchanged.
+    notes:
+      - "SC-03/SC-24.6 tests use network_guard=False (contract says True); accepted since the server guard is under test, flag for validate-feature (tests/test_stage_replay_replay.py:1199 shows True is usable)."
+      - "eval_server_fixtures gained optional owned_by (B lists llamacpp)."
+      - "SC-03.4 decision-URL and SC-03.6 task-runner cases left for SL-08."
   SL-07: {status: todo}
   SL-08: {status: todo}
   SL-09: {status: todo}
