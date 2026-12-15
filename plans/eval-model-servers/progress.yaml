@@ -114,7 +114,22 @@ slices:
       - "SC-03/SC-24.6 tests use network_guard=False (contract says True); accepted since the server guard is under test, flag for validate-feature (tests/test_stage_replay_replay.py:1199 shows True is usable)."
       - "eval_server_fixtures gained optional owned_by (B lists llamacpp)."
       - "SC-03.4 decision-URL and SC-03.6 task-runner cases left for SL-08."
-  SL-07: {status: todo}
+  SL-07:
+    status: done
+    start_head: f2c9437
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-07-r1"
+    end_head: 4652ec0
+    commits: [4652ec0, 75ea75c]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-07.md
+    verification: >-
+      Orchestrator rerun on 75ea75c: run -k (sc04_order|sc04_b_only|sc21_2_case_scope|sc04_v|sc05_documents|sc06_documents|sc07|sc24_empty) 33 passed; regression test_evals+stage_replay_capture+residency 212 passed (285 s); no existing test changed; plan hash unchanged.
+    notes:
+      - "run_case gained optional servers=(lmstudio URLs, openai URLs) for the whole run; SL-08 must pass it from the task runner and replay."
+      - "network_guard=False throughout (install_network_guard is a permanent process-wide audit hook); flag for validate-feature."
+      - "SC-05-V2 listing fault made persistent (guard probe consumes a one-shot fault)."
+      - "SL-08: confirm the judge keeps the run's temperature (task runner candidate_sampling now applies candidate temperature)."
   SL-08: {status: todo}
   SL-09: {status: todo}
   SL-10: {status: todo}
