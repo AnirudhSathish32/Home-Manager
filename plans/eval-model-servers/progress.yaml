@@ -180,4 +180,16 @@ slices:
     notes:
       - "Open: reasoning replay report counts load_fail as Scored (evals/report.py:1042); spec silent, left as today -> open-work."
       - "Temperature line only in the documents report (task report has no per-candidate section)."
-  SL-11: {status: todo}
+  SL-11:
+    status: done
+    start_head: 517c35e
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-11-r1"
+    end_head: 751c798
+    commits: [751c798, 1138264]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-11.md
+    verification: >-
+      Orchestrator rerun on 1138264: docs 25 + config 85 + stage_replay_docs 18 = 128 passed; 'Model servers' heading exists at docs/evals.md:175 and the 17 code citations resolve; no evals/src change; plan hash unchanged.
+    notes:
+      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."
