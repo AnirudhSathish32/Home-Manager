@@ -36,7 +36,20 @@ slices:
     notes:
       - "CH-4 image sha256 depends on the platform font (evals/synthetic.py:489); mask it if compared on another OS."
       - "Double B lists owned_by 'synthetic', not 'llamacpp' (tests/model_server.py fixed); SC-04.5's owned_by check (SL-06) must handle it via the fixtures."
-  SL-02: {status: todo}
+  SL-02:
+    status: done
+    start_head: 9600ad4
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-02-r1"
+    end_head: ec56bf9
+    commits: [ec56bf9, b7930f1]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-02.md
+    verification: >-
+      Orchestrator rerun on b7930f1: test_spotting -k 'sc14 or sc15_parser' 51 passed; regression shared_page+shadow+measures+unchanged+ch 268 passed (447 s); test_shared_page/reading_stages_fixtures diffs additive only; plan hash unchanged.
+    notes:
+      - "Accepted worker decision: a location-token run is contiguous tokens only (any gap ends it), per contract SC-14.6 over plan P2 step 4 wording."
+      - "POSITIONED_FORMATS lives in format_parsers.py (not capture.py as P6 says); SL-09 imports it from there."
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}
