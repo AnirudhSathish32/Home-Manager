@@ -1,18 +1,18 @@
 {
   "feature": "eval-model-servers",
   "spec": {
-    "sha256": "e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a",
+    "sha256": "95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T12:40:42-05:00",
+    "approved_at": "2026-12-15T18:17:21-05:00",
     "approved_via": "agent",
-    "permission": "amend the contract then reapprove then continue with the slices"
+    "permission": "amend and reapprove"
   },
   "plan": {
-    "sha256": "45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d",
+    "sha256": "18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T12:40:42-05:00",
+    "approved_at": "2026-12-15T18:17:21-05:00",
     "approved_via": "agent",
-    "permission": "amend the contract then reapprove then continue with the slices",
-    "spec_sha256": "e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a"
+    "permission": "amend and reapprove",
+    "spec_sha256": "95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d"
   }
 }

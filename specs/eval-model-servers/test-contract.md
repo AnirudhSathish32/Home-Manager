@@ -27,6 +27,13 @@ Both checkpoints also assert that at least one judge request reached the judge's
 error can't pass. Changed here: SC-04.8 and V1, SC-07.5, and the FR-03 and FR-08 index rows. No checkpoint ID changed,
 and the spec's rows name no task list, so `spec.md` is unchanged.
 
+Round 6 (amendment E2, approved by the human 2026-12-15: "amend and reapprove"). SL-09 found two checkpoints the code
+cannot meet without changing the app or a public contract: SC-16-V1 expected a saved `reader` artifact for a reply that
+fails to parse, but the app keeps raw replies only for parsed readings (`reading_stages.py:3`); and FX-MARK seeded a
+plain-label marker into B's model id, which `summary.json` keeps by design (`evals/report.py:460-465`). SC-16-V1 now
+states the not-produced capture, and FX-MARK seeds the model id in a path-like form that must become `unlabelled`.
+No code or test change; the SL-09 tests already assert both.
+
 Round 5 (amendment E1, approved by the human 2026-12-15: "amend the contract then reapprove"). SL-03 found that SC-13.1,
 .6 and the blank half of .8 contradict the shared request path, which FR-20 keeps byte-identical. A stream that is empty
 after `strip()` never reaches a parser, in any reading format: `read_completion` raises `EmptyCompletion`
@@ -191,7 +198,10 @@ Captured by the first slice **before any change** to `evals/` or `src/home_manag
   offset `(37, 412)`), built the way `tests/test_reading_stages.py` builds its two-region fixture.
 - **FX-IMG** Synthetic PNGs: 600×1200, 1600×900, 4000×3000, plus boundary sizes 1499×1499, 1500×1000 and 1499×1500.
 - **FX-MARK** Private markers `PRIVATE-<case>-<n>`, seeded into every spotting piece text, the no-loc reply, the
-  candidate's vision model id on B, and the corpus path (`tmp_path/"corpus-PRIVATE-PATH-7"`).
+  candidate's vision model id on B, and the corpus path (`tmp_path/"corpus-PRIVATE-PATH-7"`). The model id carries its
+  marker in a path-like form (for example `paddle-ocr-vl/../PRIVATE-B-model-1`): `summary.json` keeps a plain-label model
+  id by design (`plain_label`, `evals/report.py:460-465`, FR-35 of stage-replay-evals), so the check is that a path-like
+  id becomes `unlabelled` (E2).
 
 ## SC-01 — today's config loads and runs as today
 Requirement IDs: FR-01, FR-06, FR-08, FR-20
@@ -623,8 +633,11 @@ Actions/checkpoints:
    `measures.reply_rows("spotting", reply)` returns rows (it no longer raises "Unknown reading format.").
 8. Stage version labels in `report.md` and `summary.json` show `receipt-vision-spotting-1` and `spotting-parser-1`,
    never `unlabelled`.
-Failure variants: **SC-16-V1** capture of a `no-loc` reply → `reader` is saved, `parser` failed with the location-token
-message, no positioned page exists, and the case line has failure `parse_fail` (SC-13.7).
+Failure variants: **SC-16-V1** capture of a `no-loc` reply → the case line is `read_failed` with failure `parse_fail`
+and the location-token message (SC-13.7); the app keeps a raw reply only once it parses
+(`src/home_manager/documents/reading_stages.py:3`), so, as for a failed `v7-lines` or `spans` reply today, no stage
+artifact is captured (every stage `missing`, `not_produced`), no positioned page exists, and no reply text appears in any
+captured file or message (E2).
 Cleanup: `tmp_path`.
 
 ## SC-17 — grading a spotting output

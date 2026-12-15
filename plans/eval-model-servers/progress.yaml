@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: eval-model-servers
-plan_sha256: 45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d  # re-approved 2026-12-15 after E1 (delegated: "amend the contract then reapprove then continue with the slices"); earlier 591a5580690f
-session_plan_hash: 45c225b6a286f008a6819a7fe0e30e159e605073fa956fa00359e361a794b12d
-spec_sha256: e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a  # re-approved 2026-12-15 after E1; earlier 9c94e7b5297c, c6446e493101
+plan_sha256: 18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94  # re-approved 2026-12-15 after E2 (delegated: "amend and reapprove"); earlier 45c225b6a286 (E1), 591a5580690f
+session_plan_hash: 18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94
+spec_sha256: 95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d  # re-approved 2026-12-15 after E2; earlier e2d42cd380fa (E1), 9c94e7b5297c, c6446e493101
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 6605121
 baseline_failures: plans/eval-model-servers/baseline-failures.txt
@@ -19,6 +19,12 @@ human_decisions:
   milestones: "single approval, build all slices ('you dont have to approve the plan as three milestones')"
 human_decisions_pending: []
 route_backs:
+  - id: E2
+    what: "SL-09: SC-16-V1 expected a saved reader artifact for a no-loc reply (the app keeps raw replies only once parsed, reading_stages.py:3); FX-MARK seeded a plain-label marker into B's model id, which summary.json keeps by design (plain_label, evals/report.py:460-465)"
+    decided: 2026-12-15
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the contract (round 6): SC-16-V1 states the not-produced capture; FX-MARK seeds the model id path-like, which must become unlabelled. No code change. Re-approval delegated ('amend and reapprove')."
+    status: resolved; contract and plan hash amended, re-approved
   - id: E1
     what: "SL-03: SC-13.1/.6/.8 said an empty spotting stream fails with BLANK_RESPONSE in one chat; the shared request path (model_stream.py:86-87, model_client.py:281-287) retries once and fails as truncated for every format"
     decided: 2026-12-15
@@ -146,6 +152,19 @@ slices:
       - "SC-05-V4 uses transcription alone (describe on LM Studio triggers no emptying)."
       - "Pre-existing bug for SL-09: evals/tasks/receipt_layout.py sums() leaves 'passed' unset when no line is graded, so report.md raises KeyError 'passed' (load_fail makes it reachable)."
       - "For SL-10: reasoning replay report counts load_fail as Scored (evals/report.py:972)."
-  SL-09: {status: todo}
+  SL-09:
+    status: done
+    start_head: 7a307ee
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-09-r1"
+    end_head: d54ee87
+    commits: [d54ee87, faa1ec5]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-09.md
+    verification: >-
+      Orchestrator rerun on faa1ec5: test_spotting_stages 23 passed; run -k sc08_run 5 passed; worker regression capture+replay+measures+receipt_layout_task 611 passed and the whole run file 92 passed; plan hash unchanged before E2; SC-16-V1 and SC-18 resolved by E2.
+    notes:
+      - "Authorized fix: receipt_layout sums() reports 0 passed for an all-ungraded candidate (no KeyError); test added."
+      - "grade_reading counts handwriting only for HANDWRITING_FORMATS; spotting has no handwriting expected."
   SL-10: {status: todo}
   SL-11: {status: todo}

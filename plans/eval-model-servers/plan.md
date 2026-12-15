@@ -1,6 +1,6 @@
 # Eval model servers — implementation plan
 Spec: specs/eval-model-servers/spec.md (+ specs/eval-model-servers/test-contract.md)
-Spec sha256: e2d42cd380fac2276da4100e1addc280906d35a5034764e25e393a49efca8b0a
+Spec sha256: 95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d
 Review-Risk: HIGH
 Review-Risk-Rationale: it changes four shared app modules (model transport, residency, the image reader, the format parsers) that
 must stay byte-identical for the app, adds code that unloads models on the user's LM Studio, and changes the public `run.json`
