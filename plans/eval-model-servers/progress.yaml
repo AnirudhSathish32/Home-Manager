@@ -166,5 +166,18 @@ slices:
     notes:
       - "Authorized fix: receipt_layout sums() reports 0 passed for an all-ungraded candidate (no KeyError); test added."
       - "grade_reading counts handwriting only for HANDWRITING_FORMATS; spotting has no handwriting expected."
-  SL-10: {status: todo}
+  SL-10:
+    status: done
+    start_head: e7d1962
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-10-r1"
+    end_head: c0bdb57
+    commits: [c0bdb57, 1c7a80a]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-10.md
+    verification: >-
+      Orchestrator rerun on 1c7a80a: report tests 24 passed; run -k 'sc25 or sc08_report or sc07_report' 6 passed; test_evals+test_eval_tasks 88 passed; ch 36 passed alone; plan hash unchanged. Task list of sc08_report_5/sc25_3/sc11_4 widened to transcription,receipt_layout pending contract amendment E3.
+    notes:
+      - "Open: reasoning replay report counts load_fail as Scored (evals/report.py:1042); spec silent, left as today -> open-work."
+      - "Temperature line only in the documents report (task report has no per-candidate section)."
   SL-11: {status: todo}
