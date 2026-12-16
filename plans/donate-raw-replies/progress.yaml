@@ -15,7 +15,14 @@ human_decisions:
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
 human_decisions_pending: []
-route_backs: []
+route_backs:
+  - id: E1
+    what: >-
+      SL-04: reading-stages guard tests/test_reading_stages_static.py::test_ck_static_5 (BASE_COMMIT b98b017) fails for
+      the plan's pre-authorised one-line edit of tests/test_donations.py:72; the guard's EDITED_TESTS list was not in
+      the plan. SL-05's additions to tests/test_donate_browser.py (also at b98b017) will trip it too.
+      tests/test_stage_replay_docs.py (SL-09) is new since b98b017 and is not affected (worker's guess was wrong).
+    status: pending human decision
 slices:
   SL-01:
     status: done
@@ -58,7 +65,16 @@ slices:
       specs/approvals change; plan hash unchanged. Accepted local additions: a record prompt_version outside
       [A-Za-z0-9._-]{1,64} makes the unit incomplete (so export never makes a bundle intake refuses whole); symlinks and
       non-ENOENT lstat errors are unreadable/not regular.
-  SL-04: {status: todo}
+  SL-04:
+    status: blocked
+    start_head: 39b0ab3
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-04-r1"
+    end_head: 1c74348
+    commits: [1c74348, cbfc6d3]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-04.md
+    blocked_on: "E1: tests/test_reading_stages_static.py::test_ck_static_5 fails (tests/test_donations.py not in EDITED_TESTS)"
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
