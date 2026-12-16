@@ -12,13 +12,16 @@ A file leaving the run folder would be a leak: no `src/` change is made here (pl
 
 import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path, PurePosixPath
 import sqlite3
 import tarfile
+import zipfile
 
 import pytest
 
+import donate_raw_replies_fixtures as drf
 from home_manager.app.family_sync import BLOB_MAGIC, SNAPSHOT_MAGIC, _open, cited_blobs, seal_blob, seal_copy
 from home_manager.app.manager import Manager
 from home_manager.app.profiles import decode_key
@@ -470,3 +473,216 @@ def test_sc17_4_a_library_opened_from_a_share_has_no_reply_and_no_record_and_rea
         finally:
             manager.close()
         check_source_untouched(found)
+
+
+# --- SC-15 (specs/donate-raw-replies): a saved donation file changes none of the above -----------------------------------------------------------------------
+# A library that keeps replies, has a finished check of each reading and holds a saved donation zip that carries both replies: its backup, its `.hmshare` and a family push
+# hold no reply file, no reply bytes and nothing from `Donations/`. Synthetic libraries only; no `src/` change is made here (plan SL-06): a failure is a finding.
+
+def reply_bytes(data):
+    """The reply markers in `data`, also inside a zip it is (every member opened)."""
+    found = set(drf.leaks(data))
+    if zipfile.is_zipfile(io.BytesIO(data)):
+        with zipfile.ZipFile(io.BytesIO(data)) as zipped:
+            for name in zipped.namelist():
+                found |= set(drf.leaks(zipped.read(name))) | ({"raw-replies/"} if "/raw-replies/" in name else set())
+    return sorted(found)
+
+
+class Donated:
+    """The SC-15 state of one library: FX-PH (marker PH-1) and FX-MX (marker MX-1) recorded, a finished check of each, one saved zip carrying both replies."""
+
+    MARKERS = [drf.marker("PH"), drf.marker("MX")]
+
+    def __init__(self, manager, model):
+        self.manager = manager
+        self.photo = drf.fx_ph(manager, model)
+        self.mixed = drf.fx_mx(manager, model)
+        checks = [drf.hand_check(manager, found["record_id"]) for found in (self.photo, self.mixed)]
+        self.exported, self.zip_path = drf.export_zip(manager, checks)
+        # The premise (C-ZIP first), so that every search below is not vacuous: the saved zip does carry both replies, the run folders keep them, and the donation file is in `Donations/`.
+        bundle = drf.read_zip(self.zip_path)
+        replies = {name: data for name, data in bundle.members.items() if "/raw-replies/" in name}
+        assert sorted(drf.leaks(b"".join(replies.values()))) == sorted(self.MARKERS) and len(replies) == 2, sorted(replies)
+        assert self.exported["with_reading"] == 2
+        assert self.zip_path.is_file() and self.zip_path.is_relative_to(self.donations_root)
+        for found, marker in ((self.photo, self.MARKERS[0]), (self.mixed, self.MARKERS[1])):
+            kept = [path for path in found["folder"].iterdir() if OWN.fullmatch(path.name) and path.name.startswith("raw-reply-")]
+            assert kept and any(marker.encode() in path.read_bytes() for path in kept), found["folder"]
+        # The zip is deflated, so its own bytes do not show a marker: a search opens any zip it meets (`reply_bytes`), and the zip is also found by its name and its SHA-256.
+        self.zip_files = [path for path in sorted(self.donations_root.rglob("*")) if path.is_file()]
+        assert self.zip_path in self.zip_files and hashlib.sha256(self.zip_path.read_bytes()).hexdigest() in self.donation_hashes and drf.leaks(self.zip_path.read_bytes()) == [] and reply_bytes(self.zip_path.read_bytes())
+        assert not [path for path in self.zip_files if path != self.zip_path and reply_bytes(path.read_bytes())]  # the check folders hold no reply of their own: only the zip does
+
+    @property
+    def donations_root(self):
+        return self.manager.store.root / "Donations"
+
+    @property
+    def donation_hashes(self):
+        """The SHA-256 of every file under `Donations/` (the saved zip, every check's own files) that the library does not also keep outside it: a check's page image is the
+        library's own preview or original, which a backup, a share and a copy do carry."""
+        elsewhere = {hashlib.sha256(path.read_bytes()).hexdigest() for path in self.manager.store.root.rglob("*") if path.is_file() and path not in self.zip_files}
+        return {hashlib.sha256(path.read_bytes()).hexdigest() for path in self.zip_files} - elsewhere
+
+    @property
+    def originals(self):
+        return sorted(self.manager.store.document(found["doc_id"])["current_hash"] for found in (self.photo, self.mixed))
+
+    def problems(self, names, blobs):
+        """What a backup, a share or a family copy must not hold, found in `names` (its entry names) and `blobs` ({entry name: bytes}). Empty means clean."""
+        found = []
+        for name in names:
+            parts = PurePosixPath(name.replace("\\", "/")).parts
+            if "Donations" in parts or OWN.fullmatch(parts[-1]) or parts[-1].startswith("raw-reply-"):
+                found.append(f"entry {name}")
+        for name, data in blobs.items():
+            if reply_bytes(data) or any(item.encode() in data for item in ("raw-replies/", "raw-reply-page")):
+                found.append(f"reply bytes in {name}")
+            if hashlib.sha256(data).hexdigest() in self.donation_hashes:
+                found.append(f"a file of Donations/ in {name}")
+        return found
+
+
+@contextlib.contextmanager
+def donated(tmp_path, model):
+    with drf.library(tmp_path / "sc15", model) as manager:
+        yield Donated(manager, model)
+
+
+def folder_blobs(folder):
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in sorted(Path(folder).rglob("*")) if path.is_file()}
+
+
+def check_backup_of_donated(found, folder):
+    """SC-15.1 over an unpacked backup `folder`."""
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert found.problems([item["path"] for item in manifest["files"]], {}) == []
+    assert not [item["path"] for item in manifest["files"] if item["path"].startswith("Donations")]
+    # The only files of the run folders that a backup holds are their previews.
+    assert sorted(item["path"] for item in manifest["files"] if item["path"].startswith("extracted/")) == sorted(
+        f"extracted/{item['parse_run_id']}/preview.png" for item in (found.photo, found.mixed) if (item["folder"] / "preview.png").is_file())
+    blobs = folder_blobs(folder)
+    assert found.problems(blobs, blobs) == []
+    assert drf.tree_leaks(folder) == {}
+    # The database snapshot in it holds no marker either, and no reply file name.
+    assert drf.leaks(database_values(folder / "inventory.sqlite3")) == []
+
+
+def test_sc15_1_a_backup_holds_no_reply_and_nothing_from_donations_even_with_a_saved_donation_file(local_model, tmp_path):
+    with donated(tmp_path, local_model) as found:
+        before = drf.tree(found.manager.store.root / "extracted")
+        folder = make_backup(found.manager.store, tmp_path / "sc15")
+        check_backup_of_donated(found, folder)
+        assert drf.tree(found.manager.store.root / "extracted") == before and found.zip_path.is_file()  # the source is untouched
+
+
+def test_sc15_2_a_share_holds_no_reply_and_nothing_from_donations_even_with_a_saved_donation_file(local_model, tmp_path):
+    with donated(tmp_path, local_model) as found:
+        share = make_share(found.manager.store, tmp_path / "sc15")
+        sealed = share.read_bytes()
+        assert drf.leaks(sealed) == [] and b"raw-reply-page" not in sealed and b"Donations" not in sealed  # sealed: nothing readable in the file itself
+        names, data = share_entries(share)
+        assert found.problems(names, data) == []
+        assert not [name for name in names if name.startswith("Donations")]
+        assert sorted(name for name in names if name.startswith("extracted/")) == sorted(
+            f"extracted/{item['parse_run_id']}/preview.png" for item in (found.photo, found.mixed) if (item["folder"] / "preview.png").is_file())
+        database = tmp_path / "share-database.sqlite3"
+        database.write_bytes(data["inventory.sqlite3"])
+        assert drf.leaks(database_values(database)) == []
+        # Opened, the new library holds nothing either (a reading made later is a new one).
+        target = tmp_path / "opened"
+        open_share(share, PASSPHRASE, target)
+        assert reply_or_record_files(target) == [] and not (target / "Donations").exists() and drf.tree_leaks(target) == {}
+
+
+def test_sc15_3_a_family_push_sends_no_reply_and_nothing_from_donations_even_with_a_saved_donation_file(local_model, tmp_path):
+    mom = Manager(tmp_path / "mom-pc", ScanLimits(stability_seconds=0), hub_port=0, hub_loopback=True)
+    dad = Manager(tmp_path / "dad-pc", ScanLimits(stability_seconds=0))
+    try:
+        mom.configure(str(tmp_path / "mom-lib"))
+        profile = mom.create_family("The Smiths", str(tmp_path / "family"), ["Dad", "Kid"])
+        folder = mom.family_for(profile["id"])[0]
+        dad_id = folder.data["members"][0]["member_id"]
+        (tmp_path / "invites").mkdir()
+        invite = mom.invite_member(profile["id"], dad_id, str(tmp_path / "invites"), PASSPHRASE)["path"]
+        dad.configure(str(tmp_path / "dad-lib"))
+        drf.df._models(dad, local_model)
+        found = Donated(dad, local_model)
+        dad.join_family(invite, PASSPHRASE)
+        dad.future.result(timeout=30)
+        cited = cited_blobs(dad.store)
+        dad.start_family_publish()
+        dad.future.result(timeout=60)
+        link = dad.profiles.get(dad.profile["id"])["family"]
+        assert link["hub_state"] == "ok" and link["documents_due"] is False, link["hub_error"]
+        # The payload set is the one the same push sends without a donation file (CH-5 `family_push`, reading-stages): the sealed originals the records cite, and nothing else of a run folder.
+        assert len(CH5_FAMILY["cited_blobs"]) == 1 and CH5_FAMILY["cited_blobs"] == CH5_FAMILY["held_by_the_hub"]
+        assert cited == found.originals and len(set(cited)) == 2
+        blobs = sorted(path for path in (folder.root / "blobs").rglob("*") if path.is_file())
+        assert sorted(path.name.split(".")[0] for path in blobs) == found.originals and folder.missing_blobs(cited) == []
+        key = decode_key(link["key"])
+        payloads = {path.name: read_sealed(path, key, BLOB_MAGIC)[1] for path in blobs}
+        sealed = tmp_path / "copy.hmfamily"
+        seal_copy(dad.store, link, sealed, 99, "Dad")
+        payloads["copy"] = read_sealed(sealed, key, SNAPSHOT_MAGIC)[1]
+        for blob in cited:
+            document = tmp_path / f"document-{blob[:8]}.hmfamily"
+            seal_blob(dad.store, link, blob, document)
+            payloads[document.name] = read_sealed(document, key, BLOB_MAGIC)[1]
+        member_copy = folder.members_dir / f"{dad_id}.sqlite3"
+        assert member_copy.is_file() and drf.leaks(database_values(member_copy)) == []
+        everything = folder_blobs(folder.root)
+        assert found.problems(list(everything), {**everything, **payloads}) == []
+        assert reply_or_record_files(folder.root) == [] and drf.tree_leaks(folder.root) == {}
+        assert not [path for path in folder.root.rglob("*") if "Donations" in path.parts]
+        # Dad's library is untouched by all of it: the replies and the saved donation file are still his.
+        assert found.zip_path.is_file() and reply_bytes(found.zip_path.read_bytes())
+    finally:
+        mom.close()
+        dad.close()
+
+
+def test_sc15_4_the_database_holds_no_reply_after_the_export(local_model, tmp_path):
+    with donated(tmp_path, local_model) as found:
+        assert drf.database_leaks(found.manager) == {}
+        assert drf.database_leaks(found.manager, found.MARKERS) == {}
+        # The export is recorded (donation_checks.exported_in), so the check ran on a database that does know of it.
+        with found.manager.store.connection() as db:
+            assert db.execute("SELECT COUNT(*) FROM donation_checks WHERE exported_in IS NOT NULL").fetchone()[0] == 2
+
+
+def test_sc15_5_the_check_sees_a_backup_that_carries_a_reply_or_a_donation_file(local_model, tmp_path, monkeypatch):
+    """The checks of SC-15.1 against a backup that does copy a reply, or the saved donation file (planted leaks): each fails, so a pass above is not vacuous."""
+    real = BackupService.write
+    plant = {}
+
+    def leaking(self, staging, backup_id, work):
+        manifest = real(self, staging, backup_id, work)
+        for relative, source_path in plant["copies"].items():
+            target = staging / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            data = source_path.read_bytes()
+            target.write_bytes(data)
+            manifest["files"].append({"path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "kind": "preview"})
+        return manifest
+
+    with donated(tmp_path, local_model) as found:
+        reply = found.photo["folder"] / REPLY
+        assert reply.is_file() and drf.leaks(reply.read_bytes()) == [found.MARKERS[0]]
+        monkeypatch.setattr(BackupService, "write", leaking)
+        # A backup that copies a run folder's reply (the reading-stages double).
+        plant["copies"] = {f"extracted/{found.photo['parse_run_id']}/{REPLY}": reply}
+        planted = make_backup(found.manager.store, tmp_path)
+        with pytest.raises(AssertionError):
+            check_backup_of_donated(found, planted)
+        assert drf.tree_leaks(planted) == {f"extracted/{found.photo['parse_run_id']}/{REPLY}": [found.MARKERS[0]]}
+        # A backup that copies the saved donation file.
+        plant["copies"] = {f"Donations/{found.zip_path.relative_to(found.donations_root).as_posix()}": found.zip_path}
+        (tmp_path / "second").mkdir()
+        planted = make_backup(found.manager.store, tmp_path / "second")
+        with pytest.raises(AssertionError):
+            check_backup_of_donated(found, planted)
+        assert (planted / next(iter(plant["copies"]))).is_file() and drf.tree_leaks(planted) == {}  # deflated: only the name and the hash (and opening the zip) give it away
+        # The same search finds a reply in a share-shaped and a copy-shaped payload.
+        assert found.problems([], {"x": reply.read_bytes()}) and found.problems(["Donations/exports/x.zip"], {}) and found.problems([], {"y": found.zip_path.read_bytes()})
