@@ -27,6 +27,13 @@ Both checkpoints also assert that at least one judge request reached the judge's
 error can't pass. Changed here: SC-04.8 and V1, SC-07.5, and the FR-03 and FR-08 index rows. No checkpoint ID changed,
 and the spec's rows name no task list, so `spec.md` is unchanged.
 
+Round 7 (amendment E3, approved by the human 2026-12-15: "amend and reapprove"). SL-10 found that SC-08.5, SC-11.4 and
+SC-25.3 expected a weighted accuracy from a task run of `receipt_layout` alone, a task that is measured but never ranked,
+so no candidate could have one. Those runs now use `transcription,receipt_layout`, as the SL-10 tests already do. SL-11
+found that the reading-stages guard `test_ck_static_5` (`tests/test_reading_stages_static.py`) fails on the additive
+`tests/test_reading_formats.py` edit FR-20 allows, because its `EDITED_TESTS` list predates this feature. FR-20 and
+SC-21.8 now allow an additive guard entry that permits only those two `spotting` additions. No checkpoint ID changed.
+
 Round 6 (amendment E2, approved by the human 2026-12-15: "amend and reapprove"). SL-09 found two checkpoints the code
 cannot meet without changing the app or a public contract: SC-16-V1 expected a saved `reader` artifact for a reply that
 fails to parse, but the app keeps raw replies only for parsed readings (`reading_stages.py:3`); and FX-MARK seeded a
@@ -445,7 +452,8 @@ Actions/checkpoints:
 3. Every result line and `run.json` entry of `P` carries `reading_format: "spotting"` and prompt version
    `receipt-vision-spotting-1`. The `A@*` entries carry their formats as today.
 4. The task report ranks none of the three: each shows "not ranked", with no accuracy rank and no winner line.
-5. Without `--formats`: candidates `["A", "P"]`. `A` has a weighted accuracy (ranked, no format), `P` shows "not ranked"
+5. Without `--formats`, a run of `--tasks transcription,receipt_layout` (`receipt_layout` is measured but never
+   ranked, so a weighted accuracy needs a ranked task beside it; amendment E3): candidates `["A", "P"]`. `A` has a weighted accuracy (ranked, no format), `P` shows "not ranked"
    (own format other than `v7-lines`), and the decision section is not the format-comparison block.
 Expected final state: one task run folder.
 Cleanup: `tmp_path`.
@@ -491,8 +499,8 @@ Actions/checkpoints:
 3. **Fixed in round 2 (G-9).** Own `reading_format = "v7-lines"` candidate `O` beside `A` → **both are ranked**:
    `decision_rows` has a row for `O` and for `A`, and neither is listed "compared, not ranked". (Round 1 asserted the
    opposite.)
-4. The same cases in the task report: .1 – .3 hold, with the task report's "not ranked" wording for unranked candidates
-   and a weighted accuracy for ranked ones.
+4. The same cases in the task report, from task runs of `--tasks transcription,receipt_layout` (amendment E3): .1 – .3
+   hold, with the task report's "not ranked" wording for unranked candidates and a weighted accuracy for ranked ones.
 5. `O` and `P` only → not the format-comparison block: `O` is ranked and `P` is "compared, not ranked" (FR-11: today's
    line only when **no** candidate is ranked).
 6. `O` beside `A@v7-lines` (a `--formats` variant with the same format) → `O` ranked, `A@v7-lines` "compared, not ranked".
@@ -738,6 +746,12 @@ Actions/checkpoints:
    tests/`, the **modified** existing files are only these, and each change is additive:
    - `tests/test_reading_formats.py`: the "Choose from" message at `:91` names the five formats, and the
      `READING_FORMATS` pin at `:142-143` gains the `spotting` entry. No other expectation in the file changes.
+   - `tests/test_reading_stages_static.py` (amendment E3): the reading-stages guard `test_ck_static_5` lists the
+     existing test files allowed to differ from `b98b017` in `EDITED_TESTS`. It gains an entry for
+     `tests/test_reading_formats.py`, checked by a rule that allows only the two lines above: each changed `assert`
+     line equals its base line with `spotting` added (`, spotting` in the "Choose from" message, and
+     `"spotting": "receipt-vision-spotting-1"` in the pin). Any other change to that file still fails the guard, and the
+     existing entries and their rules are unchanged.
    - `tests/test_shared_page.py`: `:584` expects `table_issue` false for `spotting` as for `spans`, and `:626-628` pins
      gain `"spotting": ("spotting-parser", "spotting-parser-1")` and `"spotting"` in the set.
    - `tests/reading_stages_fixtures.py`: `PIN_REPLIES` (`:753`) gains `("spotting", "main")` and `("spotting", "rescue")`,
@@ -870,7 +884,7 @@ Actions/checkpoints:
    under "compared, not ranked". It is not the format-comparison block.
 2. `O`'s result lines and `run.json` entry carry `reading_format: "v7-lines"` and `READING_FORMATS["v7-lines"]` as the
    prompt version.
-3. Task run `python -m evals.tasks --tasks receipt_layout --formats v7-lines` with `O`, `A`, `P` → `run.json` candidates
+3. Task run `python -m evals.tasks --tasks transcription,receipt_layout --formats v7-lines` (amendment E3) with `O`, `A`, `P` → `run.json` candidates
    `["O", "A@v7-lines", "P"]` (`O` and `P` are not expanded; FR-09). The task report gives `O` a weighted accuracy (the
    only ranked candidate), and `A@v7-lines` and `P` each show "not ranked" (G-9).
 4. The existing `--formats` tests (`tests/test_eval_tasks.py:596`, `:638`; `tests/test_evals.py:1321`) pass unchanged.

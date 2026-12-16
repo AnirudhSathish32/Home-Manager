@@ -1,8 +1,8 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: eval-model-servers
-plan_sha256: 18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94  # re-approved 2026-12-15 after E2 (delegated: "amend and reapprove"); earlier 45c225b6a286 (E1), 591a5580690f
-session_plan_hash: 18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94
-spec_sha256: 95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d  # re-approved 2026-12-15 after E2; earlier e2d42cd380fa (E1), 9c94e7b5297c, c6446e493101
+plan_sha256: de0ddd83cf95ed566b213f7b2a3f7ac9f0d20415f4737848fe13f49ffd674c87  # re-approved 2026-12-15 after E3 (delegated: "amend and reapprove"); earlier 18b3dc80cebf (E2), 45c225b6a286 (E1), 591a5580690f
+session_plan_hash: de0ddd83cf95ed566b213f7b2a3f7ac9f0d20415f4737848fe13f49ffd674c87
+spec_sha256: 7164cdddc3c46bc1c49b6a8b9a0efa6018d81141cec26c023f185e9d3c4fb1e7  # re-approved 2026-12-15 after E3; earlier 95aabc2d5015 (E2), e2d42cd380fa (E1), 9c94e7b5297c, c6446e493101
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 6605121
 baseline_failures: plans/eval-model-servers/baseline-failures.txt
@@ -19,6 +19,12 @@ human_decisions:
   milestones: "single approval, build all slices ('you dont have to approve the plan as three milestones')"
 human_decisions_pending: []
 route_backs:
+  - id: E3
+    what: "SL-10: SC-08.5, SC-11.4, SC-25.3 expected a weighted accuracy from a receipt_layout-only task run (receipt_layout is never ranked). SL-11: tests/test_reading_stages_static.py::test_ck_static_5 fails because its EDITED_TESTS list predates FR-20's additive tests/test_reading_formats.py edit"
+    decided: 2026-12-15
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the contract (round 7) to run transcription,receipt_layout in those three checkpoints; amend FR-20 and SC-21.8 to allow an additive EDITED_TESTS entry for tests/test_reading_formats.py permitting only the two spotting additions. Fix worker edits the guard. Re-approval delegated ('amend and reapprove')."
+    status: spec, contract and plan hash amended, re-approved; guard fix pending
   - id: E2
     what: "SL-09: SC-16-V1 expected a saved reader artifact for a no-loc reply (the app keeps raw replies only once parsed, reading_stages.py:3); FX-MARK seeded a plain-label marker into B's model id, which summary.json keeps by design (plain_label, evals/report.py:460-465)"
     decided: 2026-12-15

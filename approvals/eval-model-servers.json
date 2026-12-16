@@ -1,18 +1,18 @@
 {
   "feature": "eval-model-servers",
   "spec": {
-    "sha256": "95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d",
+    "sha256": "7164cdddc3c46bc1c49b6a8b9a0efa6018d81141cec26c023f185e9d3c4fb1e7",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T18:17:21-05:00",
+    "approved_at": "2026-12-15T20:14:50-05:00",
     "approved_via": "agent",
     "permission": "amend and reapprove"
   },
   "plan": {
-    "sha256": "18b3dc80cebf403b5c143ed9fea44eef920dc17ddef3c9343d864f4ad99a1b94",
+    "sha256": "de0ddd83cf95ed566b213f7b2a3f7ac9f0d20415f4737848fe13f49ffd674c87",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-15T18:17:21-05:00",
+    "approved_at": "2026-12-15T20:14:50-05:00",
     "approved_via": "agent",
     "permission": "amend and reapprove",
-    "spec_sha256": "95aabc2d501346166f8256023bea1533e1952a86f20307919235b49c21c9519d"
+    "spec_sha256": "7164cdddc3c46bc1c49b6a8b9a0efa6018d81141cec26c023f185e9d3c4fb1e7"
   }
 }
