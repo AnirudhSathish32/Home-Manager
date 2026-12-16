@@ -339,7 +339,9 @@ EDITED_TESTS = {
     "tests/test_pdf_imports.py": "H1: PageView(<PDFLayout>) -> PageView(shared_of(<page>))",
     "tests/test_investment_engine.py": "H1: PageView(<PDFLayout>) -> PageView(shared_of(<page>))",
     "tests/test_table_finder_sites.py": "H2: PATTERNS and ALLOWED only",
+    "tests/test_reading_formats.py": "eval-model-servers FR-20 (G-12, amendment E3): the `spotting` format joins the 'Choose from' message and the READING_FORMATS pin, and nothing else",
 }
+SPOTTING_ADDITIONS = (", spotting", ', "spotting": "receipt-vision-spotting-1"')  # what `tests/test_reading_formats.py` may gain: the message and the pin
 BASE_COMMIT = "b98b017"
 
 
@@ -367,8 +369,8 @@ def without_view_argument(line):
 
 
 def test_ck_static_5_existing_tests_differ_from_the_base_only_where_the_plan_lists_them():
-    """SC-14.3: no existing test file differs from `b98b017` except the plan's H1 and H2 lists, and in those no assertion changed: a changed line holding an `assert` differs only
-    inside a `PageView(...)` argument (skipped without the base commit, e.g. in a shallow clone)."""
+    """SC-14.3: no existing test file differs from `b98b017` except the plan's H1 and H2 lists and the FR-20 `spotting` entry, and in those no assertion changed: a changed line holding an `assert` differs only
+    inside a `PageView(...)` argument; `test_reading_formats.py` gains only its two `spotting` additions (skipped without the base commit, e.g. in a shallow clone)."""
     if git("cat-file", "-t", BASE_COMMIT).stdout.strip() != "commit":
         pytest.skip(f"{BASE_COMMIT} is not in this checkout")
     changed = git("diff", "--name-only", "--diff-filter=M", BASE_COMMIT, "--", "tests").stdout.split()
@@ -380,6 +382,13 @@ def test_ck_static_5_existing_tests_differ_from_the_base_only_where_the_plan_lis
         added = [line for line in new if line not in old]
         if name == "tests/test_table_finder_sites.py":
             assert not [line for line in [*removed, *added] if re.match(r"\s*(def |assert |with |for )", line)], "H2: only PATTERNS and ALLOWED change, no test function"
+            continue
+        if name == "tests/test_reading_formats.py":
+            # eval-model-servers FR-20 (G-12): exactly two changed lines, each its base line plus one `spotting` addition; the file's line count is unchanged.
+            assert len(old) == len(new) and len(removed) == len(added) == 2, "FR-20: only the two `spotting` lines change"
+            without = sorted(line.replace(addition, "", 1) for line in added for addition in SPOTTING_ADDITIONS if addition in line)
+            assert without == sorted(removed), "FR-20: a changed line may only gain `spotting`"
+            assert sum(addition in line for line in added for addition in SPOTTING_ADDITIONS) == 2, "FR-20: each of the two lines gains one addition"
             continue
         assert [without_view_argument(line) for line in removed if "assert" in line] == [without_view_argument(line) for line in added if "assert" in line], name
 
