@@ -213,6 +213,18 @@ slices:
     handoff: plans/eval-model-servers/handoffs/slice-SL-12.md
     verification: >-
       Orchestrator rerun on eb0b1c9: config+run+report+docs+retries+spotting+spotting_stages 373 passed; ch alone 36; app alone 21; regression (reading_formats, reading_stages_static/unchanged, residency, evals, eval_tasks, shared_page) 296 passed; guard probe on the new tests: no installer. Diff read: R-1..R-7 each matches its finding; app path outside a scope unchanged (empty_for is a no-op without a scope).
+  SL-13:
+    status: done
+    title: "fixes for code review round 2"
+    start_head: 576b610
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-13-r1"
+    end_head: 996d4ea
+    commits: [996d4ea, 9e3066c]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-13.md
+    verification: >-
+      Orchestrator rerun on 9e3066c: run+config+retries+eval_tasks 250 passed; ch alone 36; app alone 21; sl12_r1 10/10 passed. Diff read: check_servers now gets loadable (computed from config base_url before the guard); called still drives server lists. The full suite started on SL-12 code was stopped at 10% (stale after SL-13) and must be rerun.
 fixes:
   - id: fix-guard-leak
     commits: [e12bc79, 9e25db2, a326dd1, 11d9851]
