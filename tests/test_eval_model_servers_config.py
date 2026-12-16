@@ -164,7 +164,10 @@ def test_sc01_1_todays_configs_load_to_exactly_ch1_with_no_defaulted_key(tmp_pat
                for candidate in found[name]["candidates"])
 
 
-def test_sc01_5_and_sc19_4_todays_example_config_dry_runs_print_exactly_ch3_in_both_runners(synthetic, tmp_path, capsys):
+def test_sc01_5_and_sc19_4_todays_example_config_dry_runs_print_exactly_ch3_in_both_runners(synthetic, tmp_path, capsys, monkeypatch):
+    # `main` installs the process-wide network guard, an audit hook that cannot be removed and would refuse every later test's name lookup.
+    monkeypatch.setattr(eval_run, "install_network_guard", lambda *args, **kwargs: None)
+    monkeypatch.setattr(task_runner, "install_network_guard", lambda *args, **kwargs: None)
     ch3 = json.loads((DATA / "ch3.json").read_text(encoding="utf-8"))
     with fleet(("A",)) as (started, order):
         path = esf.config_today(tmp_path / "models.toml", started["A"].url)
