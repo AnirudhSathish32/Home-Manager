@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: 8c6204a
-end_head: COMMIT_PLACEHOLDER
-commit: COMMIT_PLACEHOLDER
+end_head: bd430e0
+commit: bd430e0
 changed_files:
   - evals/servers.py
   - tests/test_eval_model_servers_run.py
