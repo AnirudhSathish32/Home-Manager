@@ -198,7 +198,9 @@ def test_sc03_documents_1_a_vision_url_on_the_relays_port_is_refused_naming_the_
         silent_servers(s)
 
 
-def test_sc03_documents_1_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_run_folder(sub, tmp_path, capsys):
+def test_sc03_documents_1_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_run_folder(sub, tmp_path, capsys, monkeypatch):
+    # `main` installs the process-wide network guard, an audit hook that cannot be removed and would refuse every later test's name lookup.
+    monkeypatch.setattr("evals.run.install_network_guard", lambda *args, **kwargs: None)
     with esf.servers(("A", "B")) as s:
         relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
         path = write_config(tmp_path / "m.toml", s.A.url, mixed(relay, vision_provider="lmstudio"))
@@ -1131,7 +1133,9 @@ def test_sc03_tasks_6_a_vision_url_on_the_relays_port_and_a_model_unlisted_on_it
         silent_servers(s)
 
 
-def test_sc03_tasks_6_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_output_folder(tmp_path, capsys):
+def test_sc03_tasks_6_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_output_folder(tmp_path, capsys, monkeypatch):
+    # `main` installs the process-wide network guard, an audit hook that cannot be removed and would refuse every later test's name lookup.
+    monkeypatch.setattr(task_runner, "install_network_guard", lambda *args, **kwargs: None)
     with esf.servers(("A", "B")) as s:
         relay = f"http://127.0.0.1:{RELAY_PORT}/v1"
         path = write_config(tmp_path / "m.toml", s.A.url, mixed(relay, vision_provider="lmstudio"))
