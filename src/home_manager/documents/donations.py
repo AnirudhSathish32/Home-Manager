@@ -25,9 +25,10 @@ from ..core.logs import log_failure
 from ..core.money import MoneyError, format_minor, to_minor
 from ..core.paths import safe_path, write_atomic
 from ..library.storage import digest_file, now
-from . import donation_answers
+from . import donation_answers, reading_stages
 from .donation_worker import MAX_PAGES
 from .grouping import Groups
+from .pdf_reader import PDF_VERSIONS
 from .receipt_service import ReceiptService
 
 log = logging.getLogger(__name__)
@@ -759,7 +760,8 @@ class Donations:
     # Bundles ---------------------------------------------------------------------
 
     def export(self, check_ids, donor=None):
-        """One zip of finished checks: each original (or its redacted copy), its answers and the model's proposal."""
+        """One zip of finished checks: each original (or its redacted copy), its answers and the model's proposal, and, for a document nothing was blacked out
+        on, the model's reading of its text (docs/evals.md "Donating documents"). Nothing about the reading is stored: it is decided and read while the zip is written."""
         if not check_ids or len(check_ids) > MAX_BUNDLE_CASES:
             raise ValueError(f"Choose 1 to {MAX_BUNDLE_CASES} checked documents to donate.")
         if donor is not None and not DONOR.fullmatch(donor):
@@ -796,11 +798,14 @@ class Donations:
                     answers_json = answers_now[row["id"]].model_dump_json() if row["built_from"] else row["answers_json"]
                     bundle.writestr(f"cases/{case_id}/answers.json", answers_json)
                     bundle.writestr(f"cases/{case_id}/proposal.json", json.dumps(proposal["normalized"], indent=2))
+                    reading, replies = self.donated_reading(row, case_id, redacted)
+                    for member, reply in replies:
+                        bundle.writestr(member, reply)
                     cases.append({"case_id": case_id, "document_type": row["document_type"], "source_kind": row["source_kind"],
                                   "redacted": redacted, "pages": len(list((self.folder(row["id"]) / "pages").glob("page-*.png"))),
                                   "original": f"cases/{case_id}/original.{suffix}", "extraction_version": row["extraction_version"],
                                   "home_currency": proposal.get("home_currency"), "answers_format": ANSWERS_FORMAT,
-                                  "answers_from": "review" if row["built_from"] else "check"})
+                                  "answers_from": "review" if row["built_from"] else "check", "raw_replies": reading})
                 manifest = {"format": BUNDLE_FORMAT, "bundle_id": bundle_id, "donor": donor, "created_at": utc_stamp(), "cases": cases}
                 bundle.writestr("manifest.json", json.dumps(manifest, indent=2))
         except BaseException:
@@ -811,7 +816,33 @@ class Donations:
                 if row["built_from"] and answers_now[row["id"]] != Answers.model_validate_json(row["answers_json"]):
                     db.execute("UPDATE donation_checks SET answers_json=?,updated_at=? WHERE id=?", (answers_now[row["id"]].model_dump_json(), now(), row["id"]))
                 db.execute("UPDATE donation_checks SET exported_in=?,exported_at=? WHERE id=?", (path.name, now(), row["id"]))
-        return {"bundle_id": bundle_id, "name": path.name, "cases": len(cases), "bytes": path.stat().st_size}
+        return {"bundle_id": bundle_id, "name": path.name, "cases": len(cases), "bytes": path.stat().st_size,
+                "with_reading": sum(case["raw_replies"]["status"] == "included" for case in cases)}
+
+    def donated_reading(self, row, case_id, redacted):
+        """(the case's manifest entry, [(zip member, bytes)]): the model's reading of the document's text, or why it is left out. A redacted case never asks for it (redaction
+        wins, decided on the same boxes as the redacted original); a failure to find or read it leaves the reading out and never fails the export. The bytes come only from
+        `reading_stages.donation_replies` and live in memory until the caller writes them into the zip."""
+        if redacted:
+            return {"status": "left_out", "reason": "redacted"}, []
+        try:
+            with self.store.connection() as db:
+                run = db.execute("SELECT p.id,p.parser_version,p.result_json,p.options_json FROM extraction_runs e JOIN parse_runs p ON p.id=e.parse_run_id WHERE e.id=?",
+                                 (row["extraction_run_id"],)).fetchone()
+            found = reading_stages.donation_replies(self.store, run["id"], json.loads(run["result_json"]))
+            if found.replies is None:
+                return {"status": "left_out", "reason": found.reason}, []
+            # A PDF is read from its pages, never turned, so its rotation is 0 whatever the option says.
+            rotation = 0 if run["parser_version"] in PDF_VERSIONS else json.loads(run["options_json"])["clockwise_rotation"]
+            if rotation not in (0, 90, 180, 270):
+                raise ValueError("unknown rotation")
+        except Exception as exc:
+            log_failure(log, "Looking up the reading to donate", exc, check=row["id"])
+            return {"status": "left_out", "reason": "unreadable"}, []
+        folder = f"cases/{case_id}/raw-replies/"
+        entries = [{"file": folder + reply.name, "page": reply.page, "region": reply.region, "attempt": reply.attempt, "prompt_version": reply.prompt_version,
+                    "bytes": len(reply.data)} for reply in found.replies]
+        return ({"status": "included", "clockwise_rotation": rotation, "replies": entries}, [(folder + reply.name, reply.data) for reply in found.replies])
 
     def original(self, row):
         """(bytes, extension, redacted): the preserved original, or a copy with the boxes blacked out."""

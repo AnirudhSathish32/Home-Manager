@@ -5,22 +5,29 @@ The characterization (CH-1 – CH-7) is today's behaviour, captured once on HEAD
 what the contract says they say, and that the fixtures build the readings the later slices export, on synthetic libraries and the model doubles only.
 """
 
+import ast
 import contextlib
+import io
 import json
 import logging
 import os
+import re
+import tempfile
 from types import SimpleNamespace
 from unittest import mock
 import zipfile
 
+from fastapi.testclient import TestClient
 import pytest
 
 import donate_raw_replies_fixtures as dr
 from evals import report
 from evals.corpus import CaseInfo
+from home_manager.app.api import create_app
 from home_manager.documents import reading_stages
 from home_manager.documents.pdf_reader import PDFPage, PDFResult
 from home_manager.documents.receipt_schema import Region
+from home_manager.library.scanner import ScanLimits
 import reading_stages_fixtures as rsf
 
 TODAYS_MEMBERS = ["cases/<masked>/answers.json", "cases/<masked>/original.jpg", "cases/<masked>/proposal.json", "manifest.json"]
@@ -185,7 +192,8 @@ def test_ch_fixture_huge_is_refused_by_the_keeper_and_a_hand_check_and_a_built_c
         assert len(dr.huge_reply("HUGE", ["x"]).encode("utf-8")) == 1_048_577 and dr.database_leaks(manager) == {}
 
 
-def test_ch_a_built_check_and_a_check_by_hand_export_today_without_a_reading(tmp_path, local_model):
+def test_ch_a_built_check_and_a_check_by_hand_export_one_case_each_and_the_boxed_one_carries_no_reading(tmp_path, local_model):
+    """What SL-01 pinned about today's export that still holds: three cases, the originals, the answers' sources, no write into a run folder. The reading is SC-01 and SC-02 below."""
     with dr.library(tmp_path, local_model) as manager:
         built = dr.fx_ph(manager, local_model, name="built.png", merchant="BUILT CAFE")
         by_hand = dr.fx_ph(manager, local_model, case="PHH", name="hand.png", merchant="HAND CAFE")
@@ -195,14 +203,14 @@ def test_ch_a_built_check_and_a_check_by_hand_export_today_without_a_reading(tmp
         before = dr.tree(manager.store.root / "extracted")
         exported, path = dr.export_zip(manager, ids)
         bundle = dr.read_zip(path)
-        assert exported["cases"] == 3 and set(exported) == {"bundle_id", "name", "cases", "bytes"}
+        assert exported["cases"] == 3 and set(exported) == {"bundle_id", "name", "cases", "bytes", "with_reading"} and exported["with_reading"] == 2
         assert dr.tree(manager.store.root / "extracted") == before  # an export writes nothing into a run folder
         for index in range(3):
-            assert sorted(bundle.files(index)) in (["answers.json", "original.jpg", "proposal.json"], ["answers.json", "original.png", "proposal.json"])
-            assert sorted(bundle.case(index)) == CASE_KEYS
+            assert sorted(bundle.case(index)) == sorted([*CASE_KEYS, "raw_replies"])
+            assert sorted(name for name in bundle.files(index) if not name.startswith("raw-replies/")) in (["answers.json", "original.jpg", "proposal.json"], ["answers.json", "original.png", "proposal.json"])
         assert [case["redacted"] for case in bundle.manifest["cases"]] == [False, False, True]
         assert [case["answers_from"] for case in bundle.manifest["cases"]] == ["review", "check", "check"]
-        assert dr.leaks(bundle.members) == [] and dr.tree_leaks(manager.store.root / "Donations") == {}
+        assert [case["raw_replies"]["status"] for case in bundle.manifest["cases"]] == ["included", "included", "left_out"]
         again, second = dr.export_zip(manager, ids[:1])
         assert dr.same_as(dr.read_zip(second), bundle) == []  # the same check exported twice is the same case but for its ids
         assert "answers.json" in dr.same_as(bundle, bundle, 0, 1)  # two different checks differ
@@ -473,3 +481,528 @@ def test_reader_a_page_subset_keeps_the_original_page_numbers_and_regions_are_na
         assert reading_stages.donation_replies(store, run_id, result).reason == "incomplete", pages
     store, run_id, result = hand_made(tmp_path / "text", [("embedded_text", []), ("embedded_text", [])], entries, files)
     assert reading_stages.donation_replies(store, run_id, result).reason == "text_only"
+
+
+# --- export: SC-01 – SC-06, CK-STATIC, CK-NOSTORE (FR-01 – FR-06, FR-10; plan SL-04) ---------------------------------------------------------------------------
+
+URL = "http://127.0.0.1:8765"
+REASONS = {"redacted", "text_only", "no_record", "incomplete", "unreadable"}
+
+
+@pytest.fixture
+def app(tmp_path, local_model):
+    """The real app on a managed library (as tests/test_donation_api.py): (client, manager, model)."""
+    api = create_app(tmp_path / "control", "t", limits=ScanLimits(stability_seconds=0))
+    with TestClient(api, base_url=URL, headers={"Authorization": "Bearer t"}) as client:
+        manager = api.state.manager
+        manager.configure(str(tmp_path / "managed"))
+        yield client, manager, local_model
+
+
+def post(client, ids, donor="d07"):
+    return client.post("/api/donations/bundles", json={"check_ids": list(ids), "donor": donor})
+
+
+def stage_readers(manager, found):
+    return readers(reading_stages.record(manager.store, found["parse_run_id"]))
+
+
+def options_of(manager, found):
+    with manager.store.connection() as db:
+        return json.loads(db.execute("SELECT options_json FROM parse_runs WHERE id=?", (found["parse_run_id"],)).fetchone()[0])
+
+
+def check_man(manager, bundle, index, found, *, forbidden=()):
+    """C-MAN of an `included` case whose reading is `found`: the exact key set, each reply member listed and equal to the run folder's file, nothing else under raw-replies/."""
+    case = bundle.case(index)
+    raw = case["raw_replies"]
+    assert set(raw) == {"status", "clockwise_rotation", "replies"} and raw["status"] == "included"
+    record = reading_stages.record(manager.store, found["parse_run_id"])
+    by_place = {(stage_page["page"], stage_page["region"]): [stage for stage in stage_page["stages"] if stage["name"] == "image_reader"][0] for stage_page in record["pages"]
+                if stage_page["path"] != "pdf"}
+    assert raw["clockwise_rotation"] == (0 if found.get("pdf") else options_of(manager, found)["clockwise_rotation"])
+    listed = []
+    for reply in raw["replies"]:
+        assert set(reply) == {"file", "page", "region", "attempt", "prompt_version", "bytes"}
+        stage = by_place[(reply["page"], reply["region"])]
+        name = f"page-{reply['page']}" + (f"-region-{reply['region']}" if reply["region"] else "") + f"-{reply['attempt']}.txt"
+        assert reply["file"] == f"cases/{case['case_id']}/raw-replies/{name}" and reply["attempt"] in ("main", "rescue") and reply["attempt"] == stage["attempt"]
+        assert reply["prompt_version"] == stage["prompt_version"] and reply["bytes"] == len(bundle.members[reply["file"]]) <= reading_stages.RAW_REPLY_LIMIT
+        assert bundle.members[reply["file"]] == (found["folder"] / f"raw-reply-{name}").read_bytes()
+        bundle.members[reply["file"]].decode("utf-8")
+        listed.append(reply["file"])
+    assert sorted(name for name in bundle.members if name.startswith(f"cases/{case['case_id']}/raw-replies/")) == sorted(listed)
+    manifest_text = bundle.members["manifest.json"].decode("utf-8")
+    for value in (found["parse_run_id"], str(manager.store.root), *(stage["model_id"] for stage in stage_readers(manager, found)), *forbidden):
+        assert value and value not in manifest_text
+    assert not dr.leaks(manifest_text) and bundle.manifest["format"] == "home-manager-donation/1"
+    assert sorted(case) == sorted([*CASE_KEYS, "raw_replies"])
+    return raw
+
+
+def left_out(bundle, index, reason):
+    case = bundle.case(index)
+    assert case["raw_replies"] == {"status": "left_out", "reason": reason}
+    assert not [name for name in bundle.members if name.startswith(f"cases/{case['case_id']}/raw-replies/")]
+
+
+def reread(manager, model, found, case):
+    """The document read again from the start (a new reading with a new marked reply) and Recorded: a new parse run and extraction run. A check by hand keeps the old ones."""
+    model["raw_outputs"] = [dr.marked_reply(case, found["lines"])]
+    parse = manager.start_receipt(found["doc_id"], force=True)
+    dr.settle(manager)
+    dr.reasoning_by(model, [json.dumps(output) for output in found["outputs"]])
+    manager.start_extraction(found["doc_id"], parse["run_id"], True)
+    dr.settle(manager)
+    model.pop("by_schema", None)
+    assert not model["raw_outputs"]
+    return parse["run_id"]
+
+
+def extract_again(manager, model, found):
+    """Extract the same reading again (force): the record moves to a new extraction run, so a built check of it is stale."""
+    dr.reasoning_by(model, [json.dumps(output) for output in found["outputs"]])
+    manager.start_extraction(found["doc_id"], found["parse_run_id"], True)
+    dr.settle(manager)
+    model.pop("by_schema", None)
+
+
+def exports_of(manager):
+    return sorted(path.name for path in (manager.store.root / "Donations" / "exports").glob("*") if path.is_file()) if (manager.store.root / "Donations" / "exports").exists() else []
+
+
+def test_sc01_a_photo_check_carries_its_reply_and_the_reply_is_in_the_zip_and_nowhere_else(app, caplog):
+    client, manager, model = app
+    found = dr.fx_ph(manager, model, name="ph.png", merchant="PH CAFE")
+    caplog.set_level(logging.DEBUG)
+    check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+    assert dr.check_folder_files(manager, check) == dr.ch_json("ch4-check-folder.json")["without_box"]
+    assert dr.tree_leaks(manager.store.root / "Donations") == {}
+    schema, run_tree = dr.schema_of(manager), dr.tree(found["folder"])
+    response = post(client, [check])
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert set(body) == {"bundle_id", "name", "cases", "bytes", "with_reading"} and body["cases"] == 1 and body["with_reading"] == 1
+    assert re.fullmatch(r"[0-9a-f]{32}", body["bundle_id"]) and re.fullmatch(r"donation-[0-9a-f]{12}\.zip", body["name"]) and not dr.leaks(response.text)
+    download = client.get(f"/api/donations/bundles/{body['name']}")
+    assert download.status_code == 200 and download.content == (manager.store.root / "Donations" / "exports" / body["name"]).read_bytes()
+    assert dr.marker("PH").encode() in zipfile.ZipFile(io.BytesIO(download.content)).read("cases/" + dr.read_zip(io.BytesIO(download.content)).case()["case_id"] + "/raw-replies/page-1-main.txt")
+    bundle = dr.read_zip(manager.store.root / "Donations" / "exports" / body["name"])
+    case_id = bundle.case()["case_id"]
+    assert sorted(bundle.names) == sorted(["manifest.json", f"cases/{case_id}/original.jpg", f"cases/{case_id}/answers.json", f"cases/{case_id}/proposal.json",
+                                           f"cases/{case_id}/raw-replies/page-1-main.txt"])
+    assert list(zipfile.ZipFile(manager.store.root / "Donations" / "exports" / body["name"]).namelist())[-1] == "manifest.json"
+    reply = bundle.members[f"cases/{case_id}/raw-replies/page-1-main.txt"]
+    assert reply == (found["folder"] / "raw-reply-page-1-main.txt").read_bytes() and dr.marker("PH") in reply.decode("utf-8")
+    raw = check_man(manager, bundle, 0, found)
+    assert raw["clockwise_rotation"] == 0 and raw["replies"] == [{"file": f"cases/{case_id}/raw-replies/page-1-main.txt", "page": 1, "region": None, "attempt": "main",
+                                                                   "prompt_version": stage_readers(manager, found)[0]["prompt_version"], "bytes": len(reply)}]
+    for text in (client.get("/api/donations").text, client.get(f"/api/donations/checks/{check}").text, client.get("/api/donations/bundles/not-a-bundle").text):
+        assert not dr.leaks(text)
+    assert dr.database_leaks(manager) == {}
+    assert dr.tree_leaks(manager.store.root / "Donations") == {}  # the zip is deflated, so the marker is not visible in it; nothing else holds it
+    assert not dr.leaks([record.getMessage() for record in caplog.records]) and dr.tree(found["folder"]) == run_tree and dr.schema_of(manager) == schema
+    assert dr.schema_of(manager) == dr.ch_json("ch2-schema.json")["sql"]
+    with manager.store.connection() as db:
+        assert db.execute("SELECT exported_in FROM donation_checks WHERE id=?", (check,)).fetchone()[0] == body["name"]
+
+
+def test_sc01_the_reply_is_in_the_zip_only_and_the_zip_holds_it_for_a_rotated_reading_too(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        rot = dr.fx_ph_rot(manager, local_model, name="rot.png", merchant="ROT CAFE")
+        _, path = dr.export_zip(manager, [dr.hand_check(manager, rot["record_id"], merchant="ROT CAFE")])
+        bundle = dr.read_zip(path)
+        assert check_man(manager, bundle, 0, rot)["clockwise_rotation"] == 90  # R5
+        assert dr.leaks(bundle.files()["raw-replies/page-1-main.txt"]) == [dr.marker("PHR")]
+        assert dr.leaks({name: data for name, data in bundle.members.items() if "raw-replies" not in name}) == []
+
+
+def test_sc01_v1_a_built_check_and_a_check_by_hand_carry_the_same_reading(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        by_hand = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+        _, hand = dr.export_zip(manager, [by_hand])
+        manager.donations().delete(by_hand)
+        _, built = dr.export_zip(manager, [dr.built_check(manager, found["record_id"])])
+        first, second = dr.read_zip(hand), dr.read_zip(built)
+        assert first.case()["answers_from"] == "check" and second.case()["answers_from"] == "review"
+        one, two = check_man(manager, first, 0, found), check_man(manager, second, 0, found)
+        names = lambda raw: [{**reply, "file": reply["file"].split("/", 2)[2]} for reply in raw["replies"]]  # noqa: E731
+        assert names(one) == names(two) and one["clockwise_rotation"] == two["clockwise_rotation"]
+        assert first.files()["raw-replies/page-1-main.txt"] == second.files()["raw-replies/page-1-main.txt"]
+
+
+def test_sc01_v2_a_check_by_hand_keeps_the_reading_it_started_from_when_the_document_is_read_again(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+        newer = reread(manager, local_model, found, "PH2")
+        assert newer != found["parse_run_id"] and dr.leaks((dr.run_folder(manager, newer) / "raw-reply-page-1-main.txt").read_bytes()) == [dr.marker("PH2")]
+        _, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        check_man(manager, bundle, 0, found)
+        assert dr.leaks(bundle.members) == [dr.marker("PH")] and bundle.files()["raw-replies/page-1-main.txt"] == (found["folder"] / "raw-reply-page-1-main.txt").read_bytes()
+        assert dr.marker("PH2").encode() not in b"".join(bundle.members.values())
+
+
+def test_sc01_v3_a_built_check_of_a_record_read_again_is_refused_as_stale_and_no_zip_is_written(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        check = dr.built_check(manager, found["record_id"])
+        extract_again(manager, local_model, found)
+        with pytest.raises(ValueError, match="read again after you donated it"):
+            manager.donations().export([check])
+        assert exports_of(manager) == []
+
+
+def test_sc01_v4_the_same_check_exported_twice_gives_two_zips_and_stores_nothing_between(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+        with manager.store.connection() as db:
+            before = dict(db.execute("SELECT * FROM donation_checks WHERE id=?", (check,)).fetchone())
+        schema = dr.schema_of(manager)
+        (one, first), (two, second) = dr.export_zip(manager, [check]), dr.export_zip(manager, [check])
+        assert one["bundle_id"] != two["bundle_id"] and first != second and one["with_reading"] == two["with_reading"] == 1
+        for path in (first, second):
+            check_man(manager, dr.read_zip(path), 0, found)
+        with manager.store.connection() as db:
+            after = dict(db.execute("SELECT * FROM donation_checks WHERE id=?", (check,)).fetchone())
+        assert {key for key in before if before[key] != after[key]} <= {"exported_in", "exported_at"} and dr.schema_of(manager) == schema == dr.ch_json("ch2-schema.json")["sql"]
+        assert dr.database_leaks(manager) == {}
+
+
+def test_sc01_v5_sc02_v2_sc02_v3_a_two_case_bundle_follows_each_cases_own_boxes_and_the_manifest_is_the_snapshot(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        plain = dr.fx_ph(manager, local_model, name="plain.png", merchant="PLAIN CAFE")
+        boxed = dr.fx_ph(manager, local_model, case="PHB", name="boxed.png", merchant="BOXED CAFE")
+        checks = [dr.hand_check(manager, plain["record_id"], merchant="PLAIN CAFE"), dr.hand_check(manager, boxed["record_id"], redactions=dr.BOX, merchant="BOXED CAFE")]
+        exported, path = dr.export_zip(manager, checks)
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 1 and exported["cases"] == 2
+        check_man(manager, bundle, 0, plain)
+        left_out(bundle, 1, "redacted")
+        assert [case["redacted"] for case in bundle.manifest["cases"]] == [False, True] and dr.leaks(bundle.members["manifest.json"]) == []
+        masked = dr.masked_manifest(bundle.manifest)
+        reply = masked["cases"][0]["raw_replies"]["replies"][0]
+        assert reply["bytes"] == len(bundle.files(0)["raw-replies/page-1-main.txt"])
+        reply.update(bytes=MASK_BYTES, file=reply["file"].replace(bundle.case()["case_id"], dr.MASK))
+        masked["cases"][0]["raw_replies"]["replies"][0] = reply
+        masked["cases"][0]["pages"] = masked["cases"][1]["pages"] = "<n>"
+        masked["donor"], expected_prompt = "d07", reply["prompt_version"]
+        assert re.fullmatch(r"[A-Za-z0-9._-]{1,64}", expected_prompt)
+        assert masked == {"format": "home-manager-donation/1", "bundle_id": dr.MASK, "donor": "d07", "created_at": dr.MASK, "cases": [
+            {"case_id": dr.MASK, "document_type": "receipt", "source_kind": "scan", "redacted": False, "pages": "<n>", "original": f"cases/{dr.MASK}/original.jpg",
+             "extraction_version": masked["cases"][0]["extraction_version"], "home_currency": None, "answers_format": masked["cases"][0]["answers_format"], "answers_from": "check",
+             "raw_replies": {"status": "included", "clockwise_rotation": 0, "replies": [{"file": f"cases/{dr.MASK}/raw-replies/page-1-main.txt", "page": 1, "region": None,
+                                                                                            "attempt": "main", "prompt_version": expected_prompt, "bytes": MASK_BYTES}]}},
+            {"case_id": dr.MASK, "document_type": "receipt", "source_kind": "scan", "redacted": True, "pages": "<n>", "original": f"cases/{dr.MASK}/original.png",
+             "extraction_version": masked["cases"][0]["extraction_version"], "home_currency": None, "answers_format": masked["cases"][0]["answers_format"], "answers_from": "check",
+             "raw_replies": {"status": "left_out", "reason": "redacted"}}]}
+        # SC-02-V3: for every case of every zip made here, redacted implies left out for redaction.
+        for case in bundle.manifest["cases"]:
+            assert not case["redacted"] or case["raw_replies"] == {"status": "left_out", "reason": "redacted"}
+
+
+MASK_BYTES = "<bytes>"
+
+
+def test_sc02_a_box_drops_the_reading_and_removing_the_boxes_brings_it_back(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        donations = manager.donations()
+        check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+        schema = dr.schema_of(manager)
+        donations.save(check, {}, redactions=dr.BOX, finish=True)
+        exported, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 0 and bundle.case()["redacted"] is True
+        left_out(bundle, 0, "redacted")
+        assert dr.leaks(bundle.members) == [] and "prompt_version" not in json.dumps(bundle.case()) and '"bytes"' not in json.dumps(bundle.case())
+        assert dr.check_folder_files(manager, check) == dr.ch_json("ch4-check-folder.json")["with_box"]
+        donations.save(check, {}, redactions=[], finish=True)
+        exported, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 1 and bundle.case()["redacted"] is False
+        check_man(manager, bundle, 0, found)
+        assert dr.schema_of(manager) == schema == dr.ch_json("ch2-schema.json")["sql"]
+        with manager.store.connection() as db:
+            assert [column[1] for column in db.execute("PRAGMA table_info(donation_checks)")] == [column[1] for column in db.execute("PRAGMA table_info(donation_checks)")]
+        assert dr.database_leaks(manager) == {}
+
+
+def test_sc02_v1_redaction_beats_every_other_reason(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        txt = dr.fx_txt(manager, local_model, name="txt.pdf", merchant="TXT CAFE")
+        bare = dr.fx_ph(manager, local_model, case="PHN", name="bare.png", merchant="BARE CAFE")
+        (bare["folder"] / reading_stages.RECORD_FILE).unlink()
+        checks = [dr.hand_check(manager, found["record_id"], redactions=dr.BOX, merchant=merchant) for found, merchant in ((txt, "TXT CAFE"), (bare, "BARE CAFE"))]
+        _, path = dr.export_zip(manager, checks)
+        bundle = dr.read_zip(path)
+        left_out(bundle, 0, "redacted")
+        left_out(bundle, 1, "redacted")
+        assert dr.leaks(bundle.members) == []
+        # The same two without a box say what they are.
+        for check in checks:
+            manager.donations().save(check, {}, redactions=[], finish=True)
+        again = dr.read_zip(dr.export_zip(manager, checks)[1])
+        assert [case["raw_replies"] for case in again.manifest["cases"]] == [{"status": "left_out", "reason": "text_only"}, {"status": "left_out", "reason": "no_record"}]
+
+
+def test_sc03_a_mixed_pdf_carries_its_scanned_page_and_a_text_pdf_is_text_only(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        mx = dr.fx_mx(manager, local_model, name="mx.pdf", merchant="MX CAFE")
+        txt = dr.fx_txt(manager, local_model, name="txt.pdf", merchant="TXT CAFE")
+        checks = [dr.hand_check(manager, mx["record_id"], merchant="MX CAFE"), dr.hand_check(manager, txt["record_id"], merchant="TXT CAFE")]
+        exported, path = dr.export_zip(manager, checks)
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 1
+        mx["pdf"] = True
+        raw = check_man(manager, bundle, 0, mx)
+        assert [reply["page"] for reply in raw["replies"]] == [2] and raw["clockwise_rotation"] == 0  # G-6
+        assert sorted(name for name in bundle.files(0) if name.startswith("raw-replies/")) == ["raw-replies/page-2-main.txt"]
+        assert dr.leaks(bundle.files(0)["raw-replies/page-2-main.txt"]) == [dr.marker("MX")]
+        left_out(bundle, 1, "text_only")
+
+
+def test_sc03_v1_two_scanned_pages_carry_two_replies_in_page_order(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        sc2 = dr.fx_sc2(manager, local_model, name="sc2.pdf", merchant="SC2 CAFE")
+        sc2["pdf"] = True
+        bundle = dr.read_zip(dr.export_zip(manager, [dr.hand_check(manager, sc2["record_id"], merchant="SC2 CAFE")])[1])
+        raw = check_man(manager, bundle, 0, sc2)
+        assert [reply["page"] for reply in raw["replies"]] == [1, 2] and [reply["region"] for reply in raw["replies"]] == [None, None]
+        names = [name for name in bundle.members if "raw-replies/" in name]
+        assert names == [f"cases/{bundle.case()['case_id']}/raw-replies/page-1-main.txt", f"cases/{bundle.case()['case_id']}/raw-replies/page-2-main.txt"]  # the zip's own order
+
+
+def test_sc04_the_rescue_attempt_is_the_one_carried(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_rs(manager, local_model, name="rs.png", merchant="RS CAFE")
+        bundle = dr.read_zip(dr.export_zip(manager, [dr.built_check(manager, found["record_id"])])[1])
+        raw = check_man(manager, bundle, 0, found)
+        assert [(reply["file"].rsplit("/", 1)[1], reply["attempt"]) for reply in raw["replies"]] == [("page-1-rescue.txt", "rescue")]
+        assert bundle.files()["raw-replies/page-1-rescue.txt"] == (found["folder"] / "raw-reply-page-1-rescue.txt").read_bytes()
+        assert rsf.BAD_REPLY.encode("utf-8") not in b"".join(bundle.members.values())
+
+
+def case_of(manager, local_model, number, **extra):
+    """A fresh FX-PH reading with its own marker, name and merchant, and its finished check by hand: (reading, check id, merchant)."""
+    merchant = f"FAULT CAFE {number}"
+    found = dr.fx_ph(manager, local_model, case=f"F{number}", name=f"fault-{number}.png", merchant=merchant, **extra)
+    return found, dr.hand_check(manager, found["record_id"], merchant=merchant), merchant
+
+
+def test_sc05_each_fault_leaves_the_case_without_a_reading_and_the_rest_of_the_file_as_it_was(tmp_path, local_model, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    with dr.library(tmp_path, local_model) as manager:
+        healthy, healthy_check, _ = case_of(manager, local_model, 0)
+        dr.export_zip(manager, [healthy_check])  # warm: the health of the control is asserted in V11 and below
+        variants = []
+
+        def fault(name, reason, change, number):
+            found, check, _ = case_of(manager, local_model, number)
+            _, ref_path = dr.export_zip(manager, [check])
+            ref = dr.read_zip(ref_path)
+            check_man(manager, ref, 0, found)
+            variants.append((name, reason, found, check, ref, change))
+
+        reply_of = lambda found: found["folder"] / "raw-reply-page-1-main.txt"  # noqa: E731
+        record_of = lambda found: found["folder"]  # noqa: E731
+        fault("V1", "no_record", lambda found: (found["folder"] / reading_stages.RECORD_FILE).unlink(), 1)
+        fault("V1b", "no_record", lambda found: (found["folder"] / reading_stages.RECORD_FILE).write_text("{not json"), 2)
+        fault("V1b-run", "no_record", lambda found: edit_record(record_of(found), lambda value: value.update(run_id="0" * 32)), 3)
+        fault("V2-record", "incomplete", lambda found: edit_record(record_of(found), lambda value: readers(value)[0]["raw_reply"].update(status="missing", reason="too_large", bytes=None)), 4)
+        fault("V3", "incomplete", lambda found: reply_of(found).unlink(), 5)
+        fault("V4", "incomplete", lambda found: reply_of(found).write_bytes(reply_of(found).read_bytes() + b" "), 6)
+        fault("V4b", "incomplete", lambda found: reply_of(found).write_bytes(reply_of(found).read_bytes()[:-1]), 7)
+        big = lambda found: reply_of(found).read_bytes() + b" " * reading_stages.RAW_REPLY_LIMIT  # noqa: E731
+        fault("V6", "incomplete", lambda found: (reply_of(found).write_bytes(big(found)), edit_record(record_of(found), lambda value: readers(value)[0]["raw_reply"].update(bytes=len(big(found))))), 8)
+        fault("V7", "incomplete", lambda found: edit_record(record_of(found), lambda value: readers(value)[0]["raw_reply"].update(file="page-1-main.txt")), 9)
+        fault("V8", "incomplete", lambda found: reply_of(found).write_bytes(reply_of(found).read_bytes()[:-1] + b"\xff"), 10)  # G-1
+        for name, reason, found, check, ref, change in variants:
+            change(found)
+            exported, path = dr.export_zip(manager, [check])
+            bundle = dr.read_zip(path)
+            assert exported["with_reading"] == 0 and exported["cases"] == 1, name
+            left_out(bundle, 0, reason)
+            assert dr.same_as(bundle, ref) == [], name
+            assert dr.leaks(bundle.members) == [], name
+        # V5: a read error for one reply file.
+        found, check, _ = case_of(manager, local_model, 11)
+        _, ref_path = dr.export_zip(manager, [check])
+        real = reading_stages.read_reply_file
+
+        def failing(path):
+            if path.name == "raw-reply-page-1-main.txt" and path.parent == found["folder"]:
+                raise PermissionError(13, "denied", str(path))
+            return real(path)
+
+        monkeypatch.setattr(reading_stages, "read_reply_file", failing)
+        caplog.clear()
+        exported, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 0
+        left_out(bundle, 0, "unreadable")
+        assert dr.same_as(bundle, dr.read_zip(ref_path)) == []
+        assert [record.getMessage() for record in caplog.records if "not donated" in record.getMessage()] == [f"raw reply not donated run={found['parse_run_id']} error=PermissionError"]
+        assert str(tmp_path) not in " ".join(record.getMessage() for record in caplog.records)
+        monkeypatch.setattr(reading_stages, "read_reply_file", real)
+        # Nothing of any reply is in a log record, a check folder or a database value.
+        assert not dr.leaks(" ".join(record.getMessage() + str(record.exc_text) for record in caplog.records)) and dr.tree_leaks(manager.store.root / "Donations" / "checks") == {}
+        assert dr.database_leaks(manager) == {}
+
+
+@pytest.mark.parametrize("variant", ["v9", "v10"])
+def test_sc05_v9_v10_a_two_page_reading_missing_one_reply_carries_neither(tmp_path, local_model, variant):
+    with dr.library(tmp_path, local_model) as manager:
+        found = dr.fx_sc2(manager, local_model, name="two.pdf", merchant="TWO CAFE")
+        check = dr.hand_check(manager, found["record_id"], merchant="TWO CAFE")
+        ref = dr.read_zip(dr.export_zip(manager, [check])[1])
+        assert [reply["page"] for reply in ref.case()["raw_replies"]["replies"]] == [1, 2]
+        if variant == "v9":
+            (found["folder"] / "raw-reply-page-2-main.txt").unlink()
+        else:
+            edit_record(found["folder"], lambda value: value["pages"].pop(1))
+        exported, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        left_out(bundle, 0, "incomplete")  # page 1's intact reply is not in the zip
+        assert exported["with_reading"] == 0 and dr.same_as(bundle, ref) == [] and dr.leaks(bundle.members) == []
+
+
+def test_sc05_v2_a_reply_over_the_limit_and_v2b_one_that_failed_to_write_leave_the_case_incomplete(tmp_path, local_model):
+    with rsf.chunked_model() as model, dr.library(tmp_path / "huge", model) as manager:
+        huge = dr.fx_huge(manager, model)
+        bundle = dr.read_zip(dr.export_zip(manager, [dr.hand_check(manager, huge["record_id"])])[1])
+        left_out(bundle, 0, "incomplete")
+        assert dr.leaks(bundle.members) == []
+    real = reading_stages.write_atomic
+
+    def failing(path, *args, **kwargs):
+        if path.name.startswith("raw-reply-"):
+            raise OSError("disk full")
+        return real(path, *args, **kwargs)
+
+    with dr.library(tmp_path / "wf", local_model) as manager, mock.patch.object(reading_stages, "write_atomic", failing):
+        found = dr.fx_ph(manager, local_model)
+        bundle = dr.read_zip(dr.export_zip(manager, [dr.hand_check(manager, found["record_id"])])[1])
+        left_out(bundle, 0, "incomplete")
+
+
+def test_sc05_v11_a_faulty_case_does_not_hold_back_a_healthy_one_in_the_same_bundle(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        a, check_a, _ = case_of(manager, local_model, 1)
+        b, check_b, _ = case_of(manager, local_model, 2)
+        (a["folder"] / "raw-reply-page-1-main.txt").unlink()
+        exported, path = dr.export_zip(manager, [check_a, check_b])
+        bundle = dr.read_zip(path)
+        assert exported["with_reading"] == 1 and exported["cases"] == 2
+        left_out(bundle, 0, "incomplete")
+        check_man(manager, bundle, 1, b)
+
+
+def test_sc05_a_failure_looking_up_the_reading_leaves_it_out_and_logs_only_the_check_and_the_error(tmp_path, local_model, caplog):
+    with dr.library(tmp_path, local_model) as manager:
+        found, check, _ = case_of(manager, local_model, 1)
+        _, ref_path = dr.export_zip(manager, [check])
+        with manager.store.connection() as db:
+            db.execute("UPDATE parse_runs SET options_json='{}' WHERE id=?", (found["parse_run_id"],))  # no rotation to carry
+        caplog.set_level(logging.DEBUG)
+        exported, path = dr.export_zip(manager, [check])
+        bundle = dr.read_zip(path)
+        left_out(bundle, 0, "unreadable")
+        assert exported["with_reading"] == 0 and dr.same_as(bundle, dr.read_zip(ref_path)) == []
+        [record] = [record for record in caplog.records if record.levelno >= logging.ERROR]
+        text = record.getMessage()
+        assert text.startswith("Looking up the reading to donate failed: KeyError") and f"check={check}" in text and not dr.leaks(text) and str(tmp_path) not in text.split("\n")[0]
+
+
+def test_sc06_a_zip_write_that_fails_after_the_reply_leaves_nothing_behind_and_a_retry_works(tmp_path, local_model, monkeypatch, caplog):
+    system_temp = tmp_path / "system-temp"
+    system_temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(system_temp))
+    with dr.library(tmp_path / "lib", local_model) as manager:
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+        caplog.set_level(logging.DEBUG)
+        real = zipfile.ZipFile.writestr
+        for member in ("manifest.json", "raw-replies/page-1-main.txt"):  # SC-06 (the member after the reply) and V1 (the reply itself)
+            def failing(self, item, data, *args, _member=member, **kwargs):
+                if str(getattr(item, "filename", item)).endswith(_member):
+                    raise OSError("disk full")
+                return real(self, item, data, *args, **kwargs)
+
+            donations_before, run_before = dr.tree(manager.store.root / "Donations"), dr.tree(found["folder"])
+            with manager.store.connection() as db:
+                row_before = dict(db.execute("SELECT * FROM donation_checks WHERE id=?", (check,)).fetchone())
+            caplog.clear()
+            with monkeypatch.context() as patch:
+                patch.setattr(zipfile.ZipFile, "writestr", failing)
+                with pytest.raises(OSError):
+                    manager.donations().export([check])
+            assert exports_of(manager) == [] and dr.tree(manager.store.root / "Donations") == donations_before and dr.tree(found["folder"]) == run_before
+            assert dr.tree_leaks(manager.store.root / "Donations") == {} and dr.tree_leaks(system_temp) == {} and list(system_temp.iterdir()) == []
+            with manager.store.connection() as db:
+                assert dict(db.execute("SELECT * FROM donation_checks WHERE id=?", (check,)).fetchone()) == row_before and row_before["exported_in"] is None
+            assert dr.database_leaks(manager) == {} and not dr.leaks(" ".join(record.getMessage() + str(record.exc_text) for record in caplog.records))
+        exported, path = dr.export_zip(manager, [check])
+        check_man(manager, dr.read_zip(path), 0, found)
+        assert exports_of(manager) == [exported["name"]]
+
+
+def test_sc06_the_api_error_after_a_failed_write_holds_no_reply(app, monkeypatch):
+    client, manager, model = app
+    found = dr.fx_ph(manager, model, name="ph.png", merchant="PH CAFE")
+    check = dr.hand_check(manager, found["record_id"], merchant="PH CAFE")
+    real = zipfile.ZipFile.writestr
+
+    def failing(self, item, data, *args, **kwargs):
+        if str(getattr(item, "filename", item)).endswith("manifest.json"):
+            raise OSError("disk full")
+        return real(self, item, data, *args, **kwargs)
+
+    monkeypatch.setattr(zipfile.ZipFile, "writestr", failing)
+    client = TestClient(client.app, base_url=URL, headers={"Authorization": "Bearer t"}, raise_server_exceptions=False)
+    response = client.post("/api/donations/bundles", json={"check_ids": [check], "donor": "d07"})
+    assert response.status_code >= 400 and not dr.leaks(response.text) and exports_of(manager) == []
+
+
+def test_sc06_v2_a_stale_check_in_a_bundle_with_a_healthy_one_refuses_the_whole_bundle_before_any_write(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        healthy, check_h, _ = case_of(manager, local_model, 1)
+        stale = dr.fx_ph(manager, local_model, case="PHS", name="stale.png", merchant="STALE CAFE")
+        check_s = dr.built_check(manager, stale["record_id"])
+        extract_again(manager, local_model, stale)
+        before = dr.tree(manager.store.root)
+        with pytest.raises(ValueError, match="read again after you donated it"):
+            manager.donations().export([check_h, check_s])
+        assert exports_of(manager) == [] and dr.tree(manager.store.root) == before
+
+
+def test_sc09_a_zip_saved_before_the_feature_is_never_rewritten_and_a_check_exports_after_it(tmp_path, local_model):
+    with dr.library(tmp_path, local_model) as manager:
+        exports = manager.store.root / "Donations" / "exports"
+        exports.mkdir(parents=True)
+        old = exports / "donation-0123456789ab.zip"
+        old.write_bytes(dr.ch_path("pre-feature.zip").read_bytes())
+        before = dr.tree(exports)
+        found = dr.fx_ph(manager, local_model, name="ph.png", merchant="PH CAFE")
+        _, path = dr.export_zip(manager, [dr.hand_check(manager, found["record_id"], merchant="PH CAFE")])
+        check_man(manager, dr.read_zip(path), 0, found)
+    assert [entry for entry in dr.tree(exports) if entry[0] == old.name] == [entry for entry in before if entry[0] == old.name]
+    with dr.library(tmp_path, local_model) as manager:  # a reopened library
+        assert [entry for entry in dr.tree(manager.store.root / "Donations" / "exports") if entry[0] == old.name] == [entry for entry in before if entry[0] == old.name]
+
+
+def test_ck_static_the_donation_module_has_no_second_reader_of_the_run_folder_and_logs_no_reply():
+    source = (dr.ROOT / "src" / "home_manager" / "documents" / "donations.py").read_text(encoding="utf-8")
+    for word in ("raw-reply", "REPLY_FILE", "reply_name", "stage-record", "stage_record", "RECORD_FILE", '"extracted"', "'extracted'", ".read_reply", "raw_replies("):
+        assert word not in source, word
+    tree = ast.parse(source)
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    calls = [ast.unparse(call) for name in ("export", "donated_reading") for call in ast.walk(functions[name]) if isinstance(call, ast.Call)
+             and ((isinstance(call.func, ast.Name) and call.func.id == "log_failure") or (isinstance(call.func, ast.Attribute) and ast.unparse(call.func.value) == "log"))]
+    assert calls == ["log_failure(log, 'Looking up the reading to donate', exc, check=row['id'])"]
+    # The reply bytes come from a reading_stages function, which is the only one that opens a reply file (the leak guard of SL-03).
+    assert [ast.unparse(call.func) for call in ast.walk(functions["donated_reading"]) if isinstance(call, ast.Call) and ast.unparse(call.func).startswith("reading_stages")] == ["reading_stages.donation_replies"]
+    assert not [call for call in ast.walk(functions["donated_reading"]) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr in ("read_bytes", "read_text", "open", "write_atomic")]
