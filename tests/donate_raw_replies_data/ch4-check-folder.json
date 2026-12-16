@@ -1,0 +1,11 @@
+{
+  "note": "CH-4: the files under Donations/checks/<id>/ after start, finish and export",
+  "without_box": [
+    "pages/page-1.png"
+  ],
+  "with_box": [
+    "pages/boxes.json",
+    "pages/page-1.png",
+    "pages/redacted.png"
+  ]
+}

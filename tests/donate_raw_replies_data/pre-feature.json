@@ -1,0 +1,41 @@
+{
+  "note": "today's export of FX-PH, donor d07: sorted members and the manifest with bundle_id, created_at and case_id masked (CH-1); case_keys is CH-6, the sorted keys of a manifest case entry",
+  "members": [
+    "cases/<masked>/answers.json",
+    "cases/<masked>/original.jpg",
+    "cases/<masked>/proposal.json",
+    "manifest.json"
+  ],
+  "manifest": {
+    "format": "home-manager-donation/1",
+    "bundle_id": "<masked>",
+    "donor": "d07",
+    "created_at": "<masked>",
+    "cases": [
+      {
+        "case_id": "<masked>",
+        "document_type": "receipt",
+        "source_kind": "scan",
+        "redacted": false,
+        "pages": 1,
+        "original": "cases/<masked>/original.jpg",
+        "extraction_version": "typed-extraction-v61-no-printed-grid",
+        "home_currency": null,
+        "answers_format": "home-manager-answers/2",
+        "answers_from": "check"
+      }
+    ]
+  },
+  "case_keys": [
+    "answers_format",
+    "answers_from",
+    "case_id",
+    "document_type",
+    "extraction_version",
+    "home_currency",
+    "original",
+    "pages",
+    "redacted",
+    "source_kind"
+  ]
+}
