@@ -1,7 +1,7 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: donate-raw-replies
-plan_sha256: 2e11ebc534dfa03ec9c66b09e50f62fe32b879a6ac2f6c06a175360138dece94
-session_plan_hash: 2e11ebc534dfa03ec9c66b09e50f62fe32b879a6ac2f6c06a175360138dece94
+plan_sha256: aba3361dd062593c858a84e76bd69d9d10becf6034ca79ae35f2f5cf9c040de8  # re-approved 2026-12-16 after E1 (delegated: "amend and reapprove"); earlier 2e11ebc534df
+session_plan_hash: aba3361dd062593c858a84e76bd69d9d10becf6034ca79ae35f2f5cf9c040de8
 spec_sha256: 4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 790743e
@@ -22,7 +22,10 @@ route_backs:
       the plan's pre-authorised one-line edit of tests/test_donations.py:72; the guard's EDITED_TESTS list was not in
       the plan. SL-05's additions to tests/test_donate_browser.py (also at b98b017) will trip it too.
       tests/test_stage_replay_docs.py (SL-09) is new since b98b017 and is not affected (worker's guess was wrong).
-    status: pending human decision
+    decided: 2026-12-16
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the plan: the guard's EDITED_TESTS gains strict entries for tests/test_donations.py (one member-set line may only gain the reply member) and tests/test_donate_browser.py (additions only). Re-approval delegated ('amend and reapprove'). Fix worker adds them."
+    status: resolved in plan; fix pending
 slices:
   SL-01:
     status: done

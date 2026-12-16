@@ -8,11 +8,11 @@
     "permission": "go ahead and approve spec with gap defaults then go into planning"
   },
   "plan": {
-    "sha256": "2e11ebc534dfa03ec9c66b09e50f62fe32b879a6ac2f6c06a175360138dece94",
+    "sha256": "aba3361dd062593c858a84e76bd69d9d10becf6034ca79ae35f2f5cf9c040de8",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-16T16:58:39-05:00",
+    "approved_at": "2026-12-16T18:01:36-05:00",
     "approved_via": "agent",
-    "permission": "approve with rec def",
+    "permission": "amend and reapprove",
     "spec_sha256": "4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee"
   }
 }
