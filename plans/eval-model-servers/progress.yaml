@@ -269,3 +269,12 @@ review_code:
     findings:
       - {id: R-8, sev: MAJOR, what: "SL-12 loadable restores unused base_url lmstudio models after check_servers saw only called: an alias or unlisted unused model is loaded unchecked (FR-02)", disposition: "confirmed by orchestrator (pre-feature runner also left unused models unchecked but loaded them; FR-02 governs); fix in SL-13 by guard-checking loadable"}
       - {id: R-9, sev: MINOR, what: "test_sl12_r1 sets first_done after leaving case_scope; can fail under correct locking", disposition: "fix in SL-13"}
+  - round: 3
+    reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r3-sol"
+    failed_attempt: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r3 (gpt-6.3-astra refused: not supported with a ChatGPT account; human chose gpt-6.1-sol, models.conf review-code.high reset to second)"
+    revision: "3ff0120..9e3066c"
+    verdict: "No new findings; R-1..R-9 resolved. Loop exits (no BLOCKER/MAJOR)."
+    notes:
+      - "A vision-only task run whose unused base_url model is distinct now also gets a GET /v1/models listing check (FR-02 requires it); the native management sequence pinned by R-5 is unchanged."
+      - "Concurrency test keeps bounded waits; extreme scheduling delays could weaken (not falsify) detection."
