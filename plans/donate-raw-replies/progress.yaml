@@ -30,7 +30,19 @@ slices:
       Orchestrator rerun on a67d4a0: pytest tests/test_donate_raw_replies_export.py -k ch 15 passed; git diff 053cbe6 --
       src evals specs approvals empty; plan hash unchanged. Note: ch5-case.json and pre-feature.zip are one consistent
       capture (random bundle/case ids per run); CH-7 test asserts subset, SL-08b pins the single new key.
-  SL-02: {status: todo}
+  SL-02:
+    status: done
+    start_head: 92eb8c3
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-02-r1"
+    end_head: cda2731
+    commits: [cda2731, c50e1ab]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-02.md
+    verification: >-
+      Orchestrator rerun on c50e1ab: test_donate_raw_replies_docs + test_stage_replay_docs 24 passed; diff touches only
+      the row's three docs, the new test and the handoff; consent bullet verbatim (OD-3), retention per OD-2; plan hash
+      unchanged. SC-08.5 (open-work item 4) stays with SL-09 as planned.
   SL-03: {status: todo}
   SL-04: {status: todo}
   SL-05: {status: todo}
