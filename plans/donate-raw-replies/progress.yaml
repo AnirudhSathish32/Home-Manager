@@ -100,7 +100,19 @@ slices:
       plan hash aba3361dd062 unchanged. Noted: browser parity test_every_screen_reconciles[taxes] times out with and
       without this slice (worker stash check); not in baseline-failures.txt (baseline had no browser run) — watch in
       the final --browser run.
-  SL-06: {status: todo}
+  SL-06:
+    status: done
+    start_head: 222bbc0
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-06-r1"
+    end_head: 34d6ba8
+    commits: [34d6ba8, 29b0916]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-06.md
+    verification: >-
+      Orchestrator rerun on 29b0916: test_reading_stages_retention + test_reading_stages_static 34 passed; tests-only
+      diff (retention file additions + handoff); plan hash aba3361dd062 unchanged. No leak found; control run proves the
+      search (which opens zips and matches by name and SHA-256) catches a copied reply or zip.
   SL-07: {status: todo}
   SL-08a: {status: todo}
   SL-08b: {status: todo}
