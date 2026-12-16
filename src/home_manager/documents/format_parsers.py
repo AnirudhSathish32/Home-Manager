@@ -180,9 +180,13 @@ GRID = 1000
 
 def _spotting_box(values):
     """The enclosing `[left, top, right, bottom]` of exactly eight integer values of 0 - 1000, else None (an unusable piece, never an error)."""
-    if len(values) != 8 or not all(re.fullmatch(r"[0-9]+", value) and int(value) <= GRID for value in values):
+    if len(values) != 8 or not all(re.fullmatch(r"[0-9]+", value) for value in values):
         return None
-    xs, ys = [int(value) for value in values[0::2]], [int(value) for value in values[1::2]]
+    # Leading zeros are dropped first, so a token of more than four digits is out of range and `int` never sees a long one (it raises ValueError past 4300 digits).
+    numbers = [value.lstrip("0") or "0" for value in values]
+    if any(len(number) > len(str(GRID)) or int(number) > GRID for number in numbers):
+        return None
+    xs, ys = [int(value) for value in numbers[0::2]], [int(value) for value in numbers[1::2]]
     return [min(xs), min(ys), max(xs), max(ys)]
 
 

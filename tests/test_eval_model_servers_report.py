@@ -476,3 +476,19 @@ def test_sc23_roles_of_a_run_from_before_per_role_servers_is_each_named_role_on_
            "base_url": "http://127.0.0.1:1234/v1"}
     assert eval_report.server_notes(now, before) == {"X": "Servers changed: reasoning from http://127.0.0.1:1234/v1 (lmstudio) to http://127.0.0.1:2/v1 (openai)."}
     assert eval_report.server_notes(before, before) == {} and eval_report.server_notes(now, now) == {}
+
+
+# --- Code review round 1, R-6: the task report discloses a candidate's own temperature ----------------------------------------------------------------------------------
+
+def test_sl12_r6_the_task_report_names_a_candidate_whose_temperature_differs_from_the_runs_once_and_no_other(tmp_path):
+    """FR-08: `X` runs at temperature 0 against the run's 0.1, `L` and `E` do not differ (`E` sets the run's own value), so only `X` is named, once, in the documents report's words."""
+    with esf.servers(("A",)) as s:
+        replies = base.task_replies()
+        base.script(s.A, by_schema={"document_transcription": replies * 3})
+        models = {"vision": VISION, "reasoning": REASONER}
+        path = write_config(tmp_path / "t.toml", s.A.url, {"name": "X", **models, "temperature": 0}, {"name": "L", **models}, {"name": "E", **models, "temperature": 0.1},
+                            sampling="temperature = 0.1")
+        folder = task_run(path, ["transcription"], tmp_path / "out")
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assert [line for line in report.splitlines() if "Temperature:" in line] == ["X: Temperature: 0 (this candidate's own; the run's is 0.1)."]
+    assert "Sampling: temperature 0.1," in report

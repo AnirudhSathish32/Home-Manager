@@ -304,13 +304,15 @@ def unenforce_schema(payload):
 
 def request_completion(config, payload, work=None):
     """Stream one chat completion. Cancellation releases the caller immediately."""
-    from .residency import ensure_loaded  # Imports this module.
+    from .residency import empty_for, ensure_loaded  # Imports this module.
 
     work = work or Work.detached()
     # The single choke point for every model task: eject other models, then load this one.
     ensure_loaded(config, work)
     apply_sampling(config, payload)
     for attempt in range(2):
+        if attempt:
+            empty_for(config, work)  # An eval's `openai` server is emptied before every request, a retry too; outside an eval scope this asks nothing (docs/evals.md "Model servers").
         try:
             return _exchange(config, "/chat/completions", payload, "text/event-stream", read_completion, work,
                              "Local model returned an invalid completion stream.")

@@ -5,7 +5,7 @@ A candidate's vision and reasoning models each have a role server, a (URL, provi
 server and sends nothing; evals/run.py imports it, so it never imports evals/run.py.
 """
 
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from home_manager.documents.reasoning import ReasoningConfig
@@ -102,9 +102,9 @@ def pick_thinking(candidate):
 @contextmanager
 def case_scope(candidate, lmstudio=(), openai=()):
     """What one case of `candidate` runs inside (docs/evals.md "Model servers"), entered in this fixed order so two threads never hold them crosswise: the candidate's reading
-    format (when it has one), the request settings (thinking, and `openai` servers that must see no LM Studio request), then the emptying of `lmstudio` before any request to an
+    format (the app's own when it has none, so a case never reads under another thread's format while it waits), the request settings (thinking, and `openai` servers that must see no LM Studio request), then the emptying of `lmstudio` before any request to an
     `openai` server. Yields the `Emptying`: its `failure` is set when LM Studio could not be emptied, and the case is then `load_fail`. With no `openai` server the last is a no-op."""
-    with reading_format(candidate["reading_format"]) if candidate.get("reading_format") else nullcontext():
+    with reading_format(candidate.get("reading_format") or DEFAULT_FORMAT):
         with eval_requests(pick_thinking(candidate), plain_servers=list(openai)), empty_before(list(openai), list(lmstudio)) as emptying:
             yield emptying
 

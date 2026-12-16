@@ -205,7 +205,8 @@ with an `openai` role**. If an LM Studio server cannot be emptied (it does not a
 unload is refused), the request to the `openai` server is not sent: the case is recorded as `load_fail`, with the first 300
 characters of an error that names LM Studio's URL and no document, and the run goes on with the next case. A `[server]
 base_url` where nothing listens, or that is not LM Studio, passes the guard, so each such case is `load_fail`. This is the
-same in the documents suite, the task suite and a reasoning replay. A dry run says which servers will be emptied.
+same in the documents suite, the task suite and a reasoning replay. The dry run of `python -m evals.run` and of `python -m evals.tasks` says which servers will be emptied;
+`python -m evals.replay --dry-run` prints no server line.
 
 **`llama-server` keeps its model loaded until you stop it.** The evals never load, unload or probe an `openai` server, and
 they do not detect that one is running. So stop `llama-server` before a run that uses LM Studio only: its model would stay on

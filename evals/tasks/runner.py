@@ -46,7 +46,7 @@ from ..run import (
     utc,
     VARIANT_FORMATS,
 )
-from ..servers import ROLES, case_scope, check_servers, lmstudio_servers, openai_servers, own_format, role_server, role_url, roles_entry, server_lines
+from ..servers import ROLES, case_scope, check_servers, lmstudio_servers, netloc, openai_servers, own_format, role_server, role_url, roles_entry, server_lines
 from ..servers import identity as server_identity
 from . import TASKS
 
@@ -148,6 +148,14 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
     called = [{**candidate, **{role: "" for role in ROLES if role not in roles}} for candidate in candidates]
     decision_urls = [candidate["decision_url"] for candidate in candidates] if "decision" in roles else []
     base_url = check_servers(config, called, judge or "", decision_urls, probe=probe, check=check_server)
+    # What each candidate loads before its cases: as before this feature, both its models of a role on the checked `[server] base_url` (LM Studio), a task that does not use one
+    # included. A role the guard did not check, on its own server or provider, is left out, so a server no chosen task calls is never contacted (docs/evals.md "Model servers").
+    def unchecked(candidate, role):
+        """True for a role no chosen task uses that is on its own server or provider, which nothing has guarded."""
+        url, provider = role_server(candidate, role, base_url)
+        return role not in roles and (provider != "lmstudio" or netloc(url) != netloc(base_url))
+
+    loadable = [{**candidate, **{role: "" for role in ROLES if unchecked(candidate, role)}} for candidate in candidates]
     for candidate in candidates:
         if "decision" in roles:
             check_server(candidate["decision_url"], [candidate["decision"]], probe=False)  # A role alias is no model ID, wherever it is asked for.
@@ -191,8 +199,8 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
     lmstudio = lmstudio_servers({**config, "base_url": base_url}, called, calls_decisions="decision" in roles)
     openai = openai_servers(called)
     with open(folder / "results.jsonl", "a", encoding="utf-8") as results:
-        for candidate, loadable in zip(config["candidates"], called):  # Only the models of the chosen roles, which the guard has checked on their servers.
-            load_error = load_models(loadable, base_url)
+        for candidate, loading in zip(config["candidates"], loadable):
+            load_error = load_models(loading, base_url)
             for name in names:
                 module = TASKS[name]
                 task_settings = task_config(module, candidate, base_url, sampling)

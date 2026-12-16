@@ -245,6 +245,14 @@ def test_sc02_5_each_known_format_is_accepted_as_an_own_format(name, tmp_path):
     assert candidate["reading_format"] == name
 
 
+@pytest.mark.parametrize("key", ["vision_provider", "reasoning_provider", "vision_url", "reasoning_url", "vision_thinking", "reasoning_thinking", "temperature", "reading_format"])
+@pytest.mark.parametrize("value", ['["spotting"]', '{ name = "spotting" }', "[]", "[1, 2]"])
+def test_sl12_r3_an_array_or_a_table_for_any_new_key_is_the_usual_refusal_not_a_type_error(key, value, tmp_path):
+    """Code review round 1, R-3: valid TOML of the wrong type reached a dict membership test and raised `TypeError: unhashable type` (reading_format) instead of the refusal."""
+    message = refused(tmp_path, toml(URL, candidate_text(f"{key} = {value}")))
+    assert "Candidate X" in message and key in message
+
+
 def test_sc02_6_a_candidate_with_only_a_vision_url_loads_with_that_key_alone_and_the_defaults_come_from_role_server(tmp_path):
     config = load_config(write(tmp_path / "one.toml", toml(URL, candidate_text(f'vision_url = "{OTHER}"'))))
     [candidate] = config["candidates"]

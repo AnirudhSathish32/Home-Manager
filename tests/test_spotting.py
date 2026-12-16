@@ -107,6 +107,21 @@ def test_sc14_5_each_bad_token_group_is_kept_with_an_unusable_box():
     assert any("3 text pieces had no usable position" in note for note in parsed.notes)
 
 
+@pytest.mark.parametrize("digits", [5, 5000])
+def test_sl12_r4_an_oversized_numeric_location_token_is_an_unusable_piece_not_a_parse_error(digits):
+    """Code review round 1, R-4 (FR-12, FR-13): `int` of a 5,000-digit token raised ValueError past Python's digit limit and aborted the whole reply."""
+    huge = "7" * digits
+    tokens = "".join(f"<|LOC_{value}|>" for value in (huge, 0, 10, 0, 10, 10, 0, 10))
+    parsed = main(f"Over{tokens}Bottled Water" + "".join(f"<|LOC_{value}|>" for value in (0, 0, 10, 0, 10, 10, 0, 10)))
+    assert [(text, box) for text, box, _ in pieces_of(parsed)] == [("Over", None), ("Bottled Water", [0, 0, 10, 10])]
+    assert any("1 text pieces had no usable position" in note for note in parsed.notes)
+
+
+def test_sl12_r4_leading_zeros_still_read_as_the_number_whatever_their_count():
+    tokens = "".join(f"<|LOC_{value}|>" for value in ("0" * 5000 + "10", "000", "20", "0010", "0020", "0020", "000010", "0020"))
+    assert [(text, box) for text, box, _ in pieces_of(main(f"Padded{tokens}"))] == [("Padded", [10, 0, 20, 20])]
+
+
 def test_sc14_5_a_zero_area_quad_is_kept_and_unusable():
     parsed = main(reply("zero-area"))
     void = pieces_of(parsed)[4]

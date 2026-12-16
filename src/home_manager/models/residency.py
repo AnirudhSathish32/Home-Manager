@@ -139,6 +139,15 @@ def empty_before(openai_urls, lmstudio_urls):
                 _emptying = previous
 
 
+def empty_for(config, work):
+    """Eval runs only: inside an `empty_before` scope that names `config`'s server as `openai`, empty the LM Studio servers again (a retry of a request is a request, FR-04).
+    Outside such a scope it does nothing and asks no server."""
+    with _state_lock:
+        scope = _emptying
+    if scope is not None and urlsplit(config.base_url).netloc in scope.openai:
+        scope.empty(work, config.base_url)
+
+
 def ensure_loaded(config, work):
     """Make config.model the only loaded generative model on a loopback server."""
     with _state_lock:

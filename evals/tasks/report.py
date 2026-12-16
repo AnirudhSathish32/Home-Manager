@@ -9,7 +9,7 @@ import statistics
 from ..decision import decide
 from ..decision import markdown as decision_markdown
 from ..decision import rules as decision_rules
-from ..report import compared_not_ranked, format_decision, format_ranked, format_run, percentile, schema_comparison, schema_pairs, server_notes
+from ..report import compared_not_ranked, format_decision, format_ranked, format_run, percentile, schema_comparison, schema_pairs, server_notes, temperature_note
 
 
 def read_lines(folder):
@@ -164,6 +164,9 @@ def markdown(manifest, stats, judges, decision, settings, regressions, previous,
         accuracy = f"{decision['accuracy'][name]:.1%}" if name in decision["accuracy"] else "not ranked"  # A format variant is compared, never ranked.
         out.append(f"| {name} | {accuracy} | {valid} of {runs} | " + " | ".join(cells) + " |")
     out += ["", "Each task cell is the mean score with the cases passed on the first repeat.", ""]
+    for candidate in manifest["candidates"]:  # A candidate's own temperature, only when it differs from the run's (specs/eval-model-servers FR-08).
+        if temperature_note(candidate, manifest):
+            out += [f"{candidate['name']}: {temperature_note(candidate, manifest)}", ""]
     out += format_decision() if format_run(manifest) else decision_markdown(decision, settings) + compared_not_ranked(manifest)
     noted = set()  # A server change belongs to the candidate, not to a task: its note goes on its line in the first task section it has results in (P8, GR-5).
     summaries = {}

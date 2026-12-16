@@ -632,6 +632,44 @@ def test_sc21_2_case_scope_two_real_scopes_in_two_threads_take_turns_each_sees_i
         assert s.order.method_paths(mark) == [("GET", "/api/v1/models")] and s.order.since(mark, "A") == []
 
 
+def test_sl12_r1_a_default_format_case_never_reads_a_spotting_case_format_while_that_one_waits_for_the_request_lock(monkeypatch):
+    """Code review round 1, R-1 (FR-20, S-3, SC-21.2): a case on the app's own format enters the format scope too, so a `spotting` case in another thread cannot set its format
+    while it waits for the request-settings lock. Before the fix the first case held only that lock, the second set `spotting`, blocked on the lock, and the first read `spotting`."""
+    from home_manager.models.vision import active_format
+    first_inside, second_reached_requests, first_done = threading.Event(), threading.Event(), threading.Event()
+    seen = {}
+    real = eval_servers.eval_requests
+
+    def watched(*args, **kwargs):
+        """Tells when the second thread asks for the request-settings lock (the first still holds it)."""
+        if threading.current_thread().name == "second":
+            second_reached_requests.set()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(eval_servers, "eval_requests", watched)
+
+    def first():
+        with eval_servers.case_scope({"name": "D"}):
+            first_inside.set()
+            second_reached_requests.wait(1)  # Set at once before the fix; never set while the scope holds the format lock, so it times out.
+            seen["first"] = active_format()
+        first_done.set()
+
+    def second():
+        assert first_inside.wait(5)
+        with eval_servers.case_scope({"name": "S", "reading_format": "spotting"}):
+            seen["second"] = (active_format(), first_done.is_set())
+
+    threads = [threading.Thread(target=first, name="first"), threading.Thread(target=second, name="second")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(15)
+    assert seen["first"] == "v7-lines"
+    assert seen["second"] == ("spotting", True)  # It entered only after the first case was done.
+    assert active_format() == "v7-lines"
+
+
 def run_threads(*targets):
     threads = [threading.Thread(target=target) for target in targets]
     for thread in threads:
@@ -1076,6 +1114,22 @@ def todays_tasks(tmp_path_factory):
         with capture.around("tasks_v7_lines"):
             folder = run_tasks(config, VISION_TASKS, out=work / "tasks-out", network_guard=False, echo=silent, case_limit=1)
         return {"url": s.A.url, "folder": folder, "found": base.folder_capture(folder), "bodies": capture.bodies["tasks_v7_lines"]}
+
+
+# What a vision-only task run of today's config asks LM Studio's management API, case_limit 1, as the commit before the feature (112cbbf) sent it (code review round 1, R-5; validation
+# F-1): `load_models` loads the candidate's vision model and then its reasoning model, a task that never calls the reasoning model included, and the first chat reloads the vision one.
+LIST, UNLOAD_MODEL, LOAD_MODEL = ("GET", "/api/v1/models"), ("POST", "/api/v1/models/unload"), ("POST", "/api/v1/models/load")
+TODAYS_TASK_MANAGEMENT = [LIST, LIST, UNLOAD_MODEL, LOAD_MODEL, LIST, UNLOAD_MODEL, LOAD_MODEL, LIST, UNLOAD_MODEL, LOAD_MODEL]
+
+
+@pytest.mark.parametrize("task", VISION_TASKS)
+def test_sl12_r5_a_vision_only_task_run_of_todays_config_loads_both_models_as_before_the_feature(task, tmp_path):
+    with esf.servers(("A",)) as s:
+        config = load_config(esf.config_today(tmp_path / "models.toml", s.A.url))
+        base.script(s.A, by_schema={"document_transcription": base.task_replies()})
+        run_tasks(config, [task], out=tmp_path / "out", network_guard=False, echo=silent, case_limit=1)
+        management = [entry for entry in s.order.method_paths() if entry[1].startswith("/api/v1/")]
+    assert management == TODAYS_TASK_MANAGEMENT
 
 
 def test_sc01_tasks_2_run_json_of_todays_config_equals_ch2_but_for_roles_and_sampling_in_each_candidate(todays_tasks):

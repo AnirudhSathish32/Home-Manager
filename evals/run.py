@@ -142,7 +142,7 @@ def server_settings(name, item):
                 raise ValueError(f"Candidate {name}: {role}_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got {value!r}).") from None
         if f"{role}_provider" in item:
             value = item[f"{role}_provider"]
-            if value not in PROVIDERS:
+            if not isinstance(value, str) or value not in PROVIDERS:
                 raise ValueError(f"Candidate {name}: {role}_provider must be {' or '.join(PROVIDERS)} (got {value!r}).")
             found[f"{role}_provider"] = value
         if f"{role}_thinking" in item:
@@ -161,7 +161,7 @@ def server_settings(name, item):
         found["temperature"] = value
     if "reading_format" in item:
         value = item["reading_format"]
-        if value not in READING_FORMATS:
+        if not isinstance(value, str) or value not in READING_FORMATS:  # An array or table is unhashable: refuse it before the membership test.
             raise ValueError(f"Candidate {name}: reading_format must be one of: {', '.join(READING_FORMATS)} (got {value!r}).")
         found["reading_format"] = value
     return found
