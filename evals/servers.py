@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from home_manager.documents.reasoning import ReasoningConfig
 from home_manager.models.model_client import DEFAULT_TEMPERATURE, check_connection, eval_requests, model_identity
 from home_manager.models.residency import empty_before
-from home_manager.models.vision import DEFAULT_FORMAT, VisionConfig, endpoint_url, reading_format
+from home_manager.models.vision import DEFAULT_FORMAT, VisionConfig, _scope_lock, endpoint_url, reading_format
 
 from .guard import GuardError, check_server
 
@@ -102,9 +102,12 @@ def pick_thinking(candidate):
 @contextmanager
 def case_scope(candidate, lmstudio=(), openai=()):
     """What one case of `candidate` runs inside (docs/evals.md "Model servers"), entered in this fixed order so two threads never hold them crosswise: the candidate's reading
-    format (the app's own when it has none, so a case never reads under another thread's format while it waits), the request settings (thinking, and `openai` servers that must see no LM Studio request), then the emptying of `lmstudio` before any request to an
+    format (when it has none, the format lock is still held and the format stays as the caller's scope set it, so a case never reads under another thread's format while it waits), the request settings (thinking, and `openai` servers that must see no LM Studio request), then the emptying of `lmstudio` before any request to an
     `openai` server. Yields the `Emptying`: its `failure` is set when LM Studio could not be emptied, and the case is then `load_fail`. With no `openai` server the last is a no-op."""
-    with reading_format(candidate.get("reading_format") or DEFAULT_FORMAT):
+    own = candidate.get("reading_format")
+    # A case with no format of its own still holds the format lock, but leaves the format as its thread's enclosing scope (or the default) set it, so a test or caller
+    # that wraps `run_one` in its own `reading_format` is respected and no other thread's `reading_format` block can change the format under the case (docs/evals.md "Model servers").
+    with reading_format(own) if own else _scope_lock:
         with eval_requests(pick_thinking(candidate), plain_servers=list(openai)), empty_before(list(openai), list(lmstudio)) as emptying:
             yield emptying
 

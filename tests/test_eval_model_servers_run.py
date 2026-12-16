@@ -670,6 +670,20 @@ def test_sl12_r1_a_default_format_case_never_reads_a_spotting_case_format_while_
     assert active_format() == "v7-lines"
 
 
+def test_sl14_a_case_with_no_format_of_its_own_reads_the_format_its_callers_scope_set(local_model):
+    """SL-14 (FR-20): the fix for R-1 holds the format lock for a no-format case without forcing the default, so a case run inside an outer `reading_format("spans")` sends a spans request
+    (tests/test_receipt_layout_task.py wraps `run_one` this way), and the format is the outer scope's again after the case."""
+    from home_manager.models.vision import active_format, reading_format
+    local_model["output"] = {"spans": []}
+    case = TASKS["receipt_layout"].cases()[0]
+    with reading_format("spans"):
+        task_runner.run_one(TASKS["receipt_layout"], case, local_model["config"])
+        assert active_format() == "spans"
+    sent = [body for body in local_model["requests"] if has_image(body)]
+    assert sent and all(body["response_format"]["json_schema"]["name"].startswith("document_text_spans") for body in sent)
+    assert active_format() == "v7-lines"
+
+
 def run_threads(*targets):
     threads = [threading.Thread(target=target) for target in targets]
     for thread in threads:
