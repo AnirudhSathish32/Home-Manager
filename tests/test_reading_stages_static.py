@@ -340,8 +340,11 @@ EDITED_TESTS = {
     "tests/test_investment_engine.py": "H1: PageView(<PDFLayout>) -> PageView(shared_of(<page>))",
     "tests/test_table_finder_sites.py": "H2: PATTERNS and ALLOWED only",
     "tests/test_reading_formats.py": "eval-model-servers FR-20 (G-12, amendment E3): the `spotting` format joins the 'Choose from' message and the READING_FORMATS pin, and nothing else",
+    "tests/test_donations.py": "donate-raw-replies E1 (SL-04): the exact member set of a photo export gains `raw-replies/page-1-main.txt`, and nothing else",
+    "tests/test_donate_browser.py": "donate-raw-replies E1 (SL-05): browser tests are appended; no existing line is removed",
 }
 SPOTTING_ADDITIONS = (", spotting", ', "spotting": "receipt-vision-spotting-1"')  # what `tests/test_reading_formats.py` may gain: the message and the pin
+REPLY_MEMBER = ''', f"cases/{case['case_id']}/raw-replies/page-1-main.txt"'''  # what `tests/test_donations.py` may gain in its member-set assertion (donate-raw-replies E1)
 BASE_COMMIT = "b98b017"
 
 
@@ -389,6 +392,14 @@ def test_ck_static_5_existing_tests_differ_from_the_base_only_where_the_plan_lis
             without = sorted(line.replace(addition, "", 1) for line in added for addition in SPOTTING_ADDITIONS if addition in line)
             assert without == sorted(removed), "FR-20: a changed line may only gain `spotting`"
             assert sum(addition in line for line in added for addition in SPOTTING_ADDITIONS) == 2, "FR-20: each of the two lines gains one addition"
+            continue
+        if name == "tests/test_donations.py":
+            # donate-raw-replies E1: exactly one base line is replaced, by itself plus the one reply member in the member set; the line count is unchanged.
+            assert len(old) == len(new) and len(removed) == len(added) == 1, "E1: only the member-set assertion changes"
+            assert removed[0].endswith("}") and added[0] == removed[0][:-1] + REPLY_MEMBER + "}", "E1: the member set may only gain the reply member"
+            continue
+        if name == "tests/test_donate_browser.py":
+            assert removed == [], "E1: browser tests are added, no base line is removed"
             continue
         assert [without_view_argument(line) for line in removed if "assert" in line] == [without_view_argument(line) for line in added if "assert" in line], name
 

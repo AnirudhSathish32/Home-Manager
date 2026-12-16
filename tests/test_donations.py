@@ -69,8 +69,7 @@ def test_a_check_starts_from_the_proposal_saves_typed_answers_and_exports_a_bund
     assert proposal["fields"]["merchant"] == "Local Test Cafe" and "locator" not in json.dumps(proposal)
     # A check never changes the ledger.
     assert manager.ledger.record("receipt", receipt_id)["merchant"] == "Local Test Cafe"
-    assert set(files) == {"manifest.json", case["original"], f"cases/{case['case_id']}/answers.json", f"cases/{case['case_id']}/proposal.json",
-                          f"cases/{case['case_id']}/raw-replies/page-1-main.txt"}
+    assert set(files) == {"manifest.json", case["original"], f"cases/{case['case_id']}/answers.json", f"cases/{case['case_id']}/proposal.json", f"cases/{case['case_id']}/raw-replies/page-1-main.txt"}
 
 
 def test_a_recorded_bill_is_checked_by_hand_finished_and_exported_as_a_bill(tmp_path, local_model):
