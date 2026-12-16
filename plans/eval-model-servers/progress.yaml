@@ -24,7 +24,8 @@ route_backs:
     decided: 2026-12-15
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the contract (round 7) to run transcription,receipt_layout in those three checkpoints; amend FR-20 and SC-21.8 to allow an additive EDITED_TESTS entry for tests/test_reading_formats.py permitting only the two spotting additions. Fix worker edits the guard. Re-approval delegated ('amend and reapprove')."
-    status: spec, contract and plan hash amended, re-approved; guard fix pending
+    status: resolved; spec, contract and plan hash amended, re-approved; guard fix d9c7eef (handoff plans/eval-model-servers/handoffs/fix-E3.md, task node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-E3-r1)
+    verification: "Orchestrator rerun on ed9030c: test_reading_stages_static + test_reading_formats 60 passed; diff touches only tests/test_reading_stages_static.py (EDITED_TESTS entry + strict rule); worker showed an extra assert, a changed pin and an extra line each fail the rule."
   - id: E2
     what: "SL-09: SC-16-V1 expected a saved reader artifact for a no-loc reply (the app keeps raw replies only once parsed, reading_stages.py:3); FX-MARK seeded a plain-label marker into B's model id, which summary.json keeps by design (plain_label, evals/report.py:460-465)"
     decided: 2026-12-15
@@ -182,7 +183,7 @@ slices:
     commits: [c0bdb57, 1c7a80a]
     handoff: plans/eval-model-servers/handoffs/slice-SL-10.md
     verification: >-
-      Orchestrator rerun on 1c7a80a: report tests 24 passed; run -k 'sc25 or sc08_report or sc07_report' 6 passed; test_evals+test_eval_tasks 88 passed; ch 36 passed alone; plan hash unchanged. Task list of sc08_report_5/sc25_3/sc11_4 widened to transcription,receipt_layout pending contract amendment E3.
+      Orchestrator rerun on 1c7a80a: report tests 24 passed; run -k 'sc25 or sc08_report or sc07_report' 6 passed; test_evals+test_eval_tasks 88 passed; ch 36 passed alone; plan hash unchanged. Task list of sc08_report_5/sc25_3/sc11_4 is transcription,receipt_layout, as amended by E3 (resolved).
     notes:
       - "Open: reasoning replay report counts load_fail as Scored (evals/report.py:1042); spec silent, left as today -> open-work."
       - "Temperature line only in the documents report (task report has no per-candidate section)."
