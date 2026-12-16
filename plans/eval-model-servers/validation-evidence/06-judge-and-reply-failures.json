@@ -1,0 +1,129 @@
+{
+  "SC-07-judge": {
+    "exit": 0,
+    "judge_chats_(server,temp)": [
+      [
+        "A",
+        0.1
+      ],
+      [
+        "A",
+        0.1
+      ]
+    ],
+    "judge_lines": [
+      [
+        "P0",
+        "describe",
+        true
+      ],
+      [
+        "L",
+        "describe",
+        true
+      ]
+    ],
+    "run_json_sampling": {
+      "L": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1
+      },
+      "P0": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0
+      }
+    },
+    "temps_by_server_kind": {
+      "A:img": [
+        0.1
+      ],
+      "A:text": [
+        0.0,
+        0.1
+      ],
+      "B:img": [
+        0.0
+      ]
+    },
+    "top_sampling": {
+      "schema_enforced": true,
+      "seed": null,
+      "temperature": 0.1
+    }
+  },
+  "SC-13": {
+    "begin-end": {
+      "A_chats": 0,
+      "B_bodies_no_response_format": true,
+      "B_chats": 1,
+      "B_max_tokens": [
+        8192
+      ],
+      "error": "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special.",
+      "exit": 0,
+      "failure": "parse_fail",
+      "reply_text_in_line": false,
+      "reply_text_in_terminal": false,
+      "status": "read_failed"
+    },
+    "blank": {
+      "A_chats": 0,
+      "B_bodies_no_response_format": true,
+      "B_chats": 2,
+      "B_max_tokens": [
+        8192,
+        16384
+      ],
+      "error": "The model's final response was empty; it did not return JSON even with a larger output budget. Try a model with shorter reasoning or increase its context/output limit in the model server.",
+      "exit": 0,
+      "failure": "truncated",
+      "reply_text_in_line": false,
+      "reply_text_in_terminal": false,
+      "status": "read_failed"
+    },
+    "markers-only": {
+      "A_chats": 0,
+      "B_bodies_no_response_format": true,
+      "B_chats": 1,
+      "B_max_tokens": [
+        8192
+      ],
+      "error": "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special.",
+      "exit": 0,
+      "failure": "parse_fail",
+      "reply_text_in_line": false,
+      "reply_text_in_terminal": false,
+      "status": "read_failed"
+    },
+    "no-loc": {
+      "A_chats": 0,
+      "B_bodies_no_response_format": true,
+      "B_chats": 1,
+      "B_max_tokens": [
+        8192
+      ],
+      "error": "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special.",
+      "exit": 0,
+      "failure": "parse_fail",
+      "reply_text_in_line": false,
+      "reply_text_in_terminal": false,
+      "status": "read_failed"
+    },
+    "only-blank": {
+      "A_chats": 0,
+      "B_bodies_no_response_format": true,
+      "B_chats": 1,
+      "B_max_tokens": [
+        8192
+      ],
+      "error": "Model response was blank.",
+      "exit": 0,
+      "failure": "other",
+      "reply_text_in_line": false,
+      "reply_text_in_terminal": false,
+      "status": "read_failed"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/refuse-15.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/refuse-tasks-out
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: Candidate M: vision_url is http://<A>/v1, an LM Studio server of this config, so its vision_provider cannot be openai. One URL has one provider: use another port for the openai server.
+

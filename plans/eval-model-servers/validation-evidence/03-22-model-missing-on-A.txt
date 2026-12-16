@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-22.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: reasoning server http://<A>/v1: no-such-reasoner: The server is running but does not list this model ID. Choose one of the listed models.
+

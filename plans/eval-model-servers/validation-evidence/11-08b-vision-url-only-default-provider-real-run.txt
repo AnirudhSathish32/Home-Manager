@@ -1,0 +1,16 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus23 --config /tmp/hm-validation-ems/misc-29.toml --case 027471486bed59e9
+[exit 0]
+--- stdout ---
+[1/1] V 027471486bed59e9 extract_failed
+Stages captured: 1 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json
+
+--- stderr ---
+Model server <B> has no load/unload API; relying on JIT loading.
+ledger extraction failed: ValueError (from ValidationError) run=e7feb9995a9f435db76111e2ec84bce8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

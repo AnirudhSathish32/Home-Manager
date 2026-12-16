@@ -1,0 +1,142 @@
+{
+  "POSTs_during_dry_runs": [],
+  "doc_blocks": {
+    "powershell": 2,
+    "toml": 1
+  },
+  "doc_commands_dry": [
+    {
+      "cmd": "python -m evals.tasks --config my-models.toml --tasks receipt_layout --formats v7-lines,spans --dry-run",
+      "exit": 0,
+      "stderr_tail": [],
+      "stdout": [
+        "Dry run: receipt_layout (24) x 5 candidates x 1 repeats = 120 cases. Server http://<A=LM Studio:1234>/v1; every model is listed.",
+        "  v7-lines: 24 receipt_layout cases x 2 candidates x 1 repeat = 48 cases, at least 48 vision calls",
+        "  spans: 24 receipt_layout cases x 2 candidates x 1 repeat = 48 cases, at least 48 vision calls",
+        "  paddle-spotting: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+        "  paddle@v7-lines: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format v7-lines; thinking vision off; temperature 0",
+        "  paddle@spans: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format spans; thinking vision off; temperature 0",
+        "  LM Studio at http://<A=LM Studio:1234>/v1 is emptied before every request to http://<B=llama-server:8081>/v1."
+      ]
+    },
+    {
+      "cmd": "python -m evals.synthetic synthetic",
+      "exit": 0,
+      "stderr_tail": [],
+      "stdout": [
+        "Synthetic corpus with 68 cases at synthetic. Try: python -m evals.run --corpus synthetic"
+      ]
+    },
+    {
+      "cmd": "python -m evals.run --corpus synthetic --config my-models.toml --dry-run",
+      "exit": 0,
+      "stderr_tail": [],
+      "stdout": [
+        "Dry run: 68 test cases x 3 candidates x 1 repeats = 204 documents. Server http://<A=LM Studio:1234>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+        "  baseline: vision qwen2.5-vl-7b-instruct, reasoning qwen3-8b",
+        "  paddle-spotting: vision paddle-ocr-vl, reasoning qwen3-8b",
+        "  paddle: vision paddle-ocr-vl, reasoning qwen3-8b",
+        "  paddle-spotting: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+        "  paddle: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format v7-lines; thinking vision off; temperature 0",
+        "  LM Studio at http://<A=LM Studio:1234>/v1 is emptied before every request to http://<B=llama-server:8081>/v1."
+      ]
+    }
+  ],
+  "gaps": {},
+  "llama_server_command_in_doc": "llama-server --model <model>.gguf --mmproj <mmproj>.gguf --alias paddle-ocr-vl --ctx-size 16384 --special --host 127.0.0.1 --port 8081",
+  "order_commands_in_doc": [
+    "python -m evals.tasks --config my-models.toml --tasks receipt_layout --formats v7-lines,spans --dry-run",
+    "python -m evals.synthetic synthetic",
+    "python -m evals.run --corpus synthetic --config my-models.toml --dry-run"
+  ],
+  "step1_real": {
+    "exit": 0,
+    "folder": "/tmp/hm-validation-ems/docs-cwd/.runtime/eval-tasks/<run>",
+    "paddle_spotting_requests_spotting": null,
+    "report_decision": [
+      "**Format comparison: no model is ranked.**"
+    ],
+    "report_has_usable_boxes_column": true,
+    "stdout_head": [
+      "[1/120] baseline@v7-lines receipt_layout f831f00787495197 ok pass",
+      "[2/120] baseline@v7-lines receipt_layout d4a31990dc1f9589 ok pass",
+      "[3/120] baseline@v7-lines receipt_layout fd513bb71b87deb3 ok pass",
+      "[4/120] baseline@v7-lines receipt_layout ae9464ad7276e14d ok pass"
+    ],
+    "stdout_tail": [
+      "[119/120] paddle@spans receipt_layout b160cc5177e4740c ok fail",
+      "[120/120] paddle@spans receipt_layout 0f168cd3284554a2 ok fail",
+      "Done. Report: /tmp/hm-validation-ems/docs-cwd/.runtime/eval-tasks/<run>/report.md"
+    ],
+    "task_out_in_repo": false,
+    "variants": [
+      "baseline@v7-lines",
+      "baseline@spans",
+      "paddle-spotting",
+      "paddle@v7-lines",
+      "paddle@spans"
+    ]
+  },
+  "step2_real": {
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "POST",
+        "/v1/chat/completions"
+      ]
+    ],
+    "candidates": [
+      [
+        "baseline",
+        null,
+        "lmstudio"
+      ],
+      [
+        "paddle-spotting",
+        "spotting",
+        "openai"
+      ],
+      [
+        "paddle",
+        null,
+        "openai"
+      ]
+    ],
+    "exit": 0,
+    "reload_sentences": [
+      "Wall time includes a model reload per case: LM Studio is emptied before each request to http://<B=llama-server:8081>/v1.",
+      "Wall time includes a model reload per case: LM Studio is emptied before each request to http://<B=llama-server:8081>/v1."
+    ],
+    "status_by_candidate": {
+      "baseline": {
+        "extract_failed": 68
+      },
+      "paddle": {
+        "extract_failed": 30,
+        "read_failed": 38
+      },
+      "paddle-spotting": {
+        "extract_failed": 68
+      }
+    },
+    "stderr_tail": [
+      "    ~~~~~~~~~~~~~^^^^^",
+      "  File \"/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py\", line 271, in _retry_failed",
+      "    raise ValueError(\"Model output did not contain valid full text after a text-only retry.\") from None"
+    ],
+    "stdout_tail": [
+      "[203/204] paddle fd6692d713b2cb71 extract_failed",
+      "[204/204] paddle ff6a9d56ff513ae0 read_failed",
+      "Stages captured: 204 variant/case/repeat folders, 266 missing (not_produced: 266).",
+      "Done. Report: /tmp/hm-validation-ems/docs-cwd/synthetic/results/<run>/report.md",
+      "Shareable summary (counts only): /tmp/hm-validation-ems/docs-cwd/synthetic/results/<run>/summary.json"
+    ]
+  }
+}

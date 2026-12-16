@@ -1,0 +1,40 @@
+{
+  "documents": {
+    "n_requests": 61,
+    "report_md_equal_masked": false,
+    "request_sequence_and_bodies_equal": true,
+    "result_lines_equal_stripped": true,
+    "run_json_candidate_delta": [
+      [
+        "+roles",
+        "+sampling"
+      ]
+    ],
+    "run_json_top_level_delta": [],
+    "summary_equal": true
+  },
+  "exit_codes": {
+    "now": [
+      0,
+      0
+    ],
+    "pre": [
+      0,
+      0
+    ]
+  },
+  "tasks": {
+    "n_requests": 11,
+    "report_md_equal_masked": false,
+    "request_sequence_and_bodies_equal": false,
+    "result_lines_equal_stripped": true,
+    "run_json_candidate_delta": [
+      [
+        "+roles",
+        "+sampling"
+      ]
+    ],
+    "run_json_top_level_delta": [],
+    "summary_equal": "n/a"
+  }
+}

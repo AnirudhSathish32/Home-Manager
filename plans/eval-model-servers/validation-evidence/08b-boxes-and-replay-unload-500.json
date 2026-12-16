@@ -1,0 +1,73 @@
+{
+  "SC-15 027471": {
+    "coordinate_system": "image_pixels",
+    "max_error_px": 0.0,
+    "pieces": 4,
+    "preview": [
+      1000,
+      744
+    ],
+    "rows": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "to_preview": [
+      0.6868131868131868,
+      0.0,
+      0.0,
+      0.6813186813186813,
+      0.0,
+      0.0
+    ],
+    "within_1px": true
+  },
+  "SC-15 0ee865": {
+    "coordinate_system": "image_pixels",
+    "max_error_px": 0.0,
+    "pieces": 4,
+    "preview": [
+      1000,
+      588
+    ],
+    "rows": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "to_preview": [
+      0.6053268765133172,
+      0.0,
+      0.0,
+      0.6176470588235294,
+      0.0,
+      0.0
+    ],
+    "within_1px": true
+  },
+  "SC-20 unload-500": {
+    "A_chats": 0,
+    "A_unload_attempts": 4,
+    "B_chats": 0,
+    "errors": [
+      "LM Studio at http://<A>/v1 could not be emptied before a request to http://<B>/v1: it refused to unload a model (HTTP 500)."
+    ],
+    "exit": 0,
+    "finished": true,
+    "statuses": [
+      [
+        "load_fail",
+        "load_fail"
+      ]
+    ],
+    "stdout_tail": [
+      "2 test cases included.",
+      "[1/4] M+rb 027471486bed59e9 load_fail",
+      "[2/4] M+rb 0ee8656cc07e3f90 load_fail",
+      "[3/4] L+rb 027471486bed59e9 load_fail",
+      "[4/4] L+rb 0ee8656cc07e3f90 load_fail",
+      "Replay run <run> of run <run> (stage reasoning) finished.",
+      "Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md",
+      "Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json"
+    ]
+  },
+  "baseline_is_capture": true
+}

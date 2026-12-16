@@ -1,0 +1,9 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/today.toml --dry-run --tasks transcription,receipt_layout --formats v7-lines,spans --out /tmp/hm-validation-ems/tasks-out
+[exit 0]
+--- stdout ---
+Dry run: transcription (48), receipt_layout (24) x 2 candidates x 1 repeats = 144 cases. Server http://<A>/v1; every model is listed.
+  v7-lines: 48 transcription cases + 24 receipt_layout cases x 1 candidate x 1 repeat = 72 cases, at least 72 vision calls
+  spans: 48 transcription cases + 24 receipt_layout cases x 1 candidate x 1 repeat = 72 cases, at least 72 vision calls
+
+--- stderr ---
+

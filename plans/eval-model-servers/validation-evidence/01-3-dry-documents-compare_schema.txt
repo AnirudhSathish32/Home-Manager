@@ -1,0 +1,9 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/today.toml --dry-run --compare-schema
+[exit 0]
+--- stdout ---
+Dry run: 68 test cases x 2 candidates x 1 repeats = 136 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.
+  baseline: vision qwen2.5-vl-7b-instruct, reasoning qwen3-8b
+  baseline@no-schema: vision qwen2.5-vl-7b-instruct, reasoning qwen3-8b
+
+--- stderr ---
+

@@ -1,0 +1,1537 @@
+$ python -m -m evals.run --corpus synthetic --config my-models.toml
+[exit 0]
+--- stdout ---
+[1/204] baseline 0006a97946c31789 extract_failed
+[2/204] baseline 027471486bed59e9 extract_failed
+[3/204] baseline 07c01896b2146016 extract_failed
+[4/204] baseline 093a809844585ebe extract_failed
+[5/204] baseline 0ee579bdeca9df99 extract_failed
+[6/204] baseline 0ee8656cc07e3f90 extract_failed
+[7/204] baseline 153b92cc5fbf3b2a extract_failed
+[8/204] baseline 1624455754c3ed3d extract_failed
+[9/204] baseline 1a23d3bc0b3ba6c5 extract_failed
+[10/204] baseline 1a3dcb2322653535 extract_failed
+[11/204] baseline 24a8b564deaae21e extract_failed
+[12/204] baseline 24bdcdf6045c2275 extract_failed
+[13/204] baseline 2790a36b188f4fc2 extract_failed
+[14/204] baseline 29da79703439aad9 extract_failed
+[15/204] baseline 2d95e746a10ffa03 extract_failed
+[16/204] baseline 4b861d72c46112da extract_failed
+[17/204] baseline 51708ea9cd97e4a1 extract_failed
+[18/204] baseline 51746c2e6b34402e extract_failed
+[19/204] baseline 51e8468c3456eef0 extract_failed
+[20/204] baseline 58d03918230fde37 extract_failed
+[21/204] baseline 594900af52c23c66 extract_failed
+[22/204] baseline 644329701dd4b2ab extract_failed
+[23/204] baseline 64d4f67e9184c364 extract_failed
+[24/204] baseline 64fc264cacc57db3 extract_failed
+[25/204] baseline 659ddbc639a01a19 extract_failed
+[26/204] baseline 676b7e8b027d200b extract_failed
+[27/204] baseline 678cd165b17bf90d extract_failed
+[28/204] baseline 7569c99e234020ed extract_failed
+[29/204] baseline 7e5ad12527a7df83 extract_failed
+[30/204] baseline 82c6de46d1e338e0 extract_failed
+[31/204] baseline 8414faa1bcf6d541 extract_failed
+[32/204] baseline 8b601f004618fa2d extract_failed
+[33/204] baseline 8cc2d054917f2108 extract_failed
+[34/204] baseline 8e1738ffe92af17a extract_failed
+[35/204] baseline 8eb4c30823023165 extract_failed
+[36/204] baseline 90290a812bab4e11 extract_failed
+[37/204] baseline 950210442d0cb382 extract_failed
+[38/204] baseline 95f52be787c38186 extract_failed
+[39/204] baseline 961f47c218b2631b extract_failed
+[40/204] baseline 9d7d50c825d0e1e7 extract_failed
+[41/204] baseline 9ec4562c461ce764 extract_failed
+[42/204] baseline a0c46b5dad1701dd extract_failed
+[43/204] baseline a545ff0c4e1f9a22 extract_failed
+[44/204] baseline a7473ac71b0ff194 extract_failed
+[45/204] baseline aa87c1c1715408b1 extract_failed
+[46/204] baseline b01c72bc2dfe8162 extract_failed
+[47/204] baseline b256700976359fa5 extract_failed
+[48/204] baseline b469d1a3268cce12 extract_failed
+[49/204] baseline b54be1e3d301553a extract_failed
+[50/204] baseline c1ecc5f67886e825 extract_failed
+[51/204] baseline c7d1deb0ee5416a7 extract_failed
+[52/204] baseline cdbeacfb13b624f2 extract_failed
+[53/204] baseline cec4ab786e33cd73 extract_failed
+[54/204] baseline d025c10b5487a573 extract_failed
+[55/204] baseline d8dd6cdb1d88b996 extract_failed
+[56/204] baseline e03594320e4cadd6 extract_failed
+[57/204] baseline e5a5e4d85b39e9f5 extract_failed
+[58/204] baseline eb19aab54f71d37e extract_failed
+[59/204] baseline ec016d96e14f5d42 extract_failed
+[60/204] baseline ecb3583e318b0870 extract_failed
+[61/204] baseline ee684970dfe99931 extract_failed
+[62/204] baseline f163bde2fe7eadb5 extract_failed
+[63/204] baseline f2aa4d34d1e1aae7 extract_failed
+[64/204] baseline f2ecd79187d36774 extract_failed
+[65/204] baseline f56c45ed0b5fb6a7 extract_failed
+[66/204] baseline f69bbc9ba0fbe7f7 extract_failed
+[67/204] baseline fd6692d713b2cb71 extract_failed
+[68/204] baseline ff6a9d56ff513ae0 extract_failed
+[69/204] paddle-spotting 0006a97946c31789 extract_failed
+[70/204] paddle-spotting 027471486bed59e9 extract_failed
+[71/204] paddle-spotting 07c01896b2146016 extract_failed
+[72/204] paddle-spotting 093a809844585ebe extract_failed
+[73/204] paddle-spotting 0ee579bdeca9df99 extract_failed
+[74/204] paddle-spotting 0ee8656cc07e3f90 extract_failed
+[75/204] paddle-spotting 153b92cc5fbf3b2a extract_failed
+[76/204] paddle-spotting 1624455754c3ed3d extract_failed
+[77/204] paddle-spotting 1a23d3bc0b3ba6c5 extract_failed
+[78/204] paddle-spotting 1a3dcb2322653535 extract_failed
+[79/204] paddle-spotting 24a8b564deaae21e extract_failed
+[80/204] paddle-spotting 24bdcdf6045c2275 extract_failed
+[81/204] paddle-spotting 2790a36b188f4fc2 extract_failed
+[82/204] paddle-spotting 29da79703439aad9 extract_failed
+[83/204] paddle-spotting 2d95e746a10ffa03 extract_failed
+[84/204] paddle-spotting 4b861d72c46112da extract_failed
+[85/204] paddle-spotting 51708ea9cd97e4a1 extract_failed
+[86/204] paddle-spotting 51746c2e6b34402e extract_failed
+[87/204] paddle-spotting 51e8468c3456eef0 extract_failed
+[88/204] paddle-spotting 58d03918230fde37 extract_failed
+[89/204] paddle-spotting 594900af52c23c66 extract_failed
+[90/204] paddle-spotting 644329701dd4b2ab extract_failed
+[91/204] paddle-spotting 64d4f67e9184c364 extract_failed
+[92/204] paddle-spotting 64fc264cacc57db3 extract_failed
+[93/204] paddle-spotting 659ddbc639a01a19 extract_failed
+[94/204] paddle-spotting 676b7e8b027d200b extract_failed
+[95/204] paddle-spotting 678cd165b17bf90d extract_failed
+[96/204] paddle-spotting 7569c99e234020ed extract_failed
+[97/204] paddle-spotting 7e5ad12527a7df83 extract_failed
+[98/204] paddle-spotting 82c6de46d1e338e0 extract_failed
+[99/204] paddle-spotting 8414faa1bcf6d541 extract_failed
+[100/204] paddle-spotting 8b601f004618fa2d extract_failed
+[101/204] paddle-spotting 8cc2d054917f2108 extract_failed
+[102/204] paddle-spotting 8e1738ffe92af17a extract_failed
+[103/204] paddle-spotting 8eb4c30823023165 extract_failed
+[104/204] paddle-spotting 90290a812bab4e11 extract_failed
+[105/204] paddle-spotting 950210442d0cb382 extract_failed
+[106/204] paddle-spotting 95f52be787c38186 extract_failed
+[107/204] paddle-spotting 961f47c218b2631b extract_failed
+[108/204] paddle-spotting 9d7d50c825d0e1e7 extract_failed
+[109/204] paddle-spotting 9ec4562c461ce764 extract_failed
+[110/204] paddle-spotting a0c46b5dad1701dd extract_failed
+[111/204] paddle-spotting a545ff0c4e1f9a22 extract_failed
+[112/204] paddle-spotting a7473ac71b0ff194 extract_failed
+[113/204] paddle-spotting aa87c1c1715408b1 extract_failed
+[114/204] paddle-spotting b01c72bc2dfe8162 extract_failed
+[115/204] paddle-spotting b256700976359fa5 extract_failed
+[116/204] paddle-spotting b469d1a3268cce12 extract_failed
+[117/204] paddle-spotting b54be1e3d301553a extract_failed
+[118/204] paddle-spotting c1ecc5f67886e825 extract_failed
+[119/204] paddle-spotting c7d1deb0ee5416a7 extract_failed
+[120/204] paddle-spotting cdbeacfb13b624f2 extract_failed
+[121/204] paddle-spotting cec4ab786e33cd73 extract_failed
+[122/204] paddle-spotting d025c10b5487a573 extract_failed
+[123/204] paddle-spotting d8dd6cdb1d88b996 extract_failed
+[124/204] paddle-spotting e03594320e4cadd6 extract_failed
+[125/204] paddle-spotting e5a5e4d85b39e9f5 extract_failed
+[126/204] paddle-spotting eb19aab54f71d37e extract_failed
+[127/204] paddle-spotting ec016d96e14f5d42 extract_failed
+[128/204] paddle-spotting ecb3583e318b0870 extract_failed
+[129/204] paddle-spotting ee684970dfe99931 extract_failed
+[130/204] paddle-spotting f163bde2fe7eadb5 extract_failed
+[131/204] paddle-spotting f2aa4d34d1e1aae7 extract_failed
+[132/204] paddle-spotting f2ecd79187d36774 extract_failed
+[133/204] paddle-spotting f56c45ed0b5fb6a7 extract_failed
+[134/204] paddle-spotting f69bbc9ba0fbe7f7 extract_failed
+[135/204] paddle-spotting fd6692d713b2cb71 extract_failed
+[136/204] paddle-spotting ff6a9d56ff513ae0 extract_failed
+[137/204] paddle 0006a97946c31789 extract_failed
+[138/204] paddle 027471486bed59e9 read_failed
+[139/204] paddle 07c01896b2146016 read_failed
+[140/204] paddle 093a809844585ebe extract_failed
+[141/204] paddle 0ee579bdeca9df99 extract_failed
+[142/204] paddle 0ee8656cc07e3f90 read_failed
+[143/204] paddle 153b92cc5fbf3b2a extract_failed
+[144/204] paddle 1624455754c3ed3d read_failed
+[145/204] paddle 1a23d3bc0b3ba6c5 read_failed
+[146/204] paddle 1a3dcb2322653535 read_failed
+[147/204] paddle 24a8b564deaae21e extract_failed
+[148/204] paddle 24bdcdf6045c2275 read_failed
+[149/204] paddle 2790a36b188f4fc2 extract_failed
+[150/204] paddle 29da79703439aad9 read_failed
+[151/204] paddle 2d95e746a10ffa03 read_failed
+[152/204] paddle 4b861d72c46112da extract_failed
+[153/204] paddle 51708ea9cd97e4a1 read_failed
+[154/204] paddle 51746c2e6b34402e read_failed
+[155/204] paddle 51e8468c3456eef0 extract_failed
+[156/204] paddle 58d03918230fde37 read_failed
+[157/204] paddle 594900af52c23c66 read_failed
+[158/204] paddle 644329701dd4b2ab extract_failed
+[159/204] paddle 64d4f67e9184c364 read_failed
+[160/204] paddle 64fc264cacc57db3 extract_failed
+[161/204] paddle 659ddbc639a01a19 extract_failed
+[162/204] paddle 676b7e8b027d200b extract_failed
+[163/204] paddle 678cd165b17bf90d extract_failed
+[164/204] paddle 7569c99e234020ed read_failed
+[165/204] paddle 7e5ad12527a7df83 read_failed
+[166/204] paddle 82c6de46d1e338e0 read_failed
+[167/204] paddle 8414faa1bcf6d541 read_failed
+[168/204] paddle 8b601f004618fa2d extract_failed
+[169/204] paddle 8cc2d054917f2108 read_failed
+[170/204] paddle 8e1738ffe92af17a read_failed
+[171/204] paddle 8eb4c30823023165 extract_failed
+[172/204] paddle 90290a812bab4e11 read_failed
+[173/204] paddle 950210442d0cb382 read_failed
+[174/204] paddle 95f52be787c38186 read_failed
+[175/204] paddle 961f47c218b2631b read_failed
+[176/204] paddle 9d7d50c825d0e1e7 read_failed
+[177/204] paddle 9ec4562c461ce764 extract_failed
+[178/204] paddle a0c46b5dad1701dd extract_failed
+[179/204] paddle a545ff0c4e1f9a22 extract_failed
+[180/204] paddle a7473ac71b0ff194 read_failed
+[181/204] paddle aa87c1c1715408b1 extract_failed
+[182/204] paddle b01c72bc2dfe8162 read_failed
+[183/204] paddle b256700976359fa5 read_failed
+[184/204] paddle b469d1a3268cce12 read_failed
+[185/204] paddle b54be1e3d301553a extract_failed
+[186/204] paddle c1ecc5f67886e825 read_failed
+[187/204] paddle c7d1deb0ee5416a7 read_failed
+[188/204] paddle cdbeacfb13b624f2 read_failed
+[189/204] paddle cec4ab786e33cd73 extract_failed
+[190/204] paddle d025c10b5487a573 extract_failed
+[191/204] paddle d8dd6cdb1d88b996 extract_failed
+[192/204] paddle e03594320e4cadd6 extract_failed
+[193/204] paddle e5a5e4d85b39e9f5 read_failed
+[194/204] paddle eb19aab54f71d37e read_failed
+[195/204] paddle ec016d96e14f5d42 extract_failed
+[196/204] paddle ecb3583e318b0870 read_failed
+[197/204] paddle ee684970dfe99931 extract_failed
+[198/204] paddle f163bde2fe7eadb5 read_failed
+[199/204] paddle f2aa4d34d1e1aae7 extract_failed
+[200/204] paddle f2ecd79187d36774 extract_failed
+[201/204] paddle f56c45ed0b5fb6a7 read_failed
+[202/204] paddle f69bbc9ba0fbe7f7 extract_failed
+[203/204] paddle fd6692d713b2cb71 extract_failed
+[204/204] paddle ff6a9d56ff513ae0 read_failed
+Stages captured: 204 variant/case/repeat folders, 266 missing (not_produced: 266).
+Done. Report: /tmp/hm-validation-ems/docs-cwd/synthetic/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/docs-cwd/synthetic/results/<run>/summary.json
+
+--- stderr ---
+ledger extraction failed: ValueError (from ValidationError) run=8e3bb02d4ba646dcba6a7def28229565
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=cce7a56545bc4bf0b40fe27fc2fe0f46
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=25ea8dbed09e46039e41f22c5a29cead
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=b377dc5ded30415aadee8d453304c245
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=d8c6fd339a17494a8dae5e6ac67713e6
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=17fd6df44e9c4599932553bbc0b58d9b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=3f5f6023f30c4f0baa1ace1dabaad45d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=6fcbaf28f61142f287ac2e9596499e59
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5d3c6a99b05c49feb46d1dd72a0ebea3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=8d200f32b1924167935f9c9392d121aa
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=8762dc9f8283414da3032ff3eb6a9267
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5ba38eacedc84812ade8a6a7088fd3ab
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=2977b6e648bc4d8ab55d5af5f4b33434
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f65f17691357444d9c78da080ef26344
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=3fe05d8077e54c85a19670dfbcb14b75
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=4f3b80404b2c4574a04a49015db308b2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=ea0e083ad5aa4b9a8c3c9d2c060b2850
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=bdb31303fd4b450d96c3c324cbd586f6
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=87ae0f8847f14fc4b274debc471e55cb
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=83c00c1efc5f4d8ca2ae1db0f27436ef
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5f4fc0a29aaa4447b620e82bd5433343
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=50ae1a3708954d039d051377c25bce41
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=087b458ec9494433b858d8bd407b7840
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=00dfaec239a141e68050112a518df309
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=c10243cb1282402da31cd6ec5d0b5958
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=83265a893a3f4c7bb27f6f04a9017332
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=149bd2f8b4484120a504ccc9456a1d95
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=67487c0b62a54697b1b3fa8986afa985
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=dbb355abb177480880f45d21a9547129
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=e79dce6ed94f4d43b5f3bf37724fff89
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=32e8f697dd0c466f9ce0f6453225e2ad
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=131e4bf9db6d4feebc41e117b4524394
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=890048c8a1e64361a32fa3807b10b953
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=c8c01ffbff524f3a9a8b2b5f30683c78
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=a2318578afbc4f949a4888d2b1e5aa9d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=e6ee132723f340319f1c648252c96135
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=e88ae86aa28d4f79b154368e041fa361
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5cea7126e1b648db88f735b5d8af02a3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=0c1c131625634cb8ab68bd2f3045752f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=6a5edba590bb4384bc8dfb0ca4c26ff8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=3cdfb8b8899c4bc3a8149d6c66e66e49
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=1377ca40a59f405098e9c92b3b1f246a
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=94834e2717a3475183707a16dd0bb002
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=7a4ff1a5e9fb4b9b9c4b953ab1e1f53f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5f3fe320ad5a4c67b57fab8b731667b7
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=61b91a9819eb4a1691b016bc629a7775
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=168be13b34d64d63bc5e5b0befd505b2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=cb001c7c720d4985b5ab32e23e0edd6a
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=b4f633b24cff443abe79c0fbc56c8d0e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=56e132f2a50849f8a1a9e9fd94fe0ba5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=0b364dd6b6ca476eabefa64344bc207b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=12ef767d320241d8b7fd1fe5c303a5b6
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f7d18f0aa3104af5bac63f0f141db950
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=9a3717103865472e86458aa4c2993ed0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=c86d6aefece849b1a0cab095a4478ef8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=93111fdd434e436187ee105c721d07b3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=a0d1e68134164a3fa92adf190f438e26
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=90dd6f0e2b0e44dd83b1b6e1d4d9acbb
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5fb81fcdca4846f3bb0aae937d140b06
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=a7b905ccdbb44ed5a1b3c683649d7657
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=76f90b4a584149088b23b3ba2df20c2f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5196cb7e19e942fcb8abdf96713e7d24
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=62a3dfddcea44c93af8c529c79213c6f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=3e6ee89555ce48a9b22e206c834ef3c0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=a374227299604ac1b5026963f712214b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=52bfc3edcfb4412ca16dd192ea99abe9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=009fa46e7d034e13869dd58b84457681
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f1755cf20e28486b8d5a6a3c6568a0e0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=05a9bd6695a0468fb81df10244eac500
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=30523818060040d5af14b2158958425d error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=96135c5e79f9405bb3d053c9fedf4b8e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=132331331b5e457a90cf2d48715ccacb error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=ea290aa913a548f2ad5f458a57fdc76c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=b470f5ce35a84be3ab25c7a7b3bc3dfd
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=e77b23b9888743bfaf1ee1c9273b3901
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=3a740789a4dc4773a9f5ba6a76bb516a error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=5e97e79f297d4aaf81ea84a2c58eee7f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=ec738dde47f9408c8b4faf785a2db6b9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=3aec752038bc4b3987e2e59f239c69fe error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=8966449e89e44de59823d4edebec89d9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=6da8a5d80f2a4b62adae904531d2c8ab error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=86360a9ca5c6447b8f55a6b0794c66c7
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=503a663985e24e7dbacb63245769f8e4 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=015bcf0f0bbf4c5cb333e5785bf727e9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=87f4f0c00a824cdc861a9ecf79f0fbf2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=6c284bb46b8947fab3bc229a3de98dae error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=2e6aed9817434d1d91bd61c2d292c0dc
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=c15cfdb42d404b1ca53266c7f0305681
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=ac8576b927fa47938002e11c223bd000 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=1b6e2d5f5d2947068d5adbf0a9056bed
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=a6d3d6ad16be4f0fa7ba4c563c13962a error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=771fcbc33d6e43fd911cdcefa73985c8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f9b7c77d02d7478087bc0d7d1cde403f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=d710215dd7724bae91fe0bc412676b1b error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=2599f23946954a359eeebb075242d71f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=50dfc02c5b34476aac208824637809be error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=4ca49d0009d94631a4d6f451ad642366
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=4ed9d5c04a564c4f9244f0cc4be7b905
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=a6bb363991084b829f7d4ec5c785236b error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=67e628f469b74fc09eb1b7fba0bbf56d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=bbb87b3482cd4e73ab163338ecef5a68 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=c8211a4801894b2097351827b3b5779d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=0d198ad2196a407fbe21822398c22b79
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=2d25a4d6b93e42e08abe62b399a958b8 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=01c533af97704f49a984fe4532c399f4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=d0dc3390a4db414886f996a7847d3a35
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=b14ee4e4c9ef4168897f5c5bdf481e1b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=cd4f537b35d9459fb4b35e96fbd90de3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=067d381321254589b407f9875fb09107
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=f101e8f774f2458788348a0ed6f22392 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=5316fc34720f4b5aa14a6decee234ea1
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=da35b556954d45ae8584d430587c2218 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=631a8aeeb58c4ce5a193c21a5c50f605
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=563608f6386d4150869b806ba35bff23 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=2e677ca3e1aa4498993295392f9ce9ab
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=cbc8c96cd25243a9b6c67b4cff4a3854 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=fd0c87e35afd49a89daf93cb7625dd67
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=75d8448ca01c4b6288bc58642b05869f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=0de5b7efcbef4dc89543b32fa1697d99 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=098f56bfb5074fba9b95013b2d43845d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=45d3b3e9667f4076887861ed56a89c64 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=7693a39d41774974ace7ad3325a16285
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=fbd3558a45fe403cb5d8cfd5127798fa
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=74149fcb63a041a79b47985abe97c897 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=d2ef417755a6497d85062d1cef536ab0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=fcfd8d0976c6448db79ce601298564e7 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=cc3bc988d65f4dbb83e1eba5975b7dc7
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=905664f8fa0241ec9981482617e5a5ce error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=635f7f6c82d44427a49fcc0840457be2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=efa23aa2e9124d7cb379a9dbc37b7cdf error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=2ee7a8e55fde4e84888c55048cc7302e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=d433a1178fc541eda5b14e9d35ff0b3f error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=7efbe420aedd4aeca147846f5db343df
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=025a9c913d3e4e77a5b4ee1bfe431355
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=ca31d9b2d5fc4b64bb125495a691d90b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=cab1a556171447489d8c8eb018f3240d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=2be934a0e16a451caf3d82b5b6d4bf1d error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=70d83fdd19974075beea0753187bcf94
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=d2f3a9e9f58b420a83901081c83d6122
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=54f9b47b6065408b93e77588441066da error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=b6a806d4adea4bd2b4e1891e692081c3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=e7f873baa21c469d80b72e1b7fe47a2d error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=228d2f007b92463c8aa940c41d259102
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=4dec3a6b43ec46e085156d8438b33672 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=f8519a0709bd4e6394adc803fa2734c2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=2dcea183727f4884ab0dd698e5f2d0e3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=6fd8806ad93b45bdbe5d49e4fcf0e40e error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=9bde5e6f04bd4833b7d85d7ae111aa48
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=d84cd3e67176420c8cd7c35f65ab01a8 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=8881841f97c84c5fb863bbd3fd63cf5f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=239fd0380f58474aa022261a1503b457 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=f276481964b7487ba5b54a64daf7d275
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f73b052daa204ae4a1ced38d6e636fc7
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=e3e3adeaabc34759a422d7c0ea6d7424
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=9574e593f86343539c0ac70733c43610
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=9d20cf255ef54e638c9fdfaa9729775f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=f32cb355ebdb4a4dbb93a040229a03b3 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=f9d4658a0b7e445c8d6e77a9a3a05b33
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=3fb1ac7531284174a12e6b1cf0583979 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=8379d16332ba413fbd2f8482a7d51fa6
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=35f7d4e449954e068907adb56f5c6ab0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=adcf7f2cda0349faaf9e031fd6c2be1e error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=31e98406d9a24e0bb96160c35d11e207
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=eb818d8f54374bd4890cf16c580b1968
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=32e064b5f2ea49b79afdb59f50cc067e error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=6dfa56b20ce6426f8fb38b4350ba3b87
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=68e3a2d46bd14666879c9b3b87b0ce0a
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=ab01a5ced65d42b0a4060d4e4c5941be
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=9470285ff76a42fbabd048599c4fcdab error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=29179bfe90ad4e4c90831a89269e5d15
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=568a8e3e827946008b092eead16e9e57
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=04df72d064d04c4baa468044c775e900
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=27cae03f53974bf08e05144561fee705 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=9cadafefadf942408053f97124fc7e32
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=53c9f2dcff354210b5714929194597a4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=7f505fe503ff4c63875a860381558a7c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=d2fdbdd0db4144ceb3d9191adbb70bc9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=b4fa4ed90260499aa2d43d2d510514e2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=555ee04085194bf8abb2b9da4d64fd54
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=8b1fa5e0c7fa4f24aadf46896329b76e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=928bc5bd08534f56833c58161ecfe0c4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=96edcf3f97dc43b58af60a6ef180d4df
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=3f157c5c5c7b4a368be8395d05a59d79
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=26e28f6c79d04f50b0770d7af77c0d40
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=aadd6fa93c9b49aa9e759975dc953f1d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=48fc76970fa64e37830dd54f7c21b060
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=2ea4e0c041cb4f9e96b8b193f0f2c8e4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=5c1275fb808448ecb11c8e7814af95e0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=5782fbb13bb64a7fb3d21bf2f01c2893
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=c42f31fe0ce24e279afcc1b97397ff91
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=affcb248d2434512ab39e554d124f75c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=703fe80d0bdb427f9aeaa479620cdad1
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=a83e6a9a058e4de3831f1f662d1b18cc
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=8ecca54e663a431e9a8fa453e24dde0f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=ac7a1eef0cd947c1a48a2b332dd436be
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=69e2d6ad2cf44d77946560632149a05b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=f2480042103744d1a0dbe1882e9bdaf4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=87d8debce21d461a851597a99c2c6022
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=545ab26d10734326865a0f94a9df00f5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=dd5aa234cd84413c9bc43a83e8aaec93
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=5914dde0970e4b54999456824590ecd5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=c58213884dc74372bccb9e34ba9b7b66
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=f62ba006691940c7aa3f977b2b0ae634
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=5dffd7aeac5846e0a1cddcf0952874d8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=d394e67f25604c69a2324389e20f7ee4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=73b63bb0099a4158a8f633328c63ee95
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=a2c1b24ce247493aac7625f13b19b388
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=32519bb78ab240e990453fd927148161
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=a0896bf8e08243049a9d88ae37a81eb0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=b785e5d0e051444fbcc738d9ec062152
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=3c9df570e8604f2db92635ab14cbcbe6
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=d8deb6ac7ea3402cb2fc61b8f6fdd159
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=a6334e91be6b43f6936328edf94d81db
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=a40ca4a7bdbd4cacb99c8213a5a865cc
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=7959b40e223746d1acf28b9d2bc63338
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=b8397989a73545008264cf5a31dadf80
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=30e13f2252ca4f41b0adc31dc8398535
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=0a1929e92af844e6a24397005886baeb
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=68046a356ba140f9a3d63e8688f27ce1
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=bd8a877639744143b87bfa26840d1470
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=e92082f0c5864084bffa2c6ab68a17e2
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=07202155ef114cedb5fb852cc9f8a2db
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=fd053202618d48bd993b2bb716c237b8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=5ce789bddd684fbcb3fca113310784ce
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=c5941cfd500b479486d979164c73b843
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=264bb55eb1074f6f9bb15bf64427cecc
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=ab85974a4f704e289a6f02497fb57b5a
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=8270aa8417b4433d9a4bf6417d318ebe
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=a2040c8518ee46b4b37535e5829056ef
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=da5bd1dca4c8419e897e07834bbe8cc9
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=c0d617e55c1745b08801aec7169b7565
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=d7c27b547088466ca028f552aa0978c0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=0cbb50a52a614ec09492fde8e4e712d4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=043611bddf9444d28489dc896e09ea43
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=5b10735bb557464b99c40ae134723bf4
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=bb832d560e2a43d39cfd962d72952b29
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=55322429169a4641882658b3cc4f4807
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=c28f6dc515fc486d87817db6539622a5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=3e9d3739ba08419c85780a998e1fb496
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+ledger extraction failed: ValueError (from ValidationError) run=ddf12ebf5dac4e6baa8187e264882fdd
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=764c61f39c894156937ebcc255b786f5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from JSONDecodeError <- StopIteration <- JSONDecodeError <- StopIteration) run=1374ab0b61bb4f7e94e654612252ed34
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 443, in transcribe
+    _retry_failed(exc)
+    ~~~~~~~~~~~~~^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 271, in _retry_failed
+    raise ValueError("Model output did not contain valid full text after a text-only retry.") from None
+

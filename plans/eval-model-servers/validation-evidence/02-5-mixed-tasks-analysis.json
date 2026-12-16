@@ -1,0 +1,249 @@
+{
+  "A_has_no_generative_model_at_each_B_chat": true,
+  "A_image_chats": [
+    {
+      "ctk": null,
+      "size": [
+        1000,
+        588
+      ],
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "size": [
+        760,
+        1158
+      ],
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "size": [
+        1000,
+        588
+      ],
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "size": [
+        760,
+        1158
+      ],
+      "temperature": 0.1
+    }
+  ],
+  "A_image_chats_no_ctk_temp_0.1": true,
+  "B_all_spotting_thinking_off_temp0": true,
+  "B_chat_count": 2,
+  "B_method_paths": [
+    [
+      "GET",
+      "/api/v1/models"
+    ],
+    [
+      "GET",
+      "/v1/models"
+    ],
+    [
+      "POST",
+      "/v1/chat/completions"
+    ]
+  ],
+  "B_only_allowed": true,
+  "B_request_shapes": [
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "max_tokens": 8192,
+      "parts": [
+        "image_url",
+        "text"
+      ],
+      "rf": false,
+      "roles": [
+        "user"
+      ],
+      "size": [
+        1652,
+        952
+      ],
+      "temperature": 0.0,
+      "text": [
+        "Spotting:"
+      ]
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "max_tokens": 8192,
+      "parts": [
+        "image_url",
+        "text"
+      ],
+      "rf": false,
+      "roles": [
+        "user"
+      ],
+      "size": [
+        1008,
+        1540
+      ],
+      "temperature": 0.0,
+      "text": [
+        "Spotting:"
+      ]
+    }
+  ],
+  "B_sizes_equal_my_u2_of_preview": true,
+  "files": [
+    "report.md",
+    "results.jsonl",
+    "run.json"
+  ],
+  "identity_M_reasoning_is_absent_or": [
+    "vision"
+  ],
+  "identity_M_vision": {
+    "architecture": "unknown",
+    "context_length": "unknown",
+    "model": "paddle-ocr-vl",
+    "quantization": "unknown",
+    "reported": {
+      "id": "paddle-ocr-vl",
+      "meta": {
+        "n_params": 958000000,
+        "size": 1818000000
+      },
+      "owned_by": "llamacpp"
+    }
+  },
+  "line_keys_equal_across_candidates": true,
+  "line_status": [
+    [
+      "L",
+      "receipt_layout",
+      "ok",
+      "v7-lines"
+    ],
+    [
+      "L",
+      "transcription",
+      "ok",
+      "v7-lines"
+    ],
+    [
+      "M",
+      "receipt_layout",
+      "ok",
+      "spotting"
+    ],
+    [
+      "M",
+      "transcription",
+      "ok",
+      "spotting"
+    ],
+    [
+      "R",
+      "receipt_layout",
+      "ok",
+      "v7-lines"
+    ],
+    [
+      "R",
+      "transcription",
+      "ok",
+      "v7-lines"
+    ]
+  ],
+  "no_new_text_in_lines": true,
+  "receipt_layout_M_grades": [
+    {
+      "checks": {
+        "accuracy": 0.0,
+        "align_right": 1,
+        "align_rows": 1,
+        "amounts": 19,
+        "amounts_missing": 18,
+        "amounts_on_row": 0,
+        "amounts_on_row_share": 0.0,
+        "amounts_on_their_rows": false,
+        "amounts_read": 0,
+        "amounts_wrong": 1,
+        "cell_rows": 1,
+        "cell_rows_match": 0,
+        "cells_reported": true,
+        "cer": 1.0212,
+        "characters": 472,
+        "distance": 482,
+        "edge_right": 1,
+        "edge_rows": 1,
+        "edge_unknown": 0,
+        "edge_wrong": 0,
+        "extra": 1,
+        "handwritten_correct": 0,
+        "handwritten_expected": 0,
+        "handwritten_reported": 0,
+        "indent_reported": true,
+        "indent_share": 0.037,
+        "indented_right": 0,
+        "indented_rows": 0,
+        "indented_unknown": 0,
+        "indented_wrong": 0,
+        "indents_right": true,
+        "lines": 2,
+        "merged": 0,
+        "missing": 26,
+        "no_merged_rows": true,
+        "no_missing_rows": false,
+        "no_split_rows": true,
+        "out_of_order": 0,
+        "output_characters": 29,
+        "overlap": null,
+        "position_reported": true,
+        "rows": 27,
+        "split": 0,
+        "usable_share": 1.0,
+        "whole": 1,
+        "whole_share": 0.037
+      },
+      "passed": false,
+      "score": 0.0185
+    }
+  ],
+  "roles_M": {
+    "reasoning": {
+      "provider": "lmstudio",
+      "thinking": null,
+      "url": "http://<A>/v1"
+    },
+    "vision": {
+      "provider": "openai",
+      "thinking": false,
+      "url": "http://<B>/v1"
+    }
+  },
+  "run_top_level_keys": [
+    "base_url",
+    "candidates",
+    "decision",
+    "finished_at",
+    "format",
+    "formats",
+    "git",
+    "repeat",
+    "run_id",
+    "sampling",
+    "started_at",
+    "tasks"
+  ],
+  "sampling_M": {
+    "schema_enforced": true,
+    "seed": null,
+    "temperature": 0
+  }
+}

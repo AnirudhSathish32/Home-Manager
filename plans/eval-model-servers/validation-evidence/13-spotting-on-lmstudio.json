@@ -1,0 +1,27 @@
+{
+  "ctk_true_on_all": true,
+  "exit": 0,
+  "identity_vision": {
+    "architecture": "synthetic-arch",
+    "context_length": 8192,
+    "model": "synthetic-vision",
+    "quantization": "Q4_K_M"
+  },
+  "image_chats": 2,
+  "roles": {
+    "vision": {
+      "provider": "lmstudio",
+      "thinking": true,
+      "url": "http://<A>/v1"
+    }
+  },
+  "spotting_shape": true,
+  "unloads_on_A": [
+    [
+      "/api/v1/models/unload",
+      {
+        "instance_id": "synthetic-reasoner"
+      }
+    ]
+  ]
+}

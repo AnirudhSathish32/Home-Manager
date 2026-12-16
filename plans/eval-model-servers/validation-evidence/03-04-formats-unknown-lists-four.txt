@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-4.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --formats nope
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: Unknown reading formats: 'nope'. Choose from: v7-lines, v6-text, layout-text, spans.
+

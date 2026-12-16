@@ -1,0 +1,34 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/var-3.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 0]
+--- stdout ---
+[1/2] M 027471486bed59e9 extract_failed
+[2/2] M 0ee8656cc07e3f90 read_failed
+Stages captured: 2 variant/case/repeat folders, 7 missing (not_produced: 7).
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+stage record not written run=70f8035fdab6416a8c384817d56bd7ed error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=a3bca8a5a86a4901bc50ba25762899c0
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+text reading failed: ValueError (from ConnectionRefusedError) run=d62961f74e4441efb7830303d70f68a3
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 315, in request_completion
+    return _exchange(config, "/chat/completions", payload, "text/event-stream", read_completion, work,
+                     "Local model returned an invalid completion stream.")
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 437, in _exchange
+    raise mapped from (error if mapped is not error else None)
+

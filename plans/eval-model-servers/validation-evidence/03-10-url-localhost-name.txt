@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-10.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: Candidate M: reasoning_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got 'http://localhost:8080/v1').
+

@@ -1,0 +1,97 @@
+{
+  "R1 vs pre-feature R0 (same server+provider)": {
+    "R0_has_roles": false,
+    "compared_lines": [
+      "Compared with <run>: newly failing none; newly passing none."
+    ]
+  },
+  "R2 base_url A->A2": {
+    "compared_lines": [
+      "Compared with <run>: newly failing none; newly passing none. Servers changed: vision from http://<A>/v1 (lmstudio) to http://<A2>/v1 (lmstudio); reasoning from http://<A>/v1 (lmstudio) to http://<A2>/v1 (lmstudio)."
+    ]
+  },
+  "R3 vision A2->B openai": {
+    "compared_lines": [
+      "Compared with <run>: newly failing none; newly passing none. Servers changed: vision from http://<A2>/v1 (lmstudio) to http://<B>/v1 (openai)."
+    ]
+  },
+  "R4 same as R3": {
+    "compared_lines": [
+      "Compared with <run>: newly failing none; newly passing none."
+    ]
+  },
+  "dry-documents-mixed": {
+    "exit": 0,
+    "stdout": [
+      "Dry run: 68 test cases x 3 candidates x 1 repeats = 204 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  T: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  L: vision synthetic-vision, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+      "  T: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "dry-documents-mixed-compare-schema": {
+    "exit": 0,
+    "stdout": [
+      "Dry run: 68 test cases x 4 candidates x 1 repeats = 272 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  T: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  L: vision synthetic-vision, reasoning synthetic-reasoner",
+      "  L@no-schema: vision synthetic-vision, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+      "  T: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1.",
+      "  M: no M@no-schema variant: spotting sends no schema.",
+      "  T: no T@no-schema variant: spotting sends no schema."
+    ]
+  },
+  "dry-tasks-mixed": {
+    "exit": 0,
+    "stdout": [
+      "Dry run: transcription (48), receipt_layout (24) x 3 candidates x 1 repeats = 216 cases. Server http://<A>/v1; every model is listed.",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+      "  T: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "dry-tasks-mixed-formats": {
+    "exit": 0,
+    "stdout": [
+      "Dry run: transcription (48), receipt_layout (24) x 4 candidates x 1 repeats = 288 cases. Server http://<A>/v1; every model is listed.",
+      "  v7-lines: 48 transcription cases + 24 receipt_layout cases x 1 candidate x 1 repeat = 72 cases, at least 72 vision calls",
+      "  spans: 48 transcription cases + 24 receipt_layout cases x 1 candidate x 1 repeat = 72 cases, at least 72 vision calls",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0",
+      "  T: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format spotting",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "dry_runs_wrote_nothing": {
+    "POSTs": [],
+    "corpus_unchanged": true,
+    "out_dir_exists": false
+  },
+  "mixed M/L report": {
+    "L_reload_sentence": [],
+    "L_temperature_line": [],
+    "M_reload_sentence": [
+      "Wall time includes a model reload per case: LM Studio is emptied before each request to http://<B>/v1."
+    ],
+    "M_temperature_line": [
+      "Temperature: 0 (this candidate's own; the run's is 0.1)."
+    ],
+    "whole_report_reload_lines": 1
+  },
+  "summary_R3": {
+    "check_summary": "PASS",
+    "has_url_or_servers_text": false,
+    "reading_format_labels": [
+      "spotting"
+    ]
+  },
+  "task report compared-with lines": [
+    "X compared with <run>: newly failing bf177e97c46f41f3; newly passing none. Servers changed: vision from http://<A>/v1 (lmstudio) to http://<B>/v1 (openai).",
+    "X compared with <run>: newly failing f831f00787495197; newly passing none."
+  ]
+}

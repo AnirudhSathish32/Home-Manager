@@ -1,0 +1,13 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/rank3.toml --tasks transcription,receipt_layout --limit 1 --formats v7-lines --out /tmp/hm-validation-ems/rank-tasks
+[exit 0]
+--- stdout ---
+[1/6] O transcription bf177e97c46f41f3 ok pass
+[2/6] O receipt_layout f831f00787495197 ok pass
+[3/6] A@v7-lines transcription bf177e97c46f41f3 ok pass
+[4/6] A@v7-lines receipt_layout f831f00787495197 ok pass
+[5/6] P transcription bf177e97c46f41f3 ok fail
+[6/6] P receipt_layout f831f00787495197 ok fail
+Done. Report: /tmp/hm-validation-ems/rank-tasks/<run>/report.md
+
+--- stderr ---
+

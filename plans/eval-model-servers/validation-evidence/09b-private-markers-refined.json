@@ -1,0 +1,321 @@
+{
+  "report.md": {
+    "corpus_path_marker": false,
+    "model_id_marker": true,
+    "piece_text_marker": false
+  },
+  "results.jsonl": {
+    "corpus_path_marker": false,
+    "model_id_marker": false,
+    "piece_text_marker": false
+  },
+  "run.json": {
+    "corpus_path_marker": false,
+    "model_id_marker": true,
+    "piece_text_marker": false
+  },
+  "stages.json with model_id marker": true,
+  "stages.json with piece-text marker": false,
+  "stages/* files with piece-text marker": [
+    "handoff/handoff.json",
+    "parser/page-1.json",
+    "parser/reading.json",
+    "reader/page-1-main.txt",
+    "reasoning/attempt-1.request.json",
+    "reasoning/attempt-2.request.json"
+  ],
+  "summary candidate fields": {
+    "M": {
+      "arithmetic": {
+        "consistent": 0,
+        "of": 0
+      },
+      "attempts": {
+        "calls": 6,
+        "follow_ups": 2,
+        "truncated": 0
+      },
+      "cases": 2,
+      "consistency": {
+        "cases": 2,
+        "pass_all": 0,
+        "pass_any": 0,
+        "repeats": 1,
+        "score_spread": null
+      },
+      "documents": {
+        "fully_checked": 0,
+        "perfect": 0
+      },
+      "failures": {
+        "schema_fail": 2
+      },
+      "fields": {},
+      "first_try": {
+        "of": 2,
+        "valid": 0
+      },
+      "mean_score": 0.0,
+      "quantization": {
+        "reasoning": "Q4_K_M",
+        "vision": "unknown"
+      },
+      "reading_format": "spotting",
+      "reasoning": "synthetic-reasoner",
+      "receipt_rows": {
+        "suppressed": true
+      },
+      "regressions": {
+        "newly_failing": [],
+        "newly_passing": []
+      },
+      "rows": {
+        "description_errors": 0,
+        "duplicate": 0,
+        "expected": 0,
+        "extra": 0,
+        "matched": 0,
+        "missing": 0,
+        "predicted": 0,
+        "scored": 0
+      },
+      "runs": 2,
+      "scorecard": {
+        "engine": {
+          "amounts_misplaced": {
+            "suppressed": true
+          },
+          "answer_amounts_unplaced": {
+            "suppressed": true
+          },
+          "lines_unplaced": {
+            "suppressed": true
+          },
+          "rows_found": {
+            "suppressed": true
+          }
+        },
+        "final": {
+          "citation_failures": {
+            "suppressed": true
+          },
+          "fields_wrong": {
+            "suppressed": true
+          },
+          "processing_failures": {
+            "suppressed": true
+          },
+          "review_flags": {
+            "suppressed": true
+          },
+          "rows_extra": {
+            "suppressed": true
+          },
+          "rows_missing": {
+            "suppressed": true
+          },
+          "wrong_column_values": {
+            "suppressed": true
+          },
+          "wrong_money_values": {
+            "suppressed": true
+          }
+        },
+        "handoff": {
+          "cells_changed": {
+            "suppressed": true
+          },
+          "cells_omitted": {
+            "suppressed": true
+          },
+          "citations_unresolved": {
+            "of": 4
+          },
+          "lines_added": {
+            "of": 4
+          },
+          "lines_changed": {
+            "of": 4
+          },
+          "lines_omitted": {
+            "of": 4
+          },
+          "tokens": {
+            "suppressed": true
+          }
+        },
+        "outcome": {
+          "not_passed": {
+            "suppressed": true
+          }
+        },
+        "parser": {
+          "boxes_transformed": {
+            "of": 8
+          },
+          "boxes_unusable": {
+            "of": 8
+          },
+          "order": {
+            "of": 8
+          },
+          "rows_merged": {
+            "of": 4
+          },
+          "rows_split": {
+            "of": 4
+          },
+          "text_added": {
+            "of": 8
+          },
+          "text_missing": {
+            "of": 8
+          }
+        },
+        "reader": {
+          "photo": {
+            "box_overlap": {
+              "suppressed": true
+            },
+            "boxes_unusable": {
+              "of": 8
+            },
+            "cells_wrong": {
+              "suppressed": true
+            },
+            "indent_wrong": {
+              "suppressed": true
+            },
+            "key_lines_wrong": {
+              "n": 5,
+              "of": 5
+            },
+            "lines_extra": {
+              "n": 4,
+              "of": 4
+            },
+            "lines_missing": {
+              "n": 21,
+              "of": 21
+            },
+            "money_missing": {
+              "n": 13,
+              "of": 13
+            },
+            "money_off_row": {
+              "of": 13
+            },
+            "money_wrong": {
+              "of": 13
+            },
+            "out_of_order": {
+              "of": 21
+            },
+            "rows_merged": {
+              "of": 21
+            },
+            "rows_split": {
+              "of": 21
+            },
+            "text_characters_wrong": {
+              "n": 394,
+              "of": 278
+            }
+          }
+        },
+        "shadow": {
+          "suppressed": true
+        },
+        "shared_page": {
+          "cells_changed": {
+            "suppressed": true
+          },
+          "indent_changed": {
+            "of": 4
+          },
+          "lines_added": {
+            "of": 4
+          },
+          "lines_changed": {
+            "of": 4
+          },
+          "lines_omitted": {
+            "of": 4
+          }
+        }
+      },
+      "stages": {
+        "engine": {
+          "suppressed": true
+        },
+        "final": {
+          "suppressed": true
+        },
+        "handoff": {
+          "suppressed": true
+        },
+        "parser": {
+          "suppressed": true
+        },
+        "reader": {
+          "suppressed": true
+        },
+        "reasoning": {
+          "suppressed": true
+        },
+        "shared_page": {
+          "suppressed": true
+        }
+      },
+      "status": {
+        "extract_failed": 2
+      },
+      "strata": {
+        "document_type": {
+          "receipt": {
+            "suppressed": true
+          }
+        },
+        "pages": {
+          "1": {
+            "suppressed": true
+          }
+        },
+        "source_kind": {
+          "scan": {
+            "suppressed": true
+          }
+        },
+        "tag": {
+          "date_format": {
+            "suppressed": true
+          },
+          "duplicates": {
+            "suppressed": true
+          }
+        }
+      },
+      "timing": {
+        "completion_tokens": 0,
+        "model_calls": 6,
+        "model_seconds_p50": 0.0,
+        "model_seconds_p95": 0.0,
+        "prompt_tokens": 0,
+        "wall_seconds_p50": 0.4,
+        "wall_seconds_p95": 0.5
+      },
+      "type": {
+        "unknown": 2
+      },
+      "vision": "unlabelled"
+    }
+  },
+  "summary.json": {
+    "corpus_path_marker": false,
+    "model_id_marker": false,
+    "piece_text_marker": false
+  },
+  "terminal corpus path marker": true,
+  "terminal model-id marker": false,
+  "terminal piece-text marker": false
+}

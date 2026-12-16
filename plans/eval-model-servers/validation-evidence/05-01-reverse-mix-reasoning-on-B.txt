@@ -1,0 +1,21 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/var-1.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 0]
+--- stdout ---
+[1/2] Rv 027471486bed59e9 extract_failed
+[2/2] Rv 0ee8656cc07e3f90 extract_failed
+Stages captured: 2 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+ledger extraction failed: ValueError (from ValidationError) run=576b187a7ad946cd8d134d0e61f11261
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=f6c78708bc1740b6af20cfef6ee878fb
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

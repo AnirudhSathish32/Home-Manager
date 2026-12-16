@@ -1,0 +1,47 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/rank1.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 0]
+--- stdout ---
+[1/6] O 027471486bed59e9 extract_failed
+[2/6] O 0ee8656cc07e3f90 extract_failed
+[3/6] A 027471486bed59e9 extract_failed
+[4/6] A 0ee8656cc07e3f90 extract_failed
+[5/6] P 027471486bed59e9 extract_failed
+[6/6] P 0ee8656cc07e3f90 extract_failed
+Stages captured: 6 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+ledger extraction failed: ValueError (from ValidationError) run=a4604b213efd479f82f92bb6af072afd
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=4483e365d2534c23945e0e49e29fe12f
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=60cffb8167de45669eac5443d98d401a
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+ledger extraction failed: ValueError (from ValidationError) run=0a2ca6f34cd3404fbaf566c8af67e9a8
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=8763007fa4be4ea7b50cf41f34593f16 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=5b99fbc2734e45049894769876e6f380
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=259ac9a18d5a4c20be0f7b10c4c4b95a error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=ff4fa9615782481494bad4c0ed019bfb
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

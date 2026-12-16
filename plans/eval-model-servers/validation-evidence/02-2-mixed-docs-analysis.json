@@ -1,0 +1,886 @@
+{
+  "A_chats": [
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 25,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 27,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 39,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 41,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 53,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 55,
+      "temperature": 0.0
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 71,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 73,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": true,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-vision",
+      "response_format": "document_transcription",
+      "seq": 81,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 89,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 91,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": true,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-vision",
+      "response_format": "document_transcription",
+      "seq": 99,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 107,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": false,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 109,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 125,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 127,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": true,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-vision",
+      "response_format": "document_transcription",
+      "seq": 135,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 143,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 145,
+      "temperature": 0.1
+    },
+    {
+      "ctk": null,
+      "image": true,
+      "keys": [
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-vision",
+      "response_format": "document_transcription",
+      "seq": 153,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 161,
+      "temperature": 0.1
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "image": false,
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "response_format",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "model": "synthetic-reasoner",
+      "response_format": "Classification",
+      "seq": 163,
+      "temperature": 0.1
+    }
+  ],
+  "B_request_shapes": [
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "max_tokens": 8192,
+      "model": "paddle-ocr-vl",
+      "n_messages": 1,
+      "parts": [
+        "image_url",
+        "text"
+      ],
+      "png_header": true,
+      "prefix": "data:image/png;base64,",
+      "response_format": false,
+      "roles": [
+        "user"
+      ],
+      "size": [
+        1456,
+        1092
+      ],
+      "stream": true,
+      "temperature": 0.0,
+      "text": [
+        "Spotting:"
+      ]
+    },
+    {
+      "ctk": {
+        "enable_thinking": false
+      },
+      "keys": [
+        "chat_template_kwargs",
+        "max_tokens",
+        "messages",
+        "model",
+        "stream",
+        "stream_options",
+        "temperature"
+      ],
+      "max_tokens": 8192,
+      "model": "paddle-ocr-vl",
+      "n_messages": 1,
+      "parts": [
+        "image_url",
+        "text"
+      ],
+      "png_header": true,
+      "prefix": "data:image/png;base64,",
+      "response_format": false,
+      "roles": [
+        "user"
+      ],
+      "size": [
+        1652,
+        952
+      ],
+      "stream": true,
+      "temperature": 0.0,
+      "text": [
+        "Spotting:"
+      ]
+    }
+  ],
+  "captured_reasoning_request_by_candidate": {
+    "L": {
+      "ctk": [
+        "null"
+      ],
+      "n": 6,
+      "temperature": [
+        0.1
+      ]
+    },
+    "M": {
+      "ctk": [
+        "null"
+      ],
+      "n": 6,
+      "temperature": [
+        0.0
+      ]
+    },
+    "R": {
+      "ctk": [
+        "{\"enable_thinking\": false}"
+      ],
+      "n": 6,
+      "temperature": [
+        0.1
+      ]
+    }
+  },
+  "checks": {
+    "A_embedding_never_unloaded": true,
+    "A_has_no_generative_model_at_each_B_chat": true,
+    "A_image_chat_count (L+R vision, 2 photo pages each)": 4,
+    "A_image_chats_have_no_ctk_and_temp_0.1": true,
+    "A_no_ctk_key_in_L_or_M_bodies": true,
+    "A_reasoning_chats_temperatures": [
+      0.0,
+      0.1
+    ],
+    "A_reasoning_chats_with_ctk_false": 6,
+    "A_reasoning_chats_without_ctk": 12,
+    "B_all_spotting_shape": true,
+    "B_all_thinking_off_and_temp0": true,
+    "B_any_api_v0_or_load_unload": [],
+    "B_chat_count": 2,
+    "B_chats_equals_photo_pages_of_M_cases_no_rescue": true,
+    "B_method_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "POST",
+        "/v1/chat/completions"
+      ]
+    ],
+    "B_only_allowed_paths": true,
+    "B_sizes_area_le_1605632_and_multiple_of_28": true,
+    "B_sizes_equal_my_u2_of_preview": true,
+    "M_lines_have_no_load_fail": true,
+    "M_lines_no_model_connection": true,
+    "M_photo_case_artifacts": [
+      "engine",
+      "final",
+      "handoff",
+      "parser",
+      "reader",
+      "reasoning",
+      "shared_page",
+      "stages.json"
+    ],
+    "each_B_chat_preceded_by_2xx_unload_since_A_last_use": true,
+    "my_u2_reproduces_contract_table": true,
+    "preview_sizes_as_sent_to_A_by_L": [
+      [
+        1000,
+        744
+      ],
+      [
+        1000,
+        588
+      ]
+    ],
+    "result_line_no_new_keys_text": true,
+    "result_line_reading_format_L": [
+      [
+        "v7-lines",
+        "receipt-vision-v7-indent"
+      ]
+    ],
+    "result_line_reading_format_M": [
+      [
+        "spotting",
+        "receipt-vision-spotting-1"
+      ]
+    ],
+    "result_line_status": [
+      "extract_failed"
+    ],
+    "result_lines_per_candidate": {
+      "L": 3,
+      "M": 3,
+      "R": 3
+    },
+    "run_L_R_roles_all_lmstudio_base_url": true,
+    "run_L_adds_no_config_key": true,
+    "run_M_own_config_keys_kept": {
+      "prompt_version": "receipt-vision-spotting-1",
+      "reading_format": "spotting",
+      "temperature": 0,
+      "vision_provider": "openai",
+      "vision_thinking": false,
+      "vision_url": "http://<B>/v1"
+    },
+    "run_M_reasoning_identity_from_A_details": true,
+    "run_M_roles": {
+      "reasoning": {
+        "provider": "lmstudio",
+        "thinking": null,
+        "url": "http://<A>/v1"
+      },
+      "vision": {
+        "provider": "openai",
+        "thinking": false,
+        "url": "http://<B>/v1"
+      }
+    },
+    "run_M_roles_ok": true,
+    "run_M_sampling_temp0_others_run_wide": true,
+    "run_M_vision_identity": {
+      "architecture": "unknown",
+      "context_length": "unknown",
+      "fp64": true,
+      "model": "paddle-ocr-vl",
+      "quantization": "unknown",
+      "reported": {
+        "id": "paddle-ocr-vl",
+        "meta": {
+          "n_params": 958000000,
+          "size": 1818000000
+        },
+        "owned_by": "llamacpp"
+      }
+    },
+    "run_top_level_keys": [
+      "base_url",
+      "candidates",
+      "capture",
+      "cases",
+      "decision",
+      "extraction_version",
+      "finished_at",
+      "format",
+      "formats",
+      "git",
+      "repeat",
+      "run_id",
+      "sampling",
+      "split",
+      "started_at",
+      "vision_version"
+    ],
+    "run_top_level_sampling_unchanged": true,
+    "spotting_sizes_sent_to_B_by_M": [
+      [
+        1456,
+        1092
+      ],
+      [
+        1652,
+        952
+      ]
+    ],
+    "stages_M_versions": [
+      [
+        "pdf-pages-v4-indent",
+        "pdf-converter-1"
+      ],
+      [
+        "receipt-vision-spotting-1",
+        "spotting-parser-1"
+      ]
+    ],
+    "stages_identity_equals_run_json_all": true
+  },
+  "sequence_first_60": [
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "B:chat:paddle-ocr-vl:img",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "B:chat:paddle-ocr-vl:img",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:chat:synthetic-vision:img",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:chat:synthetic-vision:img",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:chat:synthetic-vision:img",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:unload:synthetic-reasoner",
+    "A:load:synthetic-vision",
+    "A:chat:synthetic-vision:img",
+    "A:unload:synthetic-vision",
+    "A:load:synthetic-reasoner",
+    "A:chat:synthetic-reasoner",
+    "A:chat:synthetic-reasoner"
+  ],
+  "stages": {
+    "L/0006a9": {
+      "identity_equals_run_json": true,
+      "parser": "pdf-converter-1",
+      "reader": "pdf-pages-v4-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1
+      },
+      "sent_size": [
+        null,
+        null
+      ],
+      "source_kind": "native_pdf"
+    },
+    "L/027471": {
+      "identity_equals_run_json": true,
+      "parser": "v7-lines-parser-1",
+      "reader": "receipt-vision-v7-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1
+      },
+      "sent_size": [
+        [
+          1000,
+          744
+        ]
+      ],
+      "source_kind": "scan"
+    },
+    "L/0ee865": {
+      "identity_equals_run_json": true,
+      "parser": "v7-lines-parser-1",
+      "reader": "receipt-vision-v7-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1
+      },
+      "sent_size": [
+        [
+          1000,
+          588
+        ]
+      ],
+      "source_kind": "scan"
+    },
+    "M/0006a9": {
+      "identity_equals_run_json": true,
+      "parser": "pdf-converter-1",
+      "reader": "pdf-pages-v4-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.0,
+        "thinking": {
+          "reasoning": null,
+          "vision": false
+        }
+      },
+      "sent_size": [
+        null,
+        null
+      ],
+      "source_kind": "native_pdf"
+    },
+    "M/027471": {
+      "identity_equals_run_json": true,
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.0,
+        "thinking": {
+          "reasoning": null,
+          "vision": false
+        }
+      },
+      "sent_size": [
+        [
+          1456,
+          1092
+        ]
+      ],
+      "source_kind": "scan"
+    },
+    "M/0ee865": {
+      "identity_equals_run_json": true,
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.0,
+        "thinking": {
+          "reasoning": null,
+          "vision": false
+        }
+      },
+      "sent_size": [
+        [
+          1652,
+          952
+        ]
+      ],
+      "source_kind": "scan"
+    },
+    "R/0006a9": {
+      "identity_equals_run_json": true,
+      "parser": "pdf-converter-1",
+      "reader": "pdf-pages-v4-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1,
+        "thinking": {
+          "reasoning": false,
+          "vision": null
+        }
+      },
+      "sent_size": [
+        null,
+        null
+      ],
+      "source_kind": "native_pdf"
+    },
+    "R/027471": {
+      "identity_equals_run_json": true,
+      "parser": "v7-lines-parser-1",
+      "reader": "receipt-vision-v7-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1,
+        "thinking": {
+          "reasoning": false,
+          "vision": null
+        }
+      },
+      "sent_size": [
+        [
+          1000,
+          744
+        ]
+      ],
+      "source_kind": "scan"
+    },
+    "R/0ee865": {
+      "identity_equals_run_json": true,
+      "parser": "v7-lines-parser-1",
+      "reader": "receipt-vision-v7-indent",
+      "sampling": {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0.1,
+        "thinking": {
+          "reasoning": false,
+          "vision": null
+        }
+      },
+      "sent_size": [
+        [
+          1000,
+          588
+        ]
+      ],
+      "source_kind": "scan"
+    }
+  }
+}

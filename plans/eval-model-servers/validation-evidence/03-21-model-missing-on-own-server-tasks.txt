@@ -1,0 +1,7 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/refuse-21.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/refuse-tasks-out
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: vision server http://<B>/v1: synthetic-vision: The server is running but does not list this model ID. Choose one of the listed models.
+

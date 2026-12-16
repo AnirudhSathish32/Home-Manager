@@ -1,0 +1,14 @@
+$ python -m evals.replay --corpus /tmp/hm-validation-ems/corpus23 --run <run> --stage handoff
+[exit 0]
+--- stdout ---
+2 test cases included.
+[1/4] M 027471486bed59e9 replayed
+[2/4] M 0ee8656cc07e3f90 replayed
+[3/4] L 027471486bed59e9 replayed
+[4/4] L 0ee8656cc07e3f90 replayed
+Replay run <run> of run <run> (stage handoff) finished.
+Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json
+
+--- stderr ---
+

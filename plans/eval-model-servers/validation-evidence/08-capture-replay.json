@@ -1,0 +1,178 @@
+{
+  "SC-15 page keys": [
+    "app",
+    "positioned"
+  ],
+  "SC-15 pieces": [
+    [
+      "Bottled Water",
+      [
+        72.8,
+        109.2,
+        582.4,
+        141.96
+      ]
+    ],
+    [
+      "2.50",
+      [
+        1164.8,
+        111.38400000000001,
+        1310.3999999999999,
+        139.776
+      ]
+    ],
+    [
+      "Total",
+      [
+        72.8,
+        218.4,
+        232.95999999999998,
+        251.16000000000003
+      ]
+    ],
+    [
+      "2.50",
+      [
+        1164.8,
+        218.4,
+        1310.3999999999999,
+        251.16000000000003
+      ]
+    ]
+  ],
+  "SC-15 preview": [
+    1000,
+    744
+  ],
+  "SC-16 replay": {
+    "exit": 0,
+    "is_baseline": true,
+    "page_files_equal": true,
+    "replay_of": "<run>",
+    "report_mentions_handwriting": [],
+    "requests_to_servers": 0,
+    "stage": "parser",
+    "stdout_tail": [
+      "2 test cases included.",
+      "[1/4] M 027471486bed59e9 replayed",
+      "[2/4] M 0ee8656cc07e3f90 replayed",
+      "[3/4] L 027471486bed59e9 replayed",
+      "[4/4] L 0ee8656cc07e3f90 replayed",
+      "Replay run <run> of run <run> (stage parser) finished.",
+      "Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md",
+      "Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json"
+    ],
+    "versions_in_run_json": {
+      "engine": "table-engines-1",
+      "handoff": "handoff-1",
+      "parser": [
+        "spotting-parser-1",
+        "v7-lines-parser-1"
+      ],
+      "shared_page": "1"
+    }
+  },
+  "SC-16 stages.json": {
+    "reader_artifact": [
+      "reader/page-1-main.txt"
+    ],
+    "shared_page_positions": null,
+    "stages_ran": {
+      "engine": "ran",
+      "final": "ran",
+      "handoff": "ran",
+      "parser": "ran",
+      "reader": "ran",
+      "reasoning": "ran",
+      "shared_page": "ran"
+    },
+    "versions": {
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1"
+    }
+  },
+  "SC-20 replay": {
+    "A_chats": 0,
+    "A_empty_before_each_B_chat": true,
+    "B_bodies_ctk_false_temp0": true,
+    "B_chats": 8,
+    "B_only_allowed": true,
+    "any_image": false,
+    "exit": 0,
+    "report_no_model_ranked": [
+      "**Reasoning replay: no model is ranked.**",
+      "Each captured variant of run <run> was replayed apart: its saved reading went through the app's own extraction with each reasoning candidate below, after the handoff recomputed from it was checked to equal the handoff in use. No vision model was configured or called. The candidates are measured on the same handoffs and compared by the counts below, never ranked."
+    ],
+    "report_reload_sentence": [],
+    "run_json_identity": [
+      {
+        "architecture": "unknown",
+        "context_length": "unknown",
+        "model": "paddle-reasoner",
+        "quantization": "unknown",
+        "reported": {
+          "id": "paddle-reasoner",
+          "meta": {
+            "n_params": 958000000,
+            "size": 1818000000
+          },
+          "owned_by": "llamacpp"
+        }
+      },
+      {
+        "architecture": "unknown",
+        "context_length": "unknown",
+        "model": "paddle-reasoner",
+        "quantization": "unknown",
+        "reported": {
+          "id": "paddle-reasoner",
+          "meta": {
+            "n_params": 958000000,
+            "size": 1818000000
+          },
+          "owned_by": "llamacpp"
+        }
+      }
+    ],
+    "run_json_roles": [
+      {
+        "reasoning": {
+          "provider": "openai",
+          "thinking": false,
+          "url": "http://<B>/v1"
+        },
+        "vision": {
+          "provider": "openai",
+          "thinking": false,
+          "url": "http://<B>/v1"
+        }
+      },
+      {
+        "reasoning": {
+          "provider": "openai",
+          "thinking": false,
+          "url": "http://<B>/v1"
+        },
+        "vision": {
+          "provider": "lmstudio",
+          "thinking": null,
+          "url": "http://<A>/v1"
+        }
+      }
+    ],
+    "run_json_sampling": [
+      {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0
+      },
+      {
+        "schema_enforced": true,
+        "seed": null,
+        "temperature": 0
+      }
+    ]
+  },
+  "_note": "Keys removed after step8b: my first SC-15 expectation ignored the page's own to_preview, and the first SC-20 unload-500 run had nothing to unload (A was left empty by the previous replay). See 08b-boxes-and-replay-unload-500.json."
+}

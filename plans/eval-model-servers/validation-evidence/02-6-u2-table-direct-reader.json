@@ -1,0 +1,230 @@
+{
+  "1499x1499": {
+    "expected": [
+      1260,
+      1260
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      1260,
+      1260
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  },
+  "1499x1500": {
+    "expected": [
+      1260,
+      1260
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      1260,
+      1260
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  },
+  "1500x1000": {
+    "expected": [
+      1512,
+      1008
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      1512,
+      1008
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  },
+  "1600x900": {
+    "expected": [
+      1596,
+      896
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      1596,
+      896
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  },
+  "4000x3000": {
+    "expected": [
+      1456,
+      1092
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      1456,
+      1092
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  },
+  "600x1200": {
+    "expected": [
+      868,
+      1764
+    ],
+    "format": "spotting",
+    "input_file_unchanged": true,
+    "keys": [
+      "max_tokens",
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+      "temperature"
+    ],
+    "lines": [
+      "Bottled Water 2.50",
+      "Total 2.50"
+    ],
+    "messages": [
+      [
+        "user",
+        [
+          "image_url",
+          "text"
+        ]
+      ]
+    ],
+    "ok": true,
+    "prefix": "data:image/png;base64,",
+    "sent": [
+      868,
+      1764
+    ],
+    "text": [
+      "Spotting:"
+    ]
+  }
+}

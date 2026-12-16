@@ -1,0 +1,10 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus23 --config /tmp/hm-validation-ems/misc-21.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --dry-run
+[exit 0]
+--- stdout ---
+Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.
+  M: vision paddle-ocr-vl, reasoning synthetic-reasoner
+  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines; thinking vision on
+  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1.
+
+--- stderr ---
+

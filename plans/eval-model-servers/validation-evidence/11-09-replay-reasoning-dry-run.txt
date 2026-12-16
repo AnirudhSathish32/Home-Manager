@@ -1,0 +1,12 @@
+$ python -m evals.replay --corpus /tmp/hm-validation-ems/corpus23 --run <run> --stage reasoning --config /tmp/hm-validation-ems/misc-replay.toml --dry-run
+[exit 0]
+--- stdout ---
+Dry run of a reasoning replay of run <run>: 2 cases x 1 variants x 1 repeats x 1 candidates.
+2 test cases included.
+  stages to recompute: reasoning, final
+  artifacts missing: 0, incompatible: 0, not applicable: 0
+  artifact units: 4 (variants x cases x repeats x pages x 2 stages), estimated size 9213 bytes
+  model calls: 0 vision calls, 2 reasoning calls (cases sent x repeats x candidates x variants; one attempt each, a correction turn or a rescue is not predicted)
+
+--- stderr ---
+

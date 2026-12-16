@@ -1,0 +1,51 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/lf-5.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --repeat 1
+[exit 0]
+--- stdout ---
+[1/2] M 027471486bed59e9 load_fail
+[2/2] M 0ee8656cc07e3f90 load_fail
+Stages captured: 2 variant/case/repeat folders, 14 missing (not_produced: 14).
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+text reading failed: ValueError run=1d009714b9334a1ea98fe1dc4109ecc1
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+text reading failed: ValueError run=9a8ff1acc49241ca8a34d1f64a39ab7c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+

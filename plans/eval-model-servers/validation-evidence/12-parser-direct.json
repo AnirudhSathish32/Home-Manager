@@ -1,0 +1,36 @@
+{
+  "annotated == plain": true,
+  "begin-end only": [
+    "ValueError",
+    "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special."
+  ],
+  "blank piece dropped (page equals two-rows)": true,
+  "crlf -> spaces": true,
+  "markers + </s> == plain": true,
+  "markers only": [
+    "ValueError",
+    "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special."
+  ],
+  "no message quotes the reply": true,
+  "no separator between pieces == plain": true,
+  "no-loc": [
+    "ValueError",
+    "The model server dropped the location tokens (<|LOC_n|>) from the reply: start llama-server with --special."
+  ],
+  "only-blank piece": [
+    "ValueError",
+    "Model response was blank."
+  ],
+  "rescue parses as main": true,
+  "same reply twice equal": true,
+  "seven tokens: unusable + noted + own row": true,
+  "tables empty": true,
+  "tilted -> enclosing box": true,
+  "two-rows boxes": true,
+  "two-rows rows": true,
+  "whitespace only": [
+    "ValueError",
+    "Model response was blank."
+  ],
+  "zero-area: kept unusable": true
+}

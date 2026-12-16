@@ -1,0 +1,7 @@
+$ python -m -m evals.synthetic synthetic
+[exit 0]
+--- stdout ---
+Synthetic corpus with 68 cases at synthetic. Try: python -m evals.run --corpus synthetic
+
+--- stderr ---
+

@@ -1,0 +1,55 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/var-2.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 0]
+--- stdout ---
+[1/2] M 027471486bed59e9 read_failed
+[2/2] M 0ee8656cc07e3f90 read_failed
+Stages captured: 2 variant/case/repeat folders, 14 missing (not_produced: 14).
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+text reading failed: ModelHTTPError run=4d60d3e21f45474ebe7a6f93e694ad56
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 315, in request_completion
+    return _exchange(config, "/chat/completions", payload, "text/event-stream", read_completion, work,
+                     "Local model returned an invalid completion stream.")
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 437, in _exchange
+    raise mapped from (error if mapped is not error else None)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 392, in exchange
+    _check_status(response, remote)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 111, in _check_status
+    raise ModelHTTPError(response.status, server_error(response.status, response.read(65536), remote))
+text reading failed: ModelHTTPError run=a5f5897a626d4792947e7764fdef9e33
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 315, in request_completion
+    return _exchange(config, "/chat/completions", payload, "text/event-stream", read_completion, work,
+                     "Local model returned an invalid completion stream.")
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 437, in _exchange
+    raise mapped from (error if mapped is not error else None)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 392, in exchange
+    _check_status(response, remote)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 111, in _check_status
+    raise ModelHTTPError(response.status, server_error(response.status, response.read(65536), remote))
+

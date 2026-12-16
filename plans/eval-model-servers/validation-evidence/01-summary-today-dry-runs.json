@@ -1,0 +1,63 @@
+{
+  "A_paths": [
+    [
+      "GET",
+      "/api/v1/models"
+    ],
+    [
+      "GET",
+      "/v1/models"
+    ]
+  ],
+  "corpus_unchanged": true,
+  "documents/compare_schema": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 3,
+    "stderr_new_empty": true
+  },
+  "documents/formats": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 5,
+    "stderr_new_empty": true
+  },
+  "documents/plain": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 2,
+    "stderr_new_empty": true
+  },
+  "posts_on_A": [],
+  "task_out_exists": false,
+  "tasks/compare_schema": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 1,
+    "stderr_new_empty": true
+  },
+  "tasks/formats": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 3,
+    "stderr_new_empty": true
+  },
+  "tasks/plain": {
+    "equals_CH3": true,
+    "equals_pre_feature_code": true,
+    "exit_new": 0,
+    "exit_pre_feature": 0,
+    "lines": 1,
+    "stderr_new_empty": true
+  }
+}

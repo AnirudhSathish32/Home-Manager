@@ -1,0 +1,9 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/n23-t1.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/n23-tasks
+[exit 0]
+--- stdout ---
+[1/2] X transcription bf177e97c46f41f3 ok pass
+[2/2] X receipt_layout f831f00787495197 ok pass
+Done. Report: /tmp/hm-validation-ems/n23-tasks/<run>/report.md
+
+--- stderr ---
+

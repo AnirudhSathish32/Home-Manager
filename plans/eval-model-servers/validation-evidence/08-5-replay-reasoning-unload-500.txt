@@ -1,0 +1,66 @@
+$ python -m evals.replay --corpus /tmp/hm-validation-ems/corpus23 --run <run> --stage reasoning --config /tmp/hm-validation-ems/replay-reason2.toml
+[exit 0]
+--- stdout ---
+2 test cases included.
+[1/4] M+rb 027471486bed59e9 load_fail
+[2/4] M+rb 0ee8656cc07e3f90 load_fail
+[3/4] L+rb 027471486bed59e9 load_fail
+[4/4] L+rb 0ee8656cc07e3f90 load_fail
+Replay run <run> of run <run> (stage reasoning) finished.
+Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json
+
+--- stderr ---
+ledger extraction failed: ValueError run=066852d79a2b46b09d0cb64cc3d6319e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3100, in ask
+    raw = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+ledger extraction failed: ValueError run=ce0bce50e35346c59dea957e6014d78c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3100, in ask
+    raw = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+ledger extraction failed: ValueError run=df99febedca94fe2a6974acc2d64bc1e
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3100, in ask
+    raw = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+ledger extraction failed: ValueError run=1452742995c849e0b9159f1ab5b1e49c
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3100, in ask
+    raw = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+

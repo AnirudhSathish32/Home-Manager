@@ -1,0 +1,7 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/refuse-3.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/refuse-tasks-out --formats v7-lines,spotting
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: The spotting format is set per candidate (reading_format = "spotting" in models.toml), not by --formats. Choose from: v7-lines, v6-text, layout-text, spans.
+

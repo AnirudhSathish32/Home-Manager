@@ -1,0 +1,265 @@
+{
+  "04-01 documents-unload-500-once": {
+    "A_chats": 2,
+    "B_chats": 1,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "POST",
+        "/v1/chat/completions"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 147,
+    "errors": [
+      "LM Studio at http://<A>/v1 could not be emptied before a request to http://<B>/v1: it refused to unload a model (HTTP 500)."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail",
+      "schema_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "extract_failed"
+      ]
+    ],
+    "summary_mentions_load_fail": true
+  },
+  "04-02 documents-unload-500-always-repeat2": {
+    "A_chats": 0,
+    "B_chats": 0,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 147,
+    "errors": [
+      "LM Studio at http://<A>/v1 could not be emptied before a request to http://<B>/v1: it refused to unload a model (HTTP 500)."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "load_fail"
+      ],
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "load_fail"
+      ]
+    ],
+    "summary_mentions_load_fail": true
+  },
+  "04-03 documents-listing-500-always": {
+    "A_chats": 0,
+    "B_chats": 0,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 143,
+    "errors": [
+      "LM Studio at http://<A>/v1 could not be emptied before a request to http://<B>/v1: its model listing failed (HTTP 500)."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "load_fail"
+      ]
+    ],
+    "summary_mentions_load_fail": true
+  },
+  "04-04 documents-base-url-closed-port": {
+    "A_chats": 0,
+    "B_chats": 0,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 125,
+    "errors": [
+      "LM Studio at http://127.0.0.1:<PORT>/v1 could not be emptied before a request to http://<B>/v1: it did not answer."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "load_fail"
+      ]
+    ],
+    "summary_mentions_load_fail": true
+  },
+  "04-05 documents-base-url-no-native-api": {
+    "A_chats": 0,
+    "B_chats": 0,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 133,
+    "errors": [
+      "LM Studio at http://<N>/v1 could not be emptied before a request to http://<B>/v1: it has no load/unload API."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "load_fail"
+      ],
+      [
+        "0ee865",
+        "load_fail"
+      ]
+    ],
+    "summary_mentions_load_fail": true
+  },
+  "04-06 tasks-unload-500-always": {
+    "A_chats": 0,
+    "B_chats": 0,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 147,
+    "errors": [
+      "LM Studio at http://<A>/v1 could not be emptied before a request to http://<B>/v1: it refused to unload a model (HTTP 500)."
+    ],
+    "exit": 0,
+    "failure_field": [
+      "load_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "bf177e",
+        "load_fail"
+      ],
+      [
+        "f831f0",
+        "load_fail"
+      ]
+    ]
+  },
+  "04-07 documents-two-lmstudio-A-unused-A2-reasoning": {
+    "A_chats": 0,
+    "B_chats": 2,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "POST",
+        "/v1/chat/completions"
+      ]
+    ],
+    "case_ids_in_error": false,
+    "error_len_max": 0,
+    "errors": [],
+    "exit": 0,
+    "failure_field": [
+      "schema_fail"
+    ],
+    "finished": true,
+    "statuses": [
+      [
+        "027471",
+        "extract_failed"
+      ],
+      [
+        "0ee865",
+        "extract_failed"
+      ]
+    ],
+    "summary_mentions_load_fail": false
+  },
+  "04-last SC-24.1 emptied A and A2 before every B chat": {
+    "A": true,
+    "A2": true
+  }
+}

@@ -1,0 +1,11 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus23 --config /tmp/hm-validation-ems/misc-33.toml --case 027471486bed59e9 --vision-only
+[exit 0]
+--- stdout ---
+[1/1] M 027471486bed59e9 not_extracted
+Stages captured: 1 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus23/results/<run>/summary.json
+
+--- stderr ---
+stage record not written run=977ab5daf63f44c1a616ff305fa654e5 error=FormatError
+

@@ -1,0 +1,348 @@
+{
+  "03-01 formats-spotting-documents": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: The spotting format is set per candidate (reading_format = \"spotting\" in models.toml), not by --formats. Choose from: v7-lines, v6-text, layout-text, spans."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-02 formats-spotting-documents-dry": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: The spotting format is set per candidate (reading_format = \"spotting\" in models.toml), not by --formats. Choose from: v7-lines, v6-text, layout-text, spans."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-03 formats-spotting-tasks": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: The spotting format is set per candidate (reading_format = \"spotting\" in models.toml), not by --formats. Choose from: v7-lines, v6-text, layout-text, spans."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-04 formats-unknown-lists-four": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Unknown reading formats: 'nope'. Choose from: v7-lines, v6-text, layout-text, spans."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-05 provider-vllm": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_provider must be lmstudio or openai (got 'vllm')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-06 reasoning-provider-llama-server": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: reasoning_provider must be lmstudio or openai (got 'llama-server')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-07 url-nonloopback": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got 'http://10.0.0.2:8080/v1')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-08 url-no-v1": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got 'http://127.0.0.1:<PORT>')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-09 url-https": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got 'https://127.0.0.1:<PORT>/v1')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-10 url-localhost-name": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: reasoning_url must be a loopback model server of the form http://127.0.0.1:PORT/v1 (got 'http://localhost:8080/v1')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-11 thinking-string": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_thinking must be true or false (got 'false')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-12 temperature-out-of-range": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: temperature must be a number from 0 to 2 (got 2.1)."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-13 reading-format-unknown": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: reading_format must be one of: v7-lines, v6-text, layout-text, spans, spotting (got 'nope')."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-14 openai-role-on-base-url": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_url is http://<A>/v1, an LM Studio server of this config, so its vision_provider cannot be openai. One URL has one provider: use another port for the openai server."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-15 openai-role-on-base-url-tasks": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: Candidate M: vision_url is http://<A>/v1, an LM Studio server of this config, so its vision_provider cannot be openai. One URL has one provider: use another port for the openai server."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-16 role-url-on-relay-port-documents": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: vision server http://127.0.0.1:<PORT>/v1: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234)."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-17 role-url-on-relay-port-tasks": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: vision server http://127.0.0.1:<PORT>/v1: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234)."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-18 reasoning-url-on-relay-port-documents": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: reasoning server http://127.0.0.1:<PORT>/v1: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234)."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/api/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-19 base-url-on-relay-port-no-role-uses-it": {
+    "POSTs": [],
+    "contact": false,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: [server] base_url server http://127.0.0.1:<PORT>/v1: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234)."
+    ],
+    "requests_seen": [],
+    "run_folder_created": false
+  },
+  "03-20 model-missing-on-own-server-documents": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: vision server http://<B>/v1: synthetic-vision: The server is running but does not list this model ID. Choose one of the listed models."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "A",
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-21 model-missing-on-own-server-tasks": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: vision server http://<B>/v1: synthetic-vision: The server is running but does not list this model ID. Choose one of the listed models."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-22 model-missing-on-A": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: reasoning server http://<A>/v1: no-such-reasoner: The server is running but does not list this model ID. Choose one of the listed models."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "A",
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "03-23 reasoning-url-nothing-listens": {
+    "POSTs": [],
+    "contact": true,
+    "corpus_tree_unchanged": true,
+    "exit": 1,
+    "message_last_lines": [
+      "error: reasoning server http://127.0.0.1:<PORT>/v1: synthetic-reasoner: No local model server answered at http://127.0.0.1:<PORT>/v1. Start the server and load a model, then test again."
+    ],
+    "requests_seen": [
+      [
+        "A",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "B",
+        "GET",
+        "/v1/models"
+      ]
+    ],
+    "run_folder_created": false
+  },
+  "_A_B_A2_chat_posts_overall": 0
+}

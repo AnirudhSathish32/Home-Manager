@@ -1,0 +1,13 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/mixed-tasks.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/mixed-tasks-out
+[exit 0]
+--- stdout ---
+[1/6] M transcription bf177e97c46f41f3 ok fail
+[2/6] M receipt_layout f831f00787495197 ok fail
+[3/6] L transcription bf177e97c46f41f3 ok pass
+[4/6] L receipt_layout f831f00787495197 ok pass
+[5/6] R transcription bf177e97c46f41f3 ok pass
+[6/6] R receipt_layout f831f00787495197 ok pass
+Done. Report: /tmp/hm-validation-ems/mixed-tasks-out/<run>/report.md
+
+--- stderr ---
+

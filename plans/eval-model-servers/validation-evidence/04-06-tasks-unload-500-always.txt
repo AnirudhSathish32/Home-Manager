@@ -1,0 +1,9 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/lf-6.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/lf-tasks-out --repeat 1
+[exit 0]
+--- stdout ---
+[1/2] M transcription bf177e97c46f41f3 load_fail
+[2/2] M receipt_layout f831f00787495197 load_fail
+Done. Report: /tmp/hm-validation-ems/lf-tasks-out/<run>/report.md
+
+--- stderr ---
+

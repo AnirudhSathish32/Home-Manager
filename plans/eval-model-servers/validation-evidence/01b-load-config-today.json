@@ -1,0 +1,9 @@
+{
+  "candidate_keys_now": [
+    "name",
+    "reasoning",
+    "vision"
+  ],
+  "now_equals_CH1_models_toml": true,
+  "now_equals_pre_feature": true
+}

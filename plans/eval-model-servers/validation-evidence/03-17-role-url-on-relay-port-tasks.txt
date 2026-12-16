@@ -1,0 +1,7 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/refuse-17.toml --tasks transcription,receipt_layout --limit 1 --out /tmp/hm-validation-ems/refuse-tasks-out
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: vision server http://127.0.0.1:<PORT>/v1: Port 8766 is the family GPU relay's port. Point evals at LM Studio itself (usually port 1234).
+

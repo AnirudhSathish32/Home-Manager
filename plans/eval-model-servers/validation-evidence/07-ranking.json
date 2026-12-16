@@ -1,0 +1,111 @@
+{
+  "SC-08 tasks": {
+    "P_lines_reading_format": [
+      [
+        "A@spans",
+        "spans",
+        "receipt-vision-spans-1"
+      ],
+      [
+        "A@v7-lines",
+        "v7-lines",
+        "receipt-vision-v7-indent"
+      ],
+      [
+        "P",
+        "spotting",
+        "receipt-vision-spotting-1"
+      ]
+    ],
+    "P_requests_are_spotting": true,
+    "exit": 0,
+    "report_lines": [
+      "| A@v7-lines | not ranked | 1 of 1 | 100% (1/1) | 100% (1/1) |",
+      "| A@spans | not ranked | 1 of 1 | 7% (0/1) | 2% (0/1) |",
+      "| P | not ranked | 1 of 1 | 7% (0/1) | 2% (0/1) |",
+      "## Decision",
+      "**Format comparison: no model is ranked.**",
+      "Each candidate ran once per reading format, as <candidate>@<format>. The formats are measured and compared, never ranked: the choice is made from the numbers below and recorded in the reading spec.",
+      "Drawn receipts with known rows, read under each reading format. Measured only: this task counts in no ranking, gate or weighted accuracy, and a format comparison names no winner. Counts are against the printed rows and amounts of the cases that were read; intervals are 95% Wilson intervals; \"few\" marks fewer than 3 cases."
+    ],
+    "stdout": [
+      "[1/6] A@v7-lines transcription bf177e97c46f41f3 ok pass",
+      "[2/6] A@v7-lines receipt_layout f831f00787495197 ok pass",
+      "[3/6] A@spans transcription bf177e97c46f41f3 ok fail",
+      "[4/6] A@spans receipt_layout f831f00787495197 ok fail",
+      "[5/6] P transcription bf177e97c46f41f3 ok fail",
+      "[6/6] P receipt_layout f831f00787495197 ok fail",
+      "Done. Report: /tmp/hm-validation-ems/rank-tasks2/<run>/report.md"
+    ],
+    "variants": [
+      "A@v7-lines",
+      "A@spans",
+      "P"
+    ]
+  },
+  "SC-11 documents": {
+    "exit": 0,
+    "report_lines": [
+      "## Decision",
+      "**No candidate passes the gate.**",
+      "Gate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.",
+      "Compared, not ranked: P (a reading format other than v7-lines, or a --formats variant).",
+      "Each variant read the same documents (A: 1 reads, B2: 1 reads, P: 1 reads); the tables hold the reader and the parser only, before any reasoning. No model is ranked."
+    ]
+  },
+  "SC-25.1 documents": {
+    "exit": 0,
+    "report_lines": [
+      "## Leaderboard",
+      "## Decision",
+      "**No candidate passes the gate.**",
+      "Gate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.",
+      "Compared, not ranked: P (a reading format other than v7-lines, or a --formats variant).",
+      "## Vision candidates at the reading boundary",
+      "Each variant read the same documents (O: 1 reads, A: 1 reads, P: 1 reads); the tables hold the reader and the parser only, before any reasoning. No model is ranked.",
+      "### Reader (photo)",
+      "### Parser fidelity",
+      "## Per-stage scorecard",
+      "### Reader (photo)",
+      "### Parser fidelity",
+      "### Shared page",
+      "### Engine",
+      "### Handoff",
+      "### Shadow engine on positioned photo pages (the app does not use it)",
+      "### Reasoning and final result",
+      "## Where to look",
+      "### O",
+      "### A",
+      "### P",
+      "## O",
+      "## A",
+      "## P"
+    ]
+  },
+  "SC-25.3 tasks": {
+    "exit": 0,
+    "report_lines": [
+      "| A@v7-lines | not ranked | 1 of 1 | 100% (1/1) | 100% (1/1) |",
+      "| P | not ranked | 1 of 1 | 7% (0/1) | 2% (0/1) |",
+      "## Decision",
+      "**O is the only candidate that passes the gate.**",
+      "Gate: valid answers at least 99%, at most 0 wrong money amounts, every task passed in every repeat for at least 90% of its cases. Ranked by weighted accuracy; within 2.0 points, by consistency, then a calibrated judge.",
+      "Compared, not ranked: A@v7-lines, P (a reading format other than v7-lines, or a --formats variant).",
+      "Drawn receipts with known rows, read under each reading format. Measured only: this task counts in no ranking, gate or weighted accuracy, and a format comparison names no winner. Counts are against the printed rows and amounts of the cases that were read; intervals are 95% Wilson intervals; \"few\" marks fewer than 3 cases."
+    ],
+    "stdout": [
+      "[1/6] O transcription bf177e97c46f41f3 ok pass",
+      "[2/6] O receipt_layout f831f00787495197 ok pass",
+      "[3/6] A@v7-lines transcription bf177e97c46f41f3 ok pass",
+      "[4/6] A@v7-lines receipt_layout f831f00787495197 ok pass",
+      "[5/6] P transcription bf177e97c46f41f3 ok fail",
+      "[6/6] P receipt_layout f831f00787495197 ok fail",
+      "Done. Report: /tmp/hm-validation-ems/rank-tasks/<run>/report.md"
+    ],
+    "variants": [
+      "O",
+      "A@v7-lines",
+      "P"
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "SC-04-V2": {
+    "A_empty_at_each_B_chat": true,
+    "B_chats": 4,
+    "B_only_allowed": true,
+    "exit": 0,
+    "first_case_sequence": [
+      "A:unload",
+      "A:load",
+      "A:chat:img",
+      "A:unload",
+      "B:chat",
+      "B:chat",
+      "A:load",
+      "A:chat:img",
+      "A:unload",
+      "B:chat",
+      "B:chat"
+    ]
+  },
+  "SC-04-V5": {
+    "exit": 0,
+    "finished": true,
+    "lines": [
+      [
+        "027471",
+        "extract_failed",
+        "schema_fail"
+      ],
+      [
+        "0ee865",
+        "read_failed",
+        "model_connection"
+      ]
+    ]
+  },
+  "SC-04-V6": {
+    "B_bodies_all_carry_ctk": true,
+    "B_chats": 2,
+    "attempts": [
+      {
+        "transcription": {
+          "calls": 1,
+          "failed": 1,
+          "follow_ups": 0,
+          "truncated": 0
+        }
+      }
+    ],
+    "errors": [
+      "Local model server returned HTTP 422. Check the model server's log immediately after this request for the rejection reason. Request bodies a"
+    ],
+    "exit": 0,
+    "failures": [
+      [
+        "model_http",
+        "read_failed"
+      ]
+    ]
+  }
+}

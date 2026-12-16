@@ -1,0 +1,37 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/lf-1.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --repeat 1
+[exit 0]
+--- stdout ---
+[1/2] M 027471486bed59e9 load_fail
+[2/2] M 0ee8656cc07e3f90 extract_failed
+Stages captured: 2 variant/case/repeat folders, 7 missing (not_produced: 7).
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+text reading failed: ValueError run=5faa09eea80a47c58bdafe7e065b5cb5
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 374, in _transcribe_spotting
+    raw_response = request_completion(config, payload, work)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/model_client.py", line 311, in request_completion
+    ensure_loaded(config, work)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 147, in ensure_loaded
+    scope.empty(work, config.base_url)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/residency.py", line 98, in empty
+    raise ValueError(self.failure)
+stage record not written run=cca2eb01aa44421ea79b3d024e67b4b7 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=9634375143a1439da6be752c7e40172d
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

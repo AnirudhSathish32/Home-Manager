@@ -1,0 +1,176 @@
+{
+  "SC-02.6": {
+    "B_chats": 1,
+    "B_paths": [
+      [
+        "GET",
+        "/api/v0/models/paddle-ocr-vl"
+      ],
+      [
+        "GET",
+        "/api/v1/models"
+      ],
+      [
+        "GET",
+        "/v1/models"
+      ],
+      [
+        "POST",
+        "/v1/chat/completions"
+      ]
+    ],
+    "exit": 0,
+    "unloads_on_A_before_first_B_chat": 0
+  },
+  "SC-10 real": {
+    "exit": 0,
+    "variants": [
+      "A",
+      "A@no-schema",
+      "P"
+    ]
+  },
+  "accept-reading-format-v7-lines": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "accept-temperature-0": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines; temperature 0",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "accept-temperature-2": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines; temperature 2",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "accept-thinking-false-both": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines; thinking vision off, reasoning off",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "accept-thinking-true": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 1 candidates x 1 repeats = 2 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  M: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  M: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines; thinking vision on",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "doc Identity ftype/n_ctx": {
+    "architecture": "unknown",
+    "context_length": 16384,
+    "quantization": "MOSTLY_BF16",
+    "reported_meta": {
+      "ftype": "MOSTLY_BF16",
+      "n_ctx": 16384,
+      "n_params": 958000000,
+      "size": 1818000000
+    }
+  },
+  "known-good": {
+    "B_any_request": 0,
+    "B_chats": 0,
+    "exit": 0,
+    "formats_in_lines": [
+      [
+        "M@known-good",
+        "spans"
+      ]
+    ],
+    "stdout": [
+      "[1/2] M@known-good 027471486bed59e9 extract_failed",
+      "[2/2] M@known-good 0ee8656cc07e3f90 extract_failed",
+      "Stages captured: 2 variant/case/repeat folders, 0 missing.",
+      "Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md"
+    ],
+    "variants": [
+      "M@known-good"
+    ]
+  },
+  "name-clash": {
+    "POSTs": [],
+    "exit": 1,
+    "new_run_folders": 0,
+    "stderr_last": "error: Candidate names must be different.",
+    "stdout": []
+  },
+  "one-url-two-providers": {
+    "POSTs": [],
+    "exit": 1,
+    "new_run_folders": 0,
+    "stderr_last": "error: Candidate P1: vision_url is http://<B>/v1, an LM Studio server of this config, so its vision_provider cannot be openai. One URL has one provider: use another port for the openai server.",
+    "stdout": []
+  },
+  "replay dry run": {
+    "POSTs": [],
+    "exit": 0,
+    "stdout": [
+      "Dry run of a reasoning replay of run <run>: 2 cases x 1 variants x 1 repeats x 1 candidates.",
+      "2 test cases included.",
+      "  stages to recompute: reasoning, final",
+      "  artifacts missing: 0, incompatible: 0, not applicable: 0",
+      "  artifact units: 4 (variants x cases x repeats x pages x 2 stages), estimated size 9213 bytes",
+      "  model calls: 0 vision calls, 2 reasoning calls (cases sent x repeats x candidates x variants; one attempt each, a correction turn or a rescue is not predicted)"
+    ],
+    "wrote_nothing": true
+  },
+  "same-url-openai-twice": {
+    "POSTs": [],
+    "exit": 0,
+    "new_run_folders": 0,
+    "stderr_last": "",
+    "stdout": [
+      "Dry run: 2 test cases x 2 candidates x 1 repeats = 4 documents. Server http://<A>/v1; every model is listed. Sampling: temperature 0.1, seed None, schema enforced True.",
+      "  P1: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  P2: vision paddle-ocr-vl, reasoning synthetic-reasoner",
+      "  P1: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines",
+      "  P2: vision http://<B>/v1 (openai), reasoning http://<A>/v1 (lmstudio); reading format v7-lines",
+      "  LM Studio at http://<A>/v1 is emptied before every request to http://<B>/v1."
+    ]
+  },
+  "vision-only": {
+    "A_chats": 0,
+    "B_chats": 2,
+    "exit": 0,
+    "stdout": [
+      "[1/2] M 027471486bed59e9 not_extracted",
+      "[2/2] M 0ee8656cc07e3f90 not_extracted",
+      "Stages captured: 2 variant/case/repeat folders, 0 missing.",
+      "Done. Report: /tmp/hm-validation-ems/corpus23/results/<run>/report.md"
+    ]
+  }
+}

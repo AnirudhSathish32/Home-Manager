@@ -1,0 +1,30 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/fail.toml --case 027471486bed59e9
+[exit 0]
+--- stdout ---
+[1/1] M 027471486bed59e9 read_failed
+Stages captured: 1 variant/case/repeat folders, 7 missing (not_produced: 7).
+Done. Report: /tmp/hm-validation-ems/corpus/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus/results/<run>/summary.json
+
+--- stderr ---
+text reading failed: ValueError run=edffa19071024174ba65c6a54701c388
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/receipt_service.py", line 239, in run
+    transcribe_preview(folder, vision, work, keeper)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 458, in transcribe_preview
+    readings.append(transcribe(config, folder / (f"region-{region.number}.png" if region else "preview.png"), work))
+                    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 390, in transcribe
+    return FORMAT_READERS[name](config, encoded, work)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/models/vision.py", line 376, in _transcribe_spotting
+    return _reading(parse_reply("spotting", MAIN, raw_response), raw_response, MAIN)
+                    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/format_parsers.py", line 242, in parse_reply
+    return READERS[format](format, attempt, text)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/format_parsers.py", line 226, in _spotting_reply
+    pieces = spotting_pieces(text)  # Spotting has no rescue shape: "rescue" parses exactly as "main".
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/format_parsers.py", line 221, in spotting_pieces
+    raise ValueError(BLANK_RESPONSE)
+

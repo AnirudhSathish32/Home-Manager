@@ -1,0 +1,13 @@
+$ python -m -m evals.tasks --config my-models.toml --tasks receipt_layout --formats v7-lines,spans --dry-run
+[exit 0]
+--- stdout ---
+Dry run: receipt_layout (24) x 5 candidates x 1 repeats = 120 cases. Server http://<A=LM Studio:1234>/v1; every model is listed.
+  v7-lines: 24 receipt_layout cases x 2 candidates x 1 repeat = 48 cases, at least 48 vision calls
+  spans: 24 receipt_layout cases x 2 candidates x 1 repeat = 48 cases, at least 48 vision calls
+  paddle-spotting: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format spotting; thinking vision off; temperature 0
+  paddle@v7-lines: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format v7-lines; thinking vision off; temperature 0
+  paddle@spans: vision http://<B=llama-server:8081>/v1 (openai), reasoning http://<A=LM Studio:1234>/v1 (lmstudio); reading format spans; thinking vision off; temperature 0
+  LM Studio at http://<A=LM Studio:1234>/v1 is emptied before every request to http://<B=llama-server:8081>/v1.
+
+--- stderr ---
+

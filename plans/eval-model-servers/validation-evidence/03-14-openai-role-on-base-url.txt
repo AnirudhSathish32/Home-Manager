@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-14.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: Candidate M: vision_url is http://<A>/v1, an LM Studio server of this config, so its vision_provider cannot be openai. One URL has one provider: use another port for the openai server.
+

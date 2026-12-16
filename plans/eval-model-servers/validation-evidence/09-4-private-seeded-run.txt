@@ -1,0 +1,23 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus-PRIVATE-PATH-7 --config /tmp/hm-validation-ems/priv.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --capture-stages
+[exit 0]
+--- stdout ---
+[1/2] M 027471486bed59e9 extract_failed
+[2/2] M 0ee8656cc07e3f90 extract_failed
+Stages captured: 2 variant/case/repeat folders, 0 missing.
+Done. Report: /tmp/hm-validation-ems/corpus-PRIVATE-PATH-7/results/<run>/report.md
+Shareable summary (counts only): /tmp/hm-validation-ems/corpus-PRIVATE-PATH-7/results/<run>/summary.json
+
+--- stderr ---
+stage record not written run=7931e847ce9841c480c5c676374559b2 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=2472aa2ed8c24d32b4307f1258f79f29
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+stage record not written run=abf24795e38945318c004bd55b5daff0 error=FormatError
+ledger extraction failed: ValueError (from ValidationError) run=fad8814835d643a6b64b33309dad665b
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 5910, in run
+    classification = ask(config, work, Classification, CLASSIFY, summary, 1024, notes=notes, table_context=context)
+  File "/home/anirudh/Documents/Projects/Home-Manager/src/home_manager/documents/extraction.py", line 3139, in ask
+    raise ValueError(message + " Nothing from this document was published.") from exc
+

@@ -1,0 +1,7 @@
+$ python -m evals.tasks --config /tmp/hm-validation-ems/today.toml --dry-run --out /tmp/hm-validation-ems/tasks-out
+[exit 0]
+--- stdout ---
+Dry run: transcription (48), identify (20), describe (24), rewards (24), payment_terms (22), interpretation (22), reviewer (21), payees (20), checkin (22), assistant (25), item_lookup (12), warranty (12), tax_table (10), receipt_kinds (20), document_forms (26), receipt_tax_codes (22), receipt_layout (24) x 1 candidates x 1 repeats = 374 cases. Server http://<A>/v1; every model is listed.
+
+--- stderr ---
+

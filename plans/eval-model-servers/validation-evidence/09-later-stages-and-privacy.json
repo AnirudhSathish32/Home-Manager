@@ -1,0 +1,92 @@
+{
+  "SC-16.2 artifact contains LOC tokens": 32,
+  "SC-16.2 reader artifact == raw reply (tokens included)": true,
+  "SC-16.6 replay engine": {
+    "M_engine_stage": {
+      "reason": null,
+      "status": "ran",
+      "units": [
+        [
+          "ran",
+          null,
+          null
+        ]
+      ]
+    },
+    "M_versions": {
+      "engine": "table-engines-1",
+      "extraction": "typed-extraction-v61-no-printed-grid",
+      "handoff": "handoff-1",
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1",
+      "shared_page": "1"
+    },
+    "exit": 0,
+    "requests": 0
+  },
+  "SC-16.6 replay handoff": {
+    "M_engine_stage": {
+      "reason": null,
+      "status": "ran",
+      "units": [
+        [
+          "ran",
+          null,
+          "<run>"
+        ]
+      ]
+    },
+    "M_versions": {
+      "engine": "table-engines-1",
+      "extraction": "typed-extraction-v61-no-printed-grid",
+      "handoff": "handoff-1",
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1",
+      "shared_page": "1"
+    },
+    "exit": 0,
+    "requests": 0
+  },
+  "SC-16.6 replay shared_page": {
+    "M_engine_stage": {
+      "reason": null,
+      "status": "ran",
+      "units": [
+        [
+          "ran",
+          null,
+          null
+        ]
+      ]
+    },
+    "M_versions": {
+      "engine": "table-engines-1",
+      "extraction": "typed-extraction-v61-no-printed-grid",
+      "handoff": "handoff-1",
+      "parser": "spotting-parser-1",
+      "reader": "receipt-vision-spotting-1",
+      "shared_page": "1"
+    },
+    "exit": 0,
+    "requests": 0
+  },
+  "SC-18": {
+    "corpus_path_in_summary": false,
+    "exit": 0,
+    "private_in_report": true,
+    "private_in_run_json": true,
+    "private_in_stage_artifacts(expected, private by design)": 16,
+    "private_in_stages_json": true,
+    "private_in_summary": false,
+    "private_in_terminal": true,
+    "summary_labels": [
+      "spotting"
+    ],
+    "unlabelled_in_summary": 1
+  },
+  "SC-18 rebuild + check_summary": {
+    "private_in_summary_after_rebuild": false,
+    "stderr_tail": [],
+    "stdout": "PASS"
+  }
+}

@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-13.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: Candidate M: reading_format must be one of: v7-lines, v6-text, layout-text, spans, spotting (got 'nope').
+

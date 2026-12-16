@@ -1,0 +1,7 @@
+$ python -m evals.run --corpus /tmp/hm-validation-ems/corpus --config /tmp/hm-validation-ems/refuse-2.toml --case 027471486bed59e9 --case 0ee8656cc07e3f90 --formats v7-lines,spotting --dry-run
+[exit 1]
+--- stdout ---
+
+--- stderr ---
+error: The spotting format is set per candidate (reading_format = "spotting" in models.toml), not by --formats. Choose from: v7-lines, v6-text, layout-text, spans.
+
