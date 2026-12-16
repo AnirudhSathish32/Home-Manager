@@ -6,8 +6,8 @@ model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
 start_head: fb7a030
-end_head: PENDING
-commit: PENDING
+end_head: d9c7eef2aab4f267cf05f0c3f0acaf00f39efc32
+commit: d9c7eef2aab4f267cf05f0c3f0acaf00f39efc32
 changed_files:
   - tests/test_reading_stages_static.py
 checks:
