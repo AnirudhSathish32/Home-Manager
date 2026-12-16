@@ -220,3 +220,19 @@ final_verification:
       - "Probe replacing evals.guard's sys.addaudithook over tests/test_eval_model_servers_*.py + tests/test_spotting*.py: 389 passed, no test installs the guard."
       - "tests/test_eval_model_servers_*.py + tests/test_items.py + tests/test_reading_stages_static.py in one process: 325 passed."
     note: "The full 110-minute suite was not rerun after the test-only fix; the only new failure's cause is removed and verified in-process."
+review_code:
+  - round: 1
+    reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r1"
+    revision: 11a9d7e
+    risk: HIGH
+    verdict: "2 MAJOR, 4 MINOR, 0 BLOCKER"
+    findings:
+      - {id: R-1, sev: MAJOR, what: "case_scope skips the format scope for default-format candidates; a concurrent spotting scope changes the global format under it (FR-20/S-3, SC-21.2)", disposition: "confirmed by orchestrator (evals/servers.py:103-110, vision.py:177-192); fix in SL-12"}
+      - {id: R-2, sev: MAJOR, what: "request_completion calls ensure_loaded once before its retry loop; a retry to an openai server is not preceded by emptying (FR-04)", disposition: "confirmed by orchestrator (model_client.py:305-327); fix in SL-12"}
+      - {id: R-3, sev: MINOR, what: "non-string reading_format raises TypeError not the refusal", disposition: "fix in SL-12"}
+      - {id: R-4, sev: MINOR, what: "oversized numeric location token raises ValueError in _spotting_box", disposition: "fix in SL-12"}
+      - {id: R-5, sev: MINOR, what: "validation F-1: vision-only task run no longer loads the unused reasoning model (FR-01 'exactly as before')", disposition: "fix in SL-12 by restoring today's load for [server] base_url lmstudio roles; no spec change"}
+      - {id: R-6, sev: MINOR, what: "task report.md omits a candidate's differing temperature (FR-08)", disposition: "fix in SL-12"}
+      - {id: R-7, sev: MINOR, what: "validation F-2: docs say a dry run names emptied servers; replay's does not (FR-18 covers runners only)", disposition: "fix docs sentence in SL-12"}
+    not_actioned: ["validation F-3 (app stage-record warning for spotting, same as spans; FR-20 forbids changing it)", "replay load_fail counted as Scored (already open-work)"]
