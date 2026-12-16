@@ -25,7 +25,7 @@ route_backs:
     decided: 2026-12-16
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: the guard's EDITED_TESTS gains strict entries for tests/test_donations.py (one member-set line may only gain the reply member) and tests/test_donate_browser.py (additions only). Re-approval delegated ('amend and reapprove'). Fix worker adds them."
-    status: resolved in plan; fix pending
+    status: resolved; guard fix b3a5384
 slices:
   SL-01:
     status: done
@@ -69,7 +69,7 @@ slices:
       [A-Za-z0-9._-]{1,64} makes the unit incomplete (so export never makes a bundle intake refuses whole); symlinks and
       non-ENOENT lstat errors are unreadable/not regular.
   SL-04:
-    status: blocked
+    status: done
     start_head: 39b0ab3
     provider: claude
     model: claude-sonnet-5-5
@@ -77,7 +77,14 @@ slices:
     end_head: 1c74348
     commits: [1c74348, cbfc6d3]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-04.md
-    blocked_on: "E1: tests/test_reading_stages_static.py::test_ck_static_5 fails (tests/test_donations.py not in EDITED_TESTS)"
+    fix: {task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-fix-E1-r1", commits: [b3a5384, a0a9347], handoff: plans/donate-raw-replies/handoffs/fix-E1.md}
+    verification: >-
+      Orchestrator rerun on a0a9347: test_reading_stages_static + test_donations + test_donate_raw_replies_export 75
+      passed; test_donation_api, test_donate_from_review, test_donate_bulk, test_donation_answers,
+      test_reading_stages_leaks 130 passed; test_donations.py differs from base only in the one member-set line (gains
+      the reply member); plan hash aba3361dd062 unchanged. Accepted local choices: PDF_VERSIONS for G-6 rotation 0; a
+      missing/invalid rotation option is left out as unreadable. Follow-up nit: guard docstring still names only
+      H1/H2/FR-20.
   SL-05: {status: todo}
   SL-06: {status: todo}
   SL-07: {status: todo}
