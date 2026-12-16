@@ -1,0 +1,29 @@
+# plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
+feature: donate-raw-replies
+plan_sha256: 2e11ebc534dfa03ec9c66b09e50f62fe32b879a6ac2f6c06a175360138dece94
+session_plan_hash: 2e11ebc534dfa03ec9c66b09e50f62fe32b879a6ac2f6c06a175360138dece94
+spec_sha256: 4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee
+checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
+planned_at_head: 790743e
+baseline_failures: plans/donate-raw-replies/baseline-failures.txt
+baseline_run:
+  full_suite: >-
+    Reused, not rerun: git diff c20c94f 790743e -- src tests evals scripts pyproject.toml is empty; eval-model-servers
+    final full suite at c20c94f matched its baseline-failures.txt (67 ids), copied here.
+human_decisions:
+  OD-1..OD-3, R1..R5: "all recommended"  # 2026-12-16
+  G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
+  HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
+human_decisions_pending: []
+route_backs: []
+slices:
+  SL-01: {status: todo}
+  SL-02: {status: todo}
+  SL-03: {status: todo}
+  SL-04: {status: todo}
+  SL-05: {status: todo}
+  SL-06: {status: todo}
+  SL-07: {status: todo}
+  SL-08a: {status: todo}
+  SL-08b: {status: todo}
+  SL-09: {status: todo}
