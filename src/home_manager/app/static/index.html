@@ -830,7 +830,7 @@
           <ul id="donate-bulk-skipped" class="donate-skipped small"></ul>
         </section>
         <section class="panel" aria-labelledby="donate-ready-title"><h2 id="donate-ready-title">Ready to donate</h2>
-          <p class="muted small">Only checked documents can be donated. The file holds each original (with any parts you blacked out), your checked answers, and what Home Manager read.</p>
+          <p class="muted small">Only checked documents can be donated. The file holds each original (with any parts you blacked out), your checked answers, what Home Manager read, and the model's reading of the document's text, word for word. If you black out anything on a document, its reading of the text is left out.</p>
           <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Include</span></th><th scope="col">Document</th><th scope="col">Type</th><th scope="col">File type</th><th scope="col">From</th><th scope="col">Status</th><th scope="col">Checked</th></tr></thead>
             <tbody id="donate-checks"></tbody></table></div>
           <p id="donate-selection" class="muted small" aria-live="polite"></p>
@@ -858,7 +858,7 @@
               <label class="inline-field">Page <select id="donate-page"></select></label></div>
             <div class="image-scroll"><div id="donate-frame" class="donate-frame"><img id="donate-image" alt="Original document page"><div id="donate-boxes" class="donate-boxes"></div></div></div>
             <div class="donate-actions"><button id="donate-redact" type="button" aria-pressed="false">Black out an area</button><button id="donate-clear-boxes" type="button">Remove blacked-out areas</button></div>
-            <p class="muted small">Black out account numbers, Social Security numbers and anything else you'd rather not share: drag across it on the page. Only the donated copy is changed.</p>
+            <p class="muted small">Black out account numbers, Social Security numbers and anything else you'd rather not share: drag across it on the page. Only the donated copy is changed. Blacking out any area also leaves the model's reading of this document's text out of the donation.</p>
           </section>
           <section class="inspector-pane record-pane" aria-labelledby="donate-answers-heading">
             <p id="donate-built-note" class="donate-built-note small" hidden></p>

@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 import zipfile
+from pathlib import Path
 
 from PIL import Image
 import pytest
@@ -438,4 +439,116 @@ def test_a_donation_file_holds_200_so_the_page_ticks_200_refuses_more_and_rememb
         expect(page.locator("#donate-checks input:checked")).to_have_count(10)
         expect(page.locator("#donate-checks tr").filter(has_text="In donation-")).to_have_count(200)
         assert failures == []
+        browser.close()
+
+
+# The model's reading of the text: the Donate page wording and the export notice (specs/donate-raw-replies: FR-06 (UI), FR-07; SC-07, SC-01.8, SC-02.2; OD-3; R1, R2) ---
+
+LIST_WORDING = ("The file holds each original (with any parts you blacked out), your checked answers, what Home Manager read, and the model's reading of the "
+                "document's text, word for word. If you black out anything on a document, its reading of the text is left out.")
+HINT_TODAY = ("Black out account numbers, Social Security numbers and anything else you'd rather not share: drag across it on the page. "
+              "Only the donated copy is changed.")
+HINT_ADDED = "Blacking out any area also leaves the model's reading of this document's text out of the donation."
+INDEX_PATH = Path(__file__).resolve().parent.parent / "src" / "home_manager" / "app" / "static" / "index.html"
+
+
+def test_sc07_each_sentence_is_static_text_in_index_html_once_and_the_page_gains_no_control_or_inline_code():
+    """SC-07.5 – .7 (R1, R2): found once by grep of index.html, the donate panel inventory still equals CH-3, and the CSP's inputs are unchanged."""
+    import donate_raw_replies_fixtures as dr
+    text = INDEX_PATH.read_text(encoding="utf-8")
+    assert text.count(LIST_WORDING) == 1 and text.count(HINT_ADDED) == 1
+    assert text.count(HINT_TODAY + " " + HINT_ADDED) == 1  # Appended inside today's paragraph, after one space.
+    assert dr.panel_inventory(INDEX_PATH) == {key: dr.ch_json("ch3-donate-panel.json")[key] for key in ("ids", "controls")}
+    assert 'style="' not in text and not re.search(r"<script(?![^>]*\bsrc=)", text) and not re.search(r"\son[a-z]+\s*=", text)
+
+
+def seed_readings(*, carried=1, redacted=0):
+    """Seed finished checks of receipt photos: `carried` whose reading goes into the donation, then `redacted` with a black-out box (its reading is left out)."""
+    import donate_raw_replies_fixtures as dr
+
+    def seed(manager, model):
+        ids = {"carried": [], "redacted": []}
+        for number in range(carried + redacted):
+            case = f"PH{number}"
+            found = dr.fx_ph(manager, model, case=case, name=f"reading-{number}.png", merchant=f"READ SHOP {number}")
+            boxed = number >= carried
+            ids["redacted" if boxed else "carried"].append(dr.hand_check(manager, found["record_id"], dr.BOX if boxed else None, merchant=f"READ SHOP {number}"))
+        return ids
+    return seed
+
+
+@browser_test
+def test_sc07_the_donate_page_says_the_file_holds_the_models_reading_on_the_list_view_and_the_check_view(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    import donate_raw_replies_fixtures as dr
+    with document_server(tmp_path, TOKEN, seed=seed_readings()) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 768}, accept_downloads=True)
+        failures, policies = [], []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.on("response", lambda response: policies.append(response.headers.get("content-security-policy")) if response.url.rstrip("/") == base else None)
+        page.goto(f"{base}/#token={TOKEN}")
+        page.goto(f"{base}/#/donate")
+        expect(page.locator("#donate-checks")).to_contain_text("Read Shop 0")
+        ready = page.locator('section[aria-labelledby="donate-ready-title"]')
+        assert ready.locator("> p").first.inner_text() == "Only checked documents can be donated. " + LIST_WORDING  # SC-07.2
+        expect(ready.locator("> p.muted.small").first).to_be_visible()
+        page.locator("#donate-checks").get_by_role("link", name="Read Shop 0").click()  # SC-07.3
+        expect(page.locator("#donate-check-title")).to_contain_text("Check this receipt")
+        hint = page.locator("#donate-clear-boxes").locator("xpath=..").locator("xpath=following-sibling::p[1]")
+        assert hint.inner_text() == HINT_TODAY + " " + HINT_ADDED  # SC-07.4
+        # SC-07.6: no new control and no opt-out. The page's markup equals CH-3 (test above); here every CH-3 id is still on the live page and the two
+        # views hold the same buttons as before (rows and fields the script adds later carry their own ids).
+        want = dr.ch_json("ch3-donate-panel.json")
+        live = set(page.evaluate("[...document.querySelectorAll('#donate-panel [id]')].map(node => node.id)"))
+        assert set(want["ids"]) - {"donate-panel"} <= live
+        buttons = page.evaluate("[...document.querySelectorAll('#donate-list-view > button, #donate-check-view button[id]')].map(node => node.id)")
+        assert set(buttons) <= {control[1] for control in want["controls"] if control[0] == "button"}
+        assert not policies or all("'unsafe-inline'" not in (policy or "") for policy in policies)  # SC-07.7
+        assert failures == []
+        browser.close()
+
+
+def expected_notice(name, cases, reading):
+    return (f"Saved {name} with {cases} document{'' if cases == 1 else 's'}. Hand it to the person collecting donations; nothing was sent."
+            + (f" {reading} of them include the model's reading of the text." if reading else ""))
+
+
+@browser_test
+def test_sc01_8_the_notice_says_how_many_documents_include_the_models_reading_of_the_text(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with document_server(tmp_path, TOKEN, seed=seed_readings(carried=2, redacted=1)) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 900}, accept_downloads=True)
+        failures = []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.goto(f"{base}/#token={TOKEN}")
+        page.goto(f"{base}/#/donate")
+        expect(page.locator("#donate-checks tr")).to_have_count(3)
+        page.locator(f'#donate-checks input[value="{ids["redacted"][0]}"]').uncheck()  # The redacted one (SC-02.2) waits for the second file.
+        expect(page.locator("#donate-selection")).to_have_text("2 ticked · a file holds at most 200")
+        first = download(page, page.locator("#donate-export"))  # Two carried checks: "2 of them" (SC-01.8).
+        expect(page.locator("#toasts .toast-body p").last).to_have_text(expected_notice(first.suggested_filename, 2, 2))
+        expect(page.locator("#donate-selection")).to_have_text("1 ticked · a file holds at most 200", timeout=30000)
+        second = download(page, page.locator("#donate-export"))  # Only the check with a black-out: nothing appended (SC-02.2).
+        expect(page.locator("#toasts .toast-body p").last).to_have_text(expected_notice(second.suggested_filename, 1, 0))
+        assert "model's reading" not in page.locator("#toasts .toast-body p").last.inner_text()
+        assert failures == []
+        browser.close()
+
+
+@browser_test
+def test_sc01_8_one_carried_document_says_one_of_them_includes_the_reading_in_the_contract_wording(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    expect = playwright.expect
+    with document_server(tmp_path, TOKEN, seed=seed_readings()) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 1366, "height": 900}, accept_downloads=True)
+        page.goto(f"{base}/#token={TOKEN}")
+        page.goto(f"{base}/#/donate")
+        expect(page.locator("#donate-selection")).to_have_text("1 ticked · a file holds at most 200")
+        saved = download(page, page.locator("#donate-export"))
+        expect(page.locator("#toasts .toast-body p").last).to_have_text(expected_notice(saved.suggested_filename, 1, 1))
         browser.close()

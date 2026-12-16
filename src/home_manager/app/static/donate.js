@@ -152,7 +152,7 @@ $("donate-export").addEventListener("click", async () => {
     const link = element("a"); link.href = url; link.download = bundle.name;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notice(`Saved ${bundle.name} with ${bundle.cases} document${bundle.cases === 1 ? "" : "s"}. Hand it to the person collecting donations; nothing was sent.`);
+    notice(`Saved ${bundle.name} with ${bundle.cases} document${bundle.cases === 1 ? "" : "s"}. Hand it to the person collecting donations; nothing was sent.${bundle.with_reading >= 1 ? ` ${bundle.with_reading} of them include the model's reading of the text.` : ""}`);
     await loadDonations();  // Each check now says which file it went into, and the next file starts from the ones that haven't.
   } catch (error) { notice(error, true); } finally { button.disabled = false; }
 });
