@@ -199,4 +199,24 @@ slices:
     verification: >-
       Orchestrator rerun on 1138264: docs 25 + config 85 + stage_replay_docs 18 = 128 passed; 'Model servers' heading exists at docs/evals.md:175 and the 17 code citations resolve; no evals/src change; plan hash unchanged.
     notes:
-      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."
+      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."      - "Resolved by E3 (fix d9c7eef)."
+fixes:
+  - id: fix-guard-leak
+    commits: [e12bc79, 9e25db2, a326dd1, 11d9851]
+    handoffs: [plans/eval-model-servers/handoffs/fix-guard-leak.md, plans/eval-model-servers/handoffs/fix-guard-leak-r2.md]
+    tasks:
+      - "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-guard-leak-r1"
+      - "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-guard-leak-r2"
+    what: "Three feature tests (config sc01_5/sc19_4; run sc03_documents_1, sc03_tasks_6) called the runners' real main, which installs the irremovable process-wide network guard; later tests in the process (tests/test_items.py::test_fetch_refuses_plain_http_and_non_public_addresses) then failed with GuardError. Test-only fix: stub install_network_guard in those tests."
+final_verification:
+  full_suite:
+    head: 9983985
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rf"
+    result: "55 failed, 7975 passed, 268 skipped, 1 deselected, 20 errors in 1:50:10"
+    vs_baseline: "Every failure and error id is in baseline-failures.txt (the 20 errors are test_agent_instance socket.SO_EXCLUSIVEADDRUSE, Windows-only) except one new: tests/test_items.py::test_fetch_refuses_plain_http_and_non_public_addresses (guard leak, fixed above)."
+  after_fix:
+    head: 11d9851
+    checks:
+      - "Probe replacing evals.guard's sys.addaudithook over tests/test_eval_model_servers_*.py + tests/test_spotting*.py: 389 passed, no test installs the guard."
+      - "tests/test_eval_model_servers_*.py + tests/test_items.py + tests/test_reading_stages_static.py in one process: 325 passed."
+    note: "The full 110-minute suite was not rerun after the test-only fix; the only new failure's cause is removed and verified in-process."
