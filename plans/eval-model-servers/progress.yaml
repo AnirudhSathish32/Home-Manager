@@ -199,7 +199,20 @@ slices:
     verification: >-
       Orchestrator rerun on 1138264: docs 25 + config 85 + stage_replay_docs 18 = 128 passed; 'Model servers' heading exists at docs/evals.md:175 and the 17 code citations resolve; no evals/src change; plan hash unchanged.
     notes:
-      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."      - "Resolved by E3 (fix d9c7eef)."
+      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."
+      - "Resolved by E3 (fix d9c7eef)."
+  SL-12:
+    status: done
+    title: "fixes for code review round 1"
+    start_head: 11a9d7e
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-12-r1"
+    end_head: 65f3a7c
+    commits: [65f3a7c, eb0b1c9]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-12.md
+    verification: >-
+      Orchestrator rerun on eb0b1c9: config+run+report+docs+retries+spotting+spotting_stages 373 passed; ch alone 36; app alone 21; regression (reading_formats, reading_stages_static/unchanged, residency, evals, eval_tasks, shared_page) 296 passed; guard probe on the new tests: no installer. Diff read: R-1..R-7 each matches its finding; app path outside a scope unchanged (empty_for is a no-op without a scope).
 fixes:
   - id: fix-guard-leak
     commits: [e12bc79, 9e25db2, a326dd1, 11d9851]
