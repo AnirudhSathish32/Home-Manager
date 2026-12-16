@@ -147,15 +147,16 @@ def run_tasks(config, tasks=None, repeat=1, out=DEFAULT_OUT, network_guard=True,
                              "Choose another judge, or pass --allow-self-judge to mark its scores as self-judged.")
     called = [{**candidate, **{role: "" for role in ROLES if role not in roles}} for candidate in candidates]
     decision_urls = [candidate["decision_url"] for candidate in candidates] if "decision" in roles else []
-    base_url = check_servers(config, called, judge or "", decision_urls, probe=probe, check=check_server)
-    # What each candidate loads before its cases: as before this feature, both its models of a role on the checked `[server] base_url` (LM Studio), a task that does not use one
-    # included. A role the guard did not check, on its own server or provider, is left out, so a server no chosen task calls is never contacted (docs/evals.md "Model servers").
+    # What each candidate loads before its cases: as before this feature, both its models of a role on `[server] base_url` (LM Studio), a task that does not use one included. Those
+    # models are guarded and checked listed like a chosen role's (FR-02), so they go to `check_servers` too. A role no chosen task uses that is on its own server or provider is
+    # left out of both, so a server no chosen task calls is never contacted (docs/evals.md "Model servers").
     def unchecked(candidate, role):
-        """True for a role no chosen task uses that is on its own server or provider, which nothing has guarded."""
-        url, provider = role_server(candidate, role, base_url)
-        return role not in roles and (provider != "lmstudio" or netloc(url) != netloc(base_url))
+        """True for a role no chosen task uses that is on its own server or provider, which nothing guards and nothing loads."""
+        url, provider = role_server(candidate, role, config["base_url"])
+        return role not in roles and (provider != "lmstudio" or netloc(url) != netloc(config["base_url"]))
 
     loadable = [{**candidate, **{role: "" for role in ROLES if unchecked(candidate, role)}} for candidate in candidates]
+    base_url = check_servers(config, loadable, judge or "", decision_urls, probe=probe, check=check_server)
     for candidate in candidates:
         if "decision" in roles:
             check_server(candidate["decision_url"], [candidate["decision"]], probe=False)  # A role alias is no model ID, wherever it is asked for.

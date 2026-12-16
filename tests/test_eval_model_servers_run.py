@@ -653,7 +653,7 @@ def test_sl12_r1_a_default_format_case_never_reads_a_spotting_case_format_while_
             first_inside.set()
             second_reached_requests.wait(1)  # Set at once before the fix; never set while the scope holds the format lock, so it times out.
             seen["first"] = active_format()
-        first_done.set()
+            first_done.set()  # The last thing the first case does inside its scope: the second can only enter after it, so it always sees this set.
 
     def second():
         assert first_inside.wait(5)
@@ -1196,6 +1196,28 @@ def test_sc03_tasks_6_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no
         assert task_runner.main(["--config", str(path), "--tasks", "transcription", "--out", str(tmp_path / "out")]) == 1
         assert f"vision server {relay}" in capsys.readouterr().err and not (tmp_path / "out").exists()
         silent_servers(s)
+
+
+@pytest.mark.parametrize("reasoning, error, label, match", [("home-manager/reasoning", GuardError, "[server] base_url", "not a model ID"),
+                                                          ("unlisted-reasoner", ValueError, "reasoning", "does not list this model ID")])
+def test_sl13_r8_a_transcription_only_run_refuses_an_unused_reasoning_model_on_base_url_that_is_an_alias_or_unlisted_before_any_folder_or_post(reasoning, error, label, match, tmp_path):
+    """Code review round 2, R-8 (FR-02, SC-03): a role no chosen task uses is still loaded when it is on `[server] base_url`, so the guard and the listing check cover it as well.
+    Before the fix it was blanked for the check and restored for `load_models`, which sent a load request for the alias, or an unlisted model, with a run folder already made."""
+    with esf.servers(("A",)) as s:
+        config = write_config(tmp_path / "m.toml", s.A.url, {"name": "T", "vision": VISION, "reasoning": reasoning})
+        message = refused_tasks(config, ["transcription"], tmp_path / "out", error=error, match=match)
+        assert message.startswith(f"{label} server {s.A.url}:") and reasoning in message  # The guard names `[server] base_url`, the listing check names the role.
+        silent_servers(s)
+
+
+def test_sl13_r8_an_unused_reasoning_role_on_its_own_server_is_still_never_contacted_nor_checked(tmp_path):
+    """The same run with the reasoning model (an alias, and on a second server) not on `[server] base_url`: no task calls it, so nothing is checked or sent there."""
+    with esf.servers(("A", "B")) as s:
+        config = write_config(tmp_path / "m.toml", s.A.url, {"name": "T", "vision": VISION, "reasoning": "home-manager/reasoning", "reasoning_url": s.B.url,
+                                                              "reasoning_provider": "openai"})
+        base.script(s.A, by_schema={"document_transcription": base.task_replies()})
+        folder = task_run(config, ["transcription"], tmp_path / "out")
+        assert folder.is_dir() and s.order.since(0, "B") == []
 
 
 def test_sc03_tasks_4_a_decision_url_on_the_relays_port_is_refused_beside_valid_role_servers_only_when_the_run_calls_decisions(tmp_path):
