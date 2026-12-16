@@ -248,6 +248,14 @@ fixes:
       - "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-guard-leak-r2"
     what: "Three feature tests (config sc01_5/sc19_4; run sc03_documents_1, sc03_tasks_6) called the runners' real main, which installs the irremovable process-wide network guard; later tests in the process (tests/test_items.py::test_fetch_refuses_plain_http_and_non_public_addresses) then failed with GuardError. Test-only fix: stub install_network_guard in those tests."
 final_verification:
+  final_full_suite:
+    head: c20c94f  # code identical to 2b7a964 (later commits touch plans/ only)
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    result: "54 failed, 8021 passed, 268 skipped, 1 deselected, 20 errors in 1:44:46"
+    vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); no new failure, no baseline id missing."
+  earlier_runs:
+    - "a8cf5d2: 9 new failures in tests/test_receipt_layout_task.py (SL-12 R-1 regression) -> fixed by SL-14."
+    - "SL-12 run stopped at 10% (stale after SL-13); one run lost when the session ended."
   full_suite:
     head: 9983985
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rf"
