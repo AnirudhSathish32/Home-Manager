@@ -11,6 +11,7 @@ baseline_run:
     Reused, not rerun: git diff --stat e9791e8 6605121 -- src tests evals scripts pyproject.toml is empty; stage-replay-evals
     full suite at e9791e8 matched its baseline-failures.txt (67 ids, 0 new, 0 fixed), copied here.
 human_decisions:
+  review_rounds_4_5: 'yes you can run a fourth or fifth codex review if needed'  # 2026-12-16, after the SL-14 regression fix
   OD-1..OD-7: "defaults ok"
   R-3: "accepted (defaults ok)"
   G-1..G-14, GR-1..GR-5: "orchestrator proposals (defaults ok)"
@@ -225,6 +226,19 @@ slices:
     handoff: plans/eval-model-servers/handoffs/slice-SL-13.md
     verification: >-
       Orchestrator rerun on 9e3066c: run+config+retries+eval_tasks 250 passed; ch alone 36; app alone 21; sl12_r1 10/10 passed. Diff read: check_servers now gets loadable (computed from config base_url before the guard); called still drives server lists. The full suite started on SL-12 code was stopped at 10% (stale after SL-13) and must be rerun.
+  SL-14:
+    status: done
+    title: "fix the R-1 regression found by the full suite"
+    start_head: 8c6204a
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-14-r1"
+    end_head: bd430e0
+    commits: [bd430e0, 72a14f7]
+    handoff: plans/eval-model-servers/handoffs/slice-SL-14.md
+    why: "Full suite at a8cf5d2: 9 new failures in tests/test_receipt_layout_task.py (v6-text, layout-text, spans): SL-12's case_scope forced DEFAULT_FORMAT over a caller's reading_format scope."
+    verification: >-
+      Orchestrator rerun on 72a14f7: test_receipt_layout_task + test_eval_model_servers_run 406 passed. Diff read: no own format -> hold vision._scope_lock (RLock) without changing the format; vision.py unchanged; lock order unchanged.
 fixes:
   - id: fix-guard-leak
     commits: [e12bc79, 9e25db2, a326dd1, 11d9851]
