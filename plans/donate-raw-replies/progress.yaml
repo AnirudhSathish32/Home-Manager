@@ -43,7 +43,21 @@ slices:
       Orchestrator rerun on c50e1ab: test_donate_raw_replies_docs + test_stage_replay_docs 24 passed; diff touches only
       the row's three docs, the new test and the handoff; consent bullet verbatim (OD-3), retention per OD-2; plan hash
       unchanged. SC-08.5 (open-work item 4) stays with SL-09 as planned.
-  SL-03: {status: todo}
+  SL-03:
+    status: done
+    start_head: 31d839f
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-03-r1"
+    end_head: d658382
+    commits: [d658382, eeea0d9]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-03.md
+    verification: >-
+      Orchestrator rerun on eeea0d9: test_donate_raw_replies_export -k "ch or reader" 25 passed; the four
+      test_reading_stages*.py files 82 passed; diff touches reading_stages.py, two tests and the handoff; no evals/docs/
+      specs/approvals change; plan hash unchanged. Accepted local additions: a record prompt_version outside
+      [A-Za-z0-9._-]{1,64} makes the unit incomplete (so export never makes a bundle intake refuses whole); symlinks and
+      non-ENOENT lstat errors are unreadable/not regular.
   SL-04: {status: todo}
   SL-05: {status: todo}
   SL-06: {status: todo}
