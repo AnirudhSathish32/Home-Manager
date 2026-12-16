@@ -85,7 +85,21 @@ slices:
       the reply member); plan hash aba3361dd062 unchanged. Accepted local choices: PDF_VERSIONS for G-6 rotation 0; a
       missing/invalid rotation option is left out as unreadable. Follow-up nit: guard docstring still names only
       H1/H2/FR-20.
-  SL-05: {status: todo}
+  SL-05:
+    status: done
+    start_head: 47cfc9e
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-05-r1"
+    end_head: 76bd089
+    commits: [76bd089, 4e53e28]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-05.md
+    verification: >-
+      Orchestrator rerun on 4e53e28: RUN_BROWSER_TESTS=1 test_donate_browser + test_reading_stages_static 28 passed; src
+      diff is text only (index.html two sentences per OD-3, donate.js notice); test_donate_browser.py additions only;
+      plan hash aba3361dd062 unchanged. Noted: browser parity test_every_screen_reconciles[taxes] times out with and
+      without this slice (worker stash check); not in baseline-failures.txt (baseline had no browser run) — watch in
+      the final --browser run.
   SL-06: {status: todo}
   SL-07: {status: todo}
   SL-08a: {status: todo}
