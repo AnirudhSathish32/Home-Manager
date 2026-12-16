@@ -3,7 +3,7 @@
 How Home Manager measures its local models, and how friends and family donate real documents with checked answers so
 the measurement means something. The runbook (commands, intake steps, grading details, the task table, tests) is
 [evals/README.md](../evals/README.md). This document is the design behind it. The consent form given to donors is
-[donation-consent.md](donation-consent.md); fill in its retention date before using it.
+[donation-consent.md](donation-consent.md).
 
 **The privacy rule** (also in `CLAUDE.md`): nothing under `P:\EvalCorpus` is ever read, listed, searched, copied or run
 by an AI agent. The suite is written and tested only on synthetic fixtures in Git. The developer runs it on the corpus

@@ -11,6 +11,7 @@ The file contains:
 - **Each document**, as you scanned or photographed it, with any parts you blacked out.
 - **The values you checked:** amounts, dates, the store, bank or employer, and the list of rows.
 - **What Home Manager read** from the document.
+- **The model's reading of the text:** what Home Manager's local model wrote down, word for word, when it read each photo or scanned page. It's left out of any document you black anything out on.
 - **A few labels:** the kind of document, photo or scan, and number of pages.
 
 It does not contain your name, your other records, your settings, or anything else from your library. You hand the file to me yourself, on a USB stick or another private channel you choose. Home Manager never sends it anywhere.
@@ -26,7 +27,7 @@ Only to measure how accurately Home Manager's local models read documents, so I 
 ## How they're kept
 
 - **Where:** on an encrypted drive on my computer, under an ID such as `d07` instead of your name.
-- **For how long:** until **[date, e.g. two years from today]**, then I delete them unless you agree to keep them longer.
+- **For how long:** until **two years after the date you sign below**, then I delete them unless you agree to keep them longer.
 - **Changing your mind:** tell me at any time and I'll delete your documents and every test result that mentions them. You don't need to give a reason.
 
 ## Before you donate

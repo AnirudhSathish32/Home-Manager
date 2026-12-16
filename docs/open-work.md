@@ -193,8 +193,6 @@ and link here for what isn't. When an item is built, remove it from this list an
 - **Assistant eval:** compare tool arguments, and add document-search questions.
 - **Eval open questions:** candidate models, gate thresholds, eval temperature, task weights, and a latency limit
   ([evals](evals.md#open-questions)).
-- **Donation consent:** fill in the retention date in [donation-consent.md](donation-consent.md) before the first
-  donation.
 
 ## Money
 
