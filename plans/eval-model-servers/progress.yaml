@@ -249,3 +249,11 @@ review_code:
       - {id: R-6, sev: MINOR, what: "task report.md omits a candidate's differing temperature (FR-08)", disposition: "fix in SL-12"}
       - {id: R-7, sev: MINOR, what: "validation F-2: docs say a dry run names emptied servers; replay's does not (FR-18 covers runners only)", disposition: "fix docs sentence in SL-12"}
     not_actioned: ["validation F-3 (app stage-record warning for spotting, same as spans; FR-20 forbids changing it)", "replay load_fail counted as Scored (already open-work)"]
+  - round: 2
+    reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
+    task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r2"
+    revision: "11a9d7e..eb0b1c9"
+    verdict: "R-1, R-2, R-3, R-4, R-6, R-7 resolved; R-5 partial; new 1 MAJOR, 1 MINOR"
+    findings:
+      - {id: R-8, sev: MAJOR, what: "SL-12 loadable restores unused base_url lmstudio models after check_servers saw only called: an alias or unlisted unused model is loaded unchecked (FR-02)", disposition: "confirmed by orchestrator (pre-feature runner also left unused models unchecked but loaded them; FR-02 governs); fix in SL-13 by guard-checking loadable"}
+      - {id: R-9, sev: MINOR, what: "test_sl12_r1 sets first_done after leaving case_scope; can fail under correct locking", disposition: "fix in SL-13"}
