@@ -17,7 +17,19 @@ human_decisions:
 human_decisions_pending: []
 route_backs: []
 slices:
-  SL-01: {status: todo}
+  SL-01:
+    status: done
+    start_head: 053cbe6
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-01-r1"
+    end_head: b5d4e46
+    commits: [b5d4e46, a67d4a0]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-01.md
+    verification: >-
+      Orchestrator rerun on a67d4a0: pytest tests/test_donate_raw_replies_export.py -k ch 15 passed; git diff 053cbe6 --
+      src evals specs approvals empty; plan hash unchanged. Note: ch5-case.json and pre-feature.zip are one consistent
+      capture (random bundle/case ids per run); CH-7 test asserts subset, SL-08b pins the single new key.
   SL-02: {status: todo}
   SL-03: {status: todo}
   SL-04: {status: todo}
