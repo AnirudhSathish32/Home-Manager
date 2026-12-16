@@ -242,6 +242,8 @@ def test_sc16_4_inside_the_stages_module_a_reply_is_read_only_by_the_read_functi
     functions = {node.name: node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     reading = {name for name, node in functions.items() if any(isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr in ("read_bytes", "read_text", "open")
                                                               for call in ast.walk(node))}
-    assert reading == {"write_record", "record", "raw_replies"}
+    assert reading == {"write_record", "record", "raw_replies", "read_reply_file"}
     [reader] = [call for call in ast.walk(functions["raw_replies"]) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "read_bytes"]
     assert ast.unparse(reader.func) == "path.read_bytes", "the one read of a reply file"
+    [donated] = [call for call in ast.walk(functions["read_reply_file"]) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "read_bytes"]
+    assert ast.unparse(donated.func) == "path.read_bytes", "the one read of a donated reply file"

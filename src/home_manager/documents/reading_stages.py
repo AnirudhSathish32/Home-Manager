@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import json
 import logging
 import re
+import stat
 import threading
 
 from ..core.paths import safe_path, write_atomic
@@ -199,6 +200,131 @@ def raw_replies(store, run_id):
             if path.is_file():
                 replies.append({"page": page["page"], "region": page["region"], "attempt": stage["attempt"], "status": "kept", "bytes": path.read_bytes()})
     return replies
+
+
+# --- The replies a donation carries (specs/donate-raw-replies FR-02, FR-03, G-1, G-2, G-11) -------------------------------------------------------------------------
+
+PROMPT_VERSION = re.compile(r"[A-Za-z0-9._-]{1,64}")  # what a donation's intake accepts as a reply's prompt version
+
+
+def read_reply_file(path):
+    """The one read of a donated reply's file (every other check of it is a `stat`); a test makes it fail to prove `unreadable`."""
+    return path.read_bytes()
+
+
+@dataclass
+class DonatedReply:
+    """One reply a donation carries: its place in the document, the attempt it was, the prompt version the record gives, and the file's exact bytes."""
+    page: int
+    region: int | None
+    attempt: str
+    prompt_version: str
+    data: bytes
+
+    @property
+    def name(self):
+        """The bundle and capture name: `page-<p>[-region-<r>]-<attempt>.txt`."""
+        return f"page-{self.page}-region-{self.region}-{self.attempt}.txt" if self.region else f"page-{self.page}-{self.attempt}.txt"
+
+
+@dataclass
+class Donated:
+    """Exactly one of `replies` (every reply of the reading, by page then region) and `reason` (`text_only`, `no_record`, `unreadable` or `incomplete`) is set."""
+    replies: list[DonatedReply] | None
+    reason: str | None
+
+
+def _units(result):
+    """The (page, region) units the reading was parsed from a vision reply: each region of a photo or a scanned page, or the page whole; an embedded-text PDF page has none."""
+    if isinstance(result, PDFResult):
+        pages = [page for page in result.pages if page.method != "embedded_text"]
+        return [(page.number, region.number if region else None) for page in pages for region in page.regions or [None]]
+    return [(1, region.number if region else None) for region in result.regions or [None]]
+
+
+def _entries(found):
+    """The record's `image_reader` stage of each (page, region), and whether any entry was malformed or listed a unit twice (such an entry is skipped, so its unit has none)."""
+    entries, odd = {}, False
+    for page in found.get("pages") or []:
+        stages = page.get("stages") if isinstance(page, dict) else None
+        reader = [stage for stage in stages if isinstance(stage, dict) and stage.get("name") == "image_reader"] if isinstance(stages, list) else []
+        if not reader:
+            continue
+        key = (page.get("page"), page.get("region"))
+        if type(key[0]) is not int or (key[1] is not None and type(key[1]) is not int) or len(reader) != 1 or key in entries:
+            odd = True
+            continue
+        entries[key] = reader[0]
+    return entries, odd
+
+
+def _unit_reply(folder, unit, stage):
+    """One unit's reply: (`DonatedReply`, None), (None, "incomplete") or (None, "unreadable", the error); the file is read only when everything the record says about it holds."""
+    raw = stage.get("raw_reply")
+    if not isinstance(raw, dict) or raw.get("status") != "kept":
+        return None, "incomplete", None
+    page, region = unit
+    attempt, name, size, version = stage.get("attempt"), raw.get("file"), raw.get("bytes"), stage.get("prompt_version")
+    if (attempt not in ("main", "rescue") or not isinstance(name, str) or not REPLY_FILE.fullmatch(name) or name != reply_name(page, region, attempt)
+            or type(size) is not int or not 0 <= size <= RAW_REPLY_LIMIT or not isinstance(version, str) or not PROMPT_VERSION.fullmatch(version)):
+        return None, "incomplete", None
+    path = folder / name
+    try:
+        info = path.lstat()  # a link is not a regular file
+    except FileNotFoundError:
+        return None, "incomplete", None
+    except OSError as exc:
+        return None, "unreadable", exc
+    if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+        return None, "incomplete", None
+    try:
+        data = read_reply_file(path)
+    except OSError as exc:
+        return None, "unreadable", exc
+    if len(data) != size:
+        return None, "incomplete", None
+    try:
+        data.decode("utf-8")  # G-1: a reply that is not text is not carried
+    except UnicodeDecodeError:
+        return None, "incomplete", None
+    return DonatedReply(page, region, attempt, version, data), None, None
+
+
+def donation_replies(store, run_id, result):
+    """The replies a donation of this reading carries, or why none (FR-02, FR-03). `result` is the parse run's `result_json` as a dict. It never raises.
+
+    Only a reading every vision page and region of which has a kept reply the record lists, whose file is the right name and size and valid UTF-8, carries replies (all or nothing).
+    Otherwise the reason is the first that applies of `text_only` (decided from the reading, so a text PDF with no record is `text_only`), `no_record`, `unreadable` (a read
+    error), `incomplete` (G-2). The log line holds the run id and the error's class only, never a path or any text."""
+    failure = None
+    try:
+        units = _units(read_result(result))
+        if not units:
+            return Donated(None, "text_only")
+        found = record(store, run_id)
+        if found is None:
+            return Donated(None, "no_record")
+        folder, (entries, incomplete) = folder_of(store, run_id), _entries(found)
+        replies, unreadable = [], False
+        incomplete = incomplete or bool(set(entries) - set(units))  # a record that lists a reply the reading has no place for
+        for unit in units:  # every unit, so the reason does not depend on which fault comes first
+            stage = entries.get(unit)
+            reply, reason, error = _unit_reply(folder, unit, stage) if stage is not None else (None, "incomplete", None)
+            if reply is not None:
+                replies.append(reply)
+            elif reason == "unreadable":
+                unreadable, failure = True, failure or error
+            else:
+                incomplete = True
+        if unreadable:
+            log.warning("raw reply not donated run=%s error=%s", run_id, type(failure).__name__)
+            return Donated(None, "unreadable")
+        if incomplete:
+            return Donated(None, "incomplete")
+        return Donated(sorted(replies, key=lambda reply: (reply.page, reply.region or 0)), None)
+    except Exception as exc:  # noqa: BLE001 - the donation is made without the reply (FR-03)
+        log.warning("raw reply not donated run=%s error=%s", run_id, type(exc).__name__)
+        return Donated(None, "unreadable")
 
 
 # --- Removal (OD-7) ----------------------------------------------------------------------------------------------------------------------------------------
