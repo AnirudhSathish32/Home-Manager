@@ -14,7 +14,8 @@ human_decisions:
   OD-1..OD-3, R1..R5: "all recommended"  # 2026-12-16
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
-human_decisions_pending: []
+human_decisions_pending:
+  - "validate-feature BLOCKED at preflight: ~/.agent-harness/environment.py is missing (60deb0e). Authorize an alternative preflight, as stage-replay-evals and eval-model-servers ran, or restore the script."
 route_backs:
   - id: E1
     what: >-
@@ -276,3 +277,9 @@ final_verification:
     command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_donate_browser.py tests/test_ui_parity.py -q"
     result: "1 failed, 16 passed"
     note: "The failure, test_ui_parity.py::test_every_screen_reconciles[taxes], also fails on a clean worktree at 790743e (before this feature): pre-existing, not caused by this feature." 
+validation:
+  round_1:
+    validator: {provider: codex, model: gpt-6.3-astra, effort: medium, via: t3}
+    task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-validate-feature-r1"
+    head: a497908
+    result: "BLOCKED at skill step 2: ~/.agent-harness/environment.py missing; 0 of 15 SC exercised (report 60deb0e)"
