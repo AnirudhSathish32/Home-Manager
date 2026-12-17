@@ -36,7 +36,7 @@ route_backs:
     decided: 2026-12-16
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: (1) test_sc23_4's allowlist assertion becomes CH6 plus exactly no_donated_reading; (2) the dry-run estimate counts 0 vision calls for --donated-readings, with a test. Re-approval delegated."
-    status: resolved in plan; fix pending
+    status: resolved; fix 005082c
 slices:
   SL-01:
     status: done
@@ -157,7 +157,7 @@ slices:
       evals/stages/seed.py, one new test file and the handoff; plan hash aba3361dd062 unchanged. Accepted: a missing or
       non-UTF-8 donated reply file at seed time is SeedRefused (incompatible).
   SL-08b:
-    status: blocked
+    status: done
     start_head: f74d8b8
     provider: claude
     model: claude-sonnet-5-5
@@ -165,5 +165,11 @@ slices:
     end_head: 945fa63
     commits: [945fa63, 43eca6e]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-08b.md
-    blocked_on: "E2: tests/test_eval_model_servers_report.py::test_sc23_4 pins allowed_keys() == CH6 exactly; HD-3's key breaks it"
+    fix: {task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-fix-E2-r1", commits: [005082c, 570375e], handoff: plans/donate-raw-replies/handoffs/fix-E2.md}
+    verification: >-
+      Orchestrator rerun on 570375e: test_eval_model_servers_report + test_donate_raw_replies_eval + intake +
+      test_reading_stages_static 156 passed; stage_replay measures/capture/replay/privacy + test_evals +
+      eval_model_servers config/run/ch 726 passed; test_eval_model_servers_report.py differs only in the one E2
+      assertion; plan hash df0ed9eb6005 unchanged. Accepted: DONATED_NOT_RUN_REASONS beside the pinned NOT_RUN_REASONS
+      (same behaviour); not_scored lines excluded from aggregate and leaderboard (plan P6 "smallest exclusion").
   SL-09: {status: todo}
