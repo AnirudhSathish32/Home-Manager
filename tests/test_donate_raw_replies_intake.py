@@ -287,6 +287,23 @@ def test_sc10_a_collision_with_a_case_already_in_the_corpus_refuses_the_whole_bu
     assert intake.add(corpus, src.main, rng=dr.AlwaysTest()) == src.ids
 
 
+def test_sc10_a_dangling_symlink_at_a_later_cases_destination_refuses_the_whole_bundle_before_the_first_write(src, tmp_path):
+    """Review round 2: `exists()` follows a link, so a dangling symlink at the second case's folder passed the preflight; the first case was written and `mkdir` then
+    failed on the second, leaving a partial import with the bundle not recorded."""
+    corpus = intake.Corpus.create(tmp_path / "dangling")
+    link = corpus.case_folder("d07", src.ids[1])
+    link.parent.mkdir(parents=True)
+    link.symlink_to(tmp_path / "nowhere")  # the target does not exist
+    before, saved = dr.tree(corpus.root), corpus.manifest()
+    with pytest.raises(ValueError) as caught:
+        intake.add(corpus, src.main, rng=dr.AlwaysTest())
+    assert f"Case {src.ids[1]} is already in the corpus." in str(caught.value) and not dr.leaks(str(caught.value))
+    assert dr.tree(corpus.root) == before and corpus.manifest() == saved
+    assert link.is_symlink() and not any(corpus.case_folder("d07", case_id).exists() for case_id in (src.ids[0], src.ids[2]))
+    link.unlink()  # the corrected state: the retry is taken in whole
+    assert intake.add(corpus, src.main, rng=dr.AlwaysTest()) == src.ids
+
+
 def test_sc10_a_refusal_message_holds_no_reply_text_even_when_the_reply_is_the_fault(src, corpus):
     marked = src.reply(0)
     assert dr.leaks(marked) == ["ZQX-RAW-DON-PH-1"]

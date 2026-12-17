@@ -219,7 +219,7 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
         for info, *_ in staged:
             info.raw_replies = raw_replies_info(entries[info.case_id], replies[info.case_id])
     for info, *_ in staged:  # Every destination is checked before the first write: a refused bundle leaves the corpus as it was.
-        if corpus.case_folder(donor, info.case_id).exists():
+        if os.path.lexists(corpus.case_folder(donor, info.case_id)):  # lexists: a dangling symlink there is an entry too, and mkdir below would fail on it.
             raise ValueError(f"Case {info.case_id} is already in the corpus.")
     created = []
     for info, suffix, original, answers, proposal in staged:
