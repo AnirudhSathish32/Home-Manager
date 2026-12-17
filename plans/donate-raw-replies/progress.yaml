@@ -26,6 +26,14 @@ route_backs:
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: the guard's EDITED_TESTS gains strict entries for tests/test_donations.py (one member-set line may only gain the reply member) and tests/test_donate_browser.py (additions only). Re-approval delegated ('amend and reapprove'). Fix worker adds them."
     status: resolved; guard fix b3a5384
+  - id: E2
+    what: >-
+      SL-08b: HD-3 adds the allowlisted summary key no_donated_reading, so the eval-model-servers test
+      tests/test_eval_model_servers_report.py::test_sc23_4 (allowed_keys() == CH6 exactly) fails. That file is new since
+      b98b017 (the reading-stages guard does not apply), but the plan's final check limits edits to existing tests.
+      Also found: evals/stages/estimate.py's dry-run "vision calls" line still counts photo pages for a
+      --donated-readings run (outside the plan's files).
+    status: pending human decision
 slices:
   SL-01:
     status: done
@@ -145,5 +153,14 @@ slices:
       test_stage_replay_replay 117 passed; test_stage_replay_measures -k "known_good or sc13" 8 passed; diff is
       evals/stages/seed.py, one new test file and the handoff; plan hash aba3361dd062 unchanged. Accepted: a missing or
       non-UTF-8 donated reply file at seed time is SeedRefused (incompatible).
-  SL-08b: {status: todo}
+  SL-08b:
+    status: blocked
+    start_head: f74d8b8
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A49f20079-eaad-4904-823a-4bcbf7ae4985%3Adelegate-task%3Adonate-raw-replies-implement-SL-08b-r1"
+    end_head: 945fa63
+    commits: [945fa63, 43eca6e]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-08b.md
+    blocked_on: "E2: tests/test_eval_model_servers_report.py::test_sc23_4 pins allowed_keys() == CH6 exactly; HD-3's key breaks it"
   SL-09: {status: todo}
