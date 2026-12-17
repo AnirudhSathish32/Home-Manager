@@ -15,7 +15,8 @@ human_decisions:
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
 human_decisions_pending:
-  - "Re-approve specs/reading-stages/spec.md after the three HD-1 amendment notes (b59a532)"
+  - "E3: allow the test_spotting_stages.py allowlist pin edit and list FIX-CITATIONS in the plan's final check (amend and re-approve)"
+  - "Optional: re-approve the reading-stages plan (the gate dropped it when its spec was re-approved, 7d4c96b)"
 route_backs:
   - id: E1
     what: >-
@@ -38,6 +39,12 @@ route_backs:
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: (1) test_sc23_4's allowlist assertion becomes CH6 plus exactly no_donated_reading; (2) the dry-run estimate counts 0 vision calls for --donated-readings, with a test. Re-approval delegated."
     status: resolved; fix 005082c
+  - id: E3
+    what: >-
+      Final full suite: one new failure, tests/test_spotting_stages.py::test_sc18_2 (eval-model-servers) pins
+      set(allowed_keys()) == CH6 exactly; HD-3's no_donated_reading breaks it, like E2. Also the human-requested
+      FIX-CITATIONS follow-up (26cfda8, merged ff) edits test files and guard entries outside the plan's final check 4.
+    status: pending human decision
 slices:
   SL-01:
     status: done
@@ -188,3 +195,14 @@ slices:
       specs/reading-stages/spec.md gains only the three HD-1 notes; test_stage_replay_docs.py:168 presence -> absence
       only. reading-stages spec approval is now stale (expected; human decision pending). Noted: ten doc citations in
       src/ and tests/ were already broken at 790743e; CK-DOCS lists them as known-stale (follow-up).
+final_verification:
+  full_suite:
+    head: 7d4c96b  # code identical to 61ec948
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    result: "55 failed, 8198 passed, 271 skipped, 1 deselected, 20 errors in 1:52:56"
+    vs_baseline: "68 failing+error ids: the 67 baseline ids plus 1 new, tests/test_spotting_stages.py::test_sc18_2 (E3). None fixed."
+  after_fix_citations:
+    head: fe045a2
+    command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_docs.py tests/test_reading_stages_static.py tests/test_stage_replay_docs.py and the six edited test files -q"
+    result: "3 failed (test_traces.py, all three in baseline), 179 passed"
+  browser: pending
