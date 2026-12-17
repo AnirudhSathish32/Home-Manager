@@ -222,6 +222,14 @@ review_code:
         severity: MAJOR
         what: "evals/intake.py:222 destination preflight uses Path.exists(), which follows symlinks: a dangling symlink at a later case's destination passes, the first case is written, mkdir raises -> partial import."
         disposition: "confirmed by orchestrator (read intake.py:214-226); fix in SL-11"
+  round_3:
+    reviewer: {provider: codex, model: gpt-6.1-sol, effort: high, via: t3, independence: model-family, risk: HIGH}
+    task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-review-code-r3"
+    reviewed: 712f724..1c8ef5b (evals, tests)
+    verdict: "no BLOCKER/MAJOR; all prior findings closed; no new findings"
+    prior: {CR1-1: closed, CR1-2: closed, CR2-1: "closed (round-2 repro repeated)"}
+    residual: "Live parent symlinks (donor/cases dirs) still allow complete imports through them (pre-existing); no rollback for arbitrary I/O failures or concurrent changes."
+  loop_exit: "3 rounds, no BLOCKER/MAJOR open. Codex budget used: 3 of 7."
 slices_review:
   SL-10:
     status: done
