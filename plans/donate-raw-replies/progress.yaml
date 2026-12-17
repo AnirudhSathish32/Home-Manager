@@ -131,6 +131,19 @@ slices:
       {"status":"none","clockwise_rotation":null,"replies":[],"reason":...} (pydantic defaults) rather than exactly
       G-3's two keys; same meaning, the reason is kept. Minor: negative bytes -> size mismatch; dir entries under
       raw-replies/ skipped; donated_replies() raises on a missing listed file.
-  SL-08a: {status: todo}
+  SL-08a:
+    status: done
+    start_head: 87e289e
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A49f20079-eaad-4904-823a-4bcbf7ae4985%3Adelegate-task%3Adonate-raw-replies-implement-SL-08a-r1"
+    end_head: 46cbbdb
+    commits: [46cbbdb, fe7601e]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-08a.md
+    verification: >-
+      Orchestrator rerun on fe7601e: test_donate_raw_replies_eval + test_reading_stages_static + all of
+      test_stage_replay_replay 117 passed; test_stage_replay_measures -k "known_good or sc13" 8 passed; diff is
+      evals/stages/seed.py, one new test file and the handoff; plan hash aba3361dd062 unchanged. Accepted: a missing or
+      non-UTF-8 donated reply file at seed time is SeedRefused (incompatible).
   SL-08b: {status: todo}
   SL-09: {status: todo}
