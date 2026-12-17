@@ -23,15 +23,23 @@ from home_manager.documents.extraction import EXTRACTION_VERSION
 from home_manager.documents.pdf_reader import PDF_VERSION, read_result
 from home_manager.documents.receipt_service import ReceiptService
 from home_manager.models import vision
-from home_manager.models.vision import VisionConfig
+from home_manager.models.vision import READING_FORMATS, VisionConfig
 
 from . import index as stage_index
+from . import recompute
 from . import truth as stage_truth
 from .capture import CaseCapture, handoff_of, missing, plain
 from .paths import artifact_json, under
 
 IMAGE_FILE = re.compile(r"(?:page-(\d+)|preview)\.png")
 KNOWN_GOOD = "known-good"  # The label the known-good variant gives its reading's "model" (there is none).
+DONATED = "donated-reading"  # The label a donated-reading run gives its reading's "model" (there is none).
+DONATED_FORMAT = "v7-lines"  # The one reading format donated replies are read with; a reply made with another prompt is refused.
+DONATED_IMAGE = re.compile(r"(?:preview|region-(\d+)|page-(\d+)(?:-region-(\d+))?)\.png")  # The names the app's reader gives the images it asks the model about.
+
+
+class NoDonatedReading(ValueError):
+    """The case has no donated replies and the app asked for a vision reading of one of its pages: nothing to seed from, so the case is `not_run`, not a guess."""
 
 
 class SeedRefused(ValueError):
@@ -135,6 +143,78 @@ class KnownGood:
                 pdf_reader.complete_pdf(folder, config, run["blob_hash"], Work.detached(), keeper)
             else:
                 vision.transcribe_preview(folder, config, Work.detached(), keeper)
+        reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
+        publish(manager, run_id)
+        return run_id
+
+
+@contextmanager
+def donated_vision(replies):
+    """`vision.transcribe` swapped, for the block only, for a stand-in that never contacts a server: it answers the image the app asks about with the reading the app makes of
+    the donated reply of that unit, and yields the set of units it was asked for. `replies` is the case's {(page, region): (attempt, text)}, or None for a case with none.
+    The image names map to the unit: `preview.png` is (1, None), `region-R.png` (1, R), `page-N.png` (N, None), `page-N-region-R.png` (N, R). It raises `NoDonatedReading`
+    when the case has no replies at all, and `SeedRefused` for a unit with no reply or a reply the app cannot read (the app's reader does not catch it)."""
+    real = vision.transcribe
+    asked = set()
+
+    def stand_in(config, image_path, work=None):
+        found = DONATED_IMAGE.fullmatch(Path(image_path).name)
+        if found is None:
+            raise SeedRefused("The app asked for an image no donated reply stands for.")
+        if not replies:
+            raise NoDonatedReading("The case has no donated reading.")
+        if found.group(2):
+            unit = (int(found.group(2)), int(found.group(3)) if found.group(3) else None)
+        else:
+            unit = (1, int(found.group(1)) if found.group(1) else None)
+        if unit not in replies:
+            raise SeedRefused("The app reads a unit the donation holds no reply for.")
+        asked.add(unit)
+        try:
+            return recompute.reading_of(replies[unit], DONATED_FORMAT)
+        except Exception:  # noqa: BLE001 - a reply the current reader cannot read is incompatible, never a guess; never carry the reply into the message
+            raise SeedRefused("A donated reply is not one the app reads.") from None
+
+    vision.transcribe = stand_in
+    try:
+        yield asked
+    finally:
+        vision.transcribe = real
+
+
+class DonatedReading:
+    """The reading rebuilt from the replies a donation carried (specs/donate-raw-replies FR-14; plan P6): the app's own reader code (`vision.transcribe_preview` for a
+    picture, `pdf_reader.complete_pdf` for a PDF) with `donated_vision` for the one model call, then the run's stage record and `publish`. It never reads a truth file:
+    a donated case has none. `format` is the reading format every donated reply is read with."""
+    format = DONATED_FORMAT
+
+    def __init__(self, case):
+        self.case = case
+
+    def replies(self):
+        """The case's donated replies, after the check that each was made with the prompt this code reads. Raises `SeedRefused` for another prompt version or a reply file
+        the case no longer holds."""
+        try:
+            found = self.case.donated_replies()
+        except (OSError, ValueError):
+            raise SeedRefused("A donated reply is not there to read.") from None
+        if found is not None and any(reply.prompt_version != READING_FORMATS[self.format] for reply in self.case.info.raw_replies.replies):
+            raise SeedRefused("The donated replies were made with another prompt.")
+        return found
+
+    def publish(self, manager, document, base_url):
+        replies = self.replies()
+        rotation = self.case.info.raw_replies.clockwise_rotation if replies else 0
+        config = VisionConfig(base_url=base_url, model=DONATED)
+        run_id, folder, run = prepare(manager, document, config, rotation)
+        keeper = reading_stages.ReplyKeeper(folder, run_id, config.model)
+        with donated_vision(replies) as asked:
+            if run["parser_version"] == PDF_VERSION:
+                pdf_reader.complete_pdf(folder, config, run["blob_hash"], Work.detached(), keeper)
+            else:
+                vision.transcribe_preview(folder, config, Work.detached(), keeper)
+        if asked != set(replies or ()):  # A reply for a unit the app did not read (region replies of a page it reads whole, or the reverse) is never read some other way.
+            raise SeedRefused("The donated replies are for units the app does not read.")
         reading_stages.write_record(folder, run_id, run["parser_version"], keeper)
         publish(manager, run_id)
         return run_id
