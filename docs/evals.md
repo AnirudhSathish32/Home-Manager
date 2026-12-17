@@ -708,10 +708,34 @@ holds `manifest.json` and, for each document, a folder `cases/<case id>/` with:
   `investment_statement` (critical fields institution, period end, currency and ending value; rows `holdings` with description, quantity and value), still `/2`,
   for the synthetic corpus only: a donation offers no investment statement ([below](#the-two-table-readers), [open work](open-work.md#pdf-table-engine));
 - `proposal.json`: what the model read before the check.
+- `raw-replies/`: for a photo or scanned page, the exact text the local vision model answered when the app read it, one
+  file per page (and per region) and per attempt, named `page-<n>[-region-<r>]-<main|rescue>.txt` (`rescue` when the
+  first reply could not be parsed and the retry was kept). They are the reading's saved raw replies
+  ([documents](documents.md#reading-documents)), copied byte for byte. A document with no photo or scanned page (a
+  text PDF) has none.
 
 The manifest has the bundle's `format`, `bundle_id`, `donor` (the pseudonym) and `created_at`, and per case: `case_id`,
 `document_type` (`receipt`, `bill`, `paystub` or a statement kind), `source_kind`, `redacted`, `pages`, `original`,
-`extraction_version`, `home_currency`, `answers_format` and `answers_from`.
+`extraction_version`, `home_currency`, `answers_format`, `answers_from` and `raw_replies`. A case's `raw_replies` is
+either `{"status": "included", "clockwise_rotation", "replies": [...]}`, with one entry per reply (`file`, `page`,
+`region`, `attempt`, `prompt_version`, `bytes`), or `{"status": "left_out", "reason": ...}`. `clockwise_rotation` is the
+turn the app applied to the photo before reading it (0 for a PDF). The export response also says how many cases carry a
+reading (`with_reading`), and the Donate page repeats it after saving.
+
+**The model's reading in a donation.** A case carries its raw replies only when the donor blacked nothing out on that
+document, because the model read the unredacted original. Otherwise they are **left out when redacted**: a document
+with any box drawn on it carries none. The rule is applied when the file is saved, from the reading the check started
+from, so a check by hand and one built from a review follow it alike. A check by hand keeps the reading it started from
+when the document is read again; a check built from a review is refused as stale, as before. The reasons a case is `left_out` are, in this order of precedence: `redacted`, `text_only` (no
+photo or scanned page to read), `no_record` (a reading made before the app kept its stage record, so it has no raw reply),
+`unreadable` (a reply or the record could not be read) and `incomplete` (a reply is missing, over 1 MiB, not the size the
+record states, named wrongly, a link, or not valid UTF-8). A reply that can't be carried leaves that document out and
+never stops the file from being saved, and a PDF's page with a text layer carries no reply. Nothing new is stored in the
+library: each export looks at the reading again, and replies reach the donation file only through the app's one
+function that reads them ([documents](documents.md#reading-documents) "Never copied"). They are never in a log line, an
+error or any API response except the donation file's own download. The Donate page says the model's reading of the text
+is included, and [donation-consent.md](donation-consent.md) lists it under "The file contains". The eval suite reads them
+with `--donated-readings` ([Stage capture and replay](#stage-capture-and-replay)).
 
 The app makes no network request for donation. The donor sends the zip by hand (USB) or over a private channel,
 ideally inside an encrypted 7-Zip whose password is shared separately.
@@ -720,7 +744,7 @@ ideally inside an encrypted 7-Zip whose password is shared separately.
 - **Purpose:** documents are used only to measure how accurately the local models read them.
 - **Where they go:** they stay on the developer's encrypted volume, never uploaded or shown to a cloud AI.
 - **No training:** any future training use needs separate consent.
-- **Retention and withdrawal:** the retention period is stated, and a donor's cases are deleted on request.
+- **Retention and withdrawal:** the retention period is two years from the date the donor signs, unless they agree to keep them longer, and a donor's cases are deleted on request.
 - **Identity:** a pseudonymous donor id (`d07`).
 - **Other people:** donors remove documents naming people they're not comfortable sharing.
 
@@ -826,6 +850,24 @@ commands are in [evals/README.md](../evals/README.md#capture-and-replay). All of
   reading of the printed lines, and a `spans` reading where the generator knows the boxes) and the reasoning model works
   from that. A text page whose extracted lines differ from the printed ones is read from the printed lines instead. It is
   reported as its own variant, `<candidate>@known-good`, and is never ranked or given to `decision.py`.
+- **`--donated-readings`** (a corpus that is not synthetic, with `--capture-stages`) runs the reasoning model on each
+  document's reading as the donor's app made it, without any vision model. Each case's reading is rebuilt from the raw
+  replies its donor gave (the `raw-replies/` of a donation file, listed in each case's `raw_replies`; a document the donor
+  redacted is left out when redacted, so it has none: [Donating documents](#donating-documents)) by the current
+  `v7-lines` parser and the rest of the chain, and the reply is saved as the reader's artifact byte for byte. No vision model is named, loaded or called (the
+  dry run says "vision none (donated reading)" and counts 0 vision calls), and no image is sent. It is reported as its own
+  variant, `<candidate>@donated-reading`, is never ranked or given to `decision.py`, and, like `--known-good`, is never
+  the previous run of a normal run and is left out of regression diffs. A text PDF needs no vision model and runs as
+  usual. A case with a photo or scanned page and no donated reading is not run: its line is `not_scored` with
+  `no_donated_reading` (a case taken in before this feature, a redacted one, one with no record). A case whose replies the
+  current reader can't use is `not_scored` and `incompatible`: a reply written for another prompt version, one that
+  doesn't parse, a file that has gone, or a reply for a page or region the app doesn't read the same way now. Each leaves
+  only a `stages.json` in its case folder. `not_scored` cases are left out of the run's counts, pass rates and mean
+  scores (as are those of a replay), and `summary.json` gains the one key `no_donated_reading`, shown only when three or
+  more cases share it. It refuses, before writing anything, the synthetic corpus (it has no donated readings), a run with
+  `--known-good`, `--vision-only`, `--formats` or `--compare-schema`, and one without `--capture-stages`. The reading is
+  the model's own, so the same rule as replay applies: a test case you inspect counts as tuning if you change a parser
+  from it. A parser replay of such a run needs no model.
 - **`--dry-run`** with `--capture-stages` or `--vision-only` adds three lines after the usual ones: cases, variants and
   repeats; the artifact units that would be written (variants x cases x repeats x pages x stages); and the model calls
   (about the vision calls, and the reasoning calls). The size is the mean size per stage of the most recent finished
@@ -999,10 +1041,20 @@ replay refuses it as a baseline, and a new replay always makes a new folder.
 ## The private corpus
 
 - **Location and layout.** `P:\EvalCorpus`, outside the repo, on a BitLocker-encrypted volume.
-  `donors/<id>/cases/<case_id>/` holds the original, `answers.json` and `case.json` (split, strata,
-  `used_for_tuning`). Run results go in `results/<run_id>/` inside the corpus, never in the repo.
+  `donors/<id>/cases/<case_id>/` holds the original, `answers.json`, `case.json` (split, strata,
+  `used_for_tuning`, and `raw_replies`) and, for a case that carries them, `raw-replies/`. Run results go in `results/<run_id>/` inside the corpus, never in the repo.
 - **Intake** (`evals/intake.py`; the developer alone, outside any AI session):
-  1. Unpack the bundle under the donor's pseudonym.
+  1. Unpack the bundle under the donor's pseudonym. Intake first checks every case's `raw_replies` and its `raw-replies/`
+     files, and refuses the whole bundle, writing nothing and not recording its `bundle_id` (so a corrected bundle can be
+     taken in), when any of these holds: a redacted case lists or holds replies; a `raw_replies` entry is malformed (an
+     unknown status or key, a bad rotation, attempt, region or prompt version, or `included` with no replies); a reply
+     file's name is not `page-<n>[-region-<r>]-<main|rescue>.txt` under its own case's folder or does not match its entry;
+     a page appears twice; a listed file is absent or not the size the entry states; a reply is over 1 MiB or not valid
+     UTF-8; or a file in `raw-replies/` is listed by no entry. The message names the case and the rule, never a reply or
+     a file name. Replies are kept byte for byte in the case's `raw-replies/`, and `case.json` records their names,
+     pages, regions, attempts, prompt versions and sizes and the rotation, never their text. A case without replies
+     records its reason, and a bundle made before this feature records none. `list` shows `reading` after `tuned` for a
+     case that carries replies. `drop` leaves them with the case; `withdraw` deletes them with the donor.
   2. Check the answers a second time against the originals. Fix or drop any case you disagree with.
   3. Randomly assign each admitted case to **dev** (may be used to tune prompts) or **test** (frozen).
   4. Looking at a test case's failures to change a prompt counts as tuning, and moves it to dev. A run that includes a

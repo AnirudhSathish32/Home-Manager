@@ -268,10 +268,15 @@ the only functions that read them are `record(store, run_id)` and `raw_replies(s
   removes them, it is safe to run again, and it never stops the library opening: a removal that fails is logged and tried
   again at the next open.
 - **Never copied.** Replies and records stay out of backups (which keep only each run's `preview.png`), `.hmshare` files,
-  family copies (the database and the originals they cite) and donations (which read `parse_runs.result_json`), and are not
-  in the database, so a restored backup or an opened share starts without them (a reading there has no record, and
-  everything else about it is the same). A document in the Trash keeps its run folder, replies included, so
-  it can be restored; emptying the Trash removes the folder.
+  family copies (the database and the originals they cite), and are not in the database, so a restored backup or an
+  opened share starts without them (a reading there has no record, and everything else about it is the same). The one
+  place a reply leaves the run folder is a donation file, and only for a document the donor blacked nothing out on: the
+  file's `raw-replies/` holds the replies, byte for byte, and the manifest's `raw_replies` lists them (they are left out
+  when redacted, because the model read the unredacted original). The eval's `--donated-readings` run reads them back. The donation's own export reads them through
+  one function here (`donation_replies`), which hands over nothing unless every reply the record lists is present, as
+  large as recorded and valid UTF-8; the rest of a donation still comes from `parse_runs.result_json`. The file and its
+  download are the only carrier: [donating documents](evals.md#donating-documents). A document in the Trash keeps its run
+  folder, replies included, so it can be restored; emptying the Trash removes the folder.
 - **Never in text.** Reply text is not in a log line, status, error message, repr, record, API response or model prompt.
 
 ### Images (vision transcription)

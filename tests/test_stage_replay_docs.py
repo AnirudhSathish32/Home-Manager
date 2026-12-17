@@ -165,7 +165,7 @@ def test_ck_docs_4_the_built_stage_replay_item_is_no_longer_open_work():
         assert left in item, left
     # The other numbered items of the list are untouched in place.
     assert "3. **`eval-model-servers`" in body
-    assert "4. **`donate-raw-replies`.**" in body
+    assert "4. **`donate-raw-replies`.**" not in body
 
 
 def test_sl14_r1_11_the_open_work_introduction_does_not_count_the_built_item_as_remaining():

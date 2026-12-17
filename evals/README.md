@@ -55,7 +55,7 @@ If you look at a test case's failures to change a prompt, run `tuned CASE_ID`: t
 ## Running
 
 ```powershell
-python -m evals.run --corpus P:\EvalCorpus --config my-models.toml [--split test|dev|all] [--repeat 3] [--case ID] [--dry-run] [--keep-outputs] [--formats v7-lines,spans] [--capture-stages] [--vision-only] [--known-good]
+python -m evals.run --corpus P:\EvalCorpus --config my-models.toml [--split test|dev|all] [--repeat 3] [--case ID] [--dry-run] [--keep-outputs] [--formats v7-lines,spans] [--capture-stages] [--vision-only] [--known-good] [--donated-readings]
 ```
 
 `--dry-run` checks the server, the models and the cases, prints how many documents the run would read, and stops without reading any.
@@ -120,6 +120,7 @@ python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.tom
 python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --vision-only                # reader to handoff only: no reasoning model is called
 python -m evals.run --corpus .runtime\synthetic-corpus --config evals\models.toml --known-good                 # synthetic corpus only: read from the truth files, never ranked
 python -m evals.run --corpus P:\EvalCorpus --config my-models.toml --capture-stages --split dev               # your own terminal
+python -m evals.run --corpus P:\EvalCorpus --config my-models.toml --capture-stages --donated-readings   # your own terminal: no vision model; each document is read from the raw replies its donor gave
 
 # Replay one stage of a finished run: parser, pdf, shared_page, engine, handoff or reasoning.
 python -m evals.replay --corpus .runtime\synthetic-corpus --run <run_id> --stage parser --dry-run
@@ -128,6 +129,7 @@ python -m evals.replay --corpus .runtime\synthetic-corpus --run <run_id> --stage
 python -m evals.replay --corpus P:\EvalCorpus --run <run_id> --stage engine --private --split dev               # your own terminal
 ```
 
+- `--donated-readings` needs a corpus that is not synthetic and `--capture-stages`, and refuses `--known-good`, `--vision-only`, `--formats` and `--compare-schema`. Cases that carry no raw replies for a photo or scanned page are `not_scored` (`no_donated_reading`), and the run is never ranked. `intake list` marks a case that carries replies with `reading`.
 - A dry run of a capture prints its artifact and model-call lines only with `--capture-stages` or `--vision-only`; without either, a synthetic corpus prints the usual lines. Add the flag to get the disk estimate.
 - `--run` is a run id or the run's folder under `<corpus>\results`. `--split` and `--case` narrow the replay as they do a run. The replay's report and summary go in a new run folder.
 - Code-stage replays (`parser`, `pdf`, `shared_page`, `engine`, `handoff`) call no model. `reasoning` calls only the reasoning models named in `--config`, on this computer, and never a vision model. A vision model's reading can only come from a new capture, so compare vision models by capturing each on the same cases.

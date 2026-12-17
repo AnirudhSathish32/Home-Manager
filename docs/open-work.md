@@ -91,8 +91,9 @@ and link here for what isn't. When an item is built, remove it from this list an
   The first feature, **`reading-stages`** (the app side), is built; see [Reading documents](documents.md#reading-documents)
   for the shared page, the converters and format parsers, the kept raw replies, the stage record and the shadow engine.
   Items 3 and 4 were planned as features to build, each with its own spec, test contract where needed, and approvals, in
-  this order (item 4 may come any time). Item 3 is built and item 4 is not; item 2 is built and lists only what it left,
-  as item 3 does:
+  this order (item 4 may come any time). Items 3 and 4 are built (item 4, `donate-raw-replies`, is in
+  [evals](evals.md#donating-documents) and [documents](documents.md#reading-documents)); item 2 is built and lists only
+  what it left, as item 3 does:
   2. **`stage-replay-evals`: built, with what is left.** Capture, replay, the scorecard, the where-to-look list and the
      privacy rules are in [evals](evals.md#stage-capture-and-replay). Not built:
      - No numbers yet from the donated corpus: capture and replay on it are for you to run in your own terminal.
@@ -124,12 +125,13 @@ and link here for what isn't. When an item is built, remove it from this list an
        stages out of the app's saved reading, and the app saves none for a reply it cannot parse, so every stage of that
        case is `not_produced` and the reader's reply is not kept. The case's line still says `parse_fail`. The same is true
        today of a `v7-lines` or `spans` reply that fails to parse.
-  4. **`donate-raw-replies`.** A donation carries the reading's saved raw answer only when the donor redacted nothing (the
-     answer was read from the unredacted original, so any redaction drops it). The Donate page says plainly that the
-     model's reading of the text is included, and [donation-consent.md](donation-consent.md) gains a line about it before
-     the first such donation. Never in `.hmshare` or family copies.
 
   Later, not part of these three:
+  - **Donated readings: what is left.** `--donated-readings` ([evals](evals.md#stage-capture-and-replay)) is built and tested
+    on synthetic donations only; its numbers on the donated corpus are for you to produce in your own terminal. A photo
+    with several receipts can't be donated yet (listed under Ingestion), so replies by region are tested only on hand-built
+    synthetic bundles. A reading made before the app kept its stage record has no raw reply to donate, so such a
+    document carries no reading until it is read again.
   - **Engine amounts on photos, live.** Decided from feature 2's numbers; until then the engine is shadow on photos (only
     the evals call `documents/shadow_engine.py`) and the amounts are the model's, as today.
   - **Move the browser's source viewer to the shared page.** `app/static/trace.js` still reads the saved `PDFLayout` from
