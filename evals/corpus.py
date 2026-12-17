@@ -2,7 +2,8 @@
 
 <corpus>/
   corpus.json                       format, the bundles already taken in, donors withdrawn; "synthetic": true only in the corpus python -m evals.synthetic made
-  donors/<donor>/cases/<case_id>/   original.<png|jpg|pdf>, answers.json, proposal.json, case.json
+  donors/<donor>/cases/<case_id>/   original.<png|jpg|pdf>, answers.json, proposal.json, case.json; raw-replies/page-N[-region-R]-main|rescue.txt when the donor
+                                    redacted nothing and the donation carried the model's reading of the text (case.json "raw_replies"; docs/evals.md "Donating documents")
   results/<run_id>/                 run.json, results.jsonl, report.md, summary.json; outputs.jsonl with --keep-outputs
 
 A file of several pay stubs also has stubs.json, one answer file per stub in file order (Case.stubs); it is written by the collector or the
@@ -19,7 +20,7 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from home_manager.core.answers import Answers
 
@@ -30,6 +31,49 @@ CASE_ID = re.compile(r"[0-9a-f]{16}")
 TAGS = ("long", "multi_page", "non_usd", "injection", "ambiguous_kind", "no_items", "duplicates", "date_format", "faded", "ytd", "return", "aligned")
 DONOR_ID = re.compile(r"[a-z0-9-]{1,16}")
 ORIGINALS = ("original.png", "original.jpg", "original.pdf")
+
+
+REPLY_FILE = re.compile(r"page-[1-9]\d*(-region-[1-9]\d*)?-(main|rescue)\.txt")  # A donated reply's bare file name; the one pattern intake and the case.json check share.
+LEFT_OUT_REASONS = ("redacted", "text_only", "no_record", "incomplete", "unreadable")
+
+
+class DonatedReplyInfo(BaseModel):
+    """One donated raw reply of a case: where it is read from and what it was; never its text."""
+    model_config = ConfigDict(extra="forbid")
+    file: str  # The bare name below raw-replies/, so a hand-edited case.json cannot make a reader join another path.
+    page: int
+    region: int | None
+    attempt: Literal["main", "rescue"]
+    prompt_version: str
+    bytes: int
+
+    @field_validator("file")
+    @classmethod
+    def bare_name(cls, value):
+        if not REPLY_FILE.fullmatch(value):
+            raise ValueError("A donated reply file is page-N[-region-R]-main|rescue.txt.")
+        return value
+
+
+class RawRepliesInfo(BaseModel):
+    """What the donation carried of the model's reading of the text: `included` with the rotation and the replies, or `none` with the reason the donor's file left them out
+    (null for a file made before the feature; docs/evals.md "Donating documents")."""
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["included", "none"]
+    clockwise_rotation: Literal[0, 90, 180, 270] | None = None  # included only
+    replies: list[DonatedReplyInfo] = []  # included only
+    reason: Literal[*LEFT_OUT_REASONS] | None = None  # none only
+
+    @model_validator(mode="after")
+    def split(self):
+        if self.status == "included":
+            if not self.replies or self.clockwise_rotation is None or self.reason is not None:
+                raise ValueError("Included replies need a rotation and at least one reply, and no reason.")
+            if len({(reply.page, reply.region) for reply in self.replies}) != len(self.replies):
+                raise ValueError("Two donated replies for one page or region.")
+        elif self.replies or self.clockwise_rotation is not None:
+            raise ValueError("A case without donated replies has no rotation and no replies.")
+        return self
 
 
 class CaseInfo(BaseModel):
@@ -51,6 +95,7 @@ class CaseInfo(BaseModel):
     added_at: str
     notes: str = ""
     tags: list[Literal[*TAGS]] = []
+    raw_replies: RawRepliesInfo | None = None  # Optional: a case.json made before donated replies still loads, and reads as none.
 
 
 @dataclass
@@ -79,6 +124,14 @@ class Case:
         if not path.is_file():
             return [self.answers()]
         return [Answers.model_validate(stub) for stub in json.loads(path.read_text(encoding="utf-8"))]
+
+    def donated_replies(self):
+        """The donated raw replies of the case as {(page, region): (attempt, text)} (region None for a page read whole); None when the case has none.
+        Read from raw-replies/ as UTF-8; a listed file that is gone or not UTF-8 raises (OSError, UnicodeDecodeError): intake checked both when it wrote them."""
+        replies = self.info.raw_replies
+        if replies is None or replies.status != "included":
+            return None
+        return {(reply.page, reply.region): (reply.attempt, (self.folder / "raw-replies" / reply.file).read_bytes().decode("utf-8")) for reply in replies.replies}
 
     def save(self):
         write_json(self.folder / "case.json", self.info.model_dump())

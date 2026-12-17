@@ -106,7 +106,8 @@ def test_ch_5_the_pre_feature_case_loads_and_matches_its_bundle(tmp_path):
     corpus, cases = dr.make_corpus(tmp_path / "corpus", [(dr.ch_path("pre-feature.zip"), "d07")], admit=False)
     assert cases == {"d07": [case["case_id"]]}
     again = json.loads((corpus.case_folder("d07", case["case_id"]) / "case.json").read_text(encoding="utf-8"))
-    assert {**again, "split": dr.MASK, "added_at": dr.MASK} == case
+    none = {"status": "none", "clockwise_rotation": None, "replies": [], "reason": None}  # SL-07 (FR-10, G-3): the one key intake now adds to a pre-feature case
+    assert {**again, "split": dr.MASK, "added_at": dr.MASK} == {**case, "raw_replies": none}
 
 
 def test_ch_7_the_head_allowlist_is_sorted_and_still_allowed():

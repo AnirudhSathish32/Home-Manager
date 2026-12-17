@@ -17,19 +17,25 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import random
+import re
 import shutil
 import sys
 import zipfile
 
 from home_manager.core.answers import Answers
 
-from .corpus import CASE_ID, DONOR_ID, CaseInfo, Corpus, write_json
+from .corpus import CASE_ID, DONOR_ID, LEFT_OUT_REASONS, REPLY_FILE, CaseInfo, Corpus, DonatedReplyInfo, RawRepliesInfo, write_json
 from .stages.paths import check_placement
 
 BUNDLE_FORMAT = "home-manager-donation/1"
 SYNTHETIC_DONOR = "synthetic"  # The donor of every case of the synthetic corpus (evals/synthetic.py); never a real donor.
 MAX_MEMBER_BYTES = 64 * 1024**2
 MAX_BUNDLE_BYTES = 2 * 1024**3
+MAX_REPLY_BYTES = 1024**2  # The app keeps no reply over this (reading_stages.RAW_REPLY_LIMIT), so a donated one is never larger.
+REPLY_MEMBER = re.compile(r"cases/[0-9a-f]{16}/raw-replies/" + REPLY_FILE.pattern)
+PROMPT_VERSION = re.compile(r"[A-Za-z0-9._-]{1,64}")
+ROTATIONS = (0, 90, 180, 270)
+REPLY_KEYS = {"file", "page", "region", "attempt", "prompt_version", "bytes"}
 ORIGINAL_SUFFIXES = {"png", "jpg", "pdf"}
 SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "pdf": b"%PDF-"}
 
@@ -43,6 +49,111 @@ def read_member(bundle, name):
     if info.file_size > MAX_MEMBER_BYTES:
         raise ValueError(f"{name} is larger than the limit for one file.")
     return bundle.read(info)
+
+
+def refuse(case_id, rule):
+    """A bundle refusal naming the case and the rule broken; never a reply's text or a file name from the bundle."""
+    raise ValueError(f"Case {case_id}: {rule}; the donation file was not taken in.")
+
+
+def whole(value):
+    """An int that is not a bool."""
+    return type(value) is int
+
+
+def reply_folder(case_id):
+    return f"cases/{case_id}/raw-replies/"
+
+
+def under_replies(name, case_id):
+    return name.startswith(reply_folder(case_id)) and not name.endswith("/")
+
+
+def checked_shape(case, case_id, redacted, names):
+    """Rules (a) and (b) of a case's `raw_replies`: a redacted case holds none, and the entry has exactly the keys of its status. Returns its parsed entry, or None when the
+    bundle predates donated replies (the key is absent)."""
+    entry = case.get("raw_replies")
+    if redacted and ((isinstance(entry, dict) and entry.get("status") == "included") or any(under_replies(name, case_id) for name in names)):
+        refuse(case_id, "redacted case with replies")
+    if "raw_replies" not in case:
+        return None
+    malformed = "malformed reply list"
+    if not isinstance(entry, dict):
+        refuse(case_id, malformed)
+    if entry.get("status") == "left_out":
+        if set(entry) != {"status", "reason"} or entry["reason"] not in LEFT_OUT_REASONS:
+            refuse(case_id, malformed)
+        return entry
+    if entry.get("status") != "included" or set(entry) != {"status", "clockwise_rotation", "replies"}:
+        refuse(case_id, malformed)
+    if not whole(entry["clockwise_rotation"]) or entry["clockwise_rotation"] not in ROTATIONS or not isinstance(entry["replies"], list) or not entry["replies"]:
+        refuse(case_id, malformed)
+    for reply in entry["replies"]:
+        if not isinstance(reply, dict) or set(reply) != REPLY_KEYS:
+            refuse(case_id, malformed)
+        if (not isinstance(reply["file"], str) or not whole(reply["page"]) or not whole(reply["bytes"]) or reply["attempt"] not in ("main", "rescue")
+                or not (reply["region"] is None or (whole(reply["region"]) and reply["region"] >= 1))
+                or not isinstance(reply["prompt_version"], str) or not PROMPT_VERSION.fullmatch(reply["prompt_version"])):
+            refuse(case_id, malformed)
+    return entry
+
+
+def checked_member_names(names, case_ids):
+    """Rule (c): every member that lies in a raw-replies folder has exactly the layout the app writes. Returns the reply members."""
+    members = []
+    for name in sorted(names):
+        parts = PurePosixPath(name).parts
+        if "raw-replies" not in parts or name.endswith("/"):
+            continue
+        if not REPLY_MEMBER.fullmatch(name):
+            owner = parts[1] if len(parts) > 1 and parts[0] == "cases" and CASE_ID.fullmatch(parts[1]) else None
+            raise ValueError(f"Case {owner}: name; the donation file was not taken in." if owner else "The bundle holds a reply file with a bad name; the donation file was not taken in.")
+        members.append(name)
+    return members
+
+
+def checked_replies(bundle, names, case_id, pages, entry, listed):
+    """Rule (d), step by step for each listed reply (first failure refuses). Returns the replies to write, [(bare name, bytes)], and adds each listed member to `listed`."""
+    found = []
+    seen = set()
+    for reply in entry["replies"]:
+        file, page, region, attempt = reply["file"], reply["page"], reply["region"], reply["attempt"]
+        if not file.startswith(reply_folder(case_id)):
+            refuse(case_id, "name")
+        if not 1 <= page <= pages:
+            refuse(case_id, "page out of range")
+        if reply["bytes"] > MAX_REPLY_BYTES:
+            refuse(case_id, "too large")
+        if file != f"{reply_folder(case_id)}page-{page}" + (f"-region-{region}" if region is not None else "") + f"-{attempt}.txt":
+            refuse(case_id, "name / entry mismatch")
+        if (page, region) in seen:
+            refuse(case_id, "duplicate page")
+        seen.add((page, region))
+        if file not in names:
+            refuse(case_id, "listed file absent")
+        size = bundle.getinfo(file).file_size
+        if size > MAX_REPLY_BYTES:
+            refuse(case_id, "too large")
+        if size != reply["bytes"]:
+            refuse(case_id, "size mismatch")
+        data = read_member(bundle, file)
+        if len(data) != reply["bytes"]:
+            refuse(case_id, "size mismatch")
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            refuse(case_id, "not UTF-8")
+        listed.add(file)
+        found.append((file.rsplit("/", 1)[1], data))
+    return found
+
+
+def raw_replies_info(entry, found):
+    """The case.json record of a case's donated replies, without their text (G-3: a case without replies keeps the reason the donor's file gave, null for an older file)."""
+    if entry is None or entry["status"] == "left_out":
+        return RawRepliesInfo(status="none", reason=None if entry is None else entry["reason"])
+    replies = [DonatedReplyInfo(**{**reply, "file": name}) for reply, (name, _) in zip(entry["replies"], found)]
+    return RawRepliesInfo(status="included", clockwise_rotation=entry["clockwise_rotation"], replies=replies)
 
 
 def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
@@ -77,6 +188,7 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
         if donor in (manifest.get("pending_withdrawals") or {}):
             raise ValueError(f"Donor {donor} has a withdrawal pending; finish it with `python -m evals.intake withdraw` before taking in anything from them.")
         staged = []
+        entries = {}
         for case in donation["cases"]:
             case_id = case["case_id"]
             suffix = PurePosixPath(case["original"]).suffix.lstrip(".")
@@ -89,10 +201,21 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
             if answers.document_type != case["document_type"]:
                 raise ValueError(f"Case {case_id}'s answers are for another document type.")
             proposal = read_member(bundle, f"cases/{case_id}/proposal.json") if f"cases/{case_id}/proposal.json" in names else None
+            entries[case_id] = checked_shape(case, case_id, bool(case["redacted"]), names)
             info = CaseInfo(case_id=case_id, donor=donor, bundle_id=bundle_id, document_type=case["document_type"], source_kind=case["source_kind"],
                             answers_from=case.get("answers_from", "check"), pages=int(case["pages"]), redacted=bool(case["redacted"]), home_currency=case.get("home_currency"),
                             extraction_version=case.get("extraction_version"), split="test" if rng.random() < test_share else "dev", added_at=stamp())
             staged.append((info, suffix, original, answers, proposal))
+        members = checked_member_names(names, set(entries))
+        listed, replies = set(), {}
+        for info, *_ in staged:
+            entry = entries[info.case_id]
+            replies[info.case_id] = checked_replies(bundle, names, info.case_id, info.pages, entry, listed) if entry is not None and entry["status"] == "included" else []
+        for name in members:
+            if name not in listed:
+                refuse(PurePosixPath(name).parts[1], "unlisted reply")
+        for info, *_ in staged:
+            info.raw_replies = raw_replies_info(entries[info.case_id], replies[info.case_id])
     created = []
     for info, suffix, original, answers, proposal in staged:
         folder = corpus.case_folder(donor, info.case_id)
@@ -103,6 +226,10 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
         (folder / "answers.json").write_text(answers.model_dump_json(indent=2) + "\n", encoding="utf-8")
         if proposal is not None:
             (folder / "proposal.json").write_bytes(proposal)
+        if info.raw_replies.status == "included":
+            (folder / "raw-replies").mkdir()
+            for name, data in replies[info.case_id]:
+                (folder / "raw-replies" / name).write_bytes(data)
         write_json(folder / "case.json", info.model_dump())
         created.append(info.case_id)
     manifest["bundles"].append(bundle_id)
@@ -320,7 +447,7 @@ def main(argv=None):
             for case in corpus.cases(statuses):
                 info = case.info
                 print(f"{info.case_id}  {info.donor:<8} {info.status:<9} {info.split:<5} {info.document_type:<22} {info.source_kind:<12} {info.answers_from:<7}"
-                      + ("  tuned" if info.used_for_tuning else ""))
+                      + ("  tuned" if info.used_for_tuning else "") + ("  reading" if info.raw_replies and info.raw_replies.status == "included" else ""))
         elif args.command == "admit":
             admit(corpus, args.case_id)
             print(f"Admitted {args.case_id}.")
