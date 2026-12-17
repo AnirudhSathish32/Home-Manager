@@ -50,16 +50,17 @@ def capture_counts(stages, variants, cases, repeat):
     return {stage: variants * repeat * pages for stage in stages}
 
 
-def capture_lines(corpus, candidates, cases, repeat, *, vision_only):
+def capture_lines(corpus, candidates, cases, repeat, *, vision_only, donated_readings=False):
     """The capture dry run's report lines (after every existing line): stages to capture, artifact units with the size estimate, and the model calls it would make.
 
     Vision calls are the pages of the cases that are not native PDFs (a text page of a PDF is never sent to the vision model), as the `--formats` lines count them;
-    reasoning calls are one per variant x case x repeat (a correction turn is not predicted) and none when vision-only."""
+    reasoning calls are one per variant x case x repeat (a correction turn is not predicted) and none when vision-only. A `--donated-readings` run names, loads and
+    calls no vision model (the replies come from the donors), so it counts 0 vision calls (specs/donate-raw-replies FR-14)."""
     stages = VISION_ONLY_STAGES if vision_only else CAPTURE_STAGES
     counts = capture_counts(stages, len(candidates), cases, repeat)
     units, size = estimate(corpus, counts)
     pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
-    vision = pages * len(candidates) * repeat
+    vision = 0 if donated_readings else pages * len(candidates) * repeat
     reasoning = 0 if vision_only else len(cases) * len(candidates) * repeat
     return [f"  capture: {len(cases)} cases x {len(candidates)} variants x {repeat} repeat{'s' if repeat != 1 else ''}; stages to capture: {', '.join(stages)}",
             f"  artifact units: {units} (variants x cases x repeats x pages x {len(stages)} stages), estimated size "

@@ -871,7 +871,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
             echo(f"  {name}: {len(cases)} documents x {mine} candidate{'s' if mine != 1 else ''} x {repeat} repeat{'s' if repeat != 1 else ''}, "
                  f"about {pages * mine * repeat} vision calls")
         if capture_stages or vision_only:  # After every existing line (FR-28, FR-33); an unflagged dry run prints exactly the lines above.
-            for line in capture_lines(corpus, config["candidates"], cases, repeat, vision_only=vision_only):
+            for line in capture_lines(corpus, config["candidates"], cases, repeat, vision_only=vision_only, donated_readings=donated_readings):
                 echo(line)
         for line in server_lines(config, config["candidates"], base_url, own_formats, compare_schema=compare_schema):  # After every existing line (FR-18).
             echo(line)

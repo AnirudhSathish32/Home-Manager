@@ -622,6 +622,23 @@ def test_run_the_dry_run_names_no_vision_model_and_writes_nothing(src):
     assert dr.tree(src.corpus.root) == before
 
 
+def model_calls_line(said):
+    return next(line for line in said if line.startswith("  model calls:"))
+
+
+def test_run_the_dry_run_estimate_counts_no_vision_calls_for_donated_readings_and_still_counts_them_for_a_normal_run(src):
+    """E2: the dry-run estimate's vision calls are 0 for `--donated-readings` (no vision model is called) and unchanged for a normal capture of the same corpus."""
+    donated, normal = [], []
+    with fx.recording_model() as server:
+        assert eval_run.run(src.corpus, config_of(server), network_guard=False, echo=donated.append, capture_stages=True, donated_readings=True, dry_run=True) is None
+        assert eval_run.run(src.corpus, config_of(server), network_guard=False, echo=normal.append, capture_stages=True, dry_run=True) is None
+    assert any(case.info.source_kind != "native_pdf" for case in src.corpus.cases())  # The corpus has photo cases, so a normal run has vision calls to count.
+    assert model_calls_line(donated).startswith("  model calls: about 0 vision calls, ")
+    vision_calls = int(re.search(r"about (\d+) vision calls", model_calls_line(normal)).group(1))
+    assert vision_calls > 0
+    assert [line for line in donated if not line.startswith("  model calls:")] != [] and model_calls_line(donated).split(", ", 1)[1] == model_calls_line(normal).split(", ", 1)[1]
+
+
 def test_run_the_command_line_runs_one_donated_case_and_prints_counts_only(src, tmp_path, capsys, monkeypatch):
     corpus, found = dr.make_corpus(tmp_path / "corpus", [(src.zip, "d09")])
     case_id = {name: case.id for name in ("ph",) for case in corpus.cases(("admitted",), "test") if case.id == src.ids[name]}["ph"]

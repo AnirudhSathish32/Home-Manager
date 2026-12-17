@@ -258,7 +258,7 @@ def test_sc23_4_summary_json_is_byte_identical_with_and_without_the_note_and_the
     assert "Compared with" not in (copy / "report.md").read_text(encoding="utf-8") and (copy / "summary.json").read_bytes() == kept
     eval_report.rebuild(changes["corpus"], folder)  # And again where the previous run is: still the same bytes, the same report.
     assert (folder / "summary.json").read_bytes() == kept and "Servers changed" in (folder / "report.md").read_text(encoding="utf-8")
-    assert sorted(eval_report.allowed_keys()) == CH6["allowed_keys"]
+    assert sorted(eval_report.allowed_keys()) == sorted([*CH6["allowed_keys"], "no_donated_reading"])  # donate-raw-replies HD-3/E2: CH6's keys plus exactly this one
     assert "Servers changed" not in kept.decode("utf-8")
 
 
