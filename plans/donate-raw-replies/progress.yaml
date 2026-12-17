@@ -14,7 +14,8 @@ human_decisions:
   OD-1..OD-3, R1..R5: "all recommended"  # 2026-12-16
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
-human_decisions_pending: []
+human_decisions_pending:
+  - "Re-approve specs/reading-stages/spec.md after the three HD-1 amendment notes (b59a532)"
 route_backs:
   - id: E1
     what: >-
@@ -172,4 +173,18 @@ slices:
       eval_model_servers config/run/ch 726 passed; test_eval_model_servers_report.py differs only in the one E2
       assertion; plan hash df0ed9eb6005 unchanged. Accepted: DONATED_NOT_RUN_REASONS beside the pinned NOT_RUN_REASONS
       (same behaviour); not_scored lines excluded from aggregate and leaderboard (plan P6 "smallest exclusion").
-  SL-09: {status: todo}
+  SL-09:
+    status: done
+    start_head: 70be640
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-09-r1"
+    end_head: b59a532
+    commits: [b59a532, 6029286]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-09.md
+    verification: >-
+      Orchestrator rerun on 6029286: test_donate_raw_replies_docs + test_stage_replay_docs + test_reading_stages_static
+      51 passed; donate-raw-replies spec APPROVED (bundle unchanged); plan hash df0ed9eb6005 unchanged;
+      specs/reading-stages/spec.md gains only the three HD-1 notes; test_stage_replay_docs.py:168 presence -> absence
+      only. reading-stages spec approval is now stale (expected; human decision pending). Noted: ten doc citations in
+      src/ and tests/ were already broken at 790743e; CK-DOCS lists them as known-stale (follow-up).
