@@ -6,5 +6,13 @@
     "approved_at": "2026-12-17T00:36:55-05:00",
     "approved_via": "agent",
     "permission": "While the full suite is running reapprove the reading stages spec and fix the doc citations"
+  },
+  "plan": {
+    "sha256": "e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-17T02:03:17-05:00",
+    "approved_via": "agent",
+    "permission": "amend and reapprove the reading stages plan and e3 then run a targeted test run on the tests that failed then move on to code review",
+    "spec_sha256": "fba31a0f8558e7dab6ce8f97ab891187a97ee1e331ae332205112b950b30fa98"
   }
 }

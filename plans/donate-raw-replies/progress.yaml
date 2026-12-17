@@ -1,7 +1,7 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: donate-raw-replies
-plan_sha256: df0ed9eb600536e554b0df60a1c4dcda40ccc99e579ee9734efbfdb221891326  # re-approved 2026-12-16 after E2 (delegated: "amend and reapprove for both items then go on to slice 9"); earlier aba3361dd062 (E1), 2e11ebc534df
-session_plan_hash: df0ed9eb600536e554b0df60a1c4dcda40ccc99e579ee9734efbfdb221891326
+plan_sha256: 593eb8f9125c13e485cefd04524402a745fe965e50e29fce8c31f35f63479caa  # re-approved 2026-12-17 after E3 (delegated); earlier df0ed9eb6005 (E2), aba3361dd062 (E1), 2e11ebc534df
+session_plan_hash: 593eb8f9125c13e485cefd04524402a745fe965e50e29fce8c31f35f63479caa
 spec_sha256: 4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 790743e
@@ -14,9 +14,7 @@ human_decisions:
   OD-1..OD-3, R1..R5: "all recommended"  # 2026-12-16
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
-human_decisions_pending:
-  - "E3: allow the test_spotting_stages.py allowlist pin edit and list FIX-CITATIONS in the plan's final check (amend and re-approve)"
-  - "Optional: re-approve the reading-stages plan (the gate dropped it when its spec was re-approved, 7d4c96b)"
+human_decisions_pending: []
 route_backs:
   - id: E1
     what: >-
@@ -44,7 +42,10 @@ route_backs:
       Final full suite: one new failure, tests/test_spotting_stages.py::test_sc18_2 (eval-model-servers) pins
       set(allowed_keys()) == CH6 exactly; HD-3's no_donated_reading breaks it, like E2. Also the human-requested
       FIX-CITATIONS follow-up (26cfda8, merged ff) edits test files and guard entries outside the plan's final check 4.
-    status: pending human decision
+    decided: 2026-12-17
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the plan: fix every exact allowed_keys() pin to 'pinned keys plus exactly no_donated_reading'; FIX-CITATIONS is part of the change set. Re-approval delegated."
+    status: resolved in plan; fix pending
 slices:
   SL-01:
     status: done

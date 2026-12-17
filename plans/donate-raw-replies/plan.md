@@ -134,6 +134,13 @@ Read on HEAD `790743e` (all paths are relative to the repo).
   assertion to "CH6's keys plus exactly `no_donated_reading`", still strict, and nothing else in the file; and (2) makes
   `evals/stages/estimate.py`'s dry-run estimate count 0 vision calls for a `--donated-readings` run (the mode names, loads
   and calls no vision model), with a test in `tests/test_donate_raw_replies_eval.py`.
+- **Amendment E3 (human, 2026-12-17: "amend and reapprove … e3").** The final full suite found a second exact pin of the
+  allowlist, `tests/test_spotting_stages.py::test_sc18_2` (`set(allowed_keys()) == set(ch6["allowed_keys"])`). A fix worker
+  first greps every test for exact pins of `allowed_keys()`, then changes each such assertion, and nothing else in those
+  files, to "the pinned keys plus exactly `no_donated_reading`". The human-requested FIX-CITATIONS follow-up
+  (`26cfda8`: nine stale `docs/<doc>.md "Heading"` citations retargeted in comments, the stale set in
+  `tests/test_donate_raw_replies_docs.py` emptied, and citation-only `EDITED_TESTS` entries in
+  `tests/test_reading_stages_static.py`) is part of this feature's change set.
 
 ## Architecture, contracts, data flow and decisions
 **P1. One reader of the run folder, `reading_stages.donation_replies` (FR-02, FR-03, FR-05, G-1, G-2, G-11).** New code
@@ -494,7 +501,11 @@ Run once, after SL-09:
    - `tests/test_donate_browser.py` and `tests/test_reading_stages_retention.py` (additions only);
    - the three pre-authorised one-line edits (`test_reading_stages_leaks.py`, `test_donations.py`,
      `test_stage_replay_docs.py`), the E1 guard entries in `test_reading_stages_static.py`, and the E2 one-assertion
-     edit in `test_eval_model_servers_report.py`.
+     edit in `test_eval_model_servers_report.py`; E3's allowlist-pin edits (`test_spotting_stages.py` and any other
+     pin the fix worker finds); and the FIX-CITATIONS comment-only edits in `test_backend_dependencies.py`,
+     `test_paystub_forms.py`, `test_pdf_layout.py`, `test_tax_return.py`, `test_tax_tags.py` and `test_traces.py`.
+     `git diff --stat 790743e -- src` may also list the comment-only citation edits in
+     `app/static/document_v2.js`, `app/static/trace.js` and `documents/pay_tables.py`.
 5. CK-REPO: `git status --porcelain` shows no new file outside `tests/`, `docs/`, `evals/`, `src/`, `specs/`, `plans/`
    and `approvals/`. `python3 ~/.agent-harness/gate.py check --feature donate-raw-replies --stage spec` reports APPROVED, so the spec bundle is unchanged.
 
