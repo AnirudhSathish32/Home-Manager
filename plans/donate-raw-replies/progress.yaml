@@ -113,7 +113,24 @@ slices:
       Orchestrator rerun on 29b0916: test_reading_stages_retention + test_reading_stages_static 34 passed; tests-only
       diff (retention file additions + handoff); plan hash aba3361dd062 unchanged. No leak found; control run proves the
       search (which opens zips and matches by name and SHA-256) catches a copied reply or zip.
-  SL-07: {status: todo}
+  SL-07:
+    status: done
+    start_head: 1aaf858
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-07-r1"
+    note: "First run hit a Claude API rate limit; T3 resumed the same worker, which finished."
+    end_head: 8995050
+    commits: [8995050, bfc008c]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-07.md
+    verification: >-
+      Orchestrator rerun on bfc008c: test_donate_raw_replies_intake + test_reading_stages_static + export -k ch_ 94
+      passed; test_evals + test_stage_replay_privacy 158 passed; no src/docs/specs/approvals change; plan hash
+      aba3361dd062 unchanged. Accepted: one-line update of SL-01's test_ch_5 (feature test, not guarded) because intake
+      now adds raw_replies to a pre-feature case (P5 step 2). Noted for review: a none case.json serialises
+      {"status":"none","clockwise_rotation":null,"replies":[],"reason":...} (pydantic defaults) rather than exactly
+      G-3's two keys; same meaning, the reason is kept. Minor: negative bytes -> size mismatch; dir entries under
+      raw-replies/ skipped; donated_replies() raises on a missing listed file.
   SL-08a: {status: todo}
   SL-08b: {status: todo}
   SL-09: {status: todo}
