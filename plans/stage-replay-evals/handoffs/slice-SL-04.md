@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: d5ebc7c
-end_head: a5f86b6
-commit: a5f86b6
+start_head: ff8016b
+end_head: 9b038ca
+commit: 9b038ca
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_capture.py -q -k \"sc01 or sc02\""
     exit_code: 0          # 20 passed, 100 deselected, 122 s

@@ -4,13 +4,13 @@ plan_sha256: af8b4d4c325b0b1d5eeb6f6161ef5448909f0244783be1831e8dbef8a658d755  #
 session_plan_hash: af8b4d4c325b0b1d5eeb6f6161ef5448909f0244783be1831e8dbef8a658d755
 spec_sha256: 54bef5b9b4e0599f063b738eb8938a65041134068c6047d64ecf2671917a5dbd  # re-approved 2026-12-13 after E3 (delegated); earlier 7b444f7a3ce0 (E2), 6cbbc1b84130
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: d20e91e
-start_head: a2fc6ed  # metadata-only commit after d20e91e; evals/src/tests identical
+planned_at_head: 133d526
+start_head: 4dd4f06  # metadata-only commit after 133d526; evals/src/tests identical
 baseline_failures: plans/stage-replay-evals/baseline-failures.txt
 baseline_run:
   full_suite: >-
-    Reused, not rerun (human: "reuse that file"): git diff --stat 47a9624 HEAD -- src tests evals scripts pyproject.toml
-    is empty; reading-stages full suite at 47a9624 matched plans/reading-stages/baseline-failures.txt (0 new, 0 fixed), copied here.
+    Reused, not rerun (human: "reuse that file"): git diff --stat 164272e HEAD -- src tests evals scripts pyproject.toml
+    is empty; reading-stages full suite at 164272e matched plans/reading-stages/baseline-failures.txt (0 new, 0 fixed), copied here.
 human_decisions:
   OD-1..OD-5: "defaults ok"
   R1..R5: "all accepted"
@@ -40,76 +40,76 @@ route_backs:
 slices:
   SL-01:
     status: done
-    start_head: ed5a58c
-    end_head: eef42c3
-    commits: [eef42c3]
+    start_head: 53e78a9
+    end_head: 6be83eb
+    commits: [6be83eb]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-01-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-01.md
     verification: >-
-      Orchestrator rerun on eef42c3: tests/stage_replay_baseline.py exit 0 and left tests/ unchanged (deterministic);
-      pytest tests/test_evals.py -k "dry_run or synthetic_corpus" 3 passed; git diff ed5a58c HEAD -- evals src specs approvals docs empty;
+      Orchestrator rerun on 6be83eb: tests/stage_replay_baseline.py exit 0 and left tests/ unchanged (deterministic);
+      pytest tests/test_evals.py -k "dry_run or synthetic_corpus" 3 passed; git diff 53e78a9 HEAD -- evals src specs approvals docs empty;
       plan hash unchanged. Orchestrator added tests/stage_replay_data/** -text to .gitattributes (worker note 5).
   SL-02:
     status: done
     attempts:
-      - start_head: 4548da5
+      - start_head: de9c39e
         task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r1"
-        result: blocked (E1, resolved by plan amendment at 561b7aa); uncommitted WIP kept for attempt 2
-    start_head: 561b7aa
-    end_head: 81de9fb
-    commits: [81de9fb]
+        result: blocked (E1, resolved by plan amendment at b3278ee); uncommitted WIP kept for attempt 2
+    start_head: b3278ee
+    end_head: 40b1555
+    commits: [40b1555]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Aea28b782-5e02-4408-b166-c897778bb135%3Adelegate-task%3Astage-replay-evals-implement-SL-02-r2"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-02.md
     verification: >-
-      Orchestrator rerun on 81de9fb: privacy -k "marker or intake" 7 passed; measures -k truth 11 passed;
+      Orchestrator rerun on 40b1555: privacy -k "marker or intake" 7 passed; measures -k truth 11 passed;
       regression test_evals + test_eval_tasks + test_reading_stages_unchanged 129 passed; CH baseline script exit 0, tests/ unchanged;
       no diff in specs/approvals/docs/src/plan/ch; plan hash da7294f75b1e unchanged.
   SL-03:
     status: done
-    start_head: 3b331c6
-    end_head: 9ca4100
-    commits: [e03574f, 9ca4100]
+    start_head: f2d75c1
+    end_head: f3e0dc1
+    commits: [68f7ebc, f3e0dc1]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-03-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-03.md
     verification: >-
-      Orchestrator rerun on 9ca4100: capture -k "encoding or writer or index or request_body" 100 passed; privacy -k boundary 27 passed;
+      Orchestrator rerun on f3e0dc1: capture -k "encoding or writer or index or request_body" 100 passed; privacy -k boundary 27 passed;
       regression test_sampling + test_reading_stages_unchanged + test_reading_stages_leaks 59 passed. src diff is model_client.py only (H1, 3 lines);
       no diff in specs/approvals/docs/plan/ch/decision.py/reading_stages_unchanged; plan hash da7294f75b1e unchanged.
   SL-04:
     status: done
-    start_head: d5ebc7c
-    end_head: 1f74810
-    commits: [a5f86b6, 1f74810]
+    start_head: ff8016b
+    end_head: de9aa0b
+    commits: [9b038ca, de9aa0b]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-04-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-04.md
     verification: >-
-      Orchestrator rerun on 1f74810: capture -k "sc01 or sc02" 20 passed; privacy capture/sc28/sc23/sc28_8 10 passed;
+      Orchestrator rerun on de9aa0b: capture -k "sc01 or sc02" 20 passed; privacy capture/sc28/sc23/sc28_8 10 passed;
       regression test_evals + test_reading_stages_unchanged 102 passed. No diff in src/specs/approvals/docs/plan/ch/decision.py/fixtures/test_evals.py;
-      plan hash unchanged. R-2: test_evals.py 61 passed in 133.0 s at d5ebc7c vs 134.0 s at 1f74810 (no slowdown).
+      plan hash unchanged. R-2: test_evals.py 61 passed in 133.0 s at ff8016b vs 134.0 s at de9aa0b (no slowdown).
     notes_for_later: "CH-1 report keeps 'Time per document' line; later CH-1 comparisons must mask it (handoff). docs citation 'Stage capture and replay' created by SL-12."
   SL-05:
     status: done
     attempts:
-      - start_head: 9838fe5
+      - start_head: 3afd285
         task: "node:delegated-task:command%3Amcp%3A6fa60f29-1ccf-47cc-bfd2-aaa53aa60c88%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r1"
-        result: blocked (E2, resolved by amendment at 82a3af9); handoff-only commit e330b7e
-    start_head: 82a3af9
-    end_head: eaf24ff
-    commits: [eaf24ff]
+        result: blocked (E2, resolved by amendment at 84b9a9e); handoff-only commit 6a648cc
+    start_head: 84b9a9e
+    end_head: 60b5dff
+    commits: [60b5dff]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-05-r2"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-05.md
     verification: >-
-      Orchestrator rerun on eaf24ff: capture -k "sc04 or sc18 or vision_only or case_error or dry_run" 22 passed; replay -k "sc25 and capture" 5 passed;
+      Orchestrator rerun on 60b5dff: capture -k "sc04 or sc18 or vision_only or case_error or dry_run" 22 passed; replay -k "sc25 and capture" 5 passed;
       test_evals + stage_replay capture/privacy/measures 258 passed (covers the worker's un-rerun group). test_evals.py, src, decision.py,
       specs/approvals/docs/plan/ch untouched; plan hash a43c64502090 unchanged. test_sc02_5 (SL-04's own test) now compares summaries without
       stage counts; contract SC-02.4 only requires results.jsonl equality, so no contract change.
@@ -117,139 +117,139 @@ slices:
   SL-06:
     status: done
     attempts:
-      - start_head: 88ecfc7
+      - start_head: ec34d50
         task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-06-r1"
-        result: "commit e6e2542; own tests 43 passed, test_evals+test_eval_tasks pass, but orchestrator rerun found 3 failures in earlier capture tests (summary differs by scorecard)"
-    start_head: e6e2542
-    end_head: 75baa8e
-    commits: [e6e2542, 75baa8e]
+        result: "commit e3249ae; own tests 43 passed, test_evals+test_eval_tasks pass, but orchestrator rerun found 3 failures in earlier capture tests (summary differs by scorecard)"
+    start_head: e3249ae
+    end_head: bd4047a
+    commits: [e3249ae, bd4047a]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-06-r2"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-06.md
     verification: >-
-      Orchestrator rerun on 75baa8e: all stage_replay test files + test_evals + test_eval_tasks 333 passed (includes SL-06 targeted
-      -k "sc09 or sc10 or vision_candidates", 43 passed on e6e2542). Fix was test-only: capture-vs-plain comparisons exclude the
+      Orchestrator rerun on bd4047a: all stage_replay test files + test_evals + test_eval_tasks 333 passed (includes SL-06 targeted
+      -k "sc09 or sc10 or vision_candidates", 43 passed on e3249ae). Fix was test-only: capture-vs-plain comparisons exclude the
       capture-only scorecard and report sections; results.jsonl still compared exactly. Protected paths untouched; plan hash unchanged.
     note: "From now on the orchestrator reruns all tests/test_stage_replay_*.py per slice, not only the row's commands."
   SL-07:
     status: done
-    start_head: 0b0d12d
-    end_head: fd422c5
-    commits: [fd422c5]
+    start_head: 3d08879
+    end_head: f0ae5f0
+    commits: [f0ae5f0]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Abd39a2b3-367e-4785-b831-1a2c239029e8%3Adelegate-task%3Astage-replay-evals-implement-SL-07-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-07.md
     verification: >-
-      Orchestrator rerun on fd422c5: all stage_replay test files + test_evals + test_reading_stages_shadow 324 passed (covers
+      Orchestrator rerun on f0ae5f0: all stage_replay test files + test_evals + test_reading_stages_shadow 324 passed (covers
       -k "sc11_capture or sc12 or sc14"). Protected paths untouched; plan hash unchanged. Two SL-06 allowlist tests widened only by the new group names.
     for_review: "SC-11.1 'one count each' is asserted as exact +1 deltas over an unpatched baseline, because the engine leaves balance/total lines unplaced at baseline; SC-12.2 uses a hand-written final.json beside a real vision-only capture."
   SL-08:
     status: done
     attempts:
-      - start_head: e75ef81
+      - start_head: 63888b0
         task: "node:delegated-task:command%3Amcp%3A9278cda4-f2d9-422f-ab44-3a18f1974517%3Adelegate-task%3Astage-replay-evals-implement-SL-08-r1"
         result: "failed: Claude API rate limit; left untracked evals/stages/chain.py, recompute.py for attempt 2"
-    start_head: e75ef81
+    start_head: 63888b0
     task: "node:delegated-task:command%3Amcp%3Ad697bc1d-0eb8-4b42-9b5e-7aaf88753684%3Adelegate-task%3Astage-replay-evals-implement-SL-08-r2"
-    end_head: 06fe75d
-    commits: [06fe75d]
+    end_head: bcaf147
+    commits: [bcaf147]
     provider: claude
     model: claude-sonnet-5-5
     handoff: plans/stage-replay-evals/handoffs/slice-SL-08.md
     verification: >-
-      Orchestrator rerun on 06fe75d: all four stage_replay test files + test_evals + test_eval_tasks 404 passed (covers the row's
+      Orchestrator rerun on bcaf147: all four stage_replay test files + test_evals + test_eval_tasks 404 passed (covers the row's
       targeted replay/sc11_replay/privacy commands). Identity checkpoint P9.3 passed (10 parametrizations). Protected paths
       untouched; plan hash a43c64502090 unchanged. Reasoning replay left to SL-09 as planned.
     for_review: "A/B summary counts are suppressed per cell below 3, but total and an unsuppressed 'same' count stay visible, so a suppressed cell can be inferred (complementary disclosure); check against FR privacy rules in review-code."
   SL-09:
     status: done
     attempts:
-      - start_head: fa308ca
+      - start_head: e6b2e70
         task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-09-r1"
         result: "ended turn before regression/handoff/commit; uncommitted WIP kept; R-1 final records empty (extract_failed) -> strengthen"
-    start_head: fa308ca
+    start_head: e6b2e70
     task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-09-r2"
-    end_head: 2c4a697
-    commits: [7243c7a, 2c4a697]
+    end_head: 0134ea8
+    commits: [1c3f722, 0134ea8]
     provider: claude
     model: claude-sonnet-5-5
     handoff: plans/stage-replay-evals/handoffs/slice-SL-09.md
     verification: >-
-      Orchestrator rerun on 2c4a697: all four stage_replay test files + test_evals + test_eval_tasks + test_extraction 452 passed
+      Orchestrator rerun on 0134ea8: all four stage_replay test files + test_evals + test_eval_tasks + test_extraction 452 passed
       (covers -k "reasoning or sc22" and -k sc13). R-1 checkpoint passes on the five FX-SUB cases and, after the orchestrator's
       request, on a succeeded extraction with a non-empty final. Protected paths untouched; plan hash a43c64502090 unchanged.
   SL-10:
     status: done
-    start_head: 9376375
-    end_head: d15c720
-    commits: [d15c720]
+    start_head: 2227cca
+    end_head: c386090
+    commits: [c386090]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-10-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-10.md
     verification: >-
-      Orchestrator rerun on d15c720: all four stage_replay test files + test_evals + test_eval_tasks 439 passed (covers
+      Orchestrator rerun on c386090: all four stage_replay test files + test_evals + test_eval_tasks 439 passed (covers
       -k "sc15 or sc23 or sc27 or ck_priv" and test_evals -k summary). Only evals/report.py, privacy tests and handoff changed;
       protected paths untouched; plan hash a43c64502090 unchanged.
     for_review: "Complementary disclosure: spec FR-25/SC-15.4 require per-cell suppression only; a suppressed cell is derivable as total minus shown cells in ab/stage/replay summaries. Possible spec gap for the human, not a slice defect."
   SL-11:
     status: done
-    start_head: e90beac
-    end_head: 7d8e3ad
-    commits: [7d8e3ad]
+    start_head: 34c4bc8
+    end_head: 2eee88b
+    commits: [2eee88b]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A0add1013-aea0-480b-990a-ec5edd6fb54f%3Adelegate-task%3Astage-replay-evals-implement-SL-11-r1"
     note: "r1 hit the Claude rate limit; T3 limit-resume run of the same task finished and committed"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-11.md
     verification: >-
-      Orchestrator rerun on 7d8e3ad: all four stage_replay test files + test_evals + test_eval_tasks 454 passed (covers
+      Orchestrator rerun on 2eee88b: all four stage_replay test files + test_evals + test_eval_tasks 454 passed (covers
       -k "sc16 or sc24", test_evals -k "intake or withdraw", replay -k sc08). Only evals/intake.py, privacy tests and handoff changed;
       protected paths untouched; plan hash a43c64502090 unchanged.
     for_review: "intake add refuses only withdrawn donors, not donors with a pending withdrawal (plan does not require it)."
   SL-12:
     status: done
-    start_head: 5337447
-    end_head: 3b5ea94
-    commits: [c81cb12, 3b5ea94]
+    start_head: a009189
+    end_head: 8177add
+    commits: [b7bb661, 8177add]
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-SL-12-r1"
     handoff: plans/stage-replay-evals/handoffs/slice-SL-12.md
     verification: >-
-      Orchestrator rerun on 3b5ea94: tests/test_stage_replay_docs.py 17 passed; citation scan finds 7 docs citations in evals/,
+      Orchestrator rerun on 8177add: tests/test_stage_replay_docs.py 17 passed; citation scan finds 7 docs citations in evals/,
       each heading present; git diff docs/open-work.md is one hunk (item 2 only). Changed only docs/evals.md, docs/open-work.md,
       evals/README.md, the new docs test and handoff; no src/evals .py/spec/approvals/plan changes; plan hash unchanged.
 final_verification:
   run_1:
-    head: b90a94c
+    head: e4a7c8a
     command: ".venv/bin/python -m pytest -q"
     result: "55 failed, 7541 passed, 268 skipped, 20 errors in 6038 s; 68 failing ids vs 67 baseline: 0 fixed, 1 new"
-    new_failure: "tests/test_table_finder_sites.py::test_sc199_every_hit_lies_in_an_allowlisted_file_and_function_with_a_category (evals/stages/measures.py grid_cells compares origin to 'pdf_text'; from SL-07 fd422c5)"
+    new_failure: "tests/test_table_finder_sites.py::test_sc199_every_hit_lies_in_an_allowlisted_file_and_function_with_a_category (evals/stages/measures.py grid_cells compares origin to 'pdf_text'; from SL-07 f0ae5f0)"
     sc19_checks: "all pass: reading_stages baseline files, evals/decision.py and stage_replay_data/ch unchanged; src diff only models/model_client.py (H1); no removed/changed assert in test_evals.py/test_eval_tasks.py"
     fix_task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-fix-sc199-r1"
   fix:
-    commit: b270926
+    commit: cda6b5a
     handoff: plans/stage-replay-evals/handoffs/fix-sc199.md
     change: "grid_cells validates the saved page into SharedPage and reads shared_page.model_grids; guard test and allowlist untouched"
   run_2:
-    head: b270926
+    head: cda6b5a
     command: "plan Final verification second command + tests/test_table_finder_sites.py"
     result: "537 passed in 915 s"
   conclusion: >-
-    Full suite run once at b90a94c; its only non-baseline failure is fixed at b270926 (a one-function change in evals/stages/measures.py,
-    re-verified by run_2). Failing set at b270926 therefore equals baseline-failures.txt (67 ids), 0 new, 0 fixed. Full suite not rerun (plan: once).
+    Full suite run once at e4a7c8a; its only non-baseline failure is fixed at cda6b5a (a one-function change in evals/stages/measures.py,
+    re-verified by run_2). Failing set at cda6b5a therefore equals baseline-failures.txt (67 ids), 0 new, 0 fixed. Full suite not rerun (plan: once).
   status: passed
   run_3_after_review_fixes:
-    head: e9791e8
+    head: 39101b5
     command: ".venv/bin/python -m pytest -q"
     result: "54 failed, 7578 passed, 268 skipped, 20 errors in 6068 s; 67 failing ids = baseline-failures.txt exactly (0 new, 0 fixed)"
     sc19_checks: "all pass: reading_stages baseline files, evals/decision.py, stage_replay_data/ch unchanged; src diff only models/model_client.py (H1); no removed/changed assert in test_evals.py/test_eval_tasks.py"
 validation:
   task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-validate-feature-r1"
-  commit: ed2366d
+  commit: 04de7c7
   report: plans/stage-replay-evals/validation.md
   verdict: PASS WITH NOTES
   notes: "environment.py preflight missing on this machine (recorded gap); SC-28.3 skipped (Windows only); F-1 replay header keeps first case's stage version (evals/replay.py:255); F-3 open-work 'Three features remain' wording"
@@ -262,7 +262,7 @@ review_code:
       effort: high
       independence: model-family
       task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-review-code-r1"
-      head: ed2366d
+      head: 04de7c7
       status: done
       verdict: changes required
       findings:
@@ -285,8 +285,8 @@ review_code:
       effort: high
       independence: model-family
       task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-review-code-r2"
-      head: 96fb3a0
-      scope: "changed hunks ed2366d..96fb3a0 plus round-1 findings and dispositions"
+      head: 6a2ab61
+      scope: "changed hunks 04de7c7..6a2ab61 plus round-1 findings and dispositions"
       status: done
       verdict: "changes required; R1-1,2,4..11, I1, I2 resolved; R1-3 not resolved (R2-1)"
       findings:
@@ -299,8 +299,8 @@ review_code:
       effort: high
       independence: model-family
       task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-review-code-r3"
-      head: 826c9d2
-      scope: "changed hunks 96fb3a0..826c9d2 plus round-2 findings"
+      head: d9d260b
+      scope: "changed hunks 6a2ab61..d9d260b plus round-2 findings"
       status: done
       verdict: "approve; R2-1 and R2-2 resolved; no new findings"
       residual: "path checks and opens are separate operations (concurrent replacement possible); spec excludes concurrent-operation guarantees; Windows behaviour not exercised"
@@ -309,58 +309,58 @@ review_code:
     SL-13:
       status: done
       scope: "R1-1..R1-6"
-      start_head: da0b548
-      end_head: d154682
-      commits: [c6da1c5, d154682]
+      start_head: 2eb8177
+      end_head: 8f50e41
+      commits: [e9c73c5, 8f50e41]
       provider: claude
       model: claude-sonnet-5-5
       task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-SL-13-r1"
       handoff: plans/stage-replay-evals/handoffs/slice-SL-13.md
       verification: >-
-        Orchestrator rerun on d154682: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        Orchestrator rerun on 8f50e41: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
         test_table_finder_sites 561 passed. 24 sl13 regression tests (worker: failed on old evals/ code, except one control).
         No protected path changed.
       for_review_round_2: "case-level link stages/<variant>/<case_id> is unlinked, not followed, withdrawal not failed (SC-16 test requires); external target data is not deleted"
     SL-14:
       status: done
       scope: "R1-7..R1-11"
-      start_head: fde66b0
-      end_head: b701a81
-      commits: [97af80e, b701a81]
+      start_head: 56e14f3
+      end_head: e0bc46b
+      commits: [e0a802f, e0bc46b]
       provider: claude
       model: claude-sonnet-5-5
       task: "node:delegated-task:command%3Amcp%3A8ff8de19-fc3d-4263-bf6e-942550d646c6%3Adelegate-task%3Astage-replay-evals-implement-SL-14-r1"
       handoff: plans/stage-replay-evals/handoffs/slice-SL-14.md
       verification: >-
-        Orchestrator rerun on b701a81: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        Orchestrator rerun on e0bc46b: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
         test_table_finder_sites + test_extraction 593 passed. Regression tests failed on old evals/ code (worker stash check), except
         R1-10 (test-only). docs change limited to the open-work intro sentence; no protected path changed.
       notes: "Baselines captured before SL-14 lack handoff indent: their reasoning replays of indented lines become incompatible. New measures cells_omitted/cells_changed and multi-version stage_versions lists need docs/evals.md lines (SL-15)."
     SL-16:
       status: done
       scope: "R2-1, R2-2"
-      start_head: 96fb3a0
-      end_head: 826c9d2
-      commits: [39d443e, 826c9d2]
+      start_head: 6a2ab61
+      end_head: d9d260b
+      commits: [0726dd5, d9d260b]
       provider: claude
       model: claude-sonnet-5-5
       task: "node:delegated-task:command%3Amcp%3Aff89ae9a-1b0d-412d-b2f4-ef3e8c3f7e66%3Adelegate-task%3Astage-replay-evals-implement-SL-16-r1"
       handoff: plans/stage-replay-evals/handoffs/slice-SL-16.md
       verification: >-
-        Orchestrator rerun on 826c9d2: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        Orchestrator rerun on d9d260b: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
         test_table_finder_sites + test_extraction 599 passed. 4 new regression tests fail on pre-fix code (worker). No protected path changed.
     SL-15:
       status: done
       scope: "E3 (plan slice SL-15)"
-      start_head: 6c495d3
-      end_head: 96f4f01
-      commits: [71930e7, 96f4f01]
+      start_head: ebc61d9
+      end_head: 5a4427a
+      commits: [7341192, 5a4427a]
       provider: claude
       model: claude-sonnet-5-5
       task: "node:delegated-task:command%3Amcp%3A0657124a-a626-49c8-915d-1529fc375634%3Adelegate-task%3Astage-replay-evals-implement-SL-15-r1"
       handoff: plans/stage-replay-evals/handoffs/slice-SL-15.md
       verification: >-
-        Orchestrator rerun on 96f4f01: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
+        Orchestrator rerun on 5a4427a: five stage_replay files + test_evals + test_eval_tasks + test_reading_stages_unchanged +
         test_table_finder_sites + test_extraction 595 passed. test_evals.py unchanged and green; docs citations resolve;
         open-work one hunk (item 2); no protected path changed.
       note: "Worker also applied the pdf replay's link guard to the reasoning replay's original (a link out of the case folder = original_absent) and counts such cases missing in the reasoning dry run; accepted (FR-09 read boundary)."

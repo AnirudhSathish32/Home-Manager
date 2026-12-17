@@ -11,7 +11,7 @@
   "run.json",
   "summary.json"
  ],
- "results.jsonl stripped equal (START_HEAD d20e91e vs HEAD, same corpus, same stub, no flag)": true,
+ "results.jsonl stripped equal (START_HEAD 133d526 vs HEAD, same corpus, same stub, no flag)": true,
  "n lines": 8,
  "summary.json stripped equal": true,
  "report.md masked equal": true,

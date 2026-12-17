@@ -1,8 +1,8 @@
 # Handoff: bill-kinds SL-03
 
 - **Status:** done (pending orchestrator acceptance)
-- **START_HEAD:** 22e08a7da3bf6438fd04a197e3471720677054d0
-- **Commit:** 05940e6 (`bill-kinds SL-03: dates on every bill, rent period from rent lines, printed amounts in details`)
+- **START_HEAD:** 30318339a8df2f8fa7f538cf19d8d413498e0f24
+- **Commit:** f84e3be (`bill-kinds SL-03: dates on every bill, rent period from rent lines, printed amounts in details`)
 - **Git state after:** clean except the pre-existing `M plans/bill-kinds/progress.yaml` (not touched) and this handoff.
 - **Covers:** FR-46, FR-47, FR-48, FR-55; SC-39 (+39a–c), SC-40, SC-41 (+41a), SC-42 (a–e), SC-46b (+46b-1, 46b-2); the user's carried item (printed amounts in details).
 

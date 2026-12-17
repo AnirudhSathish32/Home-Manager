@@ -6,9 +6,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 561b7aa
-end_head: 81de9fb
-commit: 81de9fb
+start_head: b3278ee
+end_head: 40b1555
+commit: 40b1555
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_privacy.py -q -k \"marker or intake\""
     exit_code: 0          # 7 passed (the final run); 2 deselected before two tests were renamed to match -k

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: bbf2c3d9f79e45fa41807857fa05a5ed3c10cd18
-end_head: 70deade74154f321acc903f60cdd41b17a3d526a   # the code commit; the handoff commit follows it
-commit: 70deade74154f321acc903f60cdd41b17a3d526a
+start_head: fc7ce8b576fb70abaa118e987e9caaaef264ec7a
+end_head: 759a812b7fd7fab083f1885df9c57e047efa6b5f   # the code commit; the handoff commit follows it
+commit: 759a812b7fd7fab083f1885df9c57e047efa6b5f
 changed_files:
   - src/home_manager/finance/receipt_tables.py   # new
   - tests/test_receipt_engine.py

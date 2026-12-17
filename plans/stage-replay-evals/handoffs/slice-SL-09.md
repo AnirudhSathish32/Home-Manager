@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fa308ca
+start_head: e6b2e70
 end_head: <follow-up commit, see git log>
-commit: 7243c7a   # code, tests and first handoff; a follow-up commit (R-1 strengthening, this handoff update) sits on top
+commit: 1c3f722   # code, tests and first handoff; a follow-up commit (R-1 strengthening, this handoff update) sits on top
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_replay.py -q -k 'reasoning or sc22'"
     exit_code: 0   # 14 passed; R-1 and its non-vacuous variant are among them

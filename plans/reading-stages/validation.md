@@ -1,6 +1,6 @@
 # Validation: reading-stages
 
-Stage: validate-feature. HEAD under test: `f716f8b` (branch `reorganize-packages`). Validator: `claude-validate-reading-stages` (Claude Sonnet 5.5).
+Stage: validate-feature. HEAD under test: `74558b3` (branch `reorganize-packages`). Validator: `claude-validate-reading-stages` (Claude Sonnet 5.5).
 Synthetic data only. No `P:\Finances`, `P:\EvalCorpus` or `%LOCALAPPDATA%\HomeManager` path was read, listed or touched. No `src/`, `tests/`, spec, contract, plan,
 `approvals/`, `progress.yaml`, `.gitattributes` or `docs/open-work.md` file was edited (`docs/open-work.md` still holds only the user's uncommitted edits and was not staged).
 
@@ -20,7 +20,7 @@ No blocker. Scenarios not drivable from the UI or not in this brief are listed a
 - **Entry points.** Documents were put in the instance's watched `scanner/` folder and read by pressing **Scan now** on Processing in Edge (Playwright Python; `playwright-cli`
   is not installed). The document page (Image/Text/Tables tabs, **Find** controls, History/Details), Settings › Home currency, **More actions › Extract again**,
   Settings › Back up, and `GET`/`POST` on `/api/...` were used. Persisted state was read straight from the library's SQLite (read-only) and run folders.
-- **Pre-feature comparison.** `git archive b98b017` (the pre-feature commit) was unpacked in `/tmp/hm-rs/pre` and served on a second throwaway instance (port 8776) with the
+- **Pre-feature comparison.** `git archive a445ff1` (the pre-feature commit) was unpacked in `/tmp/hm-rs/pre` and served on a second throwaway instance (port 8776) with the
   same documents and stub replies, so "as before" is checked against the real earlier code, not against my memory of it. Stopped when I finished.
 - **My own harness faults, not defects.** My first Extract of the PDF failed (`lines: extra_forbidden`) because I wrapped the stub file wrongly; fixed and re-run. The
   pre instance ran two successful extractions of the PDF and the HEAD instance one, which changed a note ("existing account's currency was used"); I re-ran Extract again on HEAD so
@@ -56,7 +56,7 @@ the record says `attempt: rescue`; `result_json` carries `vision_table_invalid`.
 `table_engine`; its top-level keys are the pre-feature ones. (For the PDF, `result_json` differs from `result.json` only by the computed `lines` key `publish` adds today.)
 **`GET /api/receipt-runs/{id}`** returns 200 with the pre-feature keys (`blob_hash … updated_at`) and none of those words. **The document page** (Image/Text/Tables/Record/History/Details) shows
 none of them either.
-**Pre-feature comparison.** The same documents and stub replies on `b98b017` and on HEAD, run ids, timestamps and the instance path masked: `parse_runs.result_json`, status, parser
+**Pre-feature comparison.** The same documents and stub replies on `a445ff1` and on HEAD, run ids, timestamps and the instance path masked: `parse_runs.result_json`, status, parser
 version, options, the last extraction run (status, type, `result_json`, `publication_json`, prompt version), `GET /api/receipt-runs/{id}` (model-request timings removed) and
 `GET /api/documents/{id}` are **identical for both documents** (`pre-vs-head-compare.txt`, `ALL IDENTICAL`). The document page's text is identical; its HTML differs only in the
 profile id, blob URLs, port, two "read at" timestamps and the model-time telemetry line (checked tag by tag, same tag count). (That page comparison was run before I assembled the

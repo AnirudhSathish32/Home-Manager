@@ -4,15 +4,15 @@ plan_sha256: bc177ba4f4a4962ea83d21d8593c5aa28f7bc1475f5c42edb6d36ab973961e89
 session_plan_hash: bc177ba4f4a4962ea83d21d8593c5aa28f7bc1475f5c42edb6d36ab973961e89
 spec_sha256: 1ffca7405a75b16befed79e8508c99d9c83dbfb5d64619c3b0bea3bfe48514dc
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages (holds donate-from-viewer), sequential workers in this checkout
-start_head: 6d873e1
+start_head: d074708
 baseline_failures: plans/receipt-layout-eval/baseline-failures.txt
 slices:
   SL-01:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: ebc2d6f
-    end_head: e10e0be  # code 2bae30e, handoff e10e0be
+    start_head: a874f43
+    end_head: 06001cd  # code 43839c8, handoff 06001cd
     verification: >-
       Orchestrator rerun 2026-11-28: the plan's SL-01 command (14 files) 411 passed, 1 skipped (opt-in browser), exit 0
       (7m31s); ruff src tests: only the 2 known findings; plan hash matches; 083 matches P1 verbatim; no protected files
@@ -25,8 +25,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: defd941
-    end_head: 3e7af7b  # code 1ca10d8, handoff 3e7af7b
+    start_head: 3c63e60
+    end_head: 95f794c  # code c3f281d, handoff 95f794c
     verification: >-
       Orchestrator rerun 2026-11-28: the plan's SL-02 command 137 passed, 1 skipped (opt-in browser), exit 0; docs grep exit
       0; ruff src tests: only the 2 known findings; plan hash matches; no protected files touched.
@@ -37,8 +37,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: b900fe8
-    end_head: 5bd5fd3  # code 6ba81b4, handoff 5bd5fd3
+    start_head: 052f306
+    end_head: 5f4cc7e  # code 06ee3c5, handoff 5f4cc7e
     verification: >-
       Orchestrator rerun 2026-11-29: the plan's SL-03 command 420 passed, 1 skipped (opt-in browser), exit 0 (9m34s); docs
       grep exit 0; ruff src tests: only the 2 known findings; plan hash matches; no protected files touched.
@@ -51,8 +51,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 2863203
-    end_head: 7cfed1f  # code a7ccae8, handoff 7cfed1f
+    start_head: 4b80e50
+    end_head: 16a3e64  # code d04acc2, handoff 16a3e64
     verification: >-
       Orchestrator rerun 2026-11-29: the plan's SL-04 command 285 passed, 1 skipped (opt-in browser), exit 0 (4m47s); docs
       grep exit 0; ruff src tests: only the 2 known findings; plan hash matches; no protected files touched. SL-03's
@@ -65,11 +65,11 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: c116adb
-    end_head: 0675f2f  # code 37ce009, handoff 0675f2f
+    start_head: 0991fdb
+    end_head: 79c21e0  # code 1b49863, handoff 79c21e0
     verification: >-
       Orchestrator rerun 2026-11-29: the plan's SL-05 browser command 31 passed, exit 0 (3m39s); docs check (Add a line, Added
-      by you, no heading removed since e492817) exit 0; plan hash matches; no protected files touched; no CDN or inline style
+      by you, no heading removed since 5bf578c) exit 0; plan hash matches; no protected files touched; no CDN or inline style
       in static/.
     notes: >-
       Minor, for validation/review: a successful add redraws the page so a receipt's Correct… closes; Remove on an added pay
@@ -80,8 +80,8 @@ slices:
     title: "fixes for code review round 1 (CR-1..CR-4)"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: a3815c2
-    end_head: 766bd06  # code 3d338b7, handoff 766bd06
+    start_head: 4642384
+    end_head: f67e684  # code b22c8a2, handoff f67e684
     verification: >-
       Orchestrator rerun 2026-11-29: 10 targeted server files 325 passed, 1 skipped, exit 0; browser (add_missed_line,
       document_v2, receipt_items, record_components) 27 passed, exit 0; ruff: 2 known findings only; plan hash matches.
@@ -95,8 +95,8 @@ slices:
     title: "fix for code review round 2 (CR-3 residual)"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 200818a
-    end_head: efce2e2  # code bb53501, handoff efce2e2
+    start_head: 3ea6424
+    end_head: fe46bd1  # code 075f5d6, handoff fe46bd1
     verification: >-
       Orchestrator rerun 2026-11-29, twice: browser (add_missed_line, document_v2, receipt_items, record_components,
       donate_from_viewer) 31 passed, exit 0 both times; plan hash matches. Worker: the extended CR-3 test failed on the old
@@ -107,8 +107,8 @@ slices:
     title: "user follow-up fixes: unparseable amount message, Correct… stays open after add, OD-4 alternative"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 84c8c36
-    end_head: eef1e27  # code 3a2a092, 2d2a799, 95ba84e; handoff eef1e27
+    start_head: d0630a4
+    end_head: 66a1daa  # code f34ad0a, 2fd8133, 463ff9c; handoff 66a1daa
     verification: >-
       Orchestrator rerun 2026-11-29: 17 server files (slice set + receipt_tax_codes, extraction, reextraction, finance,
       bill_printed_total) 1135 passed, 1 skipped, exit 0; ruff: 2 known findings only; plan hash matches. Browser: 2 then 1
@@ -121,16 +121,16 @@ slices:
     title: "browser test race in test_sc02_sc01_sc05_sc06 (wait satisfied by a pre-existing history row)"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: eef1e27
-    end_head: f827ffa  # code 09b5f5b, handoff f827ffa
+    start_head: 66a1daa
+    end_head: fcaed2a  # code 7351c05, handoff fcaed2a
     verification: "Worker: browser set 32 passed x3. Orchestrator rerun: 32 passed, exit 0."
   SL-10:
     status: done
     title: "fixes for code review round 3 (R3-1..R3-3) and the review-status decision"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 8f05c58
-    end_head: 83e8a9a  # code 7e2961b, a023a12; handoff 83e8a9a
+    start_head: 879c445
+    end_head: c258cbd  # code 1c72dae, 51f7e16; handoff c258cbd
     verification: >-
       Orchestrator rerun 2026-11-29: 18 server files (SL-08 set + test_returns.py) 1156 passed, 1 skipped, exit 0; browser
       set 33 passed, exit 0; ruff: 2 known findings only; plan hash unchanged.
@@ -139,13 +139,13 @@ slices:
       warning (51.00 vs 50.50), alongside the OD-3 note. Family view copy's set_receipt_direction not refreshed; the status
       change writes no review_events row (as refresh_paid).
 code_review:
-  round_1: {reviewer: codex/gpt-6.1-sol, revision: 9e4f316, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
-  round_2: {reviewer: codex/gpt-6.1-sol, revision: 200818a, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
-  round_3: {reviewer: codex/gpt-6.1-sol, revision: 39037a5, verdict: REVISE, findings: "R3-1 MAJOR (read again restores stale item-sum warning), R3-2 and R3-3 MINOR", disposition: "fixed in SL-10 at the user's choice; round 4 (Codex) waits for the user to raise codex_budget_per_feature to 4"}
+  round_1: {reviewer: codex/gpt-6.1-sol, revision: c841d7f, verdict: REVISE, findings: "CR-1 MAJOR, CR-2..CR-4 MINOR", disposition: "all fixed in SL-06", record: plans/add-missed-line/code-review.md}
+  round_2: {reviewer: codex/gpt-6.1-sol, revision: 3ea6424, verdict: PASS WITH MINORS, findings: "CR-1, CR-2, CR-4 resolved; CR-3 partial (no Correct/Delete past row 200)", disposition: "CR-3 residual fixed in SL-07; loop exits (no BLOCKER/MAJOR)"}
+  round_3: {reviewer: codex/gpt-6.1-sol, revision: 2d3e67f, verdict: REVISE, findings: "R3-1 MAJOR (read again restores stale item-sum warning), R3-2 and R3-3 MINOR", disposition: "fixed in SL-10 at the user's choice; round 4 (Codex) waits for the user to raise codex_budget_per_feature to 4"}
   codex_budget_used: 3 of 3
 final_verification:
   date: 2026-11-29
-  head: de83138
+  head: 0d6c47d
   full_suite:
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     exit_code: 1
@@ -159,7 +159,7 @@ final_verification:
   mypy: "13 known errors in core/paths.py (8), finance/pdf_import.py (4), finance/statement_rows.py (1)"
 final_verification_after_review:
   date: 2026-11-29
-  head: 85c2d6d
+  head: a5b5220
   full_suite:
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     exit_code: 1
@@ -185,7 +185,7 @@ human_decisions:
       a record the user confirmed stays as it is.
 final_verification_after_sl10:
   date: 2026-11-29
-  head: cff3925
+  head: e747e66
   full_suite:
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     exit_code: 1

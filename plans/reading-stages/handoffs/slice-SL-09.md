@@ -5,17 +5,17 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8fe1cff
-end_head: b7d7b95   # the docs commit; this handoff was corrected in a follow-up commit
-commit: b7d7b95
+start_head: 61ee288
+end_head: c475434   # the docs commit; this handoff was corrected in a follow-up commit
+commit: c475434
 changed_files:
   - docs/documents.md                                   # committed: what is built (see below)
   - docs/open-work.md                                   # EDITED, NOT COMMITTED: every SL-09 hunk overlaps a user hunk
   - plans/reading-stages/handoffs/slice-SL-09.md
 checks:
   - command: "grep -rhoE 'docs/[a-z-]+\\.md \"[^\"]+\"' src tests | sort -u   (each heading looked up in its file)"
-    exit_code: 0   # 5 distinct citations do not resolve (4 headings after correcting for bugs.md's prefix); all are absent at b98b017 and HEAD too (not caused by this slice, see open issues)
-  - command: "git diff b98b017 -- docs/documents.md | grep '^[-+]#'"
+    exit_code: 0   # 5 distinct citations do not resolve (4 headings after correcting for bugs.md's prefix); all are absent at a445ff1 and HEAD too (not caused by this slice, see open issues)
+  - command: "git diff a445ff1 -- docs/documents.md | grep '^[-+]#'"
     exit_code: 1   # grep found nothing: empty, as required
   - command: "git diff docs/open-work.md  (compared with /tmp/open-work-user-before.diff and /tmp/open-work-before-sl09.md)"
     exit_code: 0   # still 4 hunks; every user line is present except 37 lines of the feature-1 block / chain bullets that SL-09 was told to drop
@@ -54,6 +54,6 @@ escalations:
 
 ## Open issues
 - **Needs the human:** commit `docs/open-work.md` yourself (e.g. `git add -p docs/open-work.md`); all of this slice's hunks sit inside your first hunk, so I could not stage them alone.
-- Pre-existing stale citations (absent at b98b017 and HEAD, not touched): `docs/documents.md "Known limits"` (`pay_tables.py:271`), `docs/documents.md "Native PDF layout"` (`tests/test_pdf_layout.py:141`), `docs/ui.md "Source viewer"` (`trace.js:372`, `document_v2.js:349`), `docs/open-work.md "UI redesign"` (`tests/test_tax_return.py`, `test_traces.py`, `test_tax_tags.py`, `test_backend_dependencies.py`). (`docs/bugs.md "Gross pay and Net pay read as earnings lines"` is a real heading with a `#/documents/ID:` prefix, so it is not stale.)
+- Pre-existing stale citations (absent at a445ff1 and HEAD, not touched): `docs/documents.md "Known limits"` (`pay_tables.py:271`), `docs/documents.md "Native PDF layout"` (`tests/test_pdf_layout.py:141`), `docs/ui.md "Source viewer"` (`trace.js:372`, `document_v2.js:349`), `docs/open-work.md "UI redesign"` (`tests/test_tax_return.py`, `test_traces.py`, `test_tax_tags.py`, `test_backend_dependencies.py`). (`docs/bugs.md "Gross pay and Net pay read as earnings lines"` is a real heading with a `#/documents/ID:` prefix, so it is not stale.)
 - `docs/evals.md "Reading formats"` was not changed (not in this slice's file list); `documents.md` links to it for the eval-only formats.
 - No tests run: docs only.

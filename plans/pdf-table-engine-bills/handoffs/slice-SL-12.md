@@ -5,9 +5,9 @@ provider: claude            # fresh worker for the code review round 2 fixes
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a4b8578
-end_head: d00c3fa   # the handoff file is committed after this (its commit is not in the list)
-commit: [d00c3fa]
+start_head: 428cb9b
+end_head: 13dec66   # the handoff file is committed after this (its commit is not in the list)
+commit: [13dec66]
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_split.py tests/test_bill_engine.py tests/test_bill_engine_generator.py tests/test_evals.py tests/test_receipt_segments.py tests/test_paystub_split.py -q -p no:cacheprovider"
     exit_code: 0   # 696 passed, 2 warnings, 465.36s

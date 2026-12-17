@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: bda6a61
-end_head: 31d2c64452c0d22173a4ecdf6524837114f57194   # the code commit; the handoff commit follows it
-commit: 31d2c64452c0d22173a4ecdf6524837114f57194
+start_head: f1c1706
+end_head: 05b768f390fbeccbc2de4237734a46863d43125b   # the code commit; the handoff commit follows it
+commit: 05b768f390fbeccbc2de4237734a46863d43125b
 changed_files:
   - src/home_manager/app/static/document_v2.js
   - tests/test_donate_from_viewer_browser.py

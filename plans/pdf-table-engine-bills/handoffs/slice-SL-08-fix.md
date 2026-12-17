@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 39fd824
-end_head: 5d91932   # the code commit; the handoff itself is committed on top of it
-commit: 5d91932
+start_head: 12d6219
+end_head: ec2c971   # the code commit; the handoff itself is committed on top of it
+commit: ec2c971
 checks:
   - command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_bill_engine_browser.py tests/test_document_v2_browser.py -q"
     exit_code: 0   # 14 passed

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 260c8dc465977763a5dc3d01518e935afc76d9bd
+start_head: 1ba9350dcc488be8a3223466f6f1dbf7dea06d22
 end_head: "the handoff-only commit that follows the SL-07 code commit (see git log)"
-commit: "1edacf98e2a0fe3ad0a07f832591f6482ab54c19"
+commit: "bc91cbb68c0f589939f76ed7b02810ae5b374662"
 checks:
   - command: ".venv/bin/python -m pytest tests/test_table_finder_sites.py tests/test_table_finder_unchanged.py -q"
     exit_code: 0   # 38 passed (25 sites + 13 guard), 13m07s. The sites file's import order was then fixed (ruff I001, mine) and `pytest tests/test_table_finder_sites.py -q` re-run: 25 passed.

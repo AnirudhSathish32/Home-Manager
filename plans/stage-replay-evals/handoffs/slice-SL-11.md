@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: e90beac
+start_head: 34c4bc8
 end_head: <this handoff's commit>
 commit: <this handoff's commit>   # code, tests and this handoff in one commit
 checks:

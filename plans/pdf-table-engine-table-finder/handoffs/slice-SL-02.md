@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f735f230ed1a0ecaa38bda5bfbe664d19f03eb23
-end_head: "the handoff-only commit that follows fe6e10f5bdd67ac7df800acec23324e11da25d9c (see git log)"
-commit: fe6e10f5bdd67ac7df800acec23324e11da25d9c
+start_head: 943bcde5a83144e1971c870ccc0647231697e050
+end_head: "the handoff-only commit that follows e5705fc36008bb5b39228baefbc8f27de4e909f7 (see git log)"
+commit: e5705fc36008bb5b39228baefbc8f27de4e909f7
 checks:
   - command: '.venv/bin/python -m pytest tests/test_table_finder_record.py -k "pcheck or sc190 or sc191 or sc192 or sc193 or sc197 or retry or duplicate or restart or recovery" -q'
     exit_code: 0   # 29 passed
   - command: ".venv/bin/python -m pytest tests/test_layout_consumers.py tests/test_statement_rebuild.py tests/test_table_engine_record.py tests/test_investment_confirmations.py tests/test_tax_lots.py tests/test_investments.py tests/test_provenance.py tests/test_extraction.py tests/test_paystub_cleanup.py tests/test_paystub_engine_record.py tests/test_bill_engine_record.py tests/test_bill_split.py tests/test_receipt_engine_record.py tests/test_invoice_engine.py tests/test_investment_engine_record.py tests/test_vision_indent.py tests/test_pdf.py tests/test_bill_account_holder.py tests/test_bill_printed_total.py tests/test_dining_receipts.py -q"
     exit_code: 0   # 1339 passed (final run, after every edit)
-  - command: "git diff --quiet f735f230ed1a0ecaa38bda5bfbe664d19f03eb23 -- tests/table_finder_data/baseline.json src/home_manager/documents/pdf_layout.py"
+  - command: "git diff --quiet 943bcde5a83144e1971c870ccc0647231697e050 -- tests/table_finder_data/baseline.json src/home_manager/documents/pdf_layout.py"
     exit_code: 0
   - command: ".venv/bin/python -m ruff check src"
     exit_code: 0

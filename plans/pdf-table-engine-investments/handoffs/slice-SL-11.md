@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: c7829f8a637c1844090b645ef52e2fe150aa4fa1
-end_head: f66d83aa5a5f76cc8f0d9857b9e1506ccad3b9bf   # code commit; the handoff commit follows it
-commit: f66d83aa5a5f76cc8f0d9857b9e1506ccad3b9bf
+start_head: 258531bd3515b87414b67fca41db86a2b7ebb3fe
+end_head: bf40623ddee1f28a19f98147118e1369ecf732cd   # code commit; the handoff commit follows it
+commit: bf40623ddee1f28a19f98147118e1369ecf732cd
 checks:
   - command: ".venv/bin/python -m pytest tests/test_investment_engine.py -q"
     exit_code: 0   # 316 passed

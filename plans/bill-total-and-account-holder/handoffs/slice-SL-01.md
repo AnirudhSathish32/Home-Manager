@@ -7,9 +7,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 85727ee
-end_head: see the last commit of this branch (code commit cf46be2; this handoff is committed after it)
-commit: cf46be2
+start_head: 15e0b12
+end_head: see the last commit of this branch (code commit 0b402ac; this handoff is committed after it)
+commit: 0b402ac
 ```
 
 ## What was built
@@ -37,7 +37,7 @@ Fixtures added to tests/bill_engine_fixtures.py: `total_pages` (BL-TOTAL, synthe
 | `tests/test_bill_engine.py tests/test_bill_engine_record.py tests/test_bill_corrections.py tests/test_bill_split.py tests/test_family_routing.py` | exit 0, 489 passed |
 | `tests/test_bill_account_holder.py tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_family_inbox.py tests/test_family_ledger.py tests/test_family_routing.py tests/test_receipt_kinds.py tests/test_record_history.py tests/test_correction_preview.py tests/test_profiles.py tests/test_provenance.py tests/test_bill_corrections.py` | exit 0, 297 passed, 1 skipped |
 | `tests/test_bill_account_holder.py tests/test_bill_engine_generator.py` | exit 0, 349 passed |
-| `RUN_BROWSER_TESTS=1 ... tests/test_bill_engine_browser.py tests/test_document_v2_browser.py tests/test_bill_kinds_browser.py tests/test_family_browser.py` | 17 passed, 1 failed: `test_bill_kinds_browser.py::test_sc48_a_rent_bills_page_its_lines_and_its_kind` ("For Oct 1 – Oct 31, 2026" not on the Bills page). **Pre-existing**: it fails identically at start head 85727ee (checked with `git stash -u`, then restored); it depends on today's date (2026-11-12). Not caused by this slice. |
+| `RUN_BROWSER_TESTS=1 ... tests/test_bill_engine_browser.py tests/test_document_v2_browser.py tests/test_bill_kinds_browser.py tests/test_family_browser.py` | 17 passed, 1 failed: `test_bill_kinds_browser.py::test_sc48_a_rent_bills_page_its_lines_and_its_kind` ("For Oct 1 – Oct 31, 2026" not on the Bills page). **Pre-existing**: it fails identically at start head 15e0b12 (checked with `git stash -u`, then restored); it depends on today's date (2026-11-12). Not caused by this slice. |
 | `RUN_BROWSER_TESTS=1 ... tests/test_bill_engine_browser.py` (after adding the new browser test) | 5 passed |
 | `.venv/bin/ruff check src scripts tests/test_bill_account_holder.py tests/bill_engine_fixtures.py tests/test_bill_engine_record.py tests/test_bill_engine_browser.py` | All checks passed |
 

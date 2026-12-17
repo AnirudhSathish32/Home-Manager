@@ -5,9 +5,9 @@ provider: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 86d52eb
+start_head: a93a918
 end_head: this commit (a file can't hold its own hash; see the orchestrator's return message or git log -1)
-commit: this commit (parent 86d52eb; see git log -1)
+commit: this commit (parent a93a918; see git log -1)
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_engine_record.py -q"
     exit_code: 0   # 70 passed

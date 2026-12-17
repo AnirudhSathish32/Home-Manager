@@ -10,7 +10,7 @@ Corpus ready at /tmp/hm-validation/ik.
 }
 == git check-ignore .runtime/synthetic-corpus
 exit=0
-== SC-19 diffs vs d20e91e
+== SC-19 diffs vs 133d526
 -- tests/test_reading_stages_unchanged.py, tests/reading_stages_baseline.py, tests/reading_stages_data/:
 (empty above = pass)
 -- evals/decision.py:

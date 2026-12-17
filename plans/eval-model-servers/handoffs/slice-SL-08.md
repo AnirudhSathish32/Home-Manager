@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0f930d5
-end_head: 9f0977a
-commit: 9f0977a
+start_head: df3b1ed
+end_head: 9e1f8f3
+commit: 9e1f8f3
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_run.py -q -k \"tasks or replay or sc20 or sc24_decision\"   # 32 passed"
     exit_code: 0
@@ -28,7 +28,7 @@ escalations: []
 
 # SL-08 handoff: task suite and reasoning replay
 
-Commit `9f0977a` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. `evals/judge.py` is unchanged: it already builds its config from the run's `sampling` and `[server] base_url`, so the judge keeps the run's temperature and goes to A (checked by the tests). `tests/eval_server_fixtures.py` is unchanged. Never touched `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`: synthetic corpora and loopback doubles only.
+Commit `9e1f8f3` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. `evals/judge.py` is unchanged: it already builds its config from the run's `sampling` and `[server] base_url`, so the judge keeps the run's temperature and goes to A (checked by the tests). `tests/eval_server_fixtures.py` is unchanged. Never touched `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`: synthetic corpora and loopback doubles only.
 
 ## Changed files
 - `evals/tasks/runner.py`

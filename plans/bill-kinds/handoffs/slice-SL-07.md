@@ -2,9 +2,9 @@
 
 ```yaml
 result: blocked   # code done and committed; one existing regression test conflicts with FR-50 (escalation 1)
-start_head: 416af132b590dfd34911e9f9eedb1524a5c7ab94
-end_head: 01bc6f1
-commit: 01bc6f1
+start_head: b82e662e80b7b6bf6d09921ac5b004fb4eadda89
+end_head: 9d318fe
+commit: 9d318fe
 verification_command: RUN_BROWSER_TESTS=1 pytest tests/test_bill_kinds_browser.py tests/test_document_v2_browser.py tests/test_bills_v2_browser.py tests/test_records_v2_browser.py -q; pytest tests/test_bill_kinds.py -k summary -q; pytest tests/test_bill_kinds.py tests/test_receipt_kinds.py tests/test_bills_ledger.py tests/test_invoice_ingestion.py tests/test_ui_parity.py tests/test_style_tokens.py -q; ui_shots.py (synthetic)
 verification_result: 13 passed; 6 passed; 164 passed, 1 FAILED (test_bills_ledger browser test, below); ui_shots 24 shots, no overflow, no page errors
 log: plans/bill-kinds/logs/slice-SL-07.log

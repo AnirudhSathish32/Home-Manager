@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 584c74b
-end_head: 5a52fd1        # the slice commit; the handoff itself is committed after it
-commit: 5a52fd1
+start_head: 6609561
+end_head: 6114f83        # the slice commit; the handoff itself is committed after it
+commit: 6114f83
 changed_files:
   - src/home_manager/app/static/document_v2.js     # doc2DetailList: per-item weight/count block removed
   - tests/test_document_v2_browser.py              # Printed-details assertions replaced (FR-25)

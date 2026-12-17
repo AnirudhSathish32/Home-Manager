@@ -4,9 +4,9 @@ plan_sha256: 4cf1c8e861f86c41e245203cdf205dc4a2696c27d6e45b1cfd35be39b4ec3af4
 slices:
   - id: SL-01
     status: done
-    start_head: 814fe16
-    end_head: ef93bcd
-    commit: ef93bcd
+    start_head: 8e56fb5
+    end_head: 3e5c020
+    commit: 3e5c020
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -18,12 +18,12 @@ slices:
       plan's date-like/amount-like shapes. X 7-c fixture fixed to print A2's 20.00 as a withdrawal (contract line 341).
       Helpers added: candidate_rows, below_table_rows.
     attempts:
-      - "r1 (plan a2a60389): commit abc1509, blocked on the V gate; plan revised to P13 (below-table rows), spec re-approved ed41557b825f, plan re-approved 4cf1c8e861f8"
+      - "r1 (plan a2a60389): commit 869b0a4, blocked on the V gate; plan revised to P13 (below-table rows), spec re-approved ed41557b825f, plan re-approved 4cf1c8e861f8"
   - id: SL-02
     status: done
-    start_head: c0d3c0a
-    end_head: c35f404
-    commit: c35f404
+    start_head: 0b826cc
+    end_head: 50c82bd
+    commit: 50c82bd
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -38,9 +38,9 @@ slices:
       heading with no rows adds a no_rows issue. Index functions are SL-06.
   - id: SL-03
     status: done
-    start_head: cc6a0aa
-    end_head: 4bfb6d8
-    commit: 4bfb6d8
+    start_head: 6a942a7
+    end_head: 4a104a3
+    commit: 4a104a3
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -58,14 +58,14 @@ slices:
       only the end state). Test harness Env in tests/test_pdf_imports.py for later slices.
   - id: SL-04
     status: done
-    start_head: 4e9b933
-    end_head: 707cd42
-    commit: 707cd42
+    start_head: b5280fd
+    end_head: 8a32087
+    commit: 8a32087
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "M1 + SL-04 suites, unfiltered: test_pdf_imports, test_imports, test_formats, test_tabular, test_pdf, test_pdf_layout, test_library, test_finance, test_reconcile_tools -> 238 passed (orchestrator rerun)"
-      - "tests/test_tax_year.py -> 2 failed, 9 passed; the same 2 fail at 803c588 (before any feature code), run from a worktree with PYTHONPATH=<worktree>/src"
+      - "tests/test_tax_year.py -> 2 failed, 9 passed; the same 2 fail at 70b6abd (before any feature code), run from a worktree with PYTHONPATH=<worktree>/src"
       - "worker: ruff clean; mypy only the 8 baseline errors in core/paths.py"
     notes: >-
       M1 (backend) complete. reconcile.manual_candidates extracted (replace_manual unchanged); Ledger.replacing_manual adds
@@ -76,15 +76,15 @@ slices:
       The slice's -k command filters every path (13 tests); the suites were run unfiltered too.
   - id: SL-05
     status: done
-    start_head: 58d9796
-    end_head: da955c4
-    commit: da955c4
+    start_head: 6f9b5a2
+    end_head: 08a7a1f
+    commit: 08a7a1f
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_pdf_imports.py -q -> 130 passed (orchestrator rerun)"
       - "RUN_BROWSER_TESTS=1 pytest tests/test_pdf_imports_browser.py tests/test_trace_components_browser.py -q -> 4 passed (orchestrator rerun)"
-      - "tests/test_provenance.py tests/test_traces.py -> 3 failed, 23 passed; the same 3 test_traces tests fail at 803c588 (before feature code; node rejects --allow-fs-read)"
+      - "tests/test_provenance.py tests/test_traces.py -> 3 failed, 23 passed; the same 3 test_traces tests fail at 70b6abd (before feature code; node rejects --allow-fs-read)"
     notes: >-
       provenance_for: PDF locator -> import {file,row,page,table,continued_from}, document {id,page,cells,lines}; native rows
       cite cell ids in both; word-based rows (rebuilt, continuation, below-table) put word ids in cells and line ids in
@@ -94,9 +94,9 @@ slices:
       API test uses k5. docs/ui.md and docs/documents.md left for SL-08.
   - id: SL-06
     status: done
-    start_head: 92dfea1
-    end_head: 0a159f4
-    commit: 0a159f4
+    start_head: f8b7bd4
+    end_head: 0544906
+    commit: 0544906
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -113,15 +113,15 @@ slices:
       The 250-PDF tests take ~100 s (API) and ~85 s (browser).
   - id: SL-07
     status: done
-    start_head: c979bf2
-    end_head: a392742
-    commit: a392742
+    start_head: 8a1894b
+    end_head: 2012e75
+    commit: 2012e75
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "RUN_BROWSER_TESTS=1 pytest tests/test_pdf_imports_browser.py tests/test_accounts_v2_browser.py -q -> 10 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_pdf_imports.py -q -> 140 passed (orchestrator rerun)"
-      - "RUN_BROWSER_TESTS=1 pytest tests/test_transactions_v2_browser.py -q -> 1 failed (test_transactions_v2_filters_categorises_adds_and_imports, 390px .tx2-name), 1 passed; the same test fails at 803c588 (before feature code; worktree, PYTHONPATH=<worktree>/src)"
+      - "RUN_BROWSER_TESTS=1 pytest tests/test_transactions_v2_browser.py -q -> 1 failed (test_transactions_v2_filters_categorises_adds_and_imports, 390px .tx2-name), 1 passed; the same test fails at 70b6abd (before feature code; worktree, PYTHONPATH=<worktree>/src)"
       - "screenshots /tmp/sl07/ (before/after K, R, CSV; after U unread) checked: after-K-pdf.png shows match, tables, server totals, statuses and continued labels"
     notes: >-
       Dialog PDF mode in library.js/index.html/style.css: account from the server's account_match (not localStorage),
@@ -132,15 +132,15 @@ slices:
       existing STATUS keys. SC-21's "More actions" entry is SL-08.
   - id: SL-08
     status: done
-    start_head: ffeded7
-    end_head: 1c926c8
-    commit: 1c926c8
+    start_head: 770594a
+    end_head: 9b3b11f
+    commit: 9b3b11f
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "M3 line 1: test_pdf_imports, test_imports, test_formats, test_tabular, test_pdf, test_pdf_layout, test_provenance -> 225 passed (orchestrator rerun)"
       - "M3 line 2, RUN_BROWSER_TESTS=1: test_pdf_imports_browser, test_transactions_v2_browser, test_records_v2_browser, test_document_v2_browser -> 17 passed, 2 failed (orchestrator rerun)"
-      - "both failures fail at 803c588 (before feature code): test_transactions_v2_filters_categorises_adds_and_imports, and test_records_v2_filters_strip_read_all_and_trash (2 of 2 runs, worktree with PYTHONPATH=<worktree>/src)"
+      - "both failures fail at 70b6abd (before feature code): test_transactions_v2_filters_categorises_adds_and_imports, and test_records_v2_filters_strip_read_all_and_trash (2 of 2 runs, worktree with PYTHONPATH=<worktree>/src)"
       - "worker: sc20 browser test 1 passed; ruff clean; node --check on both JS files; mypy only the 8 baseline errors"
       - "manual run on agent test instance 2026-10-25 (gemma-3-12b-it / openai/gpt-oss-20b), K and R added via the seeded Scanner watched folder: K into A (seeded First Local Bank checking 4821) from the row's Import step and from the document page: A preselected, 'Matched …4821 printed on page 1', 9 rows, pages 2-3 'continued from page 1', Balance never an amount, withdrawals negative, out -641.50 / in 2,020.11, Record in More actions (SC-01, SC-20)"
       - "manual run: R into C (New account… Synth Card Services credit card 7700, last four prefilled): Import disabled until year chosen (2025), sign defaulted 'Positive is money out', 5 rows, out -112.94 / in 269.99 = R_TOTALS_C; choosing A flipped to 'Negative is money out', -269.99 / 112.94 = R_TOTALS_A (SC-02, SC-03)"

@@ -5,15 +5,15 @@ session_plan_hash: 85d660990d5e70ebe532841dc41f7e027538bbea4c24b6def3c0ddbb07a10
 slices:
   - id: SL-01
     status: done
-    start_head: 44f40b0
-    end_head: 13837cd
-    commit: a2468c8
+    start_head: dc8cc4c
+    end_head: 6a5c48f
+    commit: eef810e
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_paystub_engine.py -k \"pcheck or rows or blocks or sections or totals or other_tables or unplaced or continuation\" -q -> 156 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_table_engine.py -q -> 280 passed (orchestrator rerun; table_engine.py has no diff)"
-      - ".venv/bin/ruff check src tests -> 2 errors, both pre-existing at 44f40b0 (tests/test_document_v2_browser.py, tests/test_receipt_kinds.py); slice files clean"
+      - ".venv/bin/ruff check src tests -> 2 errors, both pre-existing at dc8cc4c (tests/test_document_v2_browser.py, tests/test_receipt_kinds.py); slice files clean"
     notes: >-
       r1 stopped on a Claude rate limit with uncommitted partial work; r2 resumed it. P-check tolerances: amount right edges
       0.5 pt as contracted; label left edges 1.5 pt (glyph side bearing). Section titles count only inside or after a table
@@ -21,9 +21,9 @@ slices:
       side-by-side rows map to their own layout lines.
   - id: SL-02
     status: done
-    start_head: 13837cd
-    end_head: 87ddb70
-    commit: c3e3a91
+    start_head: 6a5c48f
+    end_head: 65e6828
+    commit: 9620afc
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -37,9 +37,9 @@ slices:
       are SL-03.
   - id: SL-03
     status: done
-    start_head: 87ddb70
-    end_head: 688916f
-    commit: f941f76
+    start_head: 65e6828
+    end_head: 6b79f91
+    commit: f89366f
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -55,9 +55,9 @@ slices:
       whole-number hours ("80") are label text to the engine (FR-51), so such stubs keep today's path for hours.
   - id: SL-04
     status: done
-    start_head: 688916f
-    end_head: 5b94f11
-    commit: 0394f13
+    start_head: 6b79f91
+    end_head: 67f9787
+    commit: 77ce275
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -72,9 +72,9 @@ slices:
       steps (copied, then nulled, needs_review naming Shift Premium only) — consistent with the contract's text.
   - id: SL-05
     status: done
-    start_head: 5b94f11
-    end_head: 244dee0
-    commit: 35e40b7
+    start_head: 67f9787
+    end_head: e301158
+    commit: 79985ac
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -87,9 +87,9 @@ slices:
       multi-page table is emitted once per page with the same id.
   - id: SL-06
     status: done
-    start_head: 244dee0
-    end_head: 0d4e455
-    commit: 12dbb13
+    start_head: e301158
+    end_head: a140bf7
+    commit: 77e76c5
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -104,9 +104,9 @@ slices:
       page absorbed into a combined document (same rules). For SL-07: library title still uses the receipt count.
   - id: SL-07
     status: done
-    start_head: 0d4e455
-    end_head: 7d3813b
-    commit: 420f889 (r1), b662576 (r2)
+    start_head: a140bf7
+    end_head: 3b9ee32
+    commit: 0430994 (r1), 1aa7f1a (r2)
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -117,15 +117,15 @@ slices:
     notes: >-
       r2 (orchestrator-found defect): tax table lookups now run for every published stub of a split file
       (manager.py), with two tax_tables tests. tests/test_tax_engines.py has 8 failures that also fail at the
-      pre-feature baseline 44f40b0 (checked in a separate worktree with that commit's src on the path): pre-existing,
+      pre-feature baseline dc8cc4c (checked in a separate worktree with that commit's src on the path): pre-existing,
       not this feature. Accepted: pay stub lines keep their ids on Extract again (SC-66 "ids included"); the library
       title is unchanged (a pay stub file is already titled by its earliest pay date); SC-74 API steps tested through
       the service methods the endpoints call.
   - id: SL-08
     status: done
-    start_head: 7d3813b
-    end_head: 203b7c8
-    commit: 02026cf, 3b7735a
+    start_head: 3b9ee32
+    end_head: e7a79c3
+    commit: c670f8b, bcfb045
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -140,9 +140,9 @@ slices:
       generated cases). Combinations the generator avoids (handoff E2) go to docs/open-work.md in SL-09.
   - id: SL-09
     status: done
-    start_head: 203b7c8
-    end_head: 12951d4
-    commit: 936a649, 800ec68, d58fce2
+    start_head: e7a79c3
+    end_head: 1b02f32
+    commit: c79d747, 4fe9ac1, 17b9412
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -154,7 +154,7 @@ slices:
       r1 stopped on a Claude rate limit after committing the evals; r2 verified them, finished the probe and wrote the
       docs (open-work leftovers recorded).
 final_verification:
-  head: 12951d4
+  head: 1b02f32
   commands:
     - command: ".venv/bin/python -m pytest -q"
       exit_code: 1
@@ -166,6 +166,6 @@ final_verification:
     All 74 failing ids (54 failed, 20 errors) are in 11 files: test_agent_instance, test_agent_findings, test_agent_guards
     (Windows-only socket.SO_EXCLUSIVEADDRUSE on this Linux machine), test_engine_worksheets, test_tax_engines,
     test_traces, test_tax_year, test_tax_zen, test_tax_family, test_scenarios, test_cpa_pack. Running exactly those files
-    at the pre-feature commit 44f40b0 (separate worktree, its own src on PYTHONPATH) gives the identical 74 failing ids
+    at the pre-feature commit dc8cc4c (separate worktree, its own src on PYTHONPATH) gives the identical 74 failing ids
     (54 failed, 20 errors): no failure is introduced by this feature.
   verdict: "pass (no new failures; pre-existing failures recorded)"

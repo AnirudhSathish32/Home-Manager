@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 31d839f
-end_head: d658382          # the slice commit; the handoff commit follows it (see git log)
-commit: d658382
+start_head: f3000f9
+end_head: 07f4555          # the slice commit; the handoff commit follows it (see git log)
+commit: 07f4555
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_export.py -k \"ch or reader\" -q"
     exit_code: 0           # 25 passed (15 ch + 10 reader), 2 warnings, 27.15 s (final run, after the lint fix)
@@ -21,7 +21,7 @@ escalations: []
 # SL-03 handoff: the reader of the replies a donation carries (P1)
 
 ## What was done
-Committed as d658382. No `donations.py`, API, page or `evals/` change.
+Committed as 07f4555. No `donations.py`, API, page or `evals/` change.
 
 - `src/home_manager/documents/reading_stages.py` (new section "The replies a donation carries", before "Removal"; `import stat` added):
   - `read_reply_file(path)` is `path.read_bytes()`, the one read of a donated reply and the monkeypatch point.

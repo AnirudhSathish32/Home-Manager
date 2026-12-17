@@ -10,5 +10,5 @@ env = dict(os.environ, PYTHONPATH=f"{W/'start'}:{W/'start'/'src'}", PYTHONHASHSE
 p = subprocess.run([PY, "-m", "evals.run", "--corpus", str(W/"unmarked3"), "--config", cfg, *case_args, "--formats", "spans"], capture_output=True, text=True, cwd=W/"start", env=env)
 stop()
 line = [l for l in p.stderr.splitlines() if "stage record not written" in l]
-(EVID/"160-stage-record-warning-at-start-head.txt").write_text(f"START_HEAD d20e91e, `--formats spans`, one photo case, rc={p.returncode}\nwarning lines: {len(line)}\n" + "\n".join(l.split(' run=')[0] + ' run=<id> ' + l.split(' ')[-1] for l in line) + "\n")
+(EVID/"160-stage-record-warning-at-start-head.txt").write_text(f"START_HEAD 133d526, `--formats spans`, one photo case, rc={p.returncode}\nwarning lines: {len(line)}\n" + "\n".join(l.split(' run=')[0] + ' run=<id> ' + l.split(' ')[-1] for l in line) + "\n")
 print(open(EVID/"160-stage-record-warning-at-start-head.txt").read())

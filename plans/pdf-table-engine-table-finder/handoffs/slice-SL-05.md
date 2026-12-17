@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 791e040473bf9dcf474e6cd40eea11fb19d28977
-end_head: 2a859d2   # plus the handoff-only commit after it
-commit: 2a859d2
+start_head: 53fb7d4e1d6583d0e9afd2121e3561abfb7b5686
+end_head: 8b80627   # plus the handoff-only commit after it
+commit: 8b80627
 checks:
   - command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_finder_browser.py tests/test_document_v2_browser.py tests/test_paystub_engine_browser.py -q"
     exit_code: 0   # 17 passed (3 new + 14 existing). The brief said 27 passed on START_HEAD for the existing files; this command collects 14 existing tests, so the "27" was a different count.

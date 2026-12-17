@@ -5,14 +5,14 @@ provider: claude            # route provider instance: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: af94a57
-end_head: 86d52eb
-commit: 86d52eb             # two commits: 57bd9b7 (source) and 86d52eb (tests)
+start_head: 590fcbd
+end_head: a93a918
+commit: a93a918             # two commits: 8d5bb24 (source) and a93a918 (tests)
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_engine_record.py -k \"(sc100 or sc101 or sc102 or sc103 or sc104 or sc105 or sc106 or sc110 or sc111 or sc112 or sc113 or sc114 or sc115 or sc116 or sc122 or scanned) and not sl04\" -q"
     exit_code: 0   # 67 passed, 1 deselected (the invoice test, whose name carries no scNNN; it runs in the whole-file run)
   - command: ".venv/bin/python -m pytest tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_layout_consumers.py tests/test_extraction.py tests/test_provenance.py tests/test_paystub_engine_record.py tests/test_family_routing.py tests/test_receipt_kinds.py tests/test_invoice_ingestion.py tests/test_paystub_split.py tests/test_paystub_cleanup.py -q"
-    exit_code: 0   # 347 passed, 1 skipped (opt-in browser test); run on the final source (57bd9b7), before the tests-only commit
+    exit_code: 0   # 347 passed, 1 skipped (opt-in browser test); run on the final source (8d5bb24), before the tests-only commit
   - command: ".venv/bin/python -m pytest tests/test_bill_engine_record.py -q"
     exit_code: 0   # 68 passed (the whole file)
   - command: ".venv/bin/python -m pytest tests/test_bill_engine.py -q"
@@ -29,7 +29,7 @@ escalations:
 # SL-03: Record reads one bill from its printed columns (plan P5, P6 single values, P7)
 
 ## Changed files
-Commit 57bd9b7 (source):
+Commit 8d5bb24 (source):
 - `src/home_manager/documents/extraction.py`: `EXTRACTION_VERSION = "typed-extraction-v47-bill-engine"` (progress.yaml's rebase note: v41 was taken; v46 is HEAD's).
   - `run`: after the classification, a bill with at least one `embedded_text` page with a layout gets `bills = bill_tables.read(evidence)`; any exception is `log_failure(log, "bill table read", exc, run=run_id)` and `BILL_FAILED`. Both `self.read` calls pass `bill=bills`. A scanned or photographed bill has no such page, so `bill=None` and nothing changes.
   - `read(..., *, pay=None, bill=None)`: the three part paths of P7.1. A part with a charge table (`bill_tables.for_lines(...).engine_pages`) is read from its columns (`bill_tables_of` = `pay_tables_of` with the part; every printed grid is dropped). A part with text pages and no charge table, and any part of a `BILL_FAILED` file, use `without_printed_tables`. A part with no text page is read as before. Layout notes use `pay_layout_notes` as it is (it already reads `engine_pages`/`line_pages` from either reading). `InvoiceBill` (below) re-reads the part on today's path.
@@ -41,7 +41,7 @@ Commit 57bd9b7 (source):
 - `src/home_manager/finance/ledger.py` `record`: `item["display"]["unit_price_minor"]` is the item's `details.unit_price.text` (e.g. `0.1430`) unless a `unit_price:<position>` correction is the latest (an undo that restores the first `previous` counts as none).
 - `src/home_manager/finance/document_traces.py`: one `product:<position>` check per bill item with a quantity and a unit price (labelled "<description>: quantity × unit price", `bill.product` trace, rate = `details.unit_price.text` else the decimal of `unit_price_minor`; skipped when the quantity is not a number). It runs for every non-invoice kinded bill, photographed ones included, as P7.8 says.
 
-Commit 86d52eb (tests): `tests/test_bill_engine_record.py` (new, 68 tests), and the BL-PHONE fixture fix in `tests/bill_engine_fixtures.py` / `tests/test_bill_engine.py` (see the second escalation).
+Commit a93a918 (tests): `tests/test_bill_engine_record.py` (new, 68 tests), and the BL-PHONE fixture fix in `tests/bill_engine_fixtures.py` / `tests/test_bill_engine.py` (see the second escalation).
 
 ## `anchor_bill(header, rows, part, evidence, lines, rent=False)` (module level in extraction.py)
 Returns `(header, rows, cell_references, summary_references, bill_fields, engine_lines, notes, guesses)`, as the plan, with `evidence` and `lines` added because it needs the saved `PageMap`s and the part's line texts.

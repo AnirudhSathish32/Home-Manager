@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6fb0570
-end_head: e7370f1   # the slice's commit; this handoff is committed on top of it
-commit: e7370f1
+start_head: 892e835
+end_head: b6b0c5e   # the slice's commit; this handoff is committed on top of it
+commit: b6b0c5e
 changed_files:
   - evals/run.py        # pay_readers: engine only; reported_tables import dropped
   - evals/report.py     # PAY_READERS = ("engine",); summary and markdown show the engine only

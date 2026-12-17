@@ -6,9 +6,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 24950d0
-end_head: c90a340            # the fix commit; the commit adding this handoff follows it and changes only this file
-commit: c90a340
+start_head: c876ee7
+end_head: 1f832a5            # the fix commit; the commit adding this handoff follows it and changes only this file
+commit: 1f832a5
 changed_files:
   - src/home_manager/finance/ledger.py
   - tests/test_receipt_item_table.py

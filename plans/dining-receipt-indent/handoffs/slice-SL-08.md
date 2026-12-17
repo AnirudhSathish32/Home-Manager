@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4fa0f04
-end_head: c0cc970   # the last code commit; the handoff itself is committed on top of it
-commit: c0cc970     # code commits: 7ed5fc5, c0cc970
+start_head: 4c585f3
+end_head: 31d271a   # the last code commit; the handoff itself is committed on top of it
+commit: 31d271a     # code commits: b662f30, 31d271a
 checks:
   - command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_receipt_items_browser.py tests/test_document_v2_browser.py -q"
     exit_code: 0     # 21 passed (2m15s), run before the unused-name fix below
@@ -19,7 +19,7 @@ checks:
     exit_code: 0     # both runs; see Open issues for a traceback the seed prints
   - command: ".venv/bin/ruff check src tests/test_receipt_items_browser.py tests/test_document_v2_browser.py tests/dining_receipt_fixtures.py"
     exit_code: 1     # one finding, I001 at test_document_v2_browser.py:421 (_newer_reading), not mine
-  - command: "git diff --exit-code 4fa0f04 -- tests/dining_receipt_data"
+  - command: "git diff --exit-code 4c585f3 -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

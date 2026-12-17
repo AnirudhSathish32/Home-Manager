@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4eb5a2e
+start_head: 43e7cfe
 end_head: this commit (a commit cannot name itself; see `git log --grep "statement-accounts SL-07:"`)
 commit: HEAD of "statement-accounts SL-07:"
 checks:
@@ -59,7 +59,7 @@ No gate needed a change to the spec, test contract or an approved plan decision.
 3. The dialog doesn't close if the route changes under it (browser Back). Not handled.
 4. `design-system/home-manager/pages/*.md` not updated (not in the slice row); no new colors or components beyond `.danger-text` links and the existing dialog class.
 
-## Pre-existing failures seen (identical on START_HEAD 4eb5a2e, checked by stashing the tracked changes)
+## Pre-existing failures seen (identical on START_HEAD 43e7cfe, checked by stashing the tracked changes)
 `tests/test_transactions_v2_browser.py::test_transactions_v2_filters_categorises_adds_and_imports`; `tests/test_review_v2_browser.py::test_to_check_decides_each_kind_with_its_source_in_view`; `tests/test_records_v2_browser.py::test_records_v2_filters_strip_read_all_and_trash`. Not touched.
 
 ## Open issues

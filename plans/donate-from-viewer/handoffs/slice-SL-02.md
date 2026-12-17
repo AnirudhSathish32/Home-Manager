@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 2   # Explore x2, read-only: located existing fixtures for the worked-out cases (their reports were verified by running the tests)
-start_head: 937120babcc65b93775950b0fca6ab1736365cf3
-end_head: 551ec7bf16c28b202b5a05c6ae90762958b7ea26   # the code commit; the handoff commit follows it
-commit: 551ec7bf16c28b202b5a05c6ae90762958b7ea26
+start_head: 1b92f08a16fb24aadbba6553d40c9379d6014b51
+end_head: 2a766e730d0c5b28dd7a177c435cc1e32bf5173a   # the code commit; the handoff commit follows it
+commit: 2a766e730d0c5b28dd7a177c435cc1e32bf5173a
 changed_files:
   - src/home_manager/documents/donation_answers.py (new)
   - src/home_manager/documents/donations.py

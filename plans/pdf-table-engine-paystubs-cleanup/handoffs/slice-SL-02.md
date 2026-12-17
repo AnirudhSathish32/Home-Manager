@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 40423ef
-end_head: 83d7dfe   # the slice's commit; the handoff itself is committed on top of it
-commit: 83d7dfe
+start_head: 72ddf92
+end_head: 2c1f517   # the slice's commit; the handoff itself is committed on top of it
+commit: 2c1f517
 changed_files:
   - src/home_manager/documents/pay_tables.py        # P0, P1
   - src/home_manager/finance/paystub_tables.py      # P2
@@ -17,7 +17,7 @@ checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py -q"
     exit_code: 0   # 913 passed (5 min 13 s)
   - command: ".venv/bin/python -m pytest tests/test_layout_consumers.py -q"
-    exit_code: 1   # 2 failed, 15 passed; both pass at 40423ef (17 passed, checked by stashing the change)
+    exit_code: 1   # 2 failed, 15 passed; both pass at 72ddf92 (17 passed, checked by stashing the change)
   - command: ".venv/bin/python -m ruff check src tests/test_paystub_cleanup.py tests/test_paystub_engine_record.py"
     exit_code: 0
   - command: "revert-and-fail, one per rule (table below)"
@@ -27,7 +27,7 @@ escalations:
     what: >
       `tests/test_layout_consumers.py::test_a_sectioned_payslip_records_when_the_model_quotes_rows_without_separators` and
       `::test_a_pay_row_listed_again_is_one_pay_line` fail now that the engine trusts page 1 of the sectioned payslip. Both give model stubs that
-      classify only some of the payslip's rows (4 and 2 of the 11) and assert exactly those lines; at 40423ef page 1 was read by the table_grid fallback,
+      classify only some of the payslip's rows (4 and 2 of the 11) and assert exactly those lines; at 72ddf92 page 1 was read by the table_grid fallback,
       which records only the cited rows. With the engine on page 1, every row the model did not classify is recorded as an unclassified row
       (phase 2 FR-62, `extraction.unclassified_rows`), so the record has 11 lines (the first test sees 7 extra, the second 9).
     why_escalated: >

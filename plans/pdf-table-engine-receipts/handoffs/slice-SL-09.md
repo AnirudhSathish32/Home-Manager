@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 9c4454b909aa1b98af4a179446af167aef68a97d
-end_head: 690d166d7b60c1511d1fe22197f2f1897feefaba   # the code commit; the handoff commit follows it
-commit: 690d166d7b60c1511d1fe22197f2f1897feefaba
+start_head: 5f8d3b2fc1a1683921bb5c221d966770b559b8b3
+end_head: 30a3c468c4a046465f111cadac5e0bd8aa9e3dac   # the code commit; the handoff commit follows it
+commit: 30a3c468c4a046465f111cadac5e0bd8aa9e3dac
 changed_files:
   - src/home_manager/app/static/document_v2.js
   - src/home_manager/app/static/receipt.js            # not in the plan's file list; see "Deviation"

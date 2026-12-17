@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 9e25db2
-end_head: a326dd1
-commit: a326dd1
+start_head: 5f930a0
+end_head: 50116e8
+commit: 50116e8
 changed_files:
   - tests/test_eval_model_servers_run.py
 checks:
@@ -25,7 +25,7 @@ escalations: []
 
 # fix-guard-leak-r2
 
-Round 1 (e12bc79) stubbed the guard in the config dry-run test. The orchestrator's probe found two more tests that install the process-wide network guard, both in
+Round 1 (ab60dd4) stubbed the guard in the config dry-run test. The orchestrator's probe found two more tests that install the process-wide network guard, both in
 `tests/test_eval_model_servers_run.py`:
 
 - `test_sc03_documents_1_the_cli_refuses_the_same_config_with_a_nonzero_exit_and_no_run_folder` calls `evals.run.main`.

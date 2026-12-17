@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f74d8b8
-end_head: 945fa63          # the slice commit; the handoff commit follows it (see git log)
-commit: 945fa63
+start_head: ec9028a
+end_head: afe0c7c          # the slice commit; the handoff commit follows it (see git log)
+commit: afe0c7c
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_eval.py tests/test_donate_raw_replies_intake.py -q"
     exit_code: 0           # 110 passed (eval 56, intake 54), ~38 s
@@ -32,7 +32,7 @@ escalations:
 1. **HD-3 and a pre-feature test.** `tests/test_eval_model_servers_report.py:261` asserts `sorted(eval_report.allowed_keys()) == CH6["allowed_keys"]` (the whole set, `tests/eval_model_servers_data/ch/ch6.json`). CH6 equals CH-7 (`tests/donate_raw_replies_data/ch7-allowed-keys.json`) exactly, so the test passed at START_HEAD. HD-3 (the human's decision) adds `no_donated_reading` to `allowed_keys()`, so that assertion now fails. Nothing in `evals/` can satisfy both. The test file is not in `EDITED_TESTS` (`tests/test_reading_stages_static.py:332`), it is not in the SL-08b row's commands, and I may not edit it. The fix is outside this slice's permissions: add the file to `EDITED_TESTS` with a reason and change that one assertion to `set(allowed_keys()) - set(CH6["allowed_keys"]) == {"no_donated_reading"}` (plus the CH6 subset). Not in `baseline-failures.txt`.
 2. **`NOT_RUN_REASONS` kept as it was.** The plan says `NOT_RUN_REASONS += ("no_donated_reading",)`. `tests/test_stage_replay_capture.py:311` pins that tuple's exact set, and it is a pre-feature file the guard forbids editing. I added `DONATED_NOT_RUN_REASONS = ("no_donated_reading",)` in `evals/stages/index.py` and made `check_reason`, `Reason` and `report.allowed_keys()` use both tuples. Behaviour is the plan's; only the constant's name differs. If you prefer the plan's literal form, the same file would need to join `EDITED_TESTS`.
 
-## What was done (commit 945fa63)
+## What was done (commit afe0c7c)
 Edited: `evals/run.py`, `evals/report.py`, `evals/stages/capture.py`, `evals/stages/index.py`, `tests/test_donate_raw_replies_eval.py`. No `src/`, `docs/`, spec, plan, approvals, `evals/intake.py`, `evals/replay.py`, `evals/stages/seed.py` or pre-feature test change. `progress.yaml` was modified by someone else and is not staged.
 
 - **`evals/run.py`**

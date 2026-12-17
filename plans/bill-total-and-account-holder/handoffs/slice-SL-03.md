@@ -7,12 +7,12 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ed49983
+start_head: daf7386
 end_head: see the last commit of this branch (the handoff is committed after the code commits below)
 commits:
-  - 8ec3bef  findings 7, 8 (same-named family members, hyphen)
-  - 20b3678  finding 6 (separator dashes in the due-now label)
-  - 64e8d2d  findings 1 - 5, version bump, docs, tests for findings 1 - 6
+  - 5c3818a  findings 7, 8 (same-named family members, hyphen)
+  - acd14a1  finding 6 (separator dashes in the due-now label)
+  - 1267130  findings 1 - 5, version bump, docs, tests for findings 1 - 6
   - (this handoff)
 escalations: []
 ```

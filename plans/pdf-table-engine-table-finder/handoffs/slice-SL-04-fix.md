@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: e953f42
-end_head: 856959f   # plus the handoff-only commit after it
-commit: 856959f
+start_head: 5bc3931
+end_head: 8bbd7c1   # plus the handoff-only commit after it
+commit: 8bbd7c1
 checks:
   - command: ".venv/bin/python -m pytest tests/test_table_finder_record.py -k \"sc194 or viewer_tables\" -q"
     exit_code: 0   # 9 passed

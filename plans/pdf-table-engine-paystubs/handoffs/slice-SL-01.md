@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 44f40b0
-end_head: a2468c8   # the code commit; one later commit only corrects this file's hashes
-commit: a2468c8
+start_head: dc8cc4c
+end_head: eef810e   # the code commit; one later commit only corrects this file's hashes
+commit: eef810e
 checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_engine.py -k \"pcheck or rows or blocks or sections or totals or other_tables or unplaced or continuation\" -q"
     exit_code: 0   # 156 passed (the whole module is these 156 tests)

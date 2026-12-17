@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 87ddb70
-end_head: f941f76   # the code commit; the handoff file is committed right after it
-commit: f941f76
+start_head: 65e6828
+end_head: f89366f   # the code commit; the handoff file is committed right after it
+commit: f89366f
 checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_engine_record.py -k \"sc50 or sc51 or sc52 or sc53 or sc54 or sc55 or sc57 or sc58 or sc59 or sc63 or sc65 or sc66 or sc69\" -q"
     exit_code: 0   # 17 passed (2 more tests in the module, the engine-on-existing-payslips ones, are not selected by -k and pass in a plain module run)

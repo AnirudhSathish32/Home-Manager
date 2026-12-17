@@ -1,5 +1,5 @@
 # Plan reviews: pdf-table-engine-investments
-Spec bundle: 8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839 (APPROVED). HEAD 1f72532.
+Spec bundle: 8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839 (APPROVED). HEAD af0a39e.
 
 ## Pass 1
 Reviewer: provider claudeAgent, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`,
@@ -59,7 +59,7 @@ Plan status: **NOT READY for approval — held for route-back R-B1** (no open BL
 The human chose to amend the contract. SC-184 now lists `tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature`
 and `tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added` as edited tests (each keeps asserting
 001 – 084 exactly and accepts exactly one later file, `085_investment_printed_price.sql`); SC-185 step 3 names that file. The spec
-bundle was re-approved: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48 (was 8f115edc…), HEAD 7dab147. The plan
+bundle was re-approved: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48 (was 8f115edc…), HEAD 4648c26. The plan
 records the new hash and SL-03 edits and runs the two pins. Pass verdicts above are unchanged; slice scope is unchanged, so no new
 review pass was run.
 
@@ -70,7 +70,7 @@ Migration 085 (SL-03) broke 19 tests in `tests/test_document_split.py` and `test
 `merged_library` (to `SPLIT_STEP - 1`) and `library_at_076` re-run later migration steps without dropping 085's `price_text`. The
 human chose to amend the contract: SC-184 now lists both helpers as edited tests (each also drops `investment_valuations.price_text`
 exactly as it drops 081's and 083's columns; nothing else changes). The spec bundle was re-approved:
-9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602 (was 62b85580…), HEAD 8523bf5. The plan records the new hash, a
+9176c18440e70c1a6a806d7bdf1b8a617f2c9b0572e514ce09e2424b21b8d602 (was 62b85580…), HEAD e2ba54b. The plan records the new hash, a
 tests-edited row and an R-B2 risk paragraph: a fix worker after SL-06 makes the edit and runs
 `.venv/bin/python -m pytest tests/test_document_split.py tests/test_paystub_split.py -q`. No slice row changed and slice scope is
 unchanged, so no new review pass was run.
@@ -83,7 +83,7 @@ The final full suite's only new failure was `tests/test_statement_accounts.py::t
 its rewind `Old.take_back` (to version 72) does not drop 085's `price_text`, so re-running 085 fails with `duplicate column name:
 price_text`. The human approved amending the contract: SC-184 qualifies `tests/test_statement_*.py` with "(except below)" and lists
 the helper as an edited test (it also drops `investment_valuations.price_text` exactly as it drops 081's and 083's columns; nothing
-else changes). Spec hash now 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10 (was d2ea5c6f…), HEAD 39378c3. The plan
+else changes). Spec hash now 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10 (was d2ea5c6f…), HEAD 75f0b4d. The plan
 records the new hash, a tests-edited row and an R-B3 risk paragraph: a fix worker makes the edit and runs
 `.venv/bin/python -m pytest tests/test_statement_accounts.py -q`. Slice scope unchanged, so no new review pass was run.
 

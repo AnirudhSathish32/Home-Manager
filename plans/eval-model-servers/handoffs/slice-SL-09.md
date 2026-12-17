@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 7a307ee
-end_head: d54ee87
-commit: d54ee87
+start_head: 5922911
+end_head: 1da4953
+commit: 1da4953
 checks:
   - command: ".venv/bin/python -m pytest tests/test_spotting_stages.py -q   # 23 passed"
     exit_code: 0
@@ -25,7 +25,7 @@ escalations:
 
 # SL-09 handoff: spotting through capture, replay, grading and the summary
 
-Commit `d54ee87` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No helper subagent was used. Only synthetic data and loopback doubles; nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`.
+Commit `1da4953` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No helper subagent was used. Only synthetic data and loopback doubles; nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`.
 
 ## Changed files
 - `evals/stages/capture.py`

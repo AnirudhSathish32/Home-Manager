@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6c495d3
-end_head: 71930e7
-commit: 71930e7
+start_head: ebc61d9
+end_head: 7341192
+commit: 7341192
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_privacy.py -q -k sc15"
     exit_code: 0   # 8 passed

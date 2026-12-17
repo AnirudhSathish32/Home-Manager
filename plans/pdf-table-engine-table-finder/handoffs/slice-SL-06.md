@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 7ff5f3df1593ac042bdf1b5d43a7929de038b973
+start_head: 269add84e582b6859149ea5b311aa25d71031dbc
 end_head: "the handoff-only commit that follows the SL-06 code commit (see git log)"
 commit: "see git log: the commit 'pdf-table-engine-table-finder: SL-06 Find on a confirmation trade ...'"
 checks:

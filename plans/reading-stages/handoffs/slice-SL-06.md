@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: d71deb8
-end_head: b4c18da   # the code commit; this handoff is committed on top in a separate commit
-commit: b4c18da
+start_head: ccb5043
+end_head: 9205cae   # the code commit; this handoff is committed on top in a separate commit
+commit: 9205cae
 changed_files:
   - src/home_manager/documents/reading_stages.py     # new: ReplyKeeper, write_record, record, raw_replies, discard (P8, P9 without ACTIVE/sweep)
   - src/home_manager/documents/receipt_service.py    # run: keeper, write_record before publish, discard in the three handlers; ReceiptService.discard
@@ -26,7 +26,7 @@ checks:
     exit_code: 0     # 105 passed, 1 skipped (the capture writer), 0 failed (90 s)
   - command: ".venv/bin/python -m pytest tests/test_reading_stages_static.py tests/test_reading_stages_shadow.py tests/test_reading_stages_saved.py tests/test_table_finder_sites.py tests/test_shared_page.py tests/test_trash.py tests/test_vision_batch.py tests/test_evals.py tests/test_pdf_reader.py tests/test_layout_consumers.py -q   # focused: the neighbours of what changed"
     exit_code: 0     # 302 passed, 0 failed
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
   - command: ".venv/bin/python -m ruff check src scripts <changed tests>"
     exit_code: 0

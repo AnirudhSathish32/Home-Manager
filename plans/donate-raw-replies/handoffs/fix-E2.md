@@ -5,9 +5,9 @@ provider: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 011379e
-end_head: 005082c (code); handoff committed after
-commit: 005082c
+start_head: c3f449f
+end_head: 302473b (code); handoff committed after
+commit: 302473b
 changed_files:
   - tests/test_eval_model_servers_report.py   # one assertion (test_sc23_4)
   - evals/stages/estimate.py                  # capture_lines(..., donated_readings=False)

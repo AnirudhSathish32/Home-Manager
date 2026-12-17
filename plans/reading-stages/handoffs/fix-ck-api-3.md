@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a014a52
+start_head: 9c9145f
 end_head: <this handoff is committed with the test; see git log>
 commit: see "reading-stages: fix CK-API.3 test ..." on reorganize-packages
 changed_files:

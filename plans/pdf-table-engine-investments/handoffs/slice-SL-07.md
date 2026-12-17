@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 364fd2447d639de6d3de5c6e7c2e85f583000d37
-end_head: d7b870c   # the code commit; the handoff commit follows it
-commit: d7b870c
+start_head: ab560e2557f87c154a6131388eeb7694822628a4
+end_head: 1b98e7a   # the code commit; the handoff commit follows it
+commit: 1b98e7a
 changed_files:
   - src/home_manager/finance/provenance.py
   - src/home_manager/finance/investments.py

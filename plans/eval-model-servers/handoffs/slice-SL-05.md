@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6882261
-end_head: 63a3b82
-commit: 63a3b82
+start_head: c2ba66a
+end_head: e979231
+commit: e979231
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_config.py -q   # 85 passed"
     exit_code: 0
@@ -18,7 +18,7 @@ escalations: []
 
 # SL-05 handoff: config keys and dry runs
 
-Commit `63a3b82`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited (only the header docstring and imports of `tests/test_eval_model_servers_config.py`, where SL-03's sc09 tests are kept as they were).
+Commit `e979231`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited (only the header docstring and imports of `tests/test_eval_model_servers_config.py`, where SL-03's sc09 tests are kept as they were).
 
 ## Changed files
 - `evals/servers.py` (new, pure, no server contact; `evals/run.py` imports it, never the reverse)

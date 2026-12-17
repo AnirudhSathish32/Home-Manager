@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 814fe16
+start_head: 8e56fb5
 end_head: <the commit; see `git log -1`>
 commit: <this commit>
 changed_files:
@@ -67,4 +67,4 @@ No application code changed. Spec, plan, `progress.yaml`, approvals and `~/.agen
 
 ## Round 1 note
 
-Round 1 (commit abc1509, start 803c588): built `make_pdf` options, `tests/pdf_import_fixtures.py` and 36 P-check tests. Every gate bullet held except V: the reader cuts V's native table short at v3's blank description, so the then-gate ("V reads as one native table with v5 as one cell") could not be met and the slice escalated with evidence. The plan was then revised (P13, below-table rows) and the V bullet reworded.
+Round 1 (commit 869b0a4, start 70b6abd): built `make_pdf` options, `tests/pdf_import_fixtures.py` and 36 P-check tests. Every gate bullet held except V: the reader cuts V's native table short at v3's blank description, so the then-gate ("V reads as one native table with v5 as one cell") could not be met and the slice escalated with evidence. The plan was then revised (P13, below-table rows) and the V bullet reworded.

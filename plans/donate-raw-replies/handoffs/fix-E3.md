@@ -4,9 +4,9 @@ provider: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 5f60109
-end_head: 170d903   # the code commit; the handoff commit follows it
-commit: 170d903
+start_head: a6e4d91
+end_head: ff8e331   # the code commit; the handoff commit follows it
+commit: ff8e331
 changed_files:
   - tests/test_spotting_stages.py   # one line (429)
 checks:
@@ -22,7 +22,7 @@ escalations: []
 `set(eval_report.allowed_keys()) == {*ch6["allowed_keys"], "no_donated_reading"}`, still strict, with the original comment kept and
 "; donate-raw-replies HD-3/E3: plus exactly this one" appended. Nothing else changed.
 
-**Guard.** `git cat-file -e b98b017:tests/test_spotting_stages.py` exits 128 (the file is not in that commit), so the reading-stages guard does not apply.
+**Guard.** `git cat-file -e a445ff1:tests/test_spotting_stages.py` exits 128 (the file is not in that commit), so the reading-stages guard does not apply.
 
 **Grep.** `grep -rnE "allowed_keys\(\)|ch7-allowed" tests/*.py` filtered for `==|!=|sorted|set(`, plus `grep -rniE "ALLOWED_KEYS|allowed-keys|check_summary" tests/`. Findings:
 - Exact pin, changed: `tests/test_spotting_stages.py:429`.

@@ -4,9 +4,9 @@ plan_sha256: 130f8fd47ee9e3304e2161c366a10907b16348fd1bb0ff6ba72a54cfd7c08aaa
 session_plan_hash: 130f8fd47ee9e3304e2161c366a10907b16348fd1bb0ff6ba72a54cfd7c08aaa
 spec_sha256: 3e503a0397d6d19e92f8e7406f145f9c0b41eb1919e3801a42abd3334d491128
 checkout: /home/anirudh/Documents/Projects/Home-Manager-bills  # git worktree, branch pdf-table-engine-bills (plan H4)
-start_head: f95182a
+start_head: b396c31
 rebase_onto_start_head:
-  # The plan cites HEAD e2c2d5d. Commits up to f95182a (inbox-document-identity and others) moved code. The orchestrator
+  # The plan cites HEAD eee1c11. Commits up to b396c31 (inbox-document-identity and others) moved code. The orchestrator
   # re-checked every citation (read-only subagent, 2026-11-10): mechanical drift only, no contract, slice or expected
   # value changes. The approved plan text is NOT edited; workers apply these instead.
   verdict: mechanical
@@ -32,7 +32,7 @@ rebase_onto_start_head:
     - "doc2Ledger's kept argument is now the publication object or null (document_v2.js:378, :924); P10's doc2Split must keep `published.status === \"kept_reviewed\" ? published : null`."
     - "table_engine gained zero_line (:585) and a read_page period change (:1033), statement-only."
 baseline_failures:
-  # START_HEAD f95182a, worktree, 2026-11-10. Full suite: 54 failed, 3056 passed, 115 skipped, 1 deselected, 20 errors (exit 1, 30m36s).
+  # START_HEAD b396c31, worktree, 2026-11-10. Full suite: 54 failed, 3056 passed, 115 skipped, 1 deselected, 20 errors (exit 1, 30m36s).
   # Browser set (paystub_engine, table_engine, document_v2 browser tests; bill browser test not yet written): 14 passed, exit 0.
   # All failures are outside the bill path (agent instance/guards/findings, tax engines and traces, cpa pack, scenarios).
   - "ERROR tests/test_agent_instance.py::test_changes_from_one_test_are_gone_in_the_next"
@@ -112,30 +112,30 @@ baseline_failures:
 slices:
   - id: SL-01
     status: done
-    start_head: 5a7dd8b
-    end_head: cc1d80d
-    commit: cc1d80d
+    start_head: 9dafc55
+    end_head: 8675dd4
+    commit: 8675dd4
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_bill_engine.py -q -> 153 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_paystub_engine.py tests/test_table_engine.py -q -> 498 passed (orchestrator rerun)"
-      - "git diff --stat 5a7dd8b cc1d80d -> only charge_tables.py, tests/bill_engine_fixtures.py, tests/test_bill_engine.py"
+      - "git diff --stat 9dafc55 8675dd4 -> only charge_tables.py, tests/bill_engine_fixtures.py, tests/test_bill_engine.py"
     notes: >-
       KEY_LABELS/key_kind live in charge_tables (not bill_split) to avoid an import cycle. Model stubs are plain data
       (evidence line ids come in SL-03); PNG builders and the generator fixtures were not built and fall to the slices
       that first need them (SL-03 scanned regression, SL-06, SL-09). EXP_* and stubs are first exercised in SL-03.
   - id: SL-02
     status: done
-    start_head: 6218ae8
-    end_head: 4782414
-    commit: 4782414
+    start_head: fd9b7db
+    end_head: e016691
+    commit: e016691
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_bill_engine.py -q -> 233 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_paystub_engine.py tests/test_table_engine.py -q -> 498 passed (orchestrator rerun)"
-      - "git diff --stat 6218ae8 4782414 -> finance/bill_tables.py, tests/bill_engine_fixtures.py, tests/test_bill_engine.py"
+      - "git diff --stat fd9b7db e016691 -> finance/bill_tables.py, tests/bill_engine_fixtures.py, tests/test_bill_engine.py"
     notes: >-
       Orchestrator confirmed the worker's reading: several amount columns, no sum holding and every heading an "other"
       word gives no charge column, so the table is an other table (plan P4 (c), (d) and "a table with no charge column").
@@ -144,14 +144,14 @@ slices:
       Sum targets use summary anchors on the table's own pages; SL-06 must scope them per bill for BL-MULTI.
   - id: SL-03
     status: done
-    start_head: af94a57
-    end_head: 013e45c
-    commit: [57bd9b7, 86d52eb, 013e45c]
+    start_head: 590fcbd
+    end_head: 4b01fc3
+    commit: [8d5bb24, a93a918, 4b01fc3]
     provider: claude
     model: claude-sonnet-5-5
     attempts:
       - "1: provider rate limit, no changes"
-      - "2: commits 57bd9b7 (source), 86d52eb (tests); orchestrator rerun: record 68 passed, regression set 347 passed 1 skipped, engine sets 731 passed"
+      - "2: commits 8d5bb24 (source), a93a918 (tests); orchestrator rerun: record 68 passed, regression set 347 passed 1 skipped, engine sets 731 passed"
     orchestrator_decisions:
       - >-
         SC-114 step 2 (approved contract) expects C-auto for UTIL-2P, but the plan's P7.1 layout-note rule waives a
@@ -163,12 +163,12 @@ slices:
         issues still raise review. No spec/contract/plan text changes. Fix worker dispatched.
       - "Accepted: BL-PHONE fixture now prints `Blair 555-202-2222` as the contract's BL-PHONE table and EXP-PHONE-HOLDERS say."
       - >-
-        Fix 013e45c: pay_layout_notes(text_pages=...) passed only for an engine-read bill; the waived set is the file's
+        Fix 4b01fc3: pay_layout_notes(text_pages=...) passed only for an engine-read bill; the waived set is the file's
         text pages (each part still sees only its own pages' notes). Pay stubs unchanged. Plan P7.1's wording is
         narrower; the implemented rule is the one recorded above.
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_engine_record.py tests/test_paystub_engine_record.py tests/test_paystub_split.py tests/test_paystub_cleanup.py tests/test_layout_consumers.py tests/test_bill_kinds.py -q -> 292 passed (orchestrator rerun at 013e45c)"
-      - "Before the fix, at 86d52eb (orchestrator rerun): record 68 passed; SL-03 regression set 347 passed, 1 skipped; bill_engine + paystub_engine + table_engine 731 passed; EXTRACTION_VERSION typed-extraction-v47-bill-engine"
+      - ".venv/bin/python -m pytest tests/test_bill_engine_record.py tests/test_paystub_engine_record.py tests/test_paystub_split.py tests/test_paystub_cleanup.py tests/test_layout_consumers.py tests/test_bill_kinds.py -q -> 292 passed (orchestrator rerun at 4b01fc3)"
+      - "Before the fix, at a93a918 (orchestrator rerun): record 68 passed; SL-03 regression set 347 passed, 1 skipped; bill_engine + paystub_engine + table_engine 731 passed; EXTRACTION_VERSION typed-extraction-v47-bill-engine"
     notes: >-
       Summary stubs must be wrong-but-printed (ask checks amount_supported). SC-116 step 1's provenance endpoint has no
       receipt_item type; the test reads line_ids and cell_evidence. SC-110 step 7's server side is asserted here; the
@@ -176,13 +176,13 @@ slices:
       FR-117/118 go in anchor_bill's ANCHOR_FIELDS loop; worked_out still to thread through normalize/bill_lines (SL-04).
   - id: SL-04
     status: done
-    start_head: 0ab6f53
-    end_head: 32fb96d
-    commit: [b244221, 32fb96d]
+    start_head: f070062
+    end_head: 87de500
+    commit: [a538fec, 87de500]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_engine_record.py tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_recurring_bills.py tests/test_provenance.py tests/test_bill_engine.py -q -> 448 passed, 1 skipped (orchestrator rerun at 32fb96d)"
+      - ".venv/bin/python -m pytest tests/test_bill_engine_record.py tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_recurring_bills.py tests/test_provenance.py tests/test_bill_engine.py -q -> 448 passed, 1 skipped (orchestrator rerun at 87de500)"
     orchestrator_decisions:
       - >-
         SC-118 step 2 says R2-BAD's "spending counts 10055 until corrected" while it is in review; the app keeps bills
@@ -192,13 +192,13 @@ slices:
       - "SC-121 step 3 asserts the migration listing 001-080 ending 080_split_merged_documents.sql (START_HEAD's)."
   - id: SL-05
     status: done
-    start_head: c456e92
-    end_head: 20a954f
-    commit: [daa5e69, 20a954f]
+    start_head: 8e6f449
+    end_head: 572ded1
+    commit: [404527b, 572ded1]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_corrections.py <SL-05 regression set> tests/test_bill_engine_record.py -q -> 336 passed, 1 skipped (orchestrator rerun at 20a954f)"
+      - ".venv/bin/python -m pytest tests/test_bill_corrections.py <SL-05 regression set> tests/test_bill_engine_record.py -q -> 336 passed, 1 skipped (orchestrator rerun at 572ded1)"
     notes: >-
       line_corrections in receipts.details_json (no migration). Uncovered by the contract and decided by the worker:
       a correction whose line no longer exists is held ("no longer has a line N"); a missing amount reads "no amount";
@@ -206,14 +206,14 @@ slices:
       delete_item leaves a deleted line's held reason until the next reading. For the review-code stage to look at.
   - id: SL-06
     status: done
-    start_head: c838537
-    end_head: 3b3cd06
-    commit: [5f1628d, 891214a, 1c9c199, aade38d, 5ec1057, 2416759, 3b3cd06]
+    start_head: 24faea1
+    end_head: 74e0b3f
+    commit: [462f25f, 608b0ad, 94b3806, ed7dd3f, 2dccd41, 1ee22ce, 74e0b3f]
     provider: claude
     model: claude-sonnet-5-5
     attempts:
       - "1: provider rate limit, no changes"
-      - "2: commits 5f1628d, 891214a, 1c9c199, aade38d, 5ec1057; worker ended before its regression runs reported and before writing the handoff"
+      - "2: commits 462f25f, 608b0ad, 94b3806, ed7dd3f, 2dccd41; worker ended before its regression runs reported and before writing the handoff"
     orchestrator_decisions:
       - >-
         SC-128 step 3 / FR-135 (approved): a file holding several bills is filed under the first non-rejected bill's
@@ -221,11 +221,11 @@ slices:
         strict xfail. Decision: meet the approved contract for files with more than one bill only; a one-bill file keeps
         today's filing by statement date (FR-120). Fix worker dispatched; it removes the xfail.
       - >-
-        Fix 2416759: filing_identity uses first_bill_identity (purchase_date = due date, else issue date) when the run
+        Fix 1ee22ce: filing_identity uses first_bill_identity (purchase_date = due date, else issue date) when the run
         recorded more than one segment. A review rejection does not rename the file (as for every kind); the next
         Extract or filing pass moves it under the next non-rejected bill. Tested, plus one-bill filing unchanged.
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_split.py -k 'not sc131' tests/test_paystub_split.py tests/test_receipt_segments.py tests/test_library.py tests/test_managed_library.py tests/test_extraction.py tests/test_bill_engine_record.py tests/test_bill_corrections.py -q -> 233 passed (orchestrator rerun at 3b3cd06)"
+      - ".venv/bin/python -m pytest tests/test_bill_split.py -k 'not sc131' tests/test_paystub_split.py tests/test_receipt_segments.py tests/test_library.py tests/test_managed_library.py tests/test_extraction.py tests/test_bill_engine_record.py tests/test_bill_corrections.py -q -> 233 passed (orchestrator rerun at 74e0b3f)"
       - "Worker (fix): wider bill regression set (bill_kinds, bills_ledger, recurring_bills, layout_consumers, paystub_engine_record, paystub_cleanup, invoice_ingestion, receipt_kinds, bill_engine) 504 passed, 1 skipped"
     notes: >-
       Open points for review-code / later slices: FR-129 (b) wording when the FIRST part joins the next is the worker's
@@ -234,13 +234,13 @@ slices:
       browser chips show 81.42 (SL-08 must trim); KEY_LABELS stays in charge_tables.
   - id: SL-07
     status: done
-    start_head: 2885575
-    end_head: 82bf251
-    commit: [2b8165d, 6c8eed6, 82bf251]
+    start_head: 0c675f6
+    end_head: 6a3acec
+    commit: [55540b7, 54b184a, 6a3acec]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_split.py tests/test_paystub_split.py tests/test_bills_ledger.py tests/test_bill_kinds.py tests/test_recurring_bills.py tests/test_invoice_ingestion.py tests/test_reconcile_tools.py -q -> 225 passed, 1 skipped (orchestrator rerun at 82bf251)"
+      - ".venv/bin/python -m pytest tests/test_bill_split.py tests/test_paystub_split.py tests/test_bills_ledger.py tests/test_bill_kinds.py tests/test_recurring_bills.py tests/test_invoice_ingestion.py tests/test_reconcile_tools.py -q -> 225 passed, 1 skipped (orchestrator rerun at 6a3acec)"
     notes: >-
       BL-MULTI-VOID's VOID at x 260, y 720 makes the reader split page 2's summary block into label and amount columns;
       a test helper (recite_split_amounts) has the stub cite each amount's own line; no fixture or assertion changed and
@@ -248,27 +248,27 @@ slices:
       path is covered by lookup logic only. For review-code.
   - id: SL-08
     status: done
-    start_head: fc3b0eb
-    end_head: 26bd177
-    commit: [ffefadb, 39fd824, 5d91932, 26bd177]
+    start_head: 0f4f941
+    end_head: 041f19b
+    commit: [facd486, 12d6219, ec2c971, 041f19b]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_bill_engine_browser.py tests/test_document_v2_browser.py -q -> 14 passed (orchestrator rerun at 26bd177)"
+      - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_bill_engine_browser.py tests/test_document_v2_browser.py -q -> 14 passed (orchestrator rerun at 041f19b)"
       - ".venv/bin/python -m pytest tests/test_bill_engine_record.py -k sc110 -q -> 9 passed, 75 deselected (orchestrator rerun)"
     orchestrator_decisions:
       - >-
         The bill chip first stripped the currency code in the browser (regex on display.amount_due). docs/ui.md "Screen
         rules" (money from the server) and non-USD bills: the chip shows the server's string unchanged ("81.42 USD").
-        Fix 5d91932; contract amounts unchanged.
+        Fix ec2c971; contract amounts unchanged.
     notes: "docs/ui.md cites documents.md \"Several bills in one file\", a heading SL-10 adds."
   - id: SL-09
     status: done
-    end_head: b622f3e
-    start_head: 8fc02cb
+    end_head: 2e3a06f
+    start_head: 5823454
     provider: claude
     model: claude-sonnet-5-5
-    commit: [25d3dc9, 75bd763, 5dc8e1a, cde2fe7, c0389e2]
+    commit: [c281cf0, efb33eb, 6c0b5b0, 40f94d3, 063936f]
     attempts:
       - "1: provider rate limit mid-slice; uncommitted draft backed up to /tmp/bills-sl09-partial"
       - "2: generator (120 files) + bill diagnose mode; orchestrator rerun tests/test_bill_engine_generator.py -> 249 passed, 32 xfailed (strict)"
@@ -281,13 +281,13 @@ slices:
       bill's rows, reading them as money off). Within approved scope (FR-105, FR-128, FR-102); fix dispatched via
       debug-issue route (claude-opus-5-5).
     resolved_by: >-
-      Debug task (claude-opus-5-5): 7bb86e3 SPLIT_BLIND (bill_parts reads the engine's anchors via bill_tables.split_anchors),
-      4f886f3 CARRIED_TITLE (bill_tables.read drops a section whose title is in an earlier bill), 684b2f9 LAST_YEAR (sum rule
-      judged per bill, every bill must add up), handoff b622f3e. Each with a regression test that fails without its fix.
+      Debug task (claude-opus-5-5): 6f5ad9a SPLIT_BLIND (bill_parts reads the engine's anchors via bill_tables.split_anchors),
+      5e54fb7 CARRIED_TITLE (bill_tables.read drops a section whose title is in an earlier bill), 894f09a LAST_YEAR (sum rule
+      judged per bill, every bill must add up), handoff 2e3a06f. Each with a regression test that fails without its fix.
       test_sc105 now expects BL-MULTI's column decided by `sum` not `single` (FR-105 (b) before (d); the contract doesn't pin
       it), and FR-105 (d) is checked on a hand-built table. Accepted by the orchestrator.
     verification:
-      - ".venv/bin/python -m pytest tests/test_bill_engine_generator.py tests/test_bill_engine.py tests/test_bill_engine_record.py tests/test_bill_split.py tests/test_bill_corrections.py -q -> 673 passed, 0 xfailed (orchestrator rerun at b622f3e)"
+      - ".venv/bin/python -m pytest tests/test_bill_engine_generator.py tests/test_bill_engine.py tests/test_bill_engine_record.py tests/test_bill_split.py tests/test_bill_corrections.py -q -> 673 passed, 0 xfailed (orchestrator rerun at 2e3a06f)"
       - "Debug worker: paystub/table/bill_kinds/bills_ledger set 676 passed, 1 skipped"
     notes: >-
       For SL-10 docs/open-work: a title above a heading printed over the amount column alone is lost (that heading is not
@@ -296,13 +296,13 @@ slices:
       cross a user boundary that differs from the rule's. For review-code.
   - id: SL-10
     status: done
-    start_head: caf9449
-    end_head: d409174
-    commit: [ab98767, c8cb614, 2a222b2, d409174]
+    start_head: 6831fea
+    end_head: a1f191f
+    commit: [dd41b1f, 28d3311, 69ea3e6, a1f191f]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_evals.py -q -> 31 passed (orchestrator rerun at d409174)"
+      - ".venv/bin/python -m pytest tests/test_evals.py -q -> 31 passed (orchestrator rerun at a1f191f)"
       - "PYTHONPATH=src .venv/bin/python -m evals.synthetic <tmp> -> 'Synthetic corpus with 58 cases' (orchestrator rerun)"
     notes: >-
       For review-code: tests/test_evals.py edits go beyond the four 53->58 tests (bill count 2->7, pay stub slice
@@ -315,11 +315,11 @@ slices:
     title: "fixes for code review round 1"
     status: done
     verification:
-      - "17 targeted files (bill suites + split/ledger/extraction/library importers) -> 1089 passed, 1 skipped (opt-in browser) (orchestrator rerun at f46e02e)"
-      - "RUN_BROWSER_TESTS=1 bill/paystub/table/document_v2 browser tests -> 18 passed (orchestrator rerun at f46e02e)"
-    start_head: 4e31dc4
-    end_head: f46e02e
-    commit: [df976e5, 9ecb4bf, 0f4f923, 117b95c, d1e9a73, c758a0f, f9d2628, ca48df8, f46e02e]
+      - "17 targeted files (bill suites + split/ledger/extraction/library importers) -> 1089 passed, 1 skipped (opt-in browser) (orchestrator rerun at 5b2156a)"
+      - "RUN_BROWSER_TESTS=1 bill/paystub/table/document_v2 browser tests -> 18 passed (orchestrator rerun at 5b2156a)"
+    start_head: 0844b56
+    end_head: 5b2156a
+    commit: [ab0b722, fe82813, 7e472b2, f6d27c1, 00c31e7, 559ea3b, 0bcbfc7, 909ae08, 5b2156a]
     provider: claude
     model: claude-sonnet-5-5
     review_findings_round_1:
@@ -343,9 +343,9 @@ slices:
   - id: SL-12
     title: "fixes for code review round 2"
     status: done
-    start_head: a4b8578
-    end_head: d27f9b3
-    commit: [d00c3fa, d27f9b3]
+    start_head: 428cb9b
+    end_head: d27989a
+    commit: [13dec66, d27989a]
     provider: claude
     model: claude-sonnet-5-5
     review_round_1_status_after_round_2: "1-6, 8, 9 resolved; 7 partially resolved (alphanumeric regression, R2-1)"
@@ -353,16 +353,16 @@ slices:
       - {id: R2-1, severity: major, disposition: fixed, fix: "key_of accepts an alphanumeric first account word again, then numeric or masked groups; key is the last four digits of the whole value"}
       - {id: R2-2, severity: minor, disposition: fixed, fix: "docs/documents.md account example corrected"}
     verification:
-      - "8 targeted files (bill split/engine/record/corrections/generator, evals, receipt segments, paystub split) -> 801 passed (orchestrator rerun at d27f9b3)"
+      - "8 targeted files (bill split/engine/record/corrections/generator, evals, receipt segments, paystub split) -> 801 passed (orchestrator rerun at d27989a)"
     notes: >-
       EXTRACTION_VERSION is now "typed-extraction-v49-bill-account-keys" (files read at v48 with alphanumeric accounts
       were kept as one bill). Round 2 reviewer agreed finding 5 was a plan defect, not a contract change.
   - id: SL-13
     title: "fixes for code review round 3"
     status: done
-    start_head: 608dcd8
-    end_head: 1140f8d
-    commit: [f153ed4, 1140f8d]
+    start_head: d3f89c3
+    end_head: 160a61e
+    commit: [ed950f9, 160a61e]
     provider: claude
     model: claude-sonnet-5-5
     review_round_3_status: "R2-1, R2-2 resolved; round-1 #7 partially resolved; R3-1 and R3-2 major (FR-128 account keys)"
@@ -374,13 +374,13 @@ slices:
       "A": fix, orchestrator verifies, no fourth review.
     verification:
       - "Orchestrator probes of every round-3 reproduction through key_of: 9012/9012/9012 for AB1234-5678-CD9012, AB1234 5678 CD9012, ****9012; CD3456 -> 3456; '| 12 Main St' and '| 212-555-0123' cells ignored; labelled fields, Account #:, xxxx 345 (None), dates unchanged"
-      - "7 targeted files (bill split/engine/record/generator, evals, receipt segments, paystub split) -> 822 passed (orchestrator rerun at 1140f8d)"
+      - "7 targeted files (bill split/engine/record/generator, evals, receipt segments, paystub split) -> 822 passed (orchestrator rerun at 160a61e)"
     notes: >-
       EXTRACTION_VERSION is now "typed-extraction-v50-bill-account-cells". Residual (recorded, not fixed): an unlabelled
       digit-bearing word after the account in the same cell (`Account Number 1234 5678 9012 12th St`) is read as part of
       the value; only labelled fields and | cell boundaries end it.
 final_verification:
-  head: 3c01a79
+  head: 1d7cd4d
   date: 2026-11-11
   commands:
     - command: ".venv/bin/python -m pytest -q"
@@ -397,10 +397,10 @@ review_code:
   result: "round 1: 7 major, 2 minor; round 2: 1 major, 1 minor; round 3: 2 major (FR-128 account keys). All fixed in SL-11 to SL-13; round 3 fixes verified by the orchestrator only (user decision A, no fourth review)."
   residual: "an unlabelled digit-bearing word after an account number in the same cell is read as part of it (docs/open-work.md)"
 merged_verification:
-  head: 8e15d9e
+  head: 226a68a
   branch: reorganize-packages
   date: 2026-11-12
   command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
   result: "54 failed, 3831 passed, 119 skipped, 1 deselected, 20 errors (39m33s)"
   compared_with_baseline: "identical failure/error ids to baseline_failures (74 ids); no new failure, none fixed"
-  not_run: "browser tests on the merged tree (18 passed on the branch at f46e02e, before SL-12/SL-13, which touched no page code); running-app validation BLOCKED (missing ~/.agent-harness/environment.py)"
+  not_run: "browser tests on the merged tree (18 passed on the branch at 5b2156a, before SL-12/SL-13, which touched no page code); running-app validation BLOCKED (missing ~/.agent-harness/environment.py)"

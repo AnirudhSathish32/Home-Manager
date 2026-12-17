@@ -5,24 +5,24 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 112cbbf
-end_head: 5757858
-commit: 5757858
+start_head: b13610d
+end_head: 1812ad2
+commit: 1812ad2
 checks:
   - command: ".venv/bin/python -I tests/eval_model_servers_baseline.py   # run twice; the second run left tests/ byte-identical"
     exit_code: 0
-  - command: "git diff --quiet 6605121 -- evals src"
+  - command: "git diff --quiet 9c56661 -- evals src"
     exit_code: 0
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_ch.py -q   # 36 passed"
     exit_code: 0
-  - command: "git diff --quiet 6605121 -- evals src tests   # precondition, at start (tests had no change since 6605121)"
+  - command: "git diff --quiet 9c56661 -- evals src tests   # precondition, at start (tests had no change since 9c56661)"
     exit_code: 0
 escalations: []
 ---
 
 # SL-01 handoff: characterization captures, before any code change
 
-Commit `5757858` (`eval-model-servers: SL-01 characterization captures CH-1 – CH-8 and shared server fixtures`). No change under `evals/` or `src/`. The checkout's
+Commit `1812ad2` (`eval-model-servers: SL-01 characterization captures CH-1 – CH-8 and shared server fixtures`). No change under `evals/` or `src/`. The checkout's
 `plans/eval-model-servers/progress.yaml` shows as modified; I did not touch it and did not stage it.
 
 ## Changed files

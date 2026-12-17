@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 9b09d4b
-end_head: 655dfc9   # the code commit; the handoff itself is committed on top of it
-commit: 655dfc9
+start_head: 630140a
+end_head: f4de506   # the code commit; the handoff itself is committed on top of it
+commit: f4de506
 checks:
   - command: ".venv/bin/python -m pytest tests/test_dining_receipts.py tests/test_spending_splits.py tests/test_family_routing.py tests/test_family_ledger.py tests/test_receipt_counting.py tests/test_receipt_item_table.py tests/test_receipt_kinds.py tests/test_bills_ledger.py -q -p no:cacheprovider -rf"
     exit_code: 0     # 259 passed, 2 skipped (3m56s). Run before the last two small tests were added; those two and the whole of test_dining_receipts.py ran again in the next check.
@@ -15,7 +15,7 @@ checks:
     exit_code: 1     # 335 passed, 3 failed: exactly the 3 tax-trace failures of tests/test_traces.py listed in baseline-failures.txt (lines 54-56)
   - command: ".venv/bin/ruff check src tests/test_dining_receipts.py tests/dining_receipt_fixtures.py"
     exit_code: 0
-  - command: "git diff --exit-code 9b09d4b -- tests/dining_receipt_data"
+  - command: "git diff --exit-code 630140a -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

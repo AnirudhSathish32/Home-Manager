@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ef3277b9c156a136a9a0a48443c031441e095692
-end_head: a710e6b1decbe009be4cf7933a134a8783326859   # the code commit; the handoff commit follows it
-commit: a710e6b1decbe009be4cf7933a134a8783326859
+start_head: 1ab6f0932d425786740e69f10ab72d55d7251639
+end_head: 9b1aa44ea157cdb5ac2433141c16d9029c109a01   # the code commit; the handoff commit follows it
+commit: 9b1aa44ea157cdb5ac2433141c16d9029c109a01
 resolves: SL10-E1
 changed_files:
   - src/home_manager/documents/item_tables.py      # the fix (charge_tables.py untouched)

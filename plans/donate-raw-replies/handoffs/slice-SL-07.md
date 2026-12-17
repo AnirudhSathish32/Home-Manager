@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1aaf858
-end_head: 8995050          # the slice commit; the handoff commit follows it (see git log)
-commit: 8995050
+start_head: 86b0e3b
+end_head: a9a3fc6          # the slice commit; the handoff commit follows it (see git log)
+commit: a9a3fc6
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_intake.py -q"
     exit_code: 0           # 54 passed, ~5 s
@@ -20,13 +20,13 @@ checks:
   - command: ".venv/bin/python -m ruff check evals/corpus.py evals/intake.py tests/test_donate_raw_replies_intake.py tests/test_donate_raw_replies_export.py"
     exit_code: 0
 escalations:
-  - "Not a requirement change. tests/test_donate_raw_replies_export.py::test_ch_5 (written in SL-01) asserted that today's intake writes a case.json equal to the saved CH-5 one. FR-10/G-3 and plan P5 step 2 require intake to add `raw_replies: {status: none, reason: null}` to a pre-feature case, so that one assertion line had to change (it now expects the CH-5 case plus that key). The file is outside the SL-07 row's edit list (it is a feature test, not one of the b98b017 files, so test_ck_static_5 is unaffected). The orchestrator should accept or revert it."
+  - "Not a requirement change. tests/test_donate_raw_replies_export.py::test_ch_5 (written in SL-01) asserted that today's intake writes a case.json equal to the saved CH-5 one. FR-10/G-3 and plan P5 step 2 require intake to add `raw_replies: {status: none, reason: null}` to a pre-feature case, so that one assertion line had to change (it now expects the CH-5 case plus that key). The file is outside the SL-07 row's edit list (it is a feature test, not one of the a445ff1 files, so test_ck_static_5 is unaffected). The orchestrator should accept or revert it."
 ```
 
 # SL-07 handoff: eval intake validates, keeps and lists donated replies (P4, P5)
 
 ## What was done
-Committed as 8995050. No `src/`, `docs/`, spec, plan or approvals change.
+Committed as a9a3fc6. No `src/`, `docs/`, spec, plan or approvals change.
 
 - `evals/corpus.py` (P4): `DonatedReplyInfo`, `RawRepliesInfo` and the optional `CaseInfo.raw_replies` (default None, so an old `case.json` still loads and reads as none). `REPLY_FILE` (bare file name pattern) and `LEFT_OUT_REASONS` are module constants shared with intake. The `RawRepliesInfo` validator enforces the split: `included` needs a rotation, a non-empty reply list, unique (page, region) and no reason; `none` has no rotation and no replies, and the reason is one of the five or null. `DonatedReplyInfo.file` must match the bare-name pattern, so a hand-edited `case.json` cannot name another path. `Case.donated_replies()` returns `{(page, region): (attempt, text)}` for `included` cases and None otherwise; a listed file that is gone or not UTF-8 raises, because intake checked both. The module docstring now lists `raw-replies/`.
 - `evals/intake.py` (P5): `add` checks, before anything is written and in the plan's order:

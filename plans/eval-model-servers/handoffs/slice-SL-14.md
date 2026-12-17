@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8c6204a
-end_head: bd430e0
-commit: bd430e0
+start_head: 2ac2f10
+end_head: 7ec32f3
+commit: 7ec32f3
 changed_files:
   - evals/servers.py
   - tests/test_eval_model_servers_run.py

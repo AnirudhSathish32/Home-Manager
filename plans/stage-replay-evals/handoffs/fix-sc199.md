@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b90a94c
+start_head: e4a7c8a
 end_head: see commit
 commit: see git log (subject "stage-replay-evals: fix SC-199 ...")
 checks:

@@ -35,7 +35,7 @@ change (Trash cleanup) and a new bulk protocol that pass 1 only sketched.
 
 ## Pass 2 (2026-11-17)
 Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` subagent (recorded `subagent-review-plan-2`). Read-only,
-no tests run; evidence from the code at f5b43bb. Gate and spec hash re-checked: match.
+no tests run; evidence from the code at 607a67a. Gate and spec hash re-checked: match.
 Verdict: **REVISE** (2 MAJOR, 3 MINOR, 6 INFO). Pass-1 dispositions: all hold; partial gaps on #1 (old orphans, now
 MINOR-2) and #4 (Donate page's own Check, now MINOR-1).
 
@@ -76,7 +76,7 @@ partial (M-A).
 | M-A | MAJOR (verified: `extraction.py:3576-3578`, `:3597-3602`) | OD-8 detection misses bill values the app swapped in: new charges dropped for citing a due-now line while the saved header keeps them; FR-142 b with no carried amounts sets the amount due to the held new charges and writes no flag. Both would export `correct` | **Fixed.** P2 "printed-value test": a field counts as printed only when the run header holds it as `proposed` with a value converting exactly to the stored one (magnitudes); applied to receipt subtotal, bill new charges (`invoice_total` for an invoice) and amount due (`balance_due`/`amount_due` for an invoice), plus the existing `amount_due_worked_out` flag. SL-02 tests both cases, a bill printing both (`correct`) and a return receipt. Integration table and Risks updated. |
 | m-A | MINOR (mechanism verified: `manager.py:1444-1448`) | `cleanup()` after every Trash clears the whole queue while model work runs | **Fixed.** `trash.cleanup(store, only=…)` processes only the `Donations/checks/<id>` paths just queued (P1); SL-01 test that a queued `extracted/<run>` stays queued after a Trash action. |
 | m-B | MINOR (verified) | Trash then Restore forgets that a document was exported; it is pre-ticked again | **Documented, escalated.** P1 Restore bullet, docs/evals.md text (P13); new OD-13 (default: docs only). |
-| m-C | MINOR (verified) | SL-01 misses tests that trash through `library_action` | **Fixed.** SL-01 adds `test_managed_library.py`, `test_text_index.py`, `test_recurring_bills.py` (48 passed at f5b43bb, 25 s, run by the planner). |
+| m-C | MINOR (verified) | SL-01 misses tests that trash through `library_action` | **Fixed.** SL-01 adds `test_managed_library.py`, `test_text_index.py`, `test_recurring_bills.py` (48 passed at 607a67a, 25 s, run by the planner). |
 | I-1 | INFO | `worked_out` includes non-critical `total_deductions_minor` | **Fixed.** P2: intersected with `CRITICAL[kind]`. |
 | I-2 | INFO | Trash cleanup removing the folder under the worker shows the wrong message | **Fixed.** P6 step 5 checks the row before choosing the message. |
 | I-3 | INFO | Matrix FR-08 still lists Trash as a stale reason | **Fixed.** Reworded (pre-upgrade checks only). |

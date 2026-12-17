@@ -4,9 +4,9 @@ plan_sha256: 3e0aee3fd6ed3e5657d0a25e5387198843dd4b464685df536a07279d2109b986
 slices:
   - id: SL-01
     status: done
-    start_head: f3fad94
-    end_head: 0e379a7
-    commit: 0e379a7
+    start_head: d06c510
+    end_head: af22152
+    commit: af22152
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -22,9 +22,9 @@ slices:
       - "r1: rate limit mid-slice; left uncommitted partial diff (pdf_import.py, tests/test_pdf.py, statement_rows.py), no handoff; r2 resumes from it"
   - id: SL-02
     status: done
-    start_head: 0e379a7
-    end_head: 318e2ad
-    commit: 318e2ad
+    start_head: af22152
+    end_head: 2740f78
+    commit: 2740f78
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -37,9 +37,9 @@ slices:
       missed-row issue (contract asserts only s1-s5).
   - id: SL-03
     status: done
-    start_head: 318e2ad
-    end_head: 604c045
-    commit: 604c045
+    start_head: 2740f78
+    end_head: 352ac32
+    commit: 352ac32
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -53,9 +53,9 @@ slices:
       needs cells to reach viewer.highlight from document_v2.js rows.
   - id: SL-04
     status: done
-    start_head: 604c045
-    end_head: 0793b8c
-    commit: 0793b8c
+    start_head: 352ac32
+    end_head: d37a4ba
+    commit: d37a4ba
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -68,14 +68,14 @@ slices:
       plan's migration 073). publish_statement gains origin= only; Record passes origin='record' in SL-05.
   - id: SL-05
     status: done
-    start_head: 0793b8c
-    end_head: fc2d68e
-    commit: fc2d68e
+    start_head: d37a4ba
+    end_head: ce0cd09
+    commit: ce0cd09
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "M2 + SL-05 gate files whole (statement_accounts, statement_rebuild, statement_forms, pdf_imports, extraction, layout_consumers, provenance, migrations, imports, family_routing, finance, reconcile_tools, reextraction, record_history, receipt_kinds) -> 440 passed (orchestrator rerun)"
-      - "test_traces.py: same 3 node-v18 failures (worker confirmed on 0793b8c)"
+      - "test_traces.py: same 3 node-v18 failures (worker confirmed on d37a4ba)"
       - "ruff check src tests -> all checks passed"
     notes: >-
       Existing assertions changed verified->proposed per FR-04 (test_extraction, test_statement_forms x7 + read_september
@@ -86,15 +86,15 @@ slices:
       - "r1: rate limit mid-slice; left uncommitted partial diff (extraction.py, ledger.py, test_extraction.py, test_statement_forms.py, test_statement_rebuild.py), no handoff; r2 resumes from it"
   - id: SL-06
     status: done
-    start_head: fc2d68e
-    end_head: 4eb5a2e
-    commit: 4eb5a2e
+    start_head: ce0cd09
+    end_head: 43e7cfe
+    commit: 43e7cfe
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "M3 whole + reextraction, record_history, receipt_kinds -> 449 passed (orchestrator rerun)"
       - "ruff check src tests -> all checks passed"
-      - "baseline full suite on 05f9aa4 (pre-feature): 54 failed, 20 errors, 1328 passed - all in agent_*, engine_worksheets, tax_*, cpa_pack, scenarios, traces (environmental: node v18 / Windows-only); list in /tmp/hm-base-failures.txt"
+      - "baseline full suite on 4a729e9 (pre-feature): 54 failed, 20 errors, 1328 passed - all in agent_*, engine_worksheets, tax_*, cpa_pack, scenarios, traces (environmental: node v18 / Windows-only); list in /tmp/hm-base-failures.txt"
     notes: >-
       No existing assertions changed. Deviations accepted: investment events also clear transaction_previous_type and
       transaction_link (as reconcile.unlink_investment); preview adds refund_links; family.copy computed in manager from
@@ -102,23 +102,23 @@ slices:
       listed in handoff slice-SL-06.md.
   - id: SL-07
     status: done
-    start_head: 4eb5a2e
-    end_head: 16b314c
-    commit: 820dd6e, 16b314c (fix-up)
+    start_head: 43e7cfe
+    end_head: 99e75a1
+    commit: cf76cbd, 99e75a1 (fix-up)
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - "M4 full non-browser suite at 820dd6e: 1418 passed, 54 failed, 20 errors - failure set identical to pre-feature 05f9aa4 (0 new)"
-      - "All browser tests (RUN_BROWSER_TESTS=1) at 16b314c vs 05f9aa4: 0 new failures except test_spending_v2_browser::test_this_month_v2_shows_the_month_its_budgets_and_rules, which passed 3/3 alone (flaky under load; untouched by the feature's fix-up)"
+      - "M4 full non-browser suite at cf76cbd: 1418 passed, 54 failed, 20 errors - failure set identical to pre-feature 4a729e9 (0 new)"
+      - "All browser tests (RUN_BROWSER_TESTS=1) at 99e75a1 vs 4a729e9: 0 new failures except test_spending_v2_browser::test_this_month_v2_shows_the_month_its_budgets_and_rules, which passed 3/3 alone (flaky under load; untouched by the feature's fix-up)"
       - "fix-up worker: test_statement_accounts_browser.py 5x loop all passed; sc25 10/10 under CPU load"
       - "ruff check src tests -> all checks passed"
     notes: >-
-      Fix-up 16b314c: seed_statement confirms its statement (FR-04 had left it proposed, breaking review_v2 to-check order
+      Fix-up 99e75a1: seed_statement confirms its statement (FR-04 had left it proposed, breaking review_v2 to-check order
       and search_v2 ask column); statement_accounts_browser open_page waits for networkidle (double route render race).
       No existing assertions changed in SL-07 or fix-up. sourceLink kept extracted-only; SC-26 via doc2RowSources.
       Leftovers: Back doesn't close delete dialog; design-system pages not updated; dialog wording for receipts/pay stubs
-      chosen by worker. Pre-existing browser failures at 05f9aa4 (agent_instance x3, browser, records_v2, taxes_v2 x3,
+      chosen by worker. Pre-existing browser failures at 4a729e9 (agent_instance x3, browser, records_v2, taxes_v2 x3,
       transactions_v2) unchanged.
     attempts:
-      - "r1: commit 820dd6e. M4 orchestrator run: full non-browser suite = baseline exactly (54 failed/20 errors, same set as 05f9aa4, 0 new). Browser vs 05f9aa4: 3 new failures - test_review_v2 to_check order (statement-1 first), test_search_v2 ask column (.figure-button timeout), test_statement_accounts_browser sc25 (flaky; passes alone). r2 fix-up dispatched."
+      - "r1: commit cf76cbd. M4 orchestrator run: full non-browser suite = baseline exactly (54 failed/20 errors, same set as 4a729e9, 0 new). Browser vs 4a729e9: 3 new failures - test_review_v2 to_check order (statement-1 first), test_search_v2 ask column (.figure-button timeout), test_statement_accounts_browser sc25 (flaky; passes alone). r2 fix-up dispatched."
 

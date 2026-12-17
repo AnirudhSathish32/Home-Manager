@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 576b610
-end_head: 996d4ea
-commit: 996d4ea
+start_head: 95fb68a
+end_head: df65aef
+commit: df65aef
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_run.py tests/test_eval_model_servers_config.py tests/test_eval_model_servers_retries.py -q   # 223 passed"
     exit_code: 0

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 3b331c6
-end_head: e03574f
-commit: e03574f
+start_head: f2d75c1
+end_head: 68f7ebc
+commit: 68f7ebc
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_capture.py -q -k \"encoding or writer or index or request_body\""
     exit_code: 0          # 100 passed

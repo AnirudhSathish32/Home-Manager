@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 29afc51
-end_head: 2c8ba59          # the code commit; the handoff commit follows it
-commit: 2c8ba59
+start_head: f7e6fb3
+end_head: 6452618          # the code commit; the handoff commit follows it
+commit: 6452618
 changed_files:
   - src/home_manager/documents/extraction.py
   - tests/receipt_item_fixtures.py

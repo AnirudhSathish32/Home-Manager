@@ -4,12 +4,12 @@ plan_sha256: e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20  #
 session_plan_hash: e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20
 spec_sha256: cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090  # re-approved 2026-12-05 after the E1 contract amendment (delegated); first approval 0880673c1df2
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: b98b017
-start_head: bb8e3fc  # metadata-only commit after 3e115d5; src/tests identical to b98b017
+planned_at_head: a445ff1
+start_head: b24f9ea  # metadata-only commit after 33fdb67; src/tests identical to a445ff1
 baseline_failures: plans/reading-stages/baseline-failures.txt
 baseline_run:
   full_suite: >-
-    Reused, not rerun: git diff --stat 9ac8586 HEAD -- src tests evals scripts pyproject.toml is empty. The full suite at 9ac8586
+    Reused, not rerun: git diff --stat 2e3dc41 HEAD -- src tests evals scripts pyproject.toml is empty. The full suite at 2e3dc41
     gave exit 1, 54 failed, 6860 passed, 268 skipped, 1 deselected, 20 errors; its 67 failing ids (~/.cache/hm-table-finder/final2-full.log)
     equal plans/pdf-table-engine-table-finder/baseline-failures.txt, copied here.
   browser: >-
@@ -32,13 +32,13 @@ uncommitted_user_files: [docs/open-work.md]  # never stage whole; SL-09 commits 
 slices:
   SL-01:
     attempts:
-      - start_head: 11bf791
+      - start_head: e256a61
         task: node:delegated-task:command%3Amcp%3A9480635e-af2a-4a35-ab6a-629493a76f23%3Adelegate-task%3Areading-stages-implement-SL-01-r1
-        result: blocked (E1, resolved by the option B amendment at 8c25cb7)
-        commits: [89556d8, c5fa656]
-    start_head: 8c25cb7
-    end_head: 6947d0e
-    commits: [0b8cdce, 6947d0e]  # 0b8cdce writes tests/reading_stages_data/ (the SC-14.4 reference commit)
+        result: blocked (E1, resolved by the option B amendment at 3efdb25)
+        commits: [a3d5a76, 1d87b85]
+    start_head: 3efdb25
+    end_head: 1c0c7d6
+    commits: [1f7ba56, 1c0c7d6]  # 1f7ba56 writes tests/reading_stages_data/ (the SC-14.4 reference commit)
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A9a2e4ccc-d843-4129-a356-9bf1727e4cf4%3Adelegate-task%3Areading-stages-implement-SL-01-r2
@@ -47,16 +47,16 @@ slices:
       - ".venv/bin/python -I tests/reading_stages_baseline.py /tmp/rs-orch-verify/out -> exit 0 (orchestrator rerun, ~35 min)"
       - "diff -r tests/reading_stages_data /tmp/rs-orch-verify/out -> exit 0, no differences (76 files)"
       - ".venv/bin/python -m pytest tests/test_pdf.py tests/test_document_groups.py tests/test_regions.py -q -> 19 passed"
-      - "git diff --quiet b98b017 HEAD -- src evals scripts -> exit 0; tests diff = the two SL-01 files + reading_stages_data only"
+      - "git diff --quiet a445ff1 HEAD -- src evals scripts -> exit 0; tests diff = the two SL-01 files + reading_stages_data only"
       - "plan hash e5d3a083cd8c unchanged"
     open_issues:
       - ".gitattributes lacks a -text line for tests/reading_stages_data/** (outside every slice; asked the human)"
     status: done
   SL-02:
     status: done
-    start_head: 91df890
-    end_head: fefad85
-    commits: [00492f4, fefad85]
+    start_head: a015bc5
+    end_head: 9629424
+    commits: [635667a, 9629424]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A9a0f7114-0364-4c3a-98cb-caa202d92ba7%3Adelegate-task%3Areading-stages-implement-SL-02-r1
@@ -64,7 +64,7 @@ slices:
     verification:
       - ".venv/bin/python -m pytest tests/test_shared_page.py -q -> 37 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_pdf.py tests/test_pdf_layout.py tests/test_vision_tables.py tests/test_table_finder_sites.py -q -> 79 passed (orchestrator rerun)"
-      - "SC-14.4: git diff --quiet 0b8cdce HEAD over ch1, ch2_stubs, parsers.json -> 0; only new files under tests/reading_stages_data/pins/"
+      - "SC-14.4: git diff --quiet 1f7ba56 HEAD over ch1, ch2_stubs, parsers.json -> 0; only new files under tests/reading_stages_data/pins/"
       - "src diff = shared_page.py, page_converters.py (new); test_table_finder_sites.py = H2 PATTERNS/ALLOWED additions only; fixtures append-only"
       - "plan hash e5d3a083cd8c unchanged"
     notes_for_review:
@@ -73,9 +73,9 @@ slices:
       - "tests/reading_stages_fixtures.py edited (append-only) though not in the SL-02 row; P12 places check_pins there"
   SL-03:
     status: done
-    start_head: 21469bb
-    end_head: 09d282b
-    commits: [ee66cf5, 09d282b]
+    start_head: d177742
+    end_head: 0bdcc71
+    commits: [5583e09, 0bdcc71]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A9a0f7114-0364-4c3a-98cb-caa202d92ba7%3Adelegate-task%3Areading-stages-implement-SL-03-r1  # hit a rate limit once; T3 resumed it automatically
@@ -93,9 +93,9 @@ slices:
       - "SC-09.4 'stages.record none / raw_replies empty' checked only as no raw-reply*/stage-record* files until SL-06 adds those functions"
   SL-04:
     status: done  # code accepted on worker evidence; orchestrator test rerun DEFERRED to after SL-09 at the human's request (2026-12-06: "just check the slice 4 tests at the end")
-    start_head: 05ac2e6
-    end_head: 9190cb4
-    commits: [8a21d8b, 9190cb4]
+    start_head: a173e9e
+    end_head: 9bc9802
+    commits: [26ec005, 9bc9802]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A2e347aa2-290d-496d-a92c-6e2c81da2233%3Adelegate-task%3Areading-stages-implement-SL-04-r1
@@ -116,9 +116,9 @@ slices:
       - "tests/reading_stages_baseline.py page_view still calls PageView(page.layout): the once-run script is stale after SL-04"
   SL-05:
     status: done
-    start_head: 0537693
-    end_head: 219a885
-    commits: [4a86098, 219a885]
+    start_head: e584774
+    end_head: 93b5bc3
+    commits: [1908385, 93b5bc3]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3Afb8738f2-4949-4c80-b50f-ad196ebd6178%3Adelegate-task%3Areading-stages-implement-SL-05-r1
@@ -138,9 +138,9 @@ slices:
       - "SL-06: format_parser stage record should read FORMAT_PARSERS['v7-lines'].NAME/.VERSION; P13 docs must cover parsers and shadow engine"
   SL-06:
     status: done
-    start_head: d71deb8
-    end_head: 2cb22c7
-    commits: [b4c18da, 2cb22c7]
+    start_head: ccb5043
+    end_head: 5dfec6c
+    commits: [9205cae, 5dfec6c]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3Afb8738f2-4949-4c80-b50f-ad196ebd6178%3Adelegate-task%3Areading-stages-implement-SL-06-r1  # hit a rate limit once; T3 resumed it automatically
@@ -156,9 +156,9 @@ slices:
       - "autouse fixture in test_reading_stages_unchanged.py makes CH-2 folder listings ignore raw-reply/stage-record files; those are checked by name in test_reading_stages.py"
   SL-07:
     status: done
-    start_head: 5ae289f
-    end_head: 07075f2
-    commits: [c3d339d, 07075f2]
+    start_head: 135e469
+    end_head: 13c5e17
+    commits: [1032ec2, 13c5e17]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-07-r1
@@ -176,9 +176,9 @@ slices:
       - "CK-STATIC.6 resolves calls by name over a closed, listed set of removers"
   SL-08:
     status: done
-    start_head: f387b5d
-    end_head: 7ca9177
-    commits: [6a43536, 7ca9177]
+    start_head: 5f4a7ab
+    end_head: 54dcb5a
+    commits: [ab4abf9, 54dcb5a]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-08-r1
@@ -193,32 +193,32 @@ slices:
       - "extra: trash retry case and a planted-leak self-check for the backup assertions"
   SL-09:
     status: done
-    start_head: 8fe1cff
-    end_head: 44b9a58
-    commits: [b7d7b95, 44b9a58]
+    start_head: 61ee288
+    end_head: 7930e08
+    commits: [c475434, 7930e08]
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-SL-09-r1
     handoff: plans/reading-stages/handoffs/slice-SL-09.md
     verification:
       - "orchestrator: changed files = docs/documents.md + handoff; no code or test change"
-      - "worker: git diff b98b017 -- docs/documents.md | grep '^[-+]#' empty; 97 doc citations, 5 unresolved and all 5 already unresolved at b98b017"
+      - "worker: git diff a445ff1 -- docs/documents.md | grep '^[-+]#' empty; 97 doc citations, 5 unresolved and all 5 already unresolved at a445ff1"
       - "orchestrator: user's open-work diff saved before SL-09 at ~/.cache/hm-reading-stages/user-open-work-before-SL09.diff; afterwards 37 of the user's added lines differ: the feature-1 block and two chain bullets that P13 drops; all other user lines intact"
     open_issues:
       - "docs/open-work.md feature edits overlap the user's first uncommitted hunk, so they are NOT committed (per the SL-09 row); the human commits that file"
   SL-10:
     status: done  # fixes for code review round 1 (R1-R4)
-    start_head: d02c2f0
-    commit: 090fa49
+    start_head: afde4c7
+    commit: 54ab7c9
     handoff: plans/reading-stages/handoffs/slice-SL-10.md
-    verified: "orchestrator: scope matches handoff; tests/reading_stages_data unchanged since d02c2f0 (SC-14.4); plan hash e5d3a083cd8c; rerun test_reading_stages, _saved, _retention, _static, test_evals, test_reasoning, test_layout_consumers, test_table_finder_sites -> 240 passed"
+    verified: "orchestrator: scope matches handoff; tests/reading_stages_data unchanged since afde4c7 (SC-14.4); plan hash e5d3a083cd8c; rerun test_reading_stages, _saved, _retention, _static, test_evals, test_reasoning, test_layout_consumers, test_table_finder_sites -> 240 passed"
     provider: claude
     model: claude-sonnet-5-5
     task: node:delegated-task:command%3Amcp%3Ac83cd81e-82e8-4ff1-bcdd-991832762cd8%3Adelegate-task%3Areading-stages-implement-SL-10-r1
 final_verification:
   status: done
   run_1:
-    head: a014a52
+    head: 9c9145f
     sl04_deferred_static: ".venv/bin/python -m pytest tests/test_reading_stages_static.py -q -> exit 0, 20 passed"
     sl04_deferred_unchanged: ".venv/bin/python -m pytest tests/test_reading_stages_unchanged.py -k 'pdf or pageview or versions' -q -> exit 0, 29 passed, 12 deselected"
     browser: "RUN_BROWSER_TESTS=1 five browser files -> exit 0, 24 passed"
@@ -226,25 +226,25 @@ final_verification:
     compared_to_baseline: "68 failing ids = the 67 baseline ids + 1 new: test_reading_stages_unchanged.py::test_api_ck_api_3_... (SL-06's test forbids `reading_stages` anywhere in app/, but SL-07's planned sweep call in manager.py uses it); 0 fixed. SL-04's 25 engine/finance files: no failure outside the baseline."
     logs: ~/.cache/hm-reading-stages/final-full.log, final-browser.log, final-sl04-static.log, final-sl04-unchanged.log
   fix_task: node:delegated-task:command%3Amcp%3A0d6e0c12-09af-40ab-b04c-a943acf61856%3Adelegate-task%3Areading-stages-implement-fix-ckapi3-r1
-  fix: "96fc544 - CK-API.3 test narrowed to allow only the FR-24 sweep import and call in manager.py (test only; mutation-checked); handoff plans/reading-stages/handoffs/fix-ck-api-3.md"
+  fix: "adbdf8d - CK-API.3 test narrowed to allow only the FR-24 sweep import and call in manager.py (test only; mutation-checked); handoff plans/reading-stages/handoffs/fix-ck-api-3.md"
   run_2:
-    head: 96fc544
+    head: adbdf8d
     full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 7151 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
-    browser: "run_1 (a014a52) 24 passed; the fix changed one unit test only"
+    browser: "run_1 (9c9145f) 24 passed; the fix changed one unit test only"
     logs: ~/.cache/hm-reading-stages/final2-full.log
   run_3:
-    head: df6a714
-    reason: "after code review fixes (SL-10, 090fa49)"
+    head: 73cc922
+    reason: "after code review fixes (SL-10, 54ab7c9)"
     full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 7159 passed, 268 skipped, 1 deselected, 20 errors in 1h32m"
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
     logs: ~/.cache/hm-reading-stages/final3-full.log
 validation:
   status: done
-  report: plans/reading-stages/validation.md  # commit d02c2f0
+  report: plans/reading-stages/validation.md  # commit afde4c7
   result: "items 1-3, 5-7 PASS; SC-10.6 observed (400 toast, no text; tabs say 'Not read yet'/'Nothing is recorded'); one low friction finding in docs/bugs.md; stub model server (LM Studio not running); some leftover states staged on a stopped throwaway instance"
 code_review:
-  risk: "HIGH (risk-gate --base b98b017: approved_plan_high_risk, changed_files/lines_over_limit, large data files)"
+  risk: "HIGH (risk-gate --base a445ff1: approved_plan_high_risk, changed_files/lines_over_limit, large data files)"
   rounds:
     - round: 1
       provider: codex
@@ -265,6 +265,6 @@ code_review:
       effort: high
       independence: model-family
       task: node:delegated-task:command%3Amcp%3A7706a8ab-f331-4f05-9fd8-21321ca1a504%3Adelegate-task%3Areading-stages-review-code-r2
-      scope: "fix hunks d02c2f0..090fa49 plus R1-R4"
+      scope: "fix hunks afde4c7..54ab7c9 plus R1-R4"
       status: done
       verdict: "APPROVE: R1-R4 resolved, no new findings (100 passed on the changed test files; old-code substitutions 7 expected failures + 1 guard; R4 mutation 2 failures; R2 request bytes identical on 13 synthetic saved-version cases, PDF path already projected before the changed branch)"

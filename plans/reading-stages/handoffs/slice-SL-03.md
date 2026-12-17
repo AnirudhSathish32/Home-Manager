@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 21469bb
-end_head: ee66cf5      # the code commit; this handoff is committed on top in a separate commit
-commit: ee66cf5
+start_head: d177742
+end_head: 5583e09      # the code commit; this handoff is committed on top in a separate commit
+commit: 5583e09
 changed_files:
   - src/home_manager/documents/layout_context.py       # native_page, project_page, evidence_*, context_tables over shared pages; HANDOFF_VERSION; vision_tables_of
   - src/home_manager/documents/receipt_service.py      # load (shared), get (never raises for conversion), new view
@@ -29,7 +29,7 @@ checks:
     exit_code: 0     # 172 passed, 0 failed
   - command: "all 680 CH-1 generator cases (statement 200, bill/paystub/receipt/investment 120 each), handoff_differences vs ch1/<generator>.json.gz   # one-off script, not a test"
     exit_code: 0     # 680 read, 0 differences
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
   - command: ".venv/bin/python -m ruff check <changed src and test files>"
     exit_code: 0
@@ -66,7 +66,7 @@ The handoff projection, the viewer context, search's `saved_lines` and the run's
   - SC-09.1 – .3 for each of the 13 versions: `GET`-shape row, `viewer_context`, `evidence_*`, `saved_lines`, `citation_lines`, per-page `native_page`/`project_page`, search hits and the Record with the fixed stub, each compared with `ch4.json` (bounded form);
   - SC-09.4 (row, folder and files unchanged after get/view/search/extract; no `raw-reply*`/`stage-record*` file — `stages.record`/`raw_replies` don't exist until SL-06, so "none"/`[]` is not asserted through them);
   - SC-09.5, .6, .6a (shared pages' lines/ids/tables/origins/producer/verdict; OCR has no polygon or confidence);
-  - SC-09.7 (no migration added since `b98b017`; skipped without git);
+  - SC-09.7 (no migration added since `a445ff1`; skipped without git);
   - CK-TYPE.6 (a case of each generator, `handoff_differences` vs `ch1/*.json.gz`);
   - SC-10 and SC-10-V1: checkpoints 1 – 5 and the unchanged row/folder, beside a healthy reading (golden `get` equal, search, extract).
 - `tests/test_reading_stages_unchanged.py -k "handoff or api"`: every 10th case of each generator, TP-U-OVL/-UNI/-DEG, TP-V and MX-1, the synthetic eval PDFs (handoff items vs

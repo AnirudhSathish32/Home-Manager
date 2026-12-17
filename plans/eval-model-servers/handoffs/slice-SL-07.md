@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f2c9437
-end_head: 4652ec0
-commit: 4652ec0
+start_head: 9e5ba77
+end_head: 6b8b632
+commit: 6b8b632
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_run.py -q -k \"sc04_order or sc04_b_only or sc21_2_case_scope or sc04_v or sc05_documents or sc06_documents or sc07 or sc24_empty\"   # 33 passed"
     exit_code: 0
@@ -30,7 +30,7 @@ escalations: []
 
 # SL-07 handoff: documents runner empties LM Studio, `load_fail`, thinking, temperature
 
-Commit `4652ec0`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited, and `tests/eval_server_fixtures.py` is unchanged this slice. Never touched `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`: synthetic corpora and loopback doubles only.
+Commit `6b8b632`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited, and `tests/eval_server_fixtures.py` is unchanged this slice. Never touched `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`: synthetic corpora and loopback doubles only.
 
 ## Changed files
 - `evals/servers.py`

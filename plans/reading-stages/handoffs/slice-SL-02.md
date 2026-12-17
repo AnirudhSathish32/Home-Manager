@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 91df890
-end_head: 00492f4          # the code commit; this handoff is committed on top in a separate commit
-commit: 00492f4
+start_head: a015bc5
+end_head: 635667a          # the code commit; this handoff is committed on top in a separate commit
+commit: 635667a
 changed_files:
   - src/home_manager/documents/shared_page.py          # new: SharedPage and parts, Grid, printed_grids, model_grids
   - src/home_manager/documents/page_converters.py      # new: convert_layout, convert_saved_image(_page), shared_of/pages_of + cache, ConversionError
@@ -24,7 +24,7 @@ checks:
     exit_code: 0     # 79 passed, 0 failed (test_table_finder_sites alone: 25 passed)
   - command: ".venv/bin/python -m pytest tests/test_shared_page.py -q -k 'type or converter or pins'"
     exit_code: 0     # 37 passed (every test name carries one of the three words)
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
   - command: ".venv/bin/python -I -c 'import reading_stages_baseline'   # the SL-01 script still imports with the new fixtures"
     exit_code: 0

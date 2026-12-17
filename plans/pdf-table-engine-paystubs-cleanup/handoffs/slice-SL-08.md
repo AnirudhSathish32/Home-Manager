@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1e5a909
-end_head: 4c8d3cb   # the fix's commit; this handoff is committed on top of it
-commit: [4c8d3cb]
+start_head: e5d97eb
+end_head: b392361   # the fix's commit; this handoff is committed on top of it
+commit: [b392361]
 changed_files:
   - src/home_manager/documents/pay_tables.py   # wide_heading rewritten (geometry); new run_pieces shared with heading_runs; tables_cut takes view
   - tests/test_paystub_cleanup.py              # 3 new tests + helper section_title_is_no_cut; the `table_engine_fixtures` import gains `width`; no existing test edited
@@ -15,14 +15,14 @@ changed_files:
 checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py tests/test_layout_consumers.py tests/test_extraction.py -q"
     exit_code: 0   # 982 passed, 2 warnings in 372.74s (log /tmp/claude-fv/sl08-verify.log)
-  - command: ".venv/bin/python -m pytest tests/test_paystub_cleanup.py -q -k r3 with pay_tables.py stashed (1e5a909 code)"
-    exit_code: 1   # all 3 new tests FAIL at 1e5a909 (3 failed, 27 deselected)
+  - command: ".venv/bin/python -m pytest tests/test_paystub_cleanup.py -q -k r3 with pay_tables.py stashed (e5d97eb code)"
+    exit_code: 1   # all 3 new tests FAIL at e5d97eb (3 failed, 27 deselected)
   - command: ".venv/bin/python -m pytest tests/test_paystub_cleanup.py -q -k r3 (fix applied)"
     exit_code: 0   # 3 passed
   - command: ".venv/bin/ruff check src scripts tests evals"
     exit_code: 1   # only the 2 pre-existing errors (tests/test_document_v2_browser.py, tests/test_receipt_kinds.py:977 F402)
   - command: ".venv/bin/python -m pytest /tmp/claude-fv/review_r2_assertions.py -q -p no:cacheprovider"
-    exit_code: 0   # 2 passed (both failed at 1e5a909)
+    exit_code: 0   # 2 passed (both failed at e5d97eb)
 escalations: []   # one deviation from the approved wording, explained under "Deviation" below; no requirement or contract changed
 ```
 
@@ -53,7 +53,7 @@ Withheld" at the reviewer's x=310 and 360 does not cut (second amount has no uni
 ## Known limit (documented in docs/documents.md "Known limits")
 A section title that starts right of the label column and whose words line up by one edge with each amount below (the 4-word "Before Tax Deductions
 Withheld" centred over two columns shifted by 0 or -15 units; with a shift of +15, +30, -30 or -40, or "Pre Tax Deductions" at any shift tried, it does not) is still cut:
-the row below it goes to its own table or is unplaced with the note (1e5a909 cut these placements too, as it cut every such title; fe54dae did not). It cannot be
+the row below it goes to its own table or is unplaced with the note (e5d97eb cut these placements too, as it cut every such title; 2239f58 did not). It cannot be
 told geometrically from the R1-2 heading. Escalate only if you want that gone at the price of R1-2's test.
 
 ## Tests (tests/test_paystub_cleanup.py, additions only)
@@ -63,7 +63,7 @@ told geometrically from the R1-2 heading. Escalate only if you want that gone at
   -30, and "Before Tax Deductions Withheld" shifted -40 (a placement that is not a known-limit one); same assertions.
 - `test_sc91_f_r3_a_leave_table_under_a_two_word_one_run_heading_is_a_table_of_its_own` (R2-2): "Used Balance" with and without the separate "Leave" title;
   pay rows Base Pay 2,662.41 and Retro Pay 225.58, totals Total Earnings / Net Pay, other table rows Vacation / Sick, nothing unplaced.
-- Fails at 1e5a909: all three (pay_tables.py stashed): 3 failed. Pass with the fix: 3 passed.
+- Fails at e5d97eb: all three (pay_tables.py stashed): 3 failed. Pass with the fix: 3 passed.
 
 ## Probe outputs (/tmp/claude-fv/sl08-probes.log)
 - `review_r2_long_title.py`: both titles (404.6 and 474.63 wide) NOW = one table Regular, Overtime, Vision (6.00, 6.00), unplaced [] (identical to BEFORE).

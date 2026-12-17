@@ -16,7 +16,7 @@ Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpo
 | F-08 | MAJOR | Allowlist entries scheduled in SL-10 but needed from SL-05 on (`check_summary` in `summary()`, `report.py:422`) | Fixed: each slice allowlists the keys it writes (P8 "Who adds which summary keys"); SL-10 only FR-35 label rules and leak tests |
 | F-09 | MINOR | Resolved-path check alone misses SC-28.1's in-repo symlink | Fixed: P10 checks the given absolute path (`Corpus.given`) and the resolved one |
 | F-10 | MINOR | SC-28 not in any slice command | Fixed: SL-04 (capture half), SL-08 (replay half) |
-| F-11 | MINOR | `docs/open-work.md` edits are committed now (`d20e91e`); FR-29 needs item 2 removed | Fixed: SL-12 edits it with the hunk rule (P13) |
+| F-11 | MINOR | `docs/open-work.md` edits are committed now (`133d526`); FR-29 needs item 2 removed | Fixed: SL-12 edits it with the hunk rule (P13) |
 | F-12 | MINOR | Empty reasoning model reaches `check_server`/`check_connection`/`identity`; vision-only runs as previous run | Fixed: P5 filters all three and `load_models`; `previous_run` skips vision-only runs |
 | F-13 | MINOR | `extra="forbid"` vs `from`; `not_applicable` listed twice | Fixed: P4 schema lists `from`; enum lists made consistent (`incompatible` as a `missing` reason in replay indexes) |
 | F-14 | MINOR | Known-good mechanism under-specified | Fixed: new P9a |

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4f8345f65aca68628bf0a8cdf5bc3e6161e992a2
-end_head: <handoff commit; the code commit is 5f2c178ec3ae621900acd545be378d6e84c5c141>
-commit: 5f2c178ec3ae621900acd545be378d6e84c5c141
+start_head: d939fb0b6178bffab222ebca6de98d939d35546c
+end_head: <handoff commit; the code commit is 33ed62a684fc9038f6f9f979b60e8181169d3ab7>
+commit: 33ed62a684fc9038f6f9f979b60e8181169d3ab7
 changed_files:
   - src/home_manager/finance/investments.py
   - tests/test_investment_corrections.py
@@ -56,9 +56,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b4f9f3592a5da1b0ce4d1f03090b3775e7faa662
-end_head: <handoff commit; the code commit is 061b14009ba691bb54912930070f66d9fce957d8>
-commit: 061b14009ba691bb54912930070f66d9fce957d8
+start_head: 37c4ef2711389ae4da010504cc0338b5a79bc423
+end_head: <handoff commit; the code commit is 91da69a0acd44af3740e6d1a6ef9d94de6340423>
+commit: 91da69a0acd44af3740e6d1a6ef9d94de6340423
 changed_files:
   - src/home_manager/finance/investments.py
   - tests/test_investment_corrections.py
@@ -91,9 +91,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 804954d5d872c8c3aeb4f1f24a3cf38e8e18cd0a
-end_head: <handoff commit; the code commit is 2744ca062ef82c8aa9cbb9c8ed9ad84a0d036c98>
-commit: 2744ca062ef82c8aa9cbb9c8ed9ad84a0d036c98
+start_head: 1588dc7740e6f6beb376defb373edfa0914f8d8e
+end_head: <handoff commit; the code commit is 9834c2b74d45caeea788352a6334571471df6a99>
+commit: 9834c2b74d45caeea788352a6334571471df6a99
 changed_files:
   - src/home_manager/finance/investments.py
   - tests/test_investment_corrections.py

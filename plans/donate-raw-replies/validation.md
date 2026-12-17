@@ -1,6 +1,6 @@
 # Validation of donate-raw-replies
 
-**BLOCKED** at a497908 on reorganize-packages. GPT-6.3 Astra (Codex), test sub-agent.
+**BLOCKED** at 0badaa3 on reorganize-packages. GPT-6.3 Astra (Codex), test sub-agent.
 
 ## Preflight
 

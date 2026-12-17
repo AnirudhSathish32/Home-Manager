@@ -1,6 +1,6 @@
 # add-missed-line: validation report
 
-Branch `reorganize-packages`, HEAD 2f5014f. Spec `specs/add-missed-line/spec.md` (FR-01..FR-05, SC-01..SC-08), plan decisions OD-1..OD-9 at their
+Branch `reorganize-packages`, HEAD 4abe703. Spec `specs/add-missed-line/spec.md` (FR-01..FR-05, SC-01..SC-08), plan decisions OD-1..OD-9 at their
 accepted defaults. Tested through the browser (Edge, headless, Playwright) on the synthetic test instance (`http://127.0.0.1:8775`, "Test data"
 marker checked before every screenshot). Persisted state was read straight from the instance's SQLite database (read-only), and the donation zip
 was opened with `zipfile`. No source, test, spec, plan, approval, progress or delegation file was changed.
@@ -56,7 +56,7 @@ was opened with `zipfile`. No source, test, spec, plan, approval, progress or de
 - **Category:** the row offers "Choose…"; choosing Household supplies stored `category_source user`.
 - **Security and layout:** a description of `<img src=x onerror=alert(1)>` renders as text on the page and in History (no node, no dialog). No horizontal scroll at 390, 768 and 1366 wide with the form open; no CSP or console errors apart from the favicon 404 and the browser's own log of a refused (400) save.
 - **Restart:** stop and start; the 18-line snapshot of added lines and the chain rows are identical; `PRAGMA integrity_check` ok, `foreign_key_check` empty; page shows the added lines marked.
-- **Docs (FR-05):** `docs/ui.md` "The document page" and `docs/money.md` "Corrections" / "Reading a statement or receipt again" describe Add a line, the mark, Undo and re-reading; no heading removed since e492817 (0 removed `#` lines in `docs/`).
+- **Docs (FR-05):** `docs/ui.md` "The document page" and `docs/money.md` "Corrections" / "Reading a statement or receipt again" describe Add a line, the mark, Undo and re-reading; no heading removed since 5bf578c (0 removed `#` lines in `docs/`).
 
 ## The points the implementation flagged, from the user's side
 1. **Correct… closes after a successful add (friction, low, recorded as D2).** On a receipt or bill the person must choose Correct… again before every further missed line; the page also hides the form. Nothing is lost, but a receipt missing three lines means three round trips.

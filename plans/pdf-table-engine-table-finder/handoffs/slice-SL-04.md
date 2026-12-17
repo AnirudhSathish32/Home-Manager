@@ -5,8 +5,8 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fbd952cdc1c8ecaf3d944dce34197f97fe790fcf
-end_head: fbd952cdc1c8ecaf3d944dce34197f97fe790fcf   # plus the handoff-only commit; the code is NOT committed (see below)
+start_head: b957e4202e71176debd418728f0f553582639da0
+end_head: b957e4202e71176debd418728f0f553582639da0   # plus the handoff-only commit; the code is NOT committed (see below)
 commit: null
 checks:
   - command: ".venv/bin/python -m pytest tests/test_table_finder_record.py -k \"sc194 or viewer_tables\" -q"

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 9856fef1ed87dd579e6f01f99b6ccc6c6615d12b
-end_head: 2c2496338388fedbc688d692873376faf2842324   # the code commit; the handoff commit follows it
-commit: 2c2496338388fedbc688d692873376faf2842324
+start_head: 2627f5c85ffc1745eb2f98ae799818822f688fca
+end_head: a2d54829ec99f878ab94baaeb80f65dc9954bc9e   # the code commit; the handoff commit follows it
+commit: a2d54829ec99f878ab94baaeb80f65dc9954bc9e
 changed_files:
   - src/home_manager/finance/ledger.py          # CR5-1, CR5-2
   - tests/test_receipt_corrections.py           # 4 new regressions

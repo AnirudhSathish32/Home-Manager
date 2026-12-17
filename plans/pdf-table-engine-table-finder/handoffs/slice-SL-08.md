@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1ae05ceccd761411066e6a8b7a5ff855bdc0df37
+start_head: 6c12b46f0d0d4becbab8d27d2ffefff84b8d1d5b
 end_head: "the handoff-only commit that follows the SL-08 docs commit (see git log)"
-commit: "4803c8863be7f5c09764dc141d35cd99156c975b"
+commit: "eb4ee6069494140506f16b1562634a8fa6840dbd"
 checks:
   - command: "python3 -I /tmp/cites.py   # every docs/<doc>.md \"Heading\" citation in src/ (grep -rhoE 'docs/[a-z-]+\\.md \"[^\"]+\"' src | sort -u, 83 distinct), each looked up as a heading in the working tree"
-    exit_code: 0   # 81 resolve as headings; 2 do not, both also at START_HEAD (identical output with docs read at 1ae05ce)
-  - command: "python3 -I /tmp/cites.py 1ae05ce   # the same, docs read at START_HEAD"
+    exit_code: 0   # 81 resolve as headings; 2 do not, both also at START_HEAD (identical output with docs read at 6c12b46)
+  - command: "python3 -I /tmp/cites.py 6c12b46   # the same, docs read at START_HEAD"
     exit_code: 0
-  - command: "git diff --stat 1ae05ce -- docs   # before the commit"
+  - command: "git diff --stat 6c12b46 -- docs   # before the commit"
     exit_code: 0   # docs/documents.md, docs/open-work.md, docs/ui.md only
 escalations: []
 changed_files:

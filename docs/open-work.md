@@ -374,7 +374,7 @@ What is not built:
   - **Pay stub split edge cases.** A file whose only pay stub is rejected (VOID, or a duplicate) shows no library amount, as
     receipts do. A reissued stub with a different net pay counts (only exact duplicates stop counting). A merged part holding
     two stubs' lines (a merge of two stubs by the user) reads them as one record; its values are not asserted.
-  - **`tests/test_tax_engines.py` has 8 failures** that also fail at the commit before this feature (44f40b0); they are not this
+  - **`tests/test_tax_engines.py` has 8 failures** that also fail at the commit before this feature (dc8cc4c); they are not this
     feature's.
 - **Receipts and invoices (phase 5, `specs/pdf-table-engine-receipts`): what is left.** A text-PDF receipt's and invoice's amounts come from
   the engine alone ([documents](documents.md#receipt-and-invoice-lines-from-the-printed-columns), [money](money.md#item-categories-and-splits)).

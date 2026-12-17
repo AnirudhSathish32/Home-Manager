@@ -6,7 +6,7 @@
   "split": "test",
   "repeat": 2,
   "cases": 8,
-  "git": "ae5e270",
+  "git": "cfeb509",
   "extraction_version": "typed-extraction-v61-no-printed-grid",
   "vision_version": "receipt-vision-v7-indent",
   "base_url": "http://127.0.0.1:PORT/v1",

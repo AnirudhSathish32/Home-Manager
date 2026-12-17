@@ -4,103 +4,103 @@ plan_sha256: 593eb8f9125c13e485cefd04524402a745fe965e50e29fce8c31f35f63479caa  #
 session_plan_hash: 593eb8f9125c13e485cefd04524402a745fe965e50e29fce8c31f35f63479caa
 spec_sha256: 4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: 790743e
+planned_at_head: 77c51d6
 baseline_failures: plans/donate-raw-replies/baseline-failures.txt
 baseline_run:
   full_suite: >-
-    Reused, not rerun: git diff c20c94f 790743e -- src tests evals scripts pyproject.toml is empty; eval-model-servers
-    final full suite at c20c94f matched its baseline-failures.txt (67 ids), copied here.
+    Reused, not rerun: git diff dea7b0b 77c51d6 -- src tests evals scripts pyproject.toml is empty; eval-model-servers
+    final full suite at dea7b0b matched its baseline-failures.txt (67 ids), copied here.
 human_decisions:
   OD-1..OD-3, R1..R5: "all recommended"  # 2026-12-16
   G-1..G-11: "approve spec with gap defaults"  # recorded in spec "Gap resolutions"
   HD-1..HD-3: "approve with rec def"  # recorded in plan; re-approving reading-stages spec after HD-1 is a separate human decision
 human_decisions_pending:
-  - "validate-feature BLOCKED at preflight: ~/.agent-harness/environment.py is missing (60deb0e). Authorize an alternative preflight, as stage-replay-evals and eval-model-servers ran, or restore the script."
+  - "validate-feature BLOCKED at preflight: ~/.agent-harness/environment.py is missing (d982fcd). Authorize an alternative preflight, as stage-replay-evals and eval-model-servers ran, or restore the script."
 route_backs:
   - id: E1
     what: >-
-      SL-04: reading-stages guard tests/test_reading_stages_static.py::test_ck_static_5 (BASE_COMMIT b98b017) fails for
+      SL-04: reading-stages guard tests/test_reading_stages_static.py::test_ck_static_5 (BASE_COMMIT a445ff1) fails for
       the plan's pre-authorised one-line edit of tests/test_donations.py:72; the guard's EDITED_TESTS list was not in
-      the plan. SL-05's additions to tests/test_donate_browser.py (also at b98b017) will trip it too.
-      tests/test_stage_replay_docs.py (SL-09) is new since b98b017 and is not affected (worker's guess was wrong).
+      the plan. SL-05's additions to tests/test_donate_browser.py (also at a445ff1) will trip it too.
+      tests/test_stage_replay_docs.py (SL-09) is new since a445ff1 and is not affected (worker's guess was wrong).
     decided: 2026-12-16
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: the guard's EDITED_TESTS gains strict entries for tests/test_donations.py (one member-set line may only gain the reply member) and tests/test_donate_browser.py (additions only). Re-approval delegated ('amend and reapprove'). Fix worker adds them."
-    status: resolved; guard fix b3a5384
+    status: resolved; guard fix ab16214
   - id: E2
     what: >-
       SL-08b: HD-3 adds the allowlisted summary key no_donated_reading, so the eval-model-servers test
       tests/test_eval_model_servers_report.py::test_sc23_4 (allowed_keys() == CH6 exactly) fails. That file is new since
-      b98b017 (the reading-stages guard does not apply), but the plan's final check limits edits to existing tests.
+      a445ff1 (the reading-stages guard does not apply), but the plan's final check limits edits to existing tests.
       Also found: evals/stages/estimate.py's dry-run "vision calls" line still counts photo pages for a
       --donated-readings run (outside the plan's files).
     decided: 2026-12-16
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: (1) test_sc23_4's allowlist assertion becomes CH6 plus exactly no_donated_reading; (2) the dry-run estimate counts 0 vision calls for --donated-readings, with a test. Re-approval delegated."
-    status: resolved; fix 005082c
+    status: resolved; fix 302473b
   - id: E3
     what: >-
       Final full suite: one new failure, tests/test_spotting_stages.py::test_sc18_2 (eval-model-servers) pins
       set(allowed_keys()) == CH6 exactly; HD-3's no_donated_reading breaks it, like E2. Also the human-requested
-      FIX-CITATIONS follow-up (26cfda8, merged ff) edits test files and guard entries outside the plan's final check 4.
+      FIX-CITATIONS follow-up (8a849b6, merged ff) edits test files and guard entries outside the plan's final check 4.
     decided: 2026-12-17
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: fix every exact allowed_keys() pin to 'pinned keys plus exactly no_donated_reading'; FIX-CITATIONS is part of the change set. Re-approval delegated."
-    status: resolved; fix 170d903 (handoff plans/donate-raw-replies/handoffs/fix-E3.md)
+    status: resolved; fix ff8e331 (handoff plans/donate-raw-replies/handoffs/fix-E3.md)
 slices:
   SL-01:
     status: done
-    start_head: 053cbe6
+    start_head: 614b821
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-01-r1"
-    end_head: b5d4e46
-    commits: [b5d4e46, a67d4a0]
+    end_head: 9cd74fd
+    commits: [9cd74fd, 4dcdbc5]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-01.md
     verification: >-
-      Orchestrator rerun on a67d4a0: pytest tests/test_donate_raw_replies_export.py -k ch 15 passed; git diff 053cbe6 --
+      Orchestrator rerun on 4dcdbc5: pytest tests/test_donate_raw_replies_export.py -k ch 15 passed; git diff 614b821 --
       src evals specs approvals empty; plan hash unchanged. Note: ch5-case.json and pre-feature.zip are one consistent
       capture (random bundle/case ids per run); CH-7 test asserts subset, SL-08b pins the single new key.
   SL-02:
     status: done
-    start_head: 92eb8c3
+    start_head: 4cd1e59
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-02-r1"
-    end_head: cda2731
-    commits: [cda2731, c50e1ab]
+    end_head: 6db8ed5
+    commits: [6db8ed5, 3895cf8]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-02.md
     verification: >-
-      Orchestrator rerun on c50e1ab: test_donate_raw_replies_docs + test_stage_replay_docs 24 passed; diff touches only
+      Orchestrator rerun on 3895cf8: test_donate_raw_replies_docs + test_stage_replay_docs 24 passed; diff touches only
       the row's three docs, the new test and the handoff; consent bullet verbatim (OD-3), retention per OD-2; plan hash
       unchanged. SC-08.5 (open-work item 4) stays with SL-09 as planned.
   SL-03:
     status: done
-    start_head: 31d839f
+    start_head: f3000f9
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-03-r1"
-    end_head: d658382
-    commits: [d658382, eeea0d9]
+    end_head: 07f4555
+    commits: [07f4555, 231407f]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-03.md
     verification: >-
-      Orchestrator rerun on eeea0d9: test_donate_raw_replies_export -k "ch or reader" 25 passed; the four
+      Orchestrator rerun on 231407f: test_donate_raw_replies_export -k "ch or reader" 25 passed; the four
       test_reading_stages*.py files 82 passed; diff touches reading_stages.py, two tests and the handoff; no evals/docs/
       specs/approvals change; plan hash unchanged. Accepted local additions: a record prompt_version outside
       [A-Za-z0-9._-]{1,64} makes the unit incomplete (so export never makes a bundle intake refuses whole); symlinks and
       non-ENOENT lstat errors are unreadable/not regular.
   SL-04:
     status: done
-    start_head: 39b0ab3
+    start_head: bf7c8a2
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-04-r1"
-    end_head: 1c74348
-    commits: [1c74348, cbfc6d3]
+    end_head: 2a6abab
+    commits: [2a6abab, a2c6f11]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-04.md
-    fix: {task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-fix-E1-r1", commits: [b3a5384, a0a9347], handoff: plans/donate-raw-replies/handoffs/fix-E1.md}
+    fix: {task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-fix-E1-r1", commits: [ab16214, 3124b62], handoff: plans/donate-raw-replies/handoffs/fix-E1.md}
     verification: >-
-      Orchestrator rerun on a0a9347: test_reading_stages_static + test_donations + test_donate_raw_replies_export 75
+      Orchestrator rerun on 3124b62: test_reading_stages_static + test_donations + test_donate_raw_replies_export 75
       passed; test_donation_api, test_donate_from_review, test_donate_bulk, test_donation_answers,
       test_reading_stages_leaks 130 passed; test_donations.py differs from base only in the one member-set line (gains
       the reply member); plan hash aba3361dd062 unchanged. Accepted local choices: PDF_VERSIONS for G-6 rotation 0; a
@@ -108,44 +108,44 @@ slices:
       H1/H2/FR-20.
   SL-05:
     status: done
-    start_head: 47cfc9e
+    start_head: 4abda5a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-05-r1"
-    end_head: 76bd089
-    commits: [76bd089, 4e53e28]
+    end_head: f878a5a
+    commits: [f878a5a, 329d89b]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-05.md
     verification: >-
-      Orchestrator rerun on 4e53e28: RUN_BROWSER_TESTS=1 test_donate_browser + test_reading_stages_static 28 passed; src
+      Orchestrator rerun on 329d89b: RUN_BROWSER_TESTS=1 test_donate_browser + test_reading_stages_static 28 passed; src
       diff is text only (index.html two sentences per OD-3, donate.js notice); test_donate_browser.py additions only;
       plan hash aba3361dd062 unchanged. Noted: browser parity test_every_screen_reconciles[taxes] times out with and
       without this slice (worker stash check); not in baseline-failures.txt (baseline had no browser run) — watch in
       the final --browser run.
   SL-06:
     status: done
-    start_head: 222bbc0
+    start_head: e6f1b6a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-06-r1"
-    end_head: 34d6ba8
-    commits: [34d6ba8, 29b0916]
+    end_head: e74d1f5
+    commits: [e74d1f5, 2b28021]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-06.md
     verification: >-
-      Orchestrator rerun on 29b0916: test_reading_stages_retention + test_reading_stages_static 34 passed; tests-only
+      Orchestrator rerun on 2b28021: test_reading_stages_retention + test_reading_stages_static 34 passed; tests-only
       diff (retention file additions + handoff); plan hash aba3361dd062 unchanged. No leak found; control run proves the
       search (which opens zips and matches by name and SHA-256) catches a copied reply or zip.
   SL-07:
     status: done
-    start_head: 1aaf858
+    start_head: 86b0e3b
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A8e48412b-c042-42f2-9acf-2ab01f8e40bd%3Adelegate-task%3Adonate-raw-replies-implement-SL-07-r1"
     note: "First run hit a Claude API rate limit; T3 resumed the same worker, which finished."
-    end_head: 8995050
-    commits: [8995050, bfc008c]
+    end_head: a9a3fc6
+    commits: [a9a3fc6, ff00044]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-07.md
     verification: >-
-      Orchestrator rerun on bfc008c: test_donate_raw_replies_intake + test_reading_stages_static + export -k ch_ 94
+      Orchestrator rerun on ff00044: test_donate_raw_replies_intake + test_reading_stages_static + export -k ch_ 94
       passed; test_evals + test_stage_replay_privacy 158 passed; no src/docs/specs/approvals change; plan hash
       aba3361dd062 unchanged. Accepted: one-line update of SL-01's test_ch_5 (feature test, not guarded) because intake
       now adds raw_replies to a pre-feature case (P5 step 2). Noted for review: a none case.json serialises
@@ -154,54 +154,54 @@ slices:
       raw-replies/ skipped; donated_replies() raises on a missing listed file.
   SL-08a:
     status: done
-    start_head: 87e289e
+    start_head: 475888d
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A49f20079-eaad-4904-823a-4bcbf7ae4985%3Adelegate-task%3Adonate-raw-replies-implement-SL-08a-r1"
-    end_head: 46cbbdb
-    commits: [46cbbdb, fe7601e]
+    end_head: 3d166fa
+    commits: [3d166fa, 7eb78f8]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-08a.md
     verification: >-
-      Orchestrator rerun on fe7601e: test_donate_raw_replies_eval + test_reading_stages_static + all of
+      Orchestrator rerun on 7eb78f8: test_donate_raw_replies_eval + test_reading_stages_static + all of
       test_stage_replay_replay 117 passed; test_stage_replay_measures -k "known_good or sc13" 8 passed; diff is
       evals/stages/seed.py, one new test file and the handoff; plan hash aba3361dd062 unchanged. Accepted: a missing or
       non-UTF-8 donated reply file at seed time is SeedRefused (incompatible).
   SL-08b:
     status: done
-    start_head: f74d8b8
+    start_head: ec9028a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A49f20079-eaad-4904-823a-4bcbf7ae4985%3Adelegate-task%3Adonate-raw-replies-implement-SL-08b-r1"
-    end_head: 945fa63
-    commits: [945fa63, 43eca6e]
+    end_head: afe0c7c
+    commits: [afe0c7c, 2b22164]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-08b.md
-    fix: {task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-fix-E2-r1", commits: [005082c, 570375e], handoff: plans/donate-raw-replies/handoffs/fix-E2.md}
+    fix: {task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-fix-E2-r1", commits: [302473b, 8325f01], handoff: plans/donate-raw-replies/handoffs/fix-E2.md}
     verification: >-
-      Orchestrator rerun on 570375e: test_eval_model_servers_report + test_donate_raw_replies_eval + intake +
+      Orchestrator rerun on 8325f01: test_eval_model_servers_report + test_donate_raw_replies_eval + intake +
       test_reading_stages_static 156 passed; stage_replay measures/capture/replay/privacy + test_evals +
       eval_model_servers config/run/ch 726 passed; test_eval_model_servers_report.py differs only in the one E2
       assertion; plan hash df0ed9eb6005 unchanged. Accepted: DONATED_NOT_RUN_REASONS beside the pinned NOT_RUN_REASONS
       (same behaviour); not_scored lines excluded from aggregate and leaderboard (plan P6 "smallest exclusion").
   SL-09:
     status: done
-    start_head: 70be640
+    start_head: ab477ef
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-09-r1"
-    end_head: b59a532
-    commits: [b59a532, 6029286]
+    end_head: bb1ab7b
+    commits: [bb1ab7b, 7b05172]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-09.md
     verification: >-
-      Orchestrator rerun on 6029286: test_donate_raw_replies_docs + test_stage_replay_docs + test_reading_stages_static
+      Orchestrator rerun on 7b05172: test_donate_raw_replies_docs + test_stage_replay_docs + test_reading_stages_static
       51 passed; donate-raw-replies spec APPROVED (bundle unchanged); plan hash df0ed9eb6005 unchanged;
       specs/reading-stages/spec.md gains only the three HD-1 notes; test_stage_replay_docs.py:168 presence -> absence
       only. reading-stages spec approval is now stale (expected; human decision pending). Noted: ten doc citations in
-      src/ and tests/ were already broken at 790743e; CK-DOCS lists them as known-stale (follow-up).
+      src/ and tests/ were already broken at 77c51d6; CK-DOCS lists them as known-stale (follow-up).
 review_code:
   round_1:
     reviewer: {provider: codex, model: gpt-6.1-sol, effort: high, via: t3, independence: model-family, risk: HIGH}
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-review-code-r1"
-    reviewed: 790743e..6a226fa
+    reviewed: 77c51d6..5c2071a
     verdict: changes required
     findings:
       - id: CR1-1
@@ -215,7 +215,7 @@ review_code:
   round_2:
     reviewer: {provider: codex, model: gpt-6.1-sol, effort: high, via: t3, independence: model-family, risk: HIGH}
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-review-code-r2"
-    reviewed: 6a226fa..712f724
+    reviewed: 5c2071a..7d4e7ee
     verdict: changes required
     prior: {CR1-1: "not fully closed (see CR2-1)", CR1-2: closed}
     findings:
@@ -226,7 +226,7 @@ review_code:
   round_3:
     reviewer: {provider: codex, model: gpt-6.1-sol, effort: high, via: t3, independence: model-family, risk: HIGH}
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-review-code-r3"
-    reviewed: 712f724..1c8ef5b (evals, tests)
+    reviewed: 7d4e7ee..73b895a (evals, tests)
     verdict: "no BLOCKER/MAJOR; all prior findings closed; no new findings"
     prior: {CR1-1: closed, CR1-2: closed, CR2-1: "closed (round-2 repro repeated)"}
     residual: "Live parent symlinks (donor/cases dirs) still allow complete imports through them (pre-existing); no rollback for arbitrary I/O failures or concurrent changes."
@@ -234,52 +234,52 @@ review_code:
 slices_review:
   SL-10:
     status: done
-    start_head: 6a226fa
+    start_head: 5c2071a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-10-r1"
-    end_head: 798ee6a
-    commits: [798ee6a, 712f724]
+    end_head: 205570b
+    commits: [205570b, 7d4e7ee]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-10.md
-    verification: "Orchestrator rerun on 712f724: intake + eval + reading_stages_static 136 passed; plan hash 593eb8f9125c unchanged; worker showed 4 of 5 regression tests fail without the fix."
+    verification: "Orchestrator rerun on 7d4e7ee: intake + eval + reading_stages_static 136 passed; plan hash 593eb8f9125c unchanged; worker showed 4 of 5 regression tests fail without the fix."
   SL-11:
     status: done
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-11-r1"
-    end_head: 499c1a7
-    commits: [499c1a7, 1c8ef5b]
+    end_head: e746170
+    commits: [e746170, 73b895a]
     handoff: plans/donate-raw-replies/handoffs/slice-SL-11.md
-    verification: "Orchestrator rerun on 1c8ef5b: intake + reading_stages_static 77 passed; one-line os.path.lexists fix; plan hash unchanged; worker showed the regression test fails without the fix (FileExistsError partial import)."
+    verification: "Orchestrator rerun on 73b895a: intake + reading_stages_static 77 passed; one-line os.path.lexists fix; plan hash unchanged; worker showed the regression test fails without the fix (FileExistsError partial import)."
 final_verification:
   after_review_fixes:
-    head: 0471e2f  # code identical to 099b980
+    head: 1dd911f  # code identical to cbed758
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     result: "54 failed, 8205 passed, 271 skipped, 1 deselected, 20 errors in 1:46:18"
     vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); no new failure, none fixed."
 
   full_suite:
-    head: 7d4c96b  # code identical to 61ec948
+    head: b5f0eee  # code identical to 3a6533a
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     result: "55 failed, 8198 passed, 271 skipped, 1 deselected, 20 errors in 1:52:56"
     vs_baseline: "68 failing+error ids: the 67 baseline ids plus 1 new, tests/test_spotting_stages.py::test_sc18_2 (E3). None fixed."
   after_E3:
-    head: 7a54c16
+    head: a8c2d50
     command: ".venv/bin/python -m pytest <the 68 failing ids of the full run> tests/test_spotting_stages.py tests/test_reading_stages_static.py -q -rfE"
     result: "54 failed, 56 passed, 20 errors"
     vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); test_sc18_2 now passes; no new failure."
   after_fix_citations:
-    head: fe045a2
+    head: ea1b1f3
     command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_docs.py tests/test_reading_stages_static.py tests/test_stage_replay_docs.py and the six edited test files -q"
     result: "3 failed (test_traces.py, all three in baseline), 179 passed"
   browser:
-    head: d654236
+    head: 7f3e327
     command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_donate_browser.py tests/test_ui_parity.py -q"
     result: "1 failed, 16 passed"
-    note: "The failure, test_ui_parity.py::test_every_screen_reconciles[taxes], also fails on a clean worktree at 790743e (before this feature): pre-existing, not caused by this feature." 
+    note: "The failure, test_ui_parity.py::test_every_screen_reconciles[taxes], also fails on a clean worktree at 77c51d6 (before this feature): pre-existing, not caused by this feature." 
 validation:
   round_1:
     validator: {provider: codex, model: gpt-6.3-astra, effort: medium, via: t3}
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-validate-feature-r1"
-    head: a497908
-    result: "BLOCKED at skill step 2: ~/.agent-harness/environment.py missing; 0 of 15 SC exercised (report 60deb0e)"
+    head: 0badaa3
+    result: "BLOCKED at skill step 2: ~/.agent-harness/environment.py missing; 0 of 15 SC exercised (report d982fcd)"

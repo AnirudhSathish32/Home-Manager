@@ -5,11 +5,11 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8f05c58
-end_head: a023a12   # the last code commit; the handoff commit follows it
+start_head: 879c445
+end_head: 51f7e16   # the last code commit; the handoff commit follows it
 commits:
-  - 7e2961b   # R3-1, R3-3 and the review-status decision (ledger.py, docs/money.md, tests/test_add_missed_line.py)
-  - a023a12   # R3-2 (document_v2.js, tests/test_add_missed_line_browser.py)
+  - 1c72dae   # R3-1, R3-3 and the review-status decision (ledger.py, docs/money.md, tests/test_add_missed_line.py)
+  - 51f7e16   # R3-2 (document_v2.js, tests/test_add_missed_line_browser.py)
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_add_missed_line.py tests/test_planned_bugfixes.py tests/test_bills_ledger.py tests/test_bill_corrections.py tests/test_record_history.py tests/test_correction_preview.py tests/test_paystub_forms.py tests/test_bill_kinds.py tests/test_items.py tests/test_reread_links.py tests/test_dining_receipts.py tests/test_receipt_kinds.py tests/test_receipt_tax_codes.py tests/test_extraction.py tests/test_reextraction.py tests/test_finance.py tests/test_bill_printed_total.py tests/test_returns.py"
     exit_code: 0

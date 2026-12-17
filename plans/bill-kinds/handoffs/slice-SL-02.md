@@ -1,8 +1,8 @@
 # Handoff: bill-kinds SL-02
 
 - **Status:** done (pending orchestrator acceptance)
-- **START_HEAD:** 99e24a58ae23431924d2cf9e9b5585fad952a747
-- **Commit:** d7bcb3f (`bill-kinds SL-02: rent form, bill kind and rent lines`)
+- **START_HEAD:** 2a4997d80ed14493d7b3ace3e43c9ebf69d31666
+- **Commit:** cd97271 (`bill-kinds SL-02: rent form, bill kind and rent lines`)
 - **Git state after:** clean except the pre-existing `M plans/bill-kinds/progress.yaml` (not touched) and this handoff.
 - **Covers:** FR-40, FR-41, FR-43, FR-44, FR-45, FR-45b; SC-38 (1–3, lines, C-*), 38a–38d, SC-43 1–4 + 43a/43b variants, SC-43b + 43b-1, SC-44 a–d, SC-50 PHONE part.
 

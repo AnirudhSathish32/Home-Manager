@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 88ecfc7
+start_head: ec34d50
 end_head: <this handoff's commit>
 commit: <this handoff's commit>   # code, tests, fixtures and this handoff in one commit
 checks:
@@ -51,7 +51,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: e6e2542
+start_head: e3249ae
 checks:
   - command: ".venv/bin/python -m pytest tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py tests/test_stage_replay_measures.py -q"
     exit_code: 0     # 245 passed

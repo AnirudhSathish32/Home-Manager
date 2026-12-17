@@ -5,9 +5,9 @@ provider: claude            # route provider instance: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: caf9449
-end_head: 2a222b2          # the handoff file is committed after this (its commit is not in the list)
-commit: [ab98767, c8cb614, 2a222b2]   # ab98767 evals code and tests; c8cb614 evals README and docs/evals.md; 2a222b2 documents.md, money.md, open-work.md
+start_head: 6831fea
+end_head: 69ea3e6          # the handoff file is committed after this (its commit is not in the list)
+commit: [dd41b1f, 28d3311, 69ea3e6]   # dd41b1f evals code and tests; 28d3311 evals README and docs/evals.md; 69ea3e6 documents.md, money.md, open-work.md
 checks:
   - command: ".venv/bin/python -m pytest tests/test_evals.py -q"
     exit_code: 0   # 31 passed

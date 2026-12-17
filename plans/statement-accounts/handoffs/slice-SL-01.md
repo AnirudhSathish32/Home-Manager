@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f3fad94
+start_head: d06c510
 end_head: this commit (a commit cannot name itself; see `git log --grep "statement-accounts SL-01:"`)
-commit: this commit, the one on top of f3fad94
+commit: this commit, the one on top of d06c510
 checks:
   - command: ".venv/bin/python -m pytest tests/test_statement_rebuild.py -k \"pcheck or rows or sc27 or sc28 or fr30_edge\" tests/test_pdf.py tests/test_pdf_layout.py tests/test_pdf_imports.py -q"
     exit_code: 0   # 97 passed. The -k also deselects the three PDF files' own tests, so the whole suite was run again next.

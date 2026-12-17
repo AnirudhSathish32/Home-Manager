@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 338583ce78aeea05200b01396086e03fd4a58889
-end_head: c82773f8908676808e2d045d0a0a90182b84059d   # the fix commit; the handoff commit follows it
-commit: c82773f8908676808e2d045d0a0a90182b84059d
+start_head: 90129b915083e95b63aab41be64166bf284e2e4c
+end_head: 114da481635b7a4621b05ec672dd27a0ec5232ec   # the fix commit; the handoff commit follows it
+commit: 114da481635b7a4621b05ec672dd27a0ec5232ec
 changed_files:
   - tests/test_statement_accounts.py
 checks:

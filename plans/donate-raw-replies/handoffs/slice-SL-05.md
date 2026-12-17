@@ -5,9 +5,9 @@ provider: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 47cfc9e
-end_head: 76bd089   # code commit; the handoff commit follows it
-commit: 76bd089
+start_head: 4abda5a
+end_head: f878a5a   # code commit; the handoff commit follows it
+commit: f878a5a
 checks:
   - command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_donate_browser.py -q"
     exit_code: 0   # 8 passed (4 existing + 4 new: 3 browser, 1 static that also runs without the opt-in)

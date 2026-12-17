@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8bd0615
-end_head: 4b996dd
-commit: 4b996dd
+start_head: 7c2b85d
+end_head: 2731125
+commit: 2731125
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_run.py -q -k \"sc01_documents or sc03_documents or sc04_routing or sc24_guard\"   # 22 passed"
     exit_code: 0
@@ -22,7 +22,7 @@ escalations: []
 
 # SL-06 handoff: documents runner guard, routing and `run.json`
 
-Commit `4b996dd`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. `evals/stages/capture.py` is unchanged: the run's `identity` already reaches `CaseCapture`, and a test checks it.
+Commit `2731125`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. No existing test was edited. `evals/stages/capture.py` is unchanged: the run's `identity` already reaches `CaseCapture`, and a test checks it.
 
 ## Changed files
 - `evals/servers.py`

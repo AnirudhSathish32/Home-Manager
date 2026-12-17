@@ -4,14 +4,14 @@ plan_sha256: cabec5be8fc8ad9b6ef8b5d3a1fab2801e0316f7de701ffbcca1478300a914fb  #
 session_plan_hash: cabec5be8fc8ad9b6ef8b5d3a1fab2801e0316f7de701ffbcca1478300a914fb
 spec_sha256: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a  # unchanged: R-B1 resolved without a contract amendment
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: 141bbbe
-revised_at_head: 0c85bef
-start_head: b6628f6  # bd625f3 + the progress-only commit recording it; src/tests identical
+planned_at_head: a6385c5
+revised_at_head: 315fb73
+start_head: d6f72ed  # 8b35879 + the progress-only commit recording it; src/tests identical
 baseline_failures: plans/pdf-table-engine-table-finder/baseline-failures.txt  # written by the orchestrator on START_HEAD before SL-01
 baseline_run:
   full_suite: >-
-    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between 850f5f5 and START_HEAD
-    (git diff --stat 850f5f5 START_HEAD -- src tests evals scripts pyproject.toml is empty). The full suite at 850f5f5
+    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between d61965d and START_HEAD
+    (git diff --stat d61965d START_HEAD -- src tests evals scripts pyproject.toml is empty). The full suite at d61965d
     (pdf-table-engine-investments follow-up) gave exit 1, 54 failed, 6775 passed, 265 skipped, 20 errors; 67 failing ids, identical to
     plans/pdf-table-engine-investments/baseline-failures.txt, copied here.
   browser: >-
@@ -35,25 +35,25 @@ human_decisions:  # 2026-12-04, by the human via the orchestrator; details in pl
   G5: "keep as written"
   G6: "add the Find control on confirmation trades (SL-06)"
   H6: "accepted: notes removed, no line-based replacement"
-  H7: "done: docs/open-work.md committed at 0c85bef"
+  H7: "done: docs/open-work.md committed at 315fb73"
 slices:
   SL-01:
     status: done
-    start_head: b6628f6
-    end_head: 4a24378
-    commit: ee0be45
+    start_head: d6f72ed
+    end_head: 34dd30d
+    commit: d13013a
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-01-1
     verification: >-
-      Orchestrator reruns: pytest tests/test_table_finder_record.py -k pcheck -> exit 0, 13 passed; git diff --quiet b6628f6 -- src
+      Orchestrator reruns: pytest tests/test_table_finder_record.py -k pcheck -> exit 0, 13 passed; git diff --quiet d6f72ed -- src
       -> exit 0; tests/table_finder_baseline.py to /tmp -> exit 0, cmp with committed baseline.json identical. No protected files
       changed; plan hash unchanged. G16: CF-LABEL cross_checks = 1. baseline.json 34.9 MB (committed as planned).
   SL-02:
     status: done
-    start_head: f735f23
-    end_head: 6565bb8
-    commit: fe6e10f
+    start_head: 943bcde
+    end_head: 8a5d3a9
+    commit: e5705fc
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-02-1
@@ -70,9 +70,9 @@ slices:
         variant (c) error names trades.0. Listed for review-code."
   SL-03:
     status: done
-    start_head: 4efa7cd
-    end_head: 2dc8edf
-    commit: 7612c9c
+    start_head: 6e85c97
+    end_head: e54258a
+    commit: f849bac
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-03-1
@@ -85,9 +85,9 @@ slices:
       oracle, for review-code: scanned statement rows now also get {}, and a text tax form no longer gets the key.
   SL-04:
     status: done
-    start_head: fbd952c
-    end_head: ef83e0f
-    commit: 856959f
+    start_head: b957e42
+    end_head: 06bc5b0
+    commit: 8bbd7c1
     provider: claude
     model: claude-sonnet-5-5
     tasks: [pdf-table-engine-table-finder-SL-04-1 (rate limit, no changes), SL-04-2 (built; blocked on the guard, code left uncommitted), SL-04-fix-1]
@@ -102,9 +102,9 @@ slices:
     notes: "Saved result roles keys come back as JSON strings ('0', '1', ...); SL-05's JS must handle that."
   SL-05:
     status: done
-    start_head: 791e040
-    end_head: fffdd8b
-    commit: 2a859d2
+    start_head: 53fb7d4
+    end_head: 5b8d0d2
+    commit: 8b80627
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-05-1
@@ -115,9 +115,9 @@ slices:
     notes: "Pre-existing: at 390 the Tables tab label is clipped by the Original preserved chip (also in the before shots). For review/validate."
   SL-06:
     status: done
-    start_head: 7ff5f3d
-    end_head: fe9a177
-    commit: 335741c
+    start_head: 269add8
+    end_head: aa6aa70
+    commit: 40c1c76
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-06-1
@@ -128,9 +128,9 @@ slices:
     notes: "Two tax forms sharing a box number: the first saved one answers. For review-code."
   SL-07:
     status: done
-    start_head: 260c8dc
-    end_head: 92e31c4
-    commit: 1edacf9
+    start_head: 1ba9350
+    end_head: 8e28f3c
+    commit: bc91cbb
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-07-1
@@ -142,21 +142,21 @@ slices:
     notes: "Re-import writes a second evidence-link row per duplicate (asserted as same cells). No receipt_item provenance type; first item checked via locator. For review-code."
   SL-08:
     status: done
-    start_head: 1ae05ce
-    end_head: 1b81567
-    commit: 4803c88
+    start_head: 6c12b46
+    end_head: 8695d56
+    commit: eb4ee60
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-08-1
     verification: >-
-      Docs-only: git diff --stat 1ae05ce 1b81567 -- docs shows documents.md, ui.md, open-work.md only (orchestrator checked). Worker's citation
+      Docs-only: git diff --stat 6c12b46 8695d56 -- docs shows documents.md, ui.md, open-work.md only (orchestrator checked). Worker's citation
       check: 83 src citations, 81 resolve as headings, identical at START_HEAD (the 2 non-heading ones pre-existing). Orchestrator read the
       open-work diff: only the "PDF table engine" section changed.
   SL-09:  # fixes for code review round 1 (CR1-1, CR1-2)
     status: done
-    start_head: f15de9b
-    end_head: a8fb229
-    commit: 626638a
+    start_head: d7ad0c1
+    end_head: b75cb60
+    commit: 25912b6
     provider: claude
     model: claude-sonnet-5-5
     task: pdf-table-engine-table-finder-SL-09-1
@@ -168,14 +168,14 @@ slices:
 final_verification:
   status: done
   after_review_fixes:
-    head: 9ac8586
+    head: 2e3dc41
     date: 2026-12-05
     full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6860 passed, 268 skipped, 1 deselected, 20 errors in 1h26m"
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
     browser: "RUN_BROWSER_TESTS=1 seven browser files -> exit 0, 30 passed"
     logs: ~/.cache/hm-table-finder/final2-full.log, final2-browser.log
   before_review_fixes:
-    head: 1f5ad6f
+    head: 3110aa6
     date: 2026-12-04
     full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6858 passed, 268 skipped, 1 deselected, 20 errors in 1h30m"
     compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
@@ -183,7 +183,7 @@ final_verification:
     logs: ~/.cache/hm-table-finder/final-full.log, final-browser.log
 validation:
   status: done
-  commit: 50f843e
+  commit: b853504
   provider: claude
   model: claude-sonnet-5-5
   task: pdf-table-engine-table-finder-validate-1 (rate-limited once, auto-resumed by T3)
@@ -192,7 +192,7 @@ validation:
   notes: "~/.agent-harness/environment.py missing; preflight used scripts/test_instance.py verify instead"
 code_review:
   risk: "HIGH (risk-gate exit 1 vs main; approved_plan_high_risk; branch-wide reorg also flagged, out of this feature's scope)"
-  scope: "git diff b6628f6 50f843e -- src tests docs/documents.md docs/ui.md + open-work 'PDF table engine'"
+  scope: "git diff d6f72ed b853504 -- src tests docs/documents.md docs/ui.md + open-work 'PDF table engine'"
   rounds:
     - round: 1
       provider: codex
@@ -201,7 +201,7 @@ code_review:
       task: pdf-table-engine-table-finder-review-code-1
       independence: model-family
       status: done
-      revision: 50f843e
+      revision: b853504
       findings:
         - id: CR1-1
           severity: MAJOR
@@ -213,7 +213,7 @@ code_review:
           where: finance/provenance.py _saved_locator / provenance_for corrections query
           what: "Bare box number (field=1) finds the box but the corrections lookup compares the raw field, so a corrected box answers kind=extracted instead of override."
           disposition: "Verified by the orchestrator (corrections query uses field verbatim). Cheap and in scope: fix in SL-09."
-      fixed_in: SL-09 (626638a)
+      fixed_in: SL-09 (25912b6)
       info: "Guard (g) cannot validate viewer correctness; scanner is lexical; cell_evidence shape change tolerated by consumers; shared bare box number picks the first; confirmation segment fallback reachability unproven."
     - round: 2
       provider: codex
@@ -222,8 +222,8 @@ code_review:
       task: pdf-table-engine-table-finder-review-code-2
       independence: model-family
       status: done
-      revision: 9ac8586
-      scope: "git diff f15de9b 626638a -- src tests (SL-09) + prior findings"
+      revision: 2e3dc41
+      scope: "git diff d7ad0c1 25912b6 -- src tests (SL-09) + prior findings"
       result: "CR1-1 resolved, CR1-2 resolved (independently exercised: multi-page positive/negative shifts, schedules; bare/printed box aliases). No new findings. EngineTable.offsets is not persisted (extraction saves the viewer projection only)."
   loop_exit: "Round 2: no BLOCKER/MAJOR (no findings at all). 2 rounds, Codex budget 2 of 7."
 acceptance:

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 7980943
-end_head: ec90f2d   # the code commit; the handoff itself is committed on top of it
-commit: ec90f2d
+start_head: 22fe291
+end_head: 670505c   # the code commit; the handoff itself is committed on top of it
+commit: 670505c
 checks:
   - command: "CAPTURE_DINING_BASELINE=1 .venv/bin/python -m pytest tests/test_dining_baseline_capture.py -q   (run 1, from an empty tests/dining_receipt_data/)"
     exit_code: 0     # 51 passed, 22 skipped (before the parametrisation was tidied; same capture code)
@@ -21,7 +21,7 @@ checks:
     exit_code: 0     # 29 passed
   - command: ".venv/bin/python -m pytest tests/test_dining_baseline_capture.py -q"
     exit_code: 0     # 28 passed, 1 skipped (the capture)
-  - command: "git diff --exit-code 2676e51 -- src/"
+  - command: "git diff --exit-code d16c1a6 -- src/"
     exit_code: 0
   - command: ".venv/bin/ruff check tests/dining_receipt_fixtures.py tests/test_dining_baseline_capture.py tests/model_server.py"
     exit_code: 0

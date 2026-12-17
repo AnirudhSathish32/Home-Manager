@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6a226fa
-end_head: 798ee6a   # the fix commit; the handoff commit follows it
-commit: 798ee6a
+start_head: 5c2071a
+end_head: 205570b   # the fix commit; the handoff commit follows it
+commit: 205570b
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_intake.py tests/test_donate_raw_replies_eval.py tests/test_reading_stages_static.py -q"
     exit_code: 0   # 136 passed

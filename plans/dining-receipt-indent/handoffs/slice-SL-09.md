@@ -5,13 +5,13 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ab82408
-end_head: 68a217c   # the docs commit; the handoff itself is committed on top of it
-commit: 68a217c
+start_head: e0af68c
+end_head: 182600e   # the docs commit; the handoff itself is committed on top of it
+commit: 182600e
 checks:
   - command: "grep -rnoE 'docs/[a-z-]+\\.md \"[^\"]+\"' src  (resolved against each doc's # headings by /tmp/cites.py)"
     exit_code: 0     # 356 citations, 3 unresolved, all older than this feature (see Open issues)
-  - command: "git diff ab82408 -- src tests specs approvals plans/dining-receipt-indent/plan.md"
+  - command: "git diff e0af68c -- src tests specs approvals plans/dining-receipt-indent/plan.md"
     exit_code: 0     # empty (docs only)
 escalations: []
 ```
@@ -32,7 +32,7 @@ SL-09 is built: the FR-25 docs describe the behavior of SL-01 – SL-08 as built
 - `docs/evals.md` (not on the task list): the transcription row's shape `{full_text, tables}` became `{lines: [{text, indent}], tables}`, because the vision schema changed.
 
 ## Citations
-`/tmp/cites.py` took every `docs/<doc>.md "Heading"` match in `src` (356) and looked for the heading in the named doc. All resolve except three, which exist unchanged at 2676e51 (before this feature), so I left them:
+`/tmp/cites.py` took every `docs/<doc>.md "Heading"` match in `src` (356) and looked for the heading in the named doc. All resolve except three, which exist unchanged at d16c1a6 (before this feature), so I left them:
 - `app/static/trace.js:368` and `app/static/document_v2.js:345`: `docs/ui.md "Source viewer"` (no such heading in ui.md).
 - `documents/pay_tables.py:270`: `docs/documents.md "Known limits"` (only a bold bullet, not a heading).
 Every citation this feature's slices added resolves ("Receipt kinds", "Images (vision transcription)", "Item categories and splits", "Corrections").

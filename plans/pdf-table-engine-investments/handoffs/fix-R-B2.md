@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4052afa68e0fd47727b0b2121cecee33a99442a2
+start_head: 89eb33d5374b717e8d280cf28788a2f966bb2f71
 end_head: <handoff commit, see git log>
-commit: 9fad1aa907f772c9b37a208635fd72faacdce9ac
+commit: 2777f8a3d93c620bba26b51bc517a3e6aac90075
 changed_files:
   - tests/test_document_split.py   # +2 lines in merged_library (comment + DROP COLUMN price_text)
   - tests/test_paystub_split.py    # +2 lines in library_at_076 (comment + DROP COLUMN price_text)
@@ -44,9 +44,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ac593469546d9e74b0eef751c0eb8509e7c6a9f5
+start_head: 25bf0d60e7872331a3626670aa0963d381462b71
 end_head: <handoff commit, see git log>
-commit: 219e8e55719af1e61aa525a9e7818542da5f4c0b
+commit: 3650ac682d488f537b9b7a97f4e216738882e49f
 changed_files:
   - tests/test_document_split.py   # without_081_columns: strips CREATE TABLE "investment_valuations"; upgraded dump also loses the trailing NULL (price_text) on investment_valuations INSERTs; docstring mentions 085
 checks:

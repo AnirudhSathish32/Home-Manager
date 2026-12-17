@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1fee786c37f8a6d37c6415335ff61ae6bd8e4d03
-end_head: 8d15b52   # the code commit; the handoff commit follows it
-commit: 8d15b52
+start_head: 9d866b9ac379e06c322cd92198757cf59bf9ef17
+end_head: 7f09cd3   # the code commit; the handoff commit follows it
+commit: 7f09cd3
 changed_files:
   - src/home_manager/documents/extraction.py
   - src/home_manager/finance/investments.py        # the carried finding only
@@ -19,7 +19,7 @@ checks:
   - command: ".venv/bin/python -m pytest tests/test_investment_corrections.py tests/test_investment_engine_record.py -q"
     exit_code: 0   # 96 passed (21 + 75)
   - command: ".venv/bin/python -m pytest tests/test_document_split.py tests/test_bill_split.py tests/test_paystub_split.py tests/test_receipt_segments.py tests/test_invoice_engine.py -q"
-    exit_code: 1   # 19 failed, 203 passed. The SAME 19 fail at START_HEAD (checked in a throwaway worktree of 1fee786): migration step 085 raises "duplicate column name: price_text" when those files re-run the later steps on a rewound library. Not caused by this slice; see Open issues.
+    exit_code: 1   # 19 failed, 203 passed. The SAME 19 fail at START_HEAD (checked in a throwaway worktree of 9d866b9): migration step 085 raises "duplicate column name: price_text" when those files re-run the later steps on a rewound library. Not caused by this slice; see Open issues.
   - command: ".venv/bin/python -m pytest tests/test_investments.py tests/test_statement_assets.py tests/test_investment_confirmations.py tests/test_provenance.py tests/test_extraction.py tests/test_tax_lots.py -q"
     exit_code: 0   # 86 passed
   - command: ".venv/bin/python -m pytest tests/test_receipt_engine_record.py tests/test_bill_engine_record.py tests/test_paystub_engine_record.py tests/test_layout_consumers.py -q"

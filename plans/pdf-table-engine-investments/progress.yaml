@@ -4,13 +4,13 @@ plan_sha256: 004616610a911bc67b1902583b1be0ec792099b1ac93da4768b119da62182928  #
 session_plan_hash: 004616610a911bc67b1902583b1be0ec792099b1ac93da4768b119da62182928
 spec_sha256: 67ead50bd4c3935b32130869f55736f9b7885fec44250262a7efbf23ba80ad10  # re-approved 2026-12-03 after R-B3
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: 1f72532
-start_head: e63ea3e
+planned_at_head: af0a39e
+start_head: e80ba1b
 baseline_failures: plans/pdf-table-engine-investments/baseline-failures.txt  # 67 ids
 baseline_run:
   full_suite: >-
-    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between f757b56 and START_HEAD e63ea3e
-    (git diff --stat empty). pdf-table-engine-receipts final_verification at f757b56 on 2026-12-02: exit 1, 54 failed, 5944 passed,
+    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between ae4889e and START_HEAD e80ba1b
+    (git diff --stat empty). pdf-table-engine-receipts final_verification at ae4889e on 2026-12-02: exit 1, 54 failed, 5944 passed,
     262 skipped, 20 errors; 67 failing ids, identical to its baseline-failures.txt, copied here.
   browser: >-
     START_HEAD in detached worktree /tmp/hm-baseline-investments (PYTHONPATH=src:., main .venv): RUN_BROWSER_TESTS=1
@@ -27,8 +27,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 3530935
-    end_head: 120f77f  # code 3c49a00, handoff 120f77f
+    start_head: 5bd3db2
+    end_head: 6be4899  # code afa24eb, handoff 6be4899
     verification: >-
       Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 217 passed; test_receipt_engine, test_bill_engine,
       test_table_engine 773 passed; plan hash a750dd82 matches; only holding_tables.py, the fixtures module, the test file and
@@ -42,8 +42,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bee8acd
-    end_head: 453d110  # code ccfad60, handoff 453d110
+    start_head: 331d20b
+    end_head: 56ede88  # code aa041de, handoff 56ede88
     verification: >-
       Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 301 passed; no shared engine code touched (diff: investment_tables.py
       new, the fixtures module, the test file, the handoff); plan hash a750dd82 matches.
@@ -56,8 +56,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 1822b32
-    end_head: bd40252  # code 3cf48d4, handoff bd40252
+    start_head: 0e09665
+    end_head: 3ca5754  # code d5df257, handoff 3ca5754
     verification: >-
       Orchestrator rerun 2026-12-02: test_investment_corrections -k 'unit or two_candidates' 14 passed; test_investment_engine_record
       -k 'sc176_b or sc176_c_unit or sc185_step3' 3 passed; the investments/provenance/assets/tax lots/traces/confirmations/migrations
@@ -73,10 +73,10 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 68b0eb5
-    end_head: 38e7637  # round 2 code daf3646, handoff 38e7637
+    start_head: e6d280f
+    end_head: 0361b35  # round 2 code 449d9ea, handoff 0361b35
     round_1: >-
-      code cd46bef, handoff acb4f08. Orchestrator rerun 2026-12-03: SL-04 command 49 passed; the 14-file regression command 979 passed;
+      code 8075256, handoff d5917d6. Orchestrator rerun 2026-12-03: SL-04 command 49 passed; the 14-file regression command 979 passed;
       corrections+engine+migrations 347 passed; plan hash matches. Read-only check (general-purpose subagent), confirmed by the orchestrator
       in the code: D1 trusted ending_value skips the citation check even when the printed value never replaces it (no-table part, or cited()
       None), against FR-187/P5; D2 activity rows lose today's citation check in a question with a holdings table and are dropped with a note,
@@ -91,8 +91,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 50d039f
-    end_head: b7e8b26  # tests 335c4f7, handoff b7e8b26
+    start_head: 6e07b03
+    end_head: 803bd56  # tests 21632f3, handoff 803bd56
     verification: >-
       Orchestrator rerun 2026-12-03: test_investment_corrections 21 passed; investments, provenance, tax lots 51 passed; tests only, no
       source change; plan hash matches.
@@ -105,8 +105,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 1fee786
-    end_head: 3c5ee1e  # code 8d15b52, handoff 3c5ee1e
+    start_head: 9d866b9
+    end_head: 19e4409  # code 7f09cd3, handoff 19e4409
     verification: >-
       Orchestrator rerun 2026-12-03: test_investment_corrections + test_investment_engine_record 96 passed; plan hash matches.
       test_document_split + test_paystub_split: 19 failed, 38 passed, also failing at SL-06's START_HEAD: SL-03's migration 085 is
@@ -121,8 +121,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 364fd24
-    end_head: ee0860e  # code d7b870c, handoff ee0860e
+    start_head: ab560e2
+    end_head: c9efd75  # code 1b98e7a, handoff c9efd75
     verification: >-
       Orchestrator rerun 2026-12-03: test_investment_engine_record -k 'sc181 or sc176_step5' 5 passed; provenance, investments, corrections,
       statement assets, confirmations, ui parity 79 passed, 9 skipped; RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2
@@ -134,13 +134,13 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: add5718
-    end_head: 8dafdc4  # code fcfe821, handoff 8dafdc4
+    start_head: 9bc93ae
+    end_head: cbf70cc  # code 81663d0, handoff cbf70cc
     verification: >-
       Orchestrator rerun 2026-12-03: tests/test_investment_engine_generator.py 253 passed (120 seeded files through reader and Record,
       diagnose mode as an -I subprocess with the banned-string check); no engine change; plan hash b993601a matches.
     notes: >-
-      PRE-EXISTING bug confirmed by the orchestrator (finance/investments.py holding_key, since 64f5b9e, 2026-09-29): normalize_name strips
+      PRE-EXISTING bug confirmed by the orchestrator (finance/investments.py holding_key, since 9979ea4, 2026-09-29): normalize_name strips
       digits, so ticker-less holdings whose names differ only in digits share a key ('Target Date 2045 Fund' and 'Target Date 2050 Fund' are
       both name:TARGET DATE FUND) and collapse into one holding. Outside FR-178 - FR-201; changing keys touches stored data, so it needs its
       own spec. SL-09 records it in docs/open-work.md; reported to the human. Avoided layouts for open-work: small JPY flows without a
@@ -150,19 +150,19 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 2f91268
-    end_head: d12a896  # code+docs b941000, handoff d12a896
+    start_head: 6c02b55
+    end_head: 00be4e4  # code+docs ad4b390, handoff 00be4e4
     verification: >-
       Orchestrator rerun 2026-12-03: tests/test_evals.py 59 passed; plan hash b993601a matches; the user's uncommitted 'Web search
-      providers' hunk in docs/open-work.md is still in the working tree and not in b941000. Worker also ran donations/answers suites
+      providers' hunk in docs/open-work.md is still in the working tree and not in ad4b390. Worker also ran donations/answers suites
       (213 passed) and checked doc citations (19 unresolved, all already unresolved at its START_HEAD). evals/corpus.py edited outside
       the row (document-type list), accepted. First run hit a rate limit; T3 resumed it.
 fix_R_B2:
   status: done
   provider: claude
   model: claude-sonnet-5-5
-  start_head: 4052afa
-  end_head: b5cc009  # 9fad1aa rewinds, 219e8e5 SC-13 dump helper (after a second contract amendment, ac59346)
+  start_head: 89eb33d
+  end_head: a53dafb  # 2777f8a rewinds, 3650ac6 SC-13 dump helper (after a second contract amendment, 25bf0d6)
   verification: >-
     Orchestrator rerun 2026-12-03: test_document_split + test_paystub_split + test_migrations 89 passed, 0 failed (19 failed before);
     diff limited to the two rewind helpers and without_081_columns as SC-184's R-B2 bullet allows.
@@ -170,18 +170,18 @@ fix_R_B3:
   status: done
   provider: claude
   model: claude-sonnet-5-5
-  start_head: 338583c
-  end_head: cc43927  # fix c82773f, handoff cc43927
+  start_head: 90129b9
+  end_head: c0280fb  # fix 114da48, handoff c0280fb
   verification: "Orchestrator rerun 2026-12-03: tests/test_statement_accounts.py 27 passed; diff is the two-line drop SC-184's R-B3 bullet allows."
 final_verification:
   status: done
-  head: a4fb9aa  # merge of origin/fix-receipt-extraction-quirks (05bde31, the human's receipts fix) into reorganize-packages at cc43927
+  head: dafd75e  # merge of origin/fix-receipt-extraction-quirks (270c910, the human's receipts fix) into reorganize-packages at c0280fb
   date: 2026-12-03
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6739 passed, 265 skipped, 1 deselected, 20 errors in 1h22m"
   compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
   browser: "RUN_BROWSER_TESTS=1 investment engine, investments v2, document v2, receipt engine, bill engine browser -> exit 0, 25 passed"
   history: >-
-    First run at ef387a6 (exit 1, 55 failed, 6607 passed, 20 errors): one new failure, test_statement_accounts sc07, fixed by R-B3. A rerun
+    First run at 5ebefe1 (exit 1, 55 failed, 6607 passed, 20 errors): one new failure, test_statement_accounts sc07, fixed by R-B3. A rerun
     was stopped at the human's request to pull their branch first; this run is on the merged tree. Logs: ~/.cache/hm-investments/.
 validate_feature:
   status: skipped
@@ -193,8 +193,8 @@ fix_SL_10:
   title: fixes for code review round 1 (CR1-1 - CR1-6)
   provider: claude
   model: claude-sonnet-5-5
-  start_head: ddcea99
-  end_head: 7dc9bf5  # code 9e94b38, handoff 7dc9bf5
+  start_head: 940fe78
+  end_head: 7055eba  # code f86b8b8, handoff 7055eba
   verification: >-
     Orchestrator rerun 2026-12-04: investment engine, record, corrections, generator and evals 735 passed; receipt, bill and table
     engine 773 passed; plan hash 00461661 matches. One regression test per finding, each seen failing before its fix (CR1-6 fails on import).
@@ -204,16 +204,16 @@ fix_SL_11:
   title: fix for code review round 2 (CR2-1), plus docs lines for CR1-1 - CR1-4
   provider: claude
   model: claude-sonnet-5-5
-  start_head: c7829f8
-  end_head: fa38b06  # code f66d83a, handoff fa38b06
+  start_head: 258531b
+  end_head: c5b2013  # code bf40623, handoff c5b2013
   verification: "Orchestrator rerun 2026-12-04: investment engine, record and evals 465 passed; plan hash 00461661 matches; regression test_cr2_1_... seen failing before by the worker."
 review_code:
-  risk: HIGH  # risk-gate --base 3530935: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
+  risk: HIGH  # risk-gate --base 5bd3db2: approved_plan_high_risk, changed_files/lines_over_limit, sensitive_operation, migration 085
   route: codex/gpt-6.1-sol via t3, effort high, explorer x2, independence model-family
   implementer_families: [anthropic]
   round_1:
     reviewer: codex/gpt-6.1-sol (effort high, explorer x2, independence model-family)
-    head: 7ce5fd9
+    head: 8439f74
     verdict: 4 MAJOR, 2 MINOR, no BLOCKER
     findings:
       - {id: CR1-1, severity: MAJOR, where: "finance/investment_tables.py summarise ~:372; documents/holding_tables.py ~:794", what: "household (part 0 preamble) page anchors stay eligible for the first account's ending value: a cover 'Total Account Value 23,250.00' became account 1111's ending (printed 18,000.00)", disposition: "confirmed (reviewer repro; code read); fix in SL-10"}
@@ -224,20 +224,20 @@ review_code:
       - {id: CR1-6, severity: MINOR, where: "evals/run.py ~:603", what: "with_issues counts split parts, not files", disposition: "confirmed; fix in SL-10"}
   round_2:
     reviewer: codex/gpt-6.1-sol (effort high, no helpers, independence model-family)
-    head: b7750e8
-    scope: ddcea99..9e94b38 (SL-10) and round-1 dispositions
+    head: 20454bd
+    scope: 940fe78..f86b8b8 (SL-10) and round-1 dispositions
     verdict: CR1-1, CR1-2, CR1-3, CR1-5, CR1-6 RESOLVED; CR1-4 PARTIALLY; 1 new MAJOR
     findings:
       - {id: CR2-1, severity: MAJOR, where: "documents/extraction.py ~:6078 (item_currency(lines, ...)); evals/run.py ~:485", what: "the first part's lines include the household preamble, so a second currency printed on the cover makes item_currency fall back to the home currency: a headless USD first account in a KWD-home file loses quantity and price (reviewer repro)", disposition: "confirmed (code read: item_currency scans every line of the part; falls back when more than one code); fix in SL-11"}
   round_3:
     reviewer: codex/gpt-6.1-sol (effort high, no helpers, independence model-family)
-    head: e259ee3
-    scope: c7829f8..f66d83a (SL-11)
+    head: 0d78980
+    scope: 258531b..bf40623 (SL-11)
     verdict: APPROVE; CR2-1 RESOLVED, CR1-4 RESOLVED; no new findings
   status: closed  # no BLOCKER/MAJOR left after 3 rounds; Codex budget 3 of 7 used
 post_review_verification:
   status: done
-  head: c7db832
+  head: c23ed82
   date: 2026-12-04
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 6763 passed, 265 skipped, 1 deselected, 20 errors in 1h10m"
   compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
@@ -252,12 +252,12 @@ acceptance:
 follow_up_holding_key_digits:
   status: done
   asked_by: "the human, 2026-12-04: fix the pre-existing holding_key digit collision, skipping spec and plan if small"
-  commits: [5f2c178, 061b140, 2744ca0]  # handoffs b4f9f35, 804954d, 850f5f5; handoff plans/pdf-table-engine-investments/handoffs/fix-holding-key-digits.md
+  commits: [33ed62a, 91da69a, 9834c2b]  # handoffs 37c4ef2, 1588dc7, d61965d; handoff plans/pdf-table-engine-investments/handoffs/fix-holding-key-digits.md
   provider: claude
   model: claude-sonnet-5-5
   review: >-
     Read-only general-purpose (claude-opus-5-5) review of parts 1-2: no blocker; findings fixed in part 3 (rate in a name not part of
     identity, archived holdings skipped by the old-key fallback, docs overclaim), merged-holding correction caveat documented in open-work.
   verification: >-
-    Orchestrator reruns: 427, 67 and 72 targeted tests passed after each part. Full suite at 850f5f5: exit 1, 54 failed, 6775 passed,
+    Orchestrator reruns: 427, 67 and 72 targeted tests passed after each part. Full suite at d61965d: exit 1, 54 failed, 6775 passed,
     265 skipped, 20 errors in 1h23m; 67 failing ids, identical to baseline-failures.txt (0 new, 0 fixed).

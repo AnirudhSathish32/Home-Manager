@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 74cbbe7
-end_head: d76d99b9e637a4ddd71620bfa852d3244b61d5df   # the code commit; the handoff commit follows it
-commit: d76d99b9e637a4ddd71620bfa852d3244b61d5df
+start_head: 790b770
+end_head: b0a6ec2ec8923d1c95564f26a467d9322304425e   # the code commit; the handoff commit follows it
+commit: b0a6ec2ec8923d1c95564f26a467d9322304425e
 changed_files:
   - evals/fonts/LiberationMono-Regular.ttf        # new, copied from /usr/share/fonts/truetype/liberation/
   - evals/fonts/LiberationSans-Regular.ttf        # new, same

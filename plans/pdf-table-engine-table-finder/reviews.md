@@ -1,11 +1,11 @@
 # Plan reviews: pdf-table-engine-table-finder
-Spec bundle: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a (APPROVED). Planned at HEAD 141bbbe.
+Spec bundle: 0f3c0212c2f0e6f8dcb41dd1534f89385e2308d63a87c76f23d23d5b9c3a7f3a (APPROVED). Planned at HEAD a6385c5.
 
 ## Pass 1
 Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`, max_subs 0).
-Plan reviewed at 09a4e3d. Verdict: REVISE.
+Plan reviewed at 596fbe8. Verdict: REVISE.
 
-The reviewer confirmed the gate is APPROVED and the hash matches plan line 3, `src/tests/evals/scripts` are unchanged since 377e6a8, every
+The reviewer confirmed the gate is APPROVED and the hash matches plan line 3, `src/tests/evals/scripts` are unchanged since d592bf5, every
 FR-202 – FR-214 and SC-190 – SC-199 maps to a slice, slice checks are targeted with one Final verification, R-B1's seven pins exist as
 cited, P7's allowlist matches a grep with its patterns, and the shims (G9 and `anchor_*`) are justified by unlisted tests.
 
@@ -23,7 +23,7 @@ and the coverage matrix.
 
 ## Pass 2
 Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (a new fresh context; route `via=subagent`, max_subs 0).
-Plan reviewed at b757008. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All six pass-1 findings verified fixed against the code.
+Plan reviewed at 3e6e4c2. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All six pass-1 findings verified fixed against the code.
 
 | # | Severity | Finding | Disposition |
 |---|---|---|---|
@@ -41,13 +41,13 @@ Loop exit: no BLOCKER/MAJOR remains after pass 2, so no pass 3 was run (plan-fea
 ## Revision round (2026-12-04): the human's decisions
 The human answered every row of "Decisions for the human at plan approval" on 2026-12-04, via the orchestrator (R-B1 treat as listed;
 G1 reading stands; G1-ext and G3 accepted in advance; G4 accepted; G5 as written; G6 add the Find control on confirmation trades; H6
-accepted, no line-based replacement; H7 done at 0c85bef). The plan was revised at df02c94: the decisions recorded, the R-B1 and H7 STOPs
+accepted, no line-based replacement; H7 done at 315fb73). The plan was revised at e1a2991: the decisions recorded, the R-B1 and H7 STOPs
 removed, P10 rewritten ((b) evidence-only passes; (c) passes; new (c′) and (f)), new P11 and slice SL-06 (Find on a confirmation trade),
 old SL-06 / SL-07 renumbered SL-07 / SL-08, progress.yaml matched.
 
 ### Pass 3 (first pass of this round)
 Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`, max_subs 0).
-Plan reviewed at df02c94. Verdict: REVISE (one MAJOR). The reviewer verified every P11 / SL-06 citation against the code
+Plan reviewed at e1a2991. Verdict: REVISE (one MAJOR). The reviewer verified every P11 / SL-06 citation against the code
 (`receipt.js`, `document_v2.js`, `provenance.py`, `api.py`, `investments.py`, `extraction.py`, `docs/ui.md`, `pages/document.md`),
 that `trace.js` resolves `page-1-layout-table-1-row-1` to the row's 10 words, that **SL-06 needs no spec or contract change** (contract
 G6 and SC-195 step 2 leave the control to the human; FR-207 covers Find from a record; nothing in out of scope excludes it), and that
@@ -65,7 +65,7 @@ the pass-2 minors are fixed.
 
 ### Pass 4 (second pass of this round)
 Reviewer: provider claude, model claude-opus-5-5, subagent type general-purpose (a new fresh context; route `via=subagent`, max_subs 0).
-Plan reviewed at a0aa5d1. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All pass-3 corrections verified; dispositions of #1
+Plan reviewed at 2419dc6. Verdict: PASS WITH MINORS (no BLOCKER or MAJOR). All pass-3 corrections verified; dispositions of #1
 (partly accepted, relabelled) and #2 (rejected: the human named the type) judged justified.
 
 | # | Severity | Finding | Disposition |

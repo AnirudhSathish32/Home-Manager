@@ -17,7 +17,7 @@ version table confirmed present and correct.
 | m5 | MINOR | TP-U fixtures not named | Fixed: TP-U-OVL real overlapping draws; TP-U-UNI/-DEG/TP-V via a named issue-injection double after the real child |
 | m6 | MINOR | SL-06/SL-07 don't re-run the reading characterization | Fixed: `-k "photo or pdf"` added to both |
 | m7 | MINOR | How SL-09 commits `docs/open-work.md` with the user's hunks | Fixed: only its own hunks via `git apply --cached`, else leave uncommitted and tell the human |
-| m8 | MINOR | HEAD is `3e115d5`; precondition wording | Fixed: precondition is `git diff --quiet b98b017 HEAD -- src tests evals scripts` |
+| m8 | MINOR | HEAD is `33fdb67`; precondition wording | Fixed: precondition is `git diff --quiet a445ff1 HEAD -- src tests evals scripts` |
 | m9 | MINOR | Exemptions list names that a `.layout` attribute scan never hits | Fixed: only attribute expressions listed |
 | m10 | MINOR | What the record's `ran` attests; `read_result` for the record; empty reply | Fixed: P8 states what each `ran` attests (parser run on the kept reply, compared with `result.json`), `read_result`, empty reply = empty kept file |
 | — | MINOR | "history is squashed" wording | Fixed |
@@ -56,7 +56,7 @@ nothing beyond E1 changed; passes 1 – 3 not reopened.
 
 | # | Sev | Finding | Disposition |
 |---|---|---|---|
-| m1 | MINOR | SL-01 precondition `git diff --quiet b98b017 HEAD -- src tests evals scripts` fails on resume (rc=1: `89556d8` added the two SL-01 test files) | Fixed: the E1 note gives the resume precondition (`-- src evals scripts`, and `tests` lists only the two SL-01 files). Verified rc=0 / the two files |
+| m1 | MINOR | SL-01 precondition `git diff --quiet a445ff1 HEAD -- src tests evals scripts` fails on resume (rc=1: `a3d5a76` added the two SL-01 test files) | Fixed: the E1 note gives the resume precondition (`-- src evals scripts`, and `tests` lists only the two SL-01 files). Verified rc=0 / the two files |
 | m2 | MINOR | SC-14.4's `<SL-01 commit>` ambiguous now that SL-01 has several commits | Fixed: "the SL-01 commit that writes tests/reading_stages_data/" |
 | i1 | INFO | Contract's `chunked_model` row says the reuse key equals `local_model`'s; `model_identity` hashes `base_url` (`models/model_client.py:157`), so it differs. Harmless: comparisons strip identity, SC-05.2 – .3 use fresh libraries, no cross-server reuse | Noted; the plan does not repeat the claim. Contract text is not ours to edit (raise if the contract is touched again) |
 | i2 | INFO | 6-bytes-per-character escape bound fails for non-BMP characters (12 bytes) | Noted; PH-1 replies are ASCII |

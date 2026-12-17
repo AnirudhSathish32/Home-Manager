@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 87e289e
-end_head: 46cbbdb          # the slice commit; the handoff commit follows it (see git log)
-commit: 46cbbdb
+start_head: 475888d
+end_head: 3d166fa          # the slice commit; the handoff commit follows it (see git log)
+commit: 3d166fa
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_eval.py -k seed -q"
     exit_code: 0           # 17 passed, ~13 s
@@ -23,7 +23,7 @@ escalations: []
 # SL-08a handoff: eval seeding from donated replies (P6, function level)
 
 ## What was done
-Committed as 46cbbdb. Only `evals/stages/seed.py` and the new `tests/test_donate_raw_replies_eval.py` changed. No `run.py`, `index.py`, `capture.py`, `report.py`, `src/`, `docs/`, spec, plan or approvals change. The `from . import truth as stage_truth` import stays.
+Committed as 3d166fa. Only `evals/stages/seed.py` and the new `tests/test_donate_raw_replies_eval.py` changed. No `run.py`, `index.py`, `capture.py`, `report.py`, `src/`, `docs/`, spec, plan or approvals change. The `from . import truth as stage_truth` import stays.
 
 `evals/stages/seed.py` adds:
 - `DONATED = "donated-reading"`, `DONATED_FORMAT = "v7-lines"`, and `DONATED_IMAGE` (`preview`, `region-R`, `page-N`, `page-N-region-R`, all `.png`).

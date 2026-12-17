@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 74127d4
-end_head: 01ceea7   # the code commit; the handoff itself is committed on top of it
-commit: 01ceea7
+start_head: b8bdbfd
+end_head: a5ac4ce   # the code commit; the handoff itself is committed on top of it
+commit: a5ac4ce
 checks:
   - command: ".venv/bin/python -m pytest tests/test_dining_receipts.py tests/test_receipt_kinds.py tests/test_spending_splits.py -q -p no:cacheprovider -rf"
     exit_code: 0     # 184 passed (3m52s)
   - command: ".venv/bin/ruff check src tests/test_dining_receipts.py tests/dining_receipt_fixtures.py"
     exit_code: 0     # after `ruff check --fix` sorted two imports in the test file (run after the pytest check; imports only)
-  - command: "git diff --exit-code 74127d4 -- tests/dining_receipt_data"
+  - command: "git diff --exit-code b8bdbfd -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

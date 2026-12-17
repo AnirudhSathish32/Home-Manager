@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f387b5d
-end_head: 6a43536   # the test commit; this handoff is committed on top in a separate commit
-commit: 6a43536
+start_head: 5f4a7ab
+end_head: ab4abf9   # the test commit; this handoff is committed on top in a separate commit
+commit: ab4abf9
 leak_found: false
 changed_files:
   - tests/test_reading_stages_retention.py     # new: SC-13 (.1 - .5, V1), SC-17 (backup and share)

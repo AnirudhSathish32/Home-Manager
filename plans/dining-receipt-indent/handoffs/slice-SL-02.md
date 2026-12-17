@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f2572f3
-end_head: 3128497   # the code commit; the handoff itself is committed on top of it
-commit: 3128497
+start_head: 02e3a2c
+end_head: 25559dd   # the code commit; the handoff itself is committed on top of it
+commit: 25559dd
 checks:
   - command: ".venv/bin/python -m pytest tests/test_vision_indent.py tests/test_vision_tables.py tests/test_document_groups.py tests/test_pdf_reader.py tests/test_pdf.py tests/test_regions.py tests/test_receipts.py tests/test_sampling.py tests/test_vision_batch.py tests/test_extraction.py tests/test_eval_tasks.py tests/test_bill_split.py -q -p no:cacheprovider"
     exit_code: 0     # 269 passed
@@ -23,7 +23,7 @@ checks:
     exit_code: 0
   - command: "grep -rn '\"full_text\"' tests scripts"
     exit_code: 0     # only tests/dining_receipt_fixtures.py, tests/test_dining_baseline_capture.py (old shape) and four lines of tests/test_vision_indent.py (old-shape answer, 'full_text not in prompt')
-  - command: "git diff --exit-code f2572f3 -- tests/dining_receipt_data"
+  - command: "git diff --exit-code 02e3a2c -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

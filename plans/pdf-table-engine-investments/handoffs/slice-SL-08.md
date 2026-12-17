@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: add57181c7a85a1cc5c1fd10918c62542a7138da
-end_head: fcfe821ea8cf668f27697ce4fcebc22c97dfa943   # the code commit; the handoff commit follows it
-commit: fcfe821ea8cf668f27697ce4fcebc22c97dfa943
+start_head: 9bc93ae25bf1852de053a3111cc3f4465a892583
+end_head: 81663d0c4ad53f47d25756ab2d9f2263520b2818   # the code commit; the handoff commit follows it
+commit: 81663d0c4ad53f47d25756ab2d9f2263520b2818
 changed_files:
   - evals/investment_pdf_layouts.py              # new: the seeded layout generator (P12), `make(seed, index, **choices)`, `variations`, `AVOIDED`
   - tests/investment_engine_generator.py         # new: SEED 20261201, CASES 120, `layout`, `build`

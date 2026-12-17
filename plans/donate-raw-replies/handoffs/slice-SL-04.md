@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 39b0ab3
-end_head: 1c74348          # the slice commit; the handoff commit follows it (see git log)
-commit: 1c74348
+start_head: bf7c8a2
+end_head: 2a6abab          # the slice commit; the handoff commit follows it (see git log)
+commit: 2a6abab
 checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_export.py -q"
     exit_code: 0           # 48 passed (15 ch + 10 reader + 23 export), 2 warnings, 69.67 s
@@ -22,13 +22,13 @@ checks:
   - command: ".venv/bin/python -m ruff check src/home_manager/documents/donations.py tests/test_donate_raw_replies_export.py tests/test_donations.py"
     exit_code: 0
 escalations:
-  - "tests/test_reading_stages_static.py::test_ck_static_5 fails once tests/test_donations.py is edited (the one edit the plan pre-authorises in the SL-04 row). It fails the existing test files that differ from b98b017 outside its EDITED_TESTS list; test_donations.py is not in it. Fix needs a decision: add tests/test_donations.py to EDITED_TESTS with a note (and, as for the H lists, let its one changed assertion line through), or put the reply-member assertion in a new test and leave test_donations.py:72 alone. Not done here: test_reading_stages_static.py is outside the SL-04 row. The same trap probably waits for SL-09's edit of tests/test_stage_replay_docs.py:168 (that file exists at b98b017 too) and any other pre-authorised edit of a file that exists at b98b017."
+  - "tests/test_reading_stages_static.py::test_ck_static_5 fails once tests/test_donations.py is edited (the one edit the plan pre-authorises in the SL-04 row). It fails the existing test files that differ from a445ff1 outside its EDITED_TESTS list; test_donations.py is not in it. Fix needs a decision: add tests/test_donations.py to EDITED_TESTS with a note (and, as for the H lists, let its one changed assertion line through), or put the reply-member assertion in a new test and leave test_donations.py:72 alone. Not done here: test_reading_stages_static.py is outside the SL-04 row. The same trap probably waits for SL-09's edit of tests/test_stage_replay_docs.py:168 (that file exists at a445ff1 too) and any other pre-authorised edit of a file that exists at a445ff1."
 ```
 
 # SL-04 handoff: export carries `raw-replies/`, the manifest `raw_replies` key and `with_reading` (P2)
 
 ## What was done
-Committed as 1c74348. No API, page, `evals/` or `reading_stages.py` change.
+Committed as 2a6abab. No API, page, `evals/` or `reading_stages.py` change.
 
 - `src/home_manager/documents/donations.py`:
   - `export` now, per case, after `original.*`, `answers.json` and `proposal.json`, calls the new `Donations.donated_reading(row, case_id, redacted)` and writes each reply as `cases/<id>/raw-replies/<name>` (in `(page, region)` order, so the member after the last reply is `manifest.json`). The case entry gains `"raw_replies"` as its last key. The return value gains `with_reading` (the cases with status `included`). A write failure anywhere still unlinks the zip.

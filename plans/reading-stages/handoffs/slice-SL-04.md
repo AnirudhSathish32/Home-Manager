@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 05ac2e6
-end_head: 8a21d8b   # the code commit; this handoff is committed on top in a separate commit
-commit: 8a21d8b
+start_head: a173e9e
+end_head: 26ec005   # the code commit; this handoff is committed on top in a separate commit
+commit: 26ec005
 changed_files:
   - src/home_manager/documents/table_engine.py        # PageView(SharedPage), read_pages, ENGINES_VERSION, read_page on shared pages
   - src/home_manager/documents/charge_tables.py       # read over pages_of
@@ -36,7 +36,7 @@ checks:
     exit_code: 0     # 3689 passed, 0 failed, 120 skipped (final tree, 54 min). An earlier run of the same list had 4 failures, all fixed, see "Failures found on the way"
   - command: "all 680 CH-1 generator cases (statement 200, bill/paystub/receipt/investment 120 each): pdf_differences vs ch1/<generator>.json.gz   # one-off script, not a test"
     exit_code: 0     # 680 read, 0 differences (run twice: before and after the last src change; both runs 0 differences)
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
   - command: ".venv/bin/python -m ruff check src scripts <changed tests>"
     exit_code: 0
@@ -67,7 +67,7 @@ Every engine, the seven finance layers and `documents/extraction.py` now read th
 
 ## H1: existing-test lines edited (argument expression or fake object only)
 
-Line numbers are those the plan gives (b98b017). `PageView(...)` argument became `shared_of(<page>)`; `view.layout.words` became `view.page.pieces`.
+Line numbers are those the plan gives (a445ff1). `PageView(...)` argument became `shared_of(<page>)`; `view.layout.words` became `view.page.pieces`.
 - `test_bill_engine.py:144` (`PageView(shared_of(reader("BL-RENT").pages[0]))`), `:280`
 - `test_statement_rebuild.py:72, 80, 99, 169, 188`
 - `test_paystub_engine.py:110, 154, 171, 344`
@@ -78,11 +78,11 @@ Line numbers are those the plan gives (b98b017). `PageView(...)` argument became
 - `test_bill_engine_record.py:1009-1010`: the fake page is `fake_shared_page(position_review="columns_only")` (new helper in `reading_stages_fixtures.py`: a minimal valid `SharedPage`); the fake evidence also gains `parser_version="pdf-pages-v4-indent"`, because `pages_of(evidence)` reads it.
 - **Additions the edits force, not listed in P12:** one `from home_manager.documents.page_converters import shared_of` line in each of the eight files above that call it, `from reading_stages_fixtures import fake_shared_page` in `test_bill_engine_record.py`, and in `test_bill_engine.py` the line `layout = fx.layout(reader("BL-RENT"), 1)` (old `:143`) deleted, since after the edit it was an unused variable (ruff F841).
 - The re-grep of `tests/` for `.layout.` reads on a view found only `test_table_engine.py:110, 112, 781` (listed). Other `page.layout.*` reads in tests are on a `PDFResult` page, not a view, and still work. `tests/receipt_engine_baseline.py:53` left as it was.
-- No assertion changed. `test_reading_stages_static.py` `test_ck_static_5…` checks this against `b98b017`: the changed files are exactly the plan's list, and an `assert` line differs only in a `PageView(...)` argument or `view.layout.words`.
+- No assertion changed. `test_reading_stages_static.py` `test_ck_static_5…` checks this against `a445ff1`: the changed files are exactly the plan's list, and an `assert` line differs only in a `PageView(...)` argument or `view.layout.words`.
 
 ## The all-680 comparison
 
-`pdf_differences` (in `tests/reading_stages_fixtures.py`) builds everything `base.capture_pdf` captured at b98b017 (saved result, per-page method/line ids/`native_page`/`project_page`/`PageView` rows, baselines, boxes, `size`, `row_baseline`,
+`pdf_differences` (in `tests/reading_stages_fixtures.py`) builds everything `base.capture_pdf` captured at a445ff1 (saved result, per-page method/line ids/`native_page`/`project_page`/`PageView` rows, baselines, boxes, `size`, `row_baseline`,
 `line_of`, `row_of`, the handoff and viewer reads, the five engines, the seven finance layers) from the reading and compares it with `ch1/<generator>.json.gz`, down through every part the bounded capture keeps.
 A one-off script (`/tmp`, not committed) ran it on **all 680 cases: 0 differences**.
 The committed tests sample (every tenth case and the first of each generator, 68 cases; `PageView` of every page of every second sampled case; the full Record, which runs the reasoning stubs through `extraction`, for every twentieth case, 34 cases). They also cover TP-U-OVL/-UNI/-DEG, TP-V, MX-1's text page and the synthetic eval PDFs, TP-1 through the service (SC-01.1 – .2), and the five version constants (SC-14.2, CH-6).
@@ -93,7 +93,7 @@ The Record was compared for the sample only, not for all 680.
 1. **One part of the characterization is not compared: a finance layer's `prepared` attribute.** `receipt_tables.read` and `investment_tables.read` return a dataclass holding `prepared` (the engine's tokenized pages with their `PageView`s). CH-1 dumped it attribute by attribute: a view's `layout` (the whole `PDFLayout`) and each line's words as `PDFWord`s. Those internals are now a shared page and pieces, so the dump differs by construction; nothing recorded is in it. `evidence`, `maps`, `base`, `adapted`, `raw`, `reading`, `candidates` and the rest of every layer are byte-equal (same sha256 at every level). `internal_views` in `reading_stages_fixtures.py` names the one path skipped (`finance/<layer>/prepared`); the views' rows, baselines and sizes are compared through the pages' `page_view` (CK-STATIC.1a(iii)). This is the one place I did not hold the code to the data; if you disagree it needs an amendment of the baseline, which I did not make.
 2. **`page_converters.py` (SL-02's file) changed by one line group.** `tests/pdf_import_fixtures.synthetic_page` builds words with **one character per word whatever the text** (hand-built, `model_construct`). SL-02's `Piece` validator (at least one glyph box per letter) refused them, so `pdf_import.analyze` on `fx.synthetic_result(...)` (two existing tests: `test_analyzer_sc16_20001_rows…`, `test_analyzer_sc16_250_rejected_rows…`) raised `ConversionError`. The converter now leaves `glyph_boxes` `None` when a word has fewer characters than letters. This changes nothing the engines read: `split_marks` only splits a word whose character count equals its text's, and that is the same test as before. No real read PDF has such a word (all 680 cases, 0 differences). Alternative: relax the validator in `shared_page.py`; I preferred not to loosen SL-02's type.
 3. **`pay_tables.py` takes `pages_of` from `table_engine`.** `tests/test_paystub_engine.py::test_rows_the_module_imports_no_finance_store_or_model_code` pins the exact set of modules `pay_tables` imports (`dataclasses, itertools, re, statistics, table_engine`), so a `from .page_converters import …` would fail an existing assertion. `table_engine` imports `pages_of` and `pay_tables` imports it from there. CK-STATIC.4's "each reader imports the shared page" check accepts that for `pay_tables` only (`BY_THE_ENGINE`).
-4. **SC-01.1: the golden is the reader's `result.json`, the service's `parse_runs.result_json` adds a top-level `lines`** (joined from the pages; asserted equal to the pages' line ids); the test compares everything else byte-equal. This is how it was at b98b017 as well.
+4. **SC-01.1: the golden is the reader's `result.json`, the service's `parse_runs.result_json` adds a top-level `lines`** (joined from the pages; asserted equal to the pages' line ids); the test compares everything else byte-equal. This is how it was at a445ff1 as well.
 5. **SC-01-V1's Record payload:** CH-1 holds no Record for TP-U ×3, TP-V or MX-1 (only the `read`), so the C-SAME parts compared are the saved result, line ids, viewer context and every engine/finance item; there is no reasoning payload golden to compare for those files.
 6. **`PageView` and the other new places that test "is this a text page" use `coordinate_system is not None` (a page with positions) or `source.path == "pdf"` (any text page, with or without a layout)**, as P5 says; the latter where the old test was `method == "embedded_text"` alone (`laid_out`, the scanned-page issue, `statement_rows.Reading.views`).
 7. **CK-STATIC.1's expression match for `ReceiptService.publish`** is on the whole read (`page.layout is None`, `page.layout.preview_width`, `page.layout.preview_height`); the scan reports each `.layout` attribute together with the attribute or `is None` test it belongs to.

@@ -17,7 +17,7 @@ sa = fx.strip_summary((old/"summary.json").read_text(), seen); sb = fx.strip_sum
 ra = fx.mask_report((old/"report.md").read_text(), seen); rb = fx.mask_report((new_noflag/"report.md").read_text(), seen)
 # the old and new code differ in `git` revision (stripped) only; the run.json may differ by new keys
 res = {"start_head_files": sorted(p.name for p in old.iterdir()), "head_nocapture_files": sorted(p.name for p in new_noflag.iterdir()),
-       "results.jsonl stripped equal (START_HEAD d20e91e vs HEAD, same corpus, same stub, no flag)": a == b, "n lines": len(a),
+       "results.jsonl stripped equal (START_HEAD 133d526 vs HEAD, same corpus, same stub, no flag)": a == b, "n lines": len(a),
        "summary.json stripped equal": sa == sb, "report.md masked equal": ra == rb,
        "stdout of old run (masked) equals new": None}
 (EVID/"151-start-head-vs-head-nocapture.json").write_text(json.dumps(res, indent=1)); print(json.dumps(res, indent=1))

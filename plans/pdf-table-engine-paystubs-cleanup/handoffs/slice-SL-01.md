@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 7a10aaf
-end_head: 9c5ddb5   # the slice's test commit; the handoff itself is committed on top of it
-commit: 9c5ddb5
+start_head: dcb1a85
+end_head: 60ca07c   # the slice's test commit; the handoff itself is committed on top of it
+commit: 60ca07c
 changed_files:
   - tests/test_pay_tables_repairs.py   # new; no source file changed
 checks:
@@ -24,7 +24,7 @@ escalations: []
 
 `tests/test_pay_tables_repairs.py` holds eight tests, one per repair listed in `docs/open-work.md`. Each reads a hand-built page (positions and
 texts as literals in the test, the words-only footer from `paystub_engine_fixtures`) through the real reader, then `pay_tables.read`. No source file
-changed (`git diff 7a10aaf -- src` is empty). No helper subagents. Only the file's own tests and `tests/test_paystub_engine.py` were run, never the full suite.
+changed (`git diff dcb1a85 -- src` is empty). No helper subagents. Only the file's own tests and `tests/test_paystub_engine.py` were run, never the full suite.
 
 ## Revert-and-fail checks
 
@@ -43,7 +43,7 @@ other seven. The tree ended with no source diff (`git status` shows only the new
 | 7 | `test_repair_text_only_line_of_several_runs` | ` and whole.get(index, len(line.runs)) == 1` removed from the wrapped-label condition | that test failed, 7 passed |
 | 8 | `test_repair_continuation_column_at_another_alignment` | back to the old rule in three places: `cur.frame` keeps only each column's own alignment, `offset_of` skips a group whose alignment differs from the column's, and the mapping matches a group only to a column kept at its alignment | that test failed, 7 passed |
 
-Revert 8 is an emulation of the pre-repair `offset_of`/`frame` (a diff of `02026cf` shows the old code); the others undo the repair's own lines.
+Revert 8 is an emulation of the pre-repair `offset_of`/`frame` (a diff of `c670f8b` shows the old code); the others undo the repair's own lines.
 
 ## What each page is
 

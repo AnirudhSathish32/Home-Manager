@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: d02c2f0
-end_head: 090fa49
-commit: 090fa49
+start_head: afde4c7
+end_head: 54ab7c9
+commit: 54ab7c9
 changed_files:
   - src/home_manager/documents/reading_stages.py     # R1
   - src/home_manager/documents/layout_context.py     # R2
@@ -36,7 +36,7 @@ checks:
     exit_code: 0     # 680 cases, 0 differences
   - command: ".venv/bin/python -m ruff check <changed src and test files>"
     exit_code: 0
-  - command: "git diff --quiet d02c2f0 -- tests/reading_stages_data   # SC-14.4"
+  - command: "git diff --quiet afde4c7 -- tests/reading_stages_data   # SC-14.4"
     exit_code: 0
 escalations: []
 ```

@@ -1,6 +1,6 @@
 # Eval run <run>
 
-Split **test**, 8 cases, repeated 2×. Code ae5e270, typed-extraction-v61-no-printed-grid, receipt-vision-v7-indent. Private: this report lists case IDs and error kinds; share summary.json instead.
+Split **test**, 8 cases, repeated 2×. Code cfeb509, typed-extraction-v61-no-printed-grid, receipt-vision-v7-indent. Private: this report lists case IDs and error kinds; share summary.json instead.
 
 Sampling: temperature 0.1, seed none, schema enforced.
 

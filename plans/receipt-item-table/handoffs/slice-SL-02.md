@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b5427c8
-end_head: bfbbc04        # the slice commit; the handoff itself is committed after it
-commit: bfbbc04
+start_head: 4490761
+end_head: 26d950f        # the slice commit; the handoff itself is committed after it
+commit: 26d950f
 changed_files:
   - src/home_manager/app/static/receipt.js              # ledgerRows receipt branch, RECEIPT_COLUMNS, receiptCell
   - tests/test_receipt_items_browser.py                 # new: sc02, sc11 (steps 1-3), sc12, sc20
@@ -71,7 +71,7 @@ escalations: []
   `test_document_v2_browser.py::test_document_page_states_find_correct_and_decide` and
   `test_browser.py::test_real_browser_configures_scans_and_inspects_versions`. They fail with extraction validation errors
   (`extra_forbidden`, `document_type: missing`) in the fake model's replies. I ran the same three files from a clean
-  `git worktree` at START_HEAD b5427c8, with its own `src` first on the path (checked), and got the same 3 failures and 11
+  `git worktree` at START_HEAD 4490761, with its own `src` first on the path (checked), and got the same 3 failures and 11
   passes. The worktree is removed. `test_receipt_money_item_price_undo_and_pay_period` (my R-e change) and the SL-03-owned
   `test_document_v2_browser.py:123-125` Printed-details test both pass.
 - The brief's other targeted check, ruff, is clean. I did not run the full suite (user instruction). SL-01's unit tests are

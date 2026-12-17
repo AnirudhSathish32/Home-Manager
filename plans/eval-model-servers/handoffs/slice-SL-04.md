@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 58ab6b4
-end_head: cbe849f
-commit: cbe849f
+start_head: 5c84e99
+end_head: eb6636c
+commit: eb6636c
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_app.py -q   # 21 passed"
     exit_code: 0
@@ -20,7 +20,7 @@ escalations: []
 
 # SL-04 handoff: inert hooks in shared code
 
-Commit `cbe849f`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it.
+Commit `eb6636c`. `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it.
 
 ## Changed files
 - `src/home_manager/models/model_client.py`

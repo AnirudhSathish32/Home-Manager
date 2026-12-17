@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a5e30c0
-end_head: f9c8e61
-commit: f9c8e61
+start_head: 82d3622
+end_head: e933335
+commit: e933335
 checks:
   - command: ".venv/bin/python -m pytest tests/test_spotting.py -q -k \"sc12 or sc13\"   # 24 passed"
     exit_code: 0
@@ -25,7 +25,7 @@ escalations:
 
 # SL-03 handoff: the spotting reader and the `--formats` refusal
 
-Commit `f9c8e61` (`eval-model-servers: SL-03 spotting reader, --formats refusal`). `plans/eval-model-servers/progress.yaml` was already modified when I started (the orchestrator's `in_progress`
+Commit `e933335` (`eval-model-servers: SL-03 spotting reader, --formats refusal`). `plans/eval-model-servers/progress.yaml` was already modified when I started (the orchestrator's `in_progress`
 entry); I did not touch or stage it. No change to the spec, test contract, plan, `approvals/` or SL-01's CH captures. No helper subagent was used.
 
 ## Changed files

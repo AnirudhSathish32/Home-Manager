@@ -4,12 +4,12 @@ plan_sha256: de0ddd83cf95ed566b213f7b2a3f7ac9f0d20415f4737848fe13f49ffd674c87  #
 session_plan_hash: de0ddd83cf95ed566b213f7b2a3f7ac9f0d20415f4737848fe13f49ffd674c87
 spec_sha256: 7164cdddc3c46bc1c49b6a8b9a0efa6018d81141cec26c023f185e9d3c4fb1e7  # re-approved 2026-12-15 after E3; earlier 95aabc2d5015 (E2), e2d42cd380fa (E1), 9c94e7b5297c, c6446e493101
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: 6605121
+planned_at_head: 9c56661
 baseline_failures: plans/eval-model-servers/baseline-failures.txt
 baseline_run:
   full_suite: >-
-    Reused, not rerun: git diff --stat e9791e8 6605121 -- src tests evals scripts pyproject.toml is empty; stage-replay-evals
-    full suite at e9791e8 matched its baseline-failures.txt (67 ids, 0 new, 0 fixed), copied here.
+    Reused, not rerun: git diff --stat 39101b5 9c56661 -- src tests evals scripts pyproject.toml is empty; stage-replay-evals
+    full suite at 39101b5 matched its baseline-failures.txt (67 ids, 0 new, 0 fixed), copied here.
 human_decisions:
   review_rounds_4_5: 'yes you can run a fourth or fifth codex review if needed'  # 2026-12-16, after the SL-14 regression fix
   OD-1..OD-7: "defaults ok"
@@ -25,8 +25,8 @@ route_backs:
     decided: 2026-12-15
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the contract (round 7) to run transcription,receipt_layout in those three checkpoints; amend FR-20 and SC-21.8 to allow an additive EDITED_TESTS entry for tests/test_reading_formats.py permitting only the two spotting additions. Fix worker edits the guard. Re-approval delegated ('amend and reapprove')."
-    status: resolved; spec, contract and plan hash amended, re-approved; guard fix d9c7eef (handoff plans/eval-model-servers/handoffs/fix-E3.md, task node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-E3-r1)
-    verification: "Orchestrator rerun on ed9030c: test_reading_stages_static + test_reading_formats 60 passed; diff touches only tests/test_reading_stages_static.py (EDITED_TESTS entry + strict rule); worker showed an extra assert, a changed pin and an extra line each fail the rule."
+    status: resolved; spec, contract and plan hash amended, re-approved; guard fix f2ec697 (handoff plans/eval-model-servers/handoffs/fix-E3.md, task node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-E3-r1)
+    verification: "Orchestrator rerun on 9072fa3: test_reading_stages_static + test_reading_formats 60 passed; diff touches only tests/test_reading_stages_static.py (EDITED_TESTS entry + strict rule); worker showed an extra assert, a changed pin and an extra line each fail the rule."
   - id: E2
     what: "SL-09: SC-16-V1 expected a saved reader artifact for a no-loc reply (the app keeps raw replies only once parsed, reading_stages.py:3); FX-MARK seeded a plain-label marker into B's model id, which summary.json keeps by design (plain_label, evals/report.py:460-465)"
     decided: 2026-12-15
@@ -44,101 +44,101 @@ open_notes:
 slices:
   SL-01:
     status: done
-    start_head: 112cbbf
+    start_head: b13610d
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-01-r1"
-    end_head: 5757858
-    commits: [5757858, 743deba]
+    end_head: 1812ad2
+    commits: [1812ad2, d0ca7fe]
     handoff: plans/eval-model-servers/handoffs/slice-SL-01.md
     verification: >-
-      Orchestrator rerun on 743deba: tests/eval_model_servers_baseline.py exit 0 and left tests/ unchanged (deterministic);
-      pytest tests/test_eval_model_servers_ch.py 36 passed; git diff 6605121 -- evals src empty; plan hash unchanged.
+      Orchestrator rerun on d0ca7fe: tests/eval_model_servers_baseline.py exit 0 and left tests/ unchanged (deterministic);
+      pytest tests/test_eval_model_servers_ch.py 36 passed; git diff 9c56661 -- evals src empty; plan hash unchanged.
     notes:
       - "CH-4 image sha256 depends on the platform font (evals/synthetic.py:489); mask it if compared on another OS."
       - "Double B lists owned_by 'synthetic', not 'llamacpp' (tests/model_server.py fixed); SC-04.5's owned_by check (SL-06) must handle it via the fixtures."
   SL-02:
     status: done
-    start_head: 9600ad4
+    start_head: 833cd17
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-02-r1"
-    end_head: ec56bf9
-    commits: [ec56bf9, b7930f1]
+    end_head: 9c7078b
+    commits: [9c7078b, 695bc40]
     handoff: plans/eval-model-servers/handoffs/slice-SL-02.md
     verification: >-
-      Orchestrator rerun on b7930f1: test_spotting -k 'sc14 or sc15_parser' 51 passed; regression shared_page+shadow+measures+unchanged+ch 268 passed (447 s); test_shared_page/reading_stages_fixtures diffs additive only; plan hash unchanged.
+      Orchestrator rerun on 695bc40: test_spotting -k 'sc14 or sc15_parser' 51 passed; regression shared_page+shadow+measures+unchanged+ch 268 passed (447 s); test_shared_page/reading_stages_fixtures diffs additive only; plan hash unchanged.
     notes:
       - "Accepted worker decision: a location-token run is contiguous tokens only (any gap ends it), per contract SC-14.6 over plan P2 step 4 wording."
       - "POSITIONED_FORMATS lives in format_parsers.py (not capture.py as P6 says); SL-09 imports it from there."
   SL-03:
     status: done
-    start_head: a5e30c0
+    start_head: 82d3622
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3Ab0310a13-c31b-4305-98e6-e79d123486f4%3Adelegate-task%3Aeval-model-servers-implement-SL-03-r1"
-    end_head: f9c8e61
-    commits: [f9c8e61, 0b673d6]
+    end_head: e933335
+    commits: [e933335, 9cfaa4f]
     handoff: plans/eval-model-servers/handoffs/slice-SL-03.md
     verification: >-
-      Orchestrator rerun on 0b673d6: test_spotting -k 'sc12 or sc13' 24 passed; config -k sc09 11 passed; test_evals+test_eval_tasks -k formats 7 passed; test_reading_formats diff additive (format list, prompt versions). Worker also ran reading_formats+unchanged+ch 117 passed. SC-13 blank behaviour amended by E1.
+      Orchestrator rerun on 9cfaa4f: test_spotting -k 'sc12 or sc13' 24 passed; config -k sc09 11 passed; test_evals+test_eval_tasks -k formats 7 passed; test_reading_formats diff additive (format list, prompt versions). Worker also ran reading_formats+unchanged+ch 117 passed. SC-13 blank behaviour amended by E1.
     notes:
       - "Accepted: --formats refuses spotting before unknown names; SC-21.5/.7 tests live in tests/test_spotting.py (SL-04 may repeat them); test_spotting.py docstrings for sc13_1 still call E1 an open escalation (stale comment, tidy later)."
   SL-04:
     status: done
-    start_head: 58ab6b4
+    start_head: 5c84e99
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-04-r1"
-    end_head: cbe849f
-    commits: [cbe849f, ffdf827]
+    end_head: eb6636c
+    commits: [eb6636c, c7296df]
     handoff: plans/eval-model-servers/handoffs/slice-SL-04.md
     verification: >-
-      Orchestrator rerun on ffdf827: test_eval_model_servers_app 21 passed; regression residency+unchanged+reading_formats+ch 126 passed (266 s); model_client diff reviewed: scope None path unchanged, chat_template_kwargs only when the scope's callable returns a dict; plan hash unchanged.
+      Orchestrator rerun on c7296df: test_eval_model_servers_app 21 passed; regression residency+unchanged+reading_formats+ch 126 passed (266 s); model_client diff reviewed: scope None path unchanged, chat_template_kwargs only when the scope's callable returns a dict; plan hash unchanged.
     notes:
       - "Tests using CH5_PORTS (fixed ports) must not run concurrently with each other (one overlapping run failed once)."
       - "Emptying.empty(work, openai_url=None) takes the target URL (plan wrote scope.empty(work)); comments cite docs/evals.md 'Model servers', written in SL-11."
   SL-05:
     status: done
-    start_head: 6882261
+    start_head: c2ba66a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-05-r1"
-    end_head: 63a3b82
-    commits: [63a3b82, e49db97]
+    end_head: e979231
+    commits: [e979231, 6a10a46]
     handoff: plans/eval-model-servers/handoffs/slice-SL-05.md
     verification: >-
-      Orchestrator rerun on e49db97: test_eval_model_servers_config 85 passed; regression test_evals+test_eval_tasks+ch 124 passed (137 s); no existing test or src change; plan hash unchanged.
+      Orchestrator rerun on 6a10a46: test_eval_model_servers_config 85 passed; regression test_evals+test_eval_tasks+ch 124 passed (137 s); no existing test or src change; plan hash unchanged.
     notes:
       - "Dry-run thinking prints 'thinking vision off' per plan P5 format (contract SC-19.1 says 'vision false'; same meaning, accepted)."
       - "check_names added after format_variants in both runners (SC-02.7); runners record own-format candidate names before expansion."
       - "Real routing/guard/run.json still to base_url until SL-06; replay reads the new keys from SL-08."
   SL-06:
     status: done
-    start_head: 8bd0615
+    start_head: 7c2b85d
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-06-r1"
-    end_head: 4b996dd
-    commits: [4b996dd, 8ca5db6]
+    end_head: 2731125
+    commits: [2731125, 5967efe]
     handoff: plans/eval-model-servers/handoffs/slice-SL-06.md
     verification: >-
-      Orchestrator rerun on 8ca5db6: run -k 'sc01_documents or sc03_documents or sc04_routing or sc24_guard' 22 passed; regression test_evals+stage_replay_capture+ch 239 passed (287 s); no existing test changed; plan hash unchanged.
+      Orchestrator rerun on 5967efe: run -k 'sc01_documents or sc03_documents or sc04_routing or sc24_guard' 22 passed; regression test_evals+stage_replay_capture+ch 239 passed (287 s); no existing test changed; plan hash unchanged.
     notes:
       - "SC-03/SC-24.6 tests use network_guard=False (contract says True); accepted since the server guard is under test, flag for validate-feature (tests/test_stage_replay_replay.py:1199 shows True is usable)."
       - "eval_server_fixtures gained optional owned_by (B lists llamacpp)."
       - "SC-03.4 decision-URL and SC-03.6 task-runner cases left for SL-08."
   SL-07:
     status: done
-    start_head: f2c9437
+    start_head: 9e5ba77
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-07-r1"
-    end_head: 4652ec0
-    commits: [4652ec0, 75ea75c]
+    end_head: 6b8b632
+    commits: [6b8b632, fa4b8ca]
     handoff: plans/eval-model-servers/handoffs/slice-SL-07.md
     verification: >-
-      Orchestrator rerun on 75ea75c: run -k (sc04_order|sc04_b_only|sc21_2_case_scope|sc04_v|sc05_documents|sc06_documents|sc07|sc24_empty) 33 passed; regression test_evals+stage_replay_capture+residency 212 passed (285 s); no existing test changed; plan hash unchanged.
+      Orchestrator rerun on fa4b8ca: run -k (sc04_order|sc04_b_only|sc21_2_case_scope|sc04_v|sc05_documents|sc06_documents|sc07|sc24_empty) 33 passed; regression test_evals+stage_replay_capture+residency 212 passed (285 s); no existing test changed; plan hash unchanged.
     notes:
       - "run_case gained optional servers=(lmstudio URLs, openai URLs) for the whole run; SL-08 must pass it from the task runner and replay."
       - "network_guard=False throughout (install_network_guard is a permanent process-wide audit hook); flag for validate-feature."
@@ -146,15 +146,15 @@ slices:
       - "SL-08: confirm the judge keeps the run's temperature (task runner candidate_sampling now applies candidate temperature)."
   SL-08:
     status: done
-    start_head: 0f930d5
+    start_head: df3b1ed
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A77990abe-0bea-4e84-9b64-3f517316bae0%3Adelegate-task%3Aeval-model-servers-implement-SL-08-r1"
-    end_head: 9f0977a
-    commits: [9f0977a, 038ad44]
+    end_head: 9e1f8f3
+    commits: [9e1f8f3, ac10a1d]
     handoff: plans/eval-model-servers/handoffs/slice-SL-08.md
     verification: >-
-      Orchestrator rerun on 038ad44: run -k 'tasks or replay or sc20 or sc24_decision' 32 passed; regression test_eval_tasks+stage_replay_replay 107 passed (156 s); judge.py unchanged (judge already keeps run temperature, goes to A); no existing test changed; plan hash unchanged.
+      Orchestrator rerun on ac10a1d: run -k 'tasks or replay or sc20 or sc24_decision' 32 passed; regression test_eval_tasks+stage_replay_replay 107 passed (156 s); judge.py unchanged (judge already keeps run temperature, goes to A); no existing test changed; plan hash unchanged.
     notes:
       - "Task runner guards/loads/empties only the roles the chosen tasks use (load_models no longer loads an unused role's model)."
       - "SC-05-V4 uses transcription alone (describe on LM Studio triggers no emptying)."
@@ -162,86 +162,86 @@ slices:
       - "For SL-10: reasoning replay report counts load_fail as Scored (evals/report.py:972)."
   SL-09:
     status: done
-    start_head: 7a307ee
+    start_head: 5922911
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-09-r1"
-    end_head: d54ee87
-    commits: [d54ee87, faa1ec5]
+    end_head: 1da4953
+    commits: [1da4953, 500fa69]
     handoff: plans/eval-model-servers/handoffs/slice-SL-09.md
     verification: >-
-      Orchestrator rerun on faa1ec5: test_spotting_stages 23 passed; run -k sc08_run 5 passed; worker regression capture+replay+measures+receipt_layout_task 611 passed and the whole run file 92 passed; plan hash unchanged before E2; SC-16-V1 and SC-18 resolved by E2.
+      Orchestrator rerun on 500fa69: test_spotting_stages 23 passed; run -k sc08_run 5 passed; worker regression capture+replay+measures+receipt_layout_task 611 passed and the whole run file 92 passed; plan hash unchanged before E2; SC-16-V1 and SC-18 resolved by E2.
     notes:
       - "Authorized fix: receipt_layout sums() reports 0 passed for an all-ungraded candidate (no KeyError); test added."
       - "grade_reading counts handwriting only for HANDWRITING_FORMATS; spotting has no handwriting expected."
   SL-10:
     status: done
-    start_head: e7d1962
+    start_head: f421523
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-10-r1"
-    end_head: c0bdb57
-    commits: [c0bdb57, 1c7a80a]
+    end_head: 42b4429
+    commits: [42b4429, c57107a]
     handoff: plans/eval-model-servers/handoffs/slice-SL-10.md
     verification: >-
-      Orchestrator rerun on 1c7a80a: report tests 24 passed; run -k 'sc25 or sc08_report or sc07_report' 6 passed; test_evals+test_eval_tasks 88 passed; ch 36 passed alone; plan hash unchanged. Task list of sc08_report_5/sc25_3/sc11_4 is transcription,receipt_layout, as amended by E3 (resolved).
+      Orchestrator rerun on c57107a: report tests 24 passed; run -k 'sc25 or sc08_report or sc07_report' 6 passed; test_evals+test_eval_tasks 88 passed; ch 36 passed alone; plan hash unchanged. Task list of sc08_report_5/sc25_3/sc11_4 is transcription,receipt_layout, as amended by E3 (resolved).
     notes:
       - "Open: reasoning replay report counts load_fail as Scored (evals/report.py:1042); spec silent, left as today -> open-work."
       - "Temperature line only in the documents report (task report has no per-candidate section)."
   SL-11:
     status: done
-    start_head: 517c35e
+    start_head: a3d2d06
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A20c86cb7-4180-4287-a17f-5959373a5a0e%3Adelegate-task%3Aeval-model-servers-implement-SL-11-r1"
-    end_head: 751c798
-    commits: [751c798, 1138264]
+    end_head: c771bfa
+    commits: [c771bfa, 4b05ece]
     handoff: plans/eval-model-servers/handoffs/slice-SL-11.md
     verification: >-
-      Orchestrator rerun on 1138264: docs 25 + config 85 + stage_replay_docs 18 = 128 passed; 'Model servers' heading exists at docs/evals.md:175 and the 17 code citations resolve; no evals/src change; plan hash unchanged.
+      Orchestrator rerun on 4b05ece: docs 25 + config 85 + stage_replay_docs 18 = 128 passed; 'Model servers' heading exists at docs/evals.md:175 and the 17 code citations resolve; no evals/src change; plan hash unchanged.
     notes:
-      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to b98b017 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."
-      - "Resolved by E3 (fix d9c7eef)."
+      - "Found: tests/test_reading_stages_static.py::test_ck_static_5 fails: the reading-stages guard pins existing tests to a445ff1 and does not list tests/test_reading_formats.py, whose FR-20/G-12 additive edit (SL-03) changes two assert lines. Needs E3."
+      - "Resolved by E3 (fix f2ec697)."
   SL-12:
     status: done
     title: "fixes for code review round 1"
-    start_head: 11a9d7e
+    start_head: dfa94ab
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-12-r1"
-    end_head: 65f3a7c
-    commits: [65f3a7c, eb0b1c9]
+    end_head: dc780be
+    commits: [dc780be, d8bbd6b]
     handoff: plans/eval-model-servers/handoffs/slice-SL-12.md
     verification: >-
-      Orchestrator rerun on eb0b1c9: config+run+report+docs+retries+spotting+spotting_stages 373 passed; ch alone 36; app alone 21; regression (reading_formats, reading_stages_static/unchanged, residency, evals, eval_tasks, shared_page) 296 passed; guard probe on the new tests: no installer. Diff read: R-1..R-7 each matches its finding; app path outside a scope unchanged (empty_for is a no-op without a scope).
+      Orchestrator rerun on d8bbd6b: config+run+report+docs+retries+spotting+spotting_stages 373 passed; ch alone 36; app alone 21; regression (reading_formats, reading_stages_static/unchanged, residency, evals, eval_tasks, shared_page) 296 passed; guard probe on the new tests: no installer. Diff read: R-1..R-7 each matches its finding; app path outside a scope unchanged (empty_for is a no-op without a scope).
   SL-13:
     status: done
     title: "fixes for code review round 2"
-    start_head: 576b610
+    start_head: 95fb68a
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-13-r1"
-    end_head: 996d4ea
-    commits: [996d4ea, 9e3066c]
+    end_head: df65aef
+    commits: [df65aef, a8bf8e5]
     handoff: plans/eval-model-servers/handoffs/slice-SL-13.md
     verification: >-
-      Orchestrator rerun on 9e3066c: run+config+retries+eval_tasks 250 passed; ch alone 36; app alone 21; sl12_r1 10/10 passed. Diff read: check_servers now gets loadable (computed from config base_url before the guard); called still drives server lists. The full suite started on SL-12 code was stopped at 10% (stale after SL-13) and must be rerun.
+      Orchestrator rerun on a8bf8e5: run+config+retries+eval_tasks 250 passed; ch alone 36; app alone 21; sl12_r1 10/10 passed. Diff read: check_servers now gets loadable (computed from config base_url before the guard); called still drives server lists. The full suite started on SL-12 code was stopped at 10% (stale after SL-13) and must be rerun.
   SL-14:
     status: done
     title: "fix the R-1 regression found by the full suite"
-    start_head: 8c6204a
+    start_head: 2ac2f10
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-implement-SL-14-r1"
-    end_head: bd430e0
-    commits: [bd430e0, 72a14f7]
+    end_head: 7ec32f3
+    commits: [7ec32f3, d06956c]
     handoff: plans/eval-model-servers/handoffs/slice-SL-14.md
-    why: "Full suite at a8cf5d2: 9 new failures in tests/test_receipt_layout_task.py (v6-text, layout-text, spans): SL-12's case_scope forced DEFAULT_FORMAT over a caller's reading_format scope."
+    why: "Full suite at 331d408: 9 new failures in tests/test_receipt_layout_task.py (v6-text, layout-text, spans): SL-12's case_scope forced DEFAULT_FORMAT over a caller's reading_format scope."
     verification: >-
-      Orchestrator rerun on 72a14f7: test_receipt_layout_task + test_eval_model_servers_run 406 passed. Diff read: no own format -> hold vision._scope_lock (RLock) without changing the format; vision.py unchanged; lock order unchanged.
+      Orchestrator rerun on d06956c: test_receipt_layout_task + test_eval_model_servers_run 406 passed. Diff read: no own format -> hold vision._scope_lock (RLock) without changing the format; vision.py unchanged; lock order unchanged.
 fixes:
   - id: fix-guard-leak
-    commits: [e12bc79, 9e25db2, a326dd1, 11d9851]
+    commits: [ab60dd4, 5f930a0, 50116e8, c6800b1]
     handoffs: [plans/eval-model-servers/handoffs/fix-guard-leak.md, plans/eval-model-servers/handoffs/fix-guard-leak-r2.md]
     tasks:
       - "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-fix-guard-leak-r1"
@@ -249,20 +249,20 @@ fixes:
     what: "Three feature tests (config sc01_5/sc19_4; run sc03_documents_1, sc03_tasks_6) called the runners' real main, which installs the irremovable process-wide network guard; later tests in the process (tests/test_items.py::test_fetch_refuses_plain_http_and_non_public_addresses) then failed with GuardError. Test-only fix: stub install_network_guard in those tests."
 final_verification:
   final_full_suite:
-    head: c20c94f  # code identical to 2b7a964 (later commits touch plans/ only)
+    head: dea7b0b  # code identical to 9efcafb (later commits touch plans/ only)
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     result: "54 failed, 8021 passed, 268 skipped, 1 deselected, 20 errors in 1:44:46"
     vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); no new failure, no baseline id missing."
   earlier_runs:
-    - "a8cf5d2: 9 new failures in tests/test_receipt_layout_task.py (SL-12 R-1 regression) -> fixed by SL-14."
+    - "331d408: 9 new failures in tests/test_receipt_layout_task.py (SL-12 R-1 regression) -> fixed by SL-14."
     - "SL-12 run stopped at 10% (stale after SL-13); one run lost when the session ended."
   full_suite:
-    head: 9983985
+    head: d455507
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rf"
     result: "55 failed, 7975 passed, 268 skipped, 1 deselected, 20 errors in 1:50:10"
     vs_baseline: "Every failure and error id is in baseline-failures.txt (the 20 errors are test_agent_instance socket.SO_EXCLUSIVEADDRUSE, Windows-only) except one new: tests/test_items.py::test_fetch_refuses_plain_http_and_non_public_addresses (guard leak, fixed above)."
   after_fix:
-    head: 11d9851
+    head: c6800b1
     checks:
       - "Probe replacing evals.guard's sys.addaudithook over tests/test_eval_model_servers_*.py + tests/test_spotting*.py: 389 passed, no test installs the guard."
       - "tests/test_eval_model_servers_*.py + tests/test_items.py + tests/test_reading_stages_static.py in one process: 325 passed."
@@ -271,7 +271,7 @@ review_code:
   - round: 1
     reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r1"
-    revision: 11a9d7e
+    revision: dfa94ab
     risk: HIGH
     verdict: "2 MAJOR, 4 MINOR, 0 BLOCKER"
     findings:
@@ -286,7 +286,7 @@ review_code:
   - round: 2
     reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r2"
-    revision: "11a9d7e..eb0b1c9"
+    revision: "dfa94ab..d8bbd6b"
     verdict: "R-1, R-2, R-3, R-4, R-6, R-7 resolved; R-5 partial; new 1 MAJOR, 1 MINOR"
     findings:
       - {id: R-8, sev: MAJOR, what: "SL-12 loadable restores unused base_url lmstudio models after check_servers saw only called: an alias or unlisted unused model is loaded unchecked (FR-02)", disposition: "confirmed by orchestrator (pre-feature runner also left unused models unchecked but loaded them; FR-02 governs); fix in SL-13 by guard-checking loadable"}
@@ -295,7 +295,7 @@ review_code:
     reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r3-sol"
     failed_attempt: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r3 (gpt-6.3-astra refused: not supported with a ChatGPT account; human chose gpt-6.1-sol, models.conf review-code.high reset to second)"
-    revision: "3ff0120..9e3066c"
+    revision: "7a73dc1..a8bf8e5"
     verdict: "No new findings; R-1..R-9 resolved. Loop exits (no BLOCKER/MAJOR)."
     notes:
       - "A vision-only task run whose unused base_url model is distinct now also gets a GET /v1/models listing check (FR-02 requires it); the native management sequence pinned by R-5 is unchanged."
@@ -304,7 +304,7 @@ review_code:
     reviewer: "codex/gpt-6.1-sol (T3, effort high), independence model-family"
     task: "node:delegated-task:command%3Amcp%3A2ff3435b-7643-42aa-ae96-133e85ba0aee%3Adelegate-task%3Aeval-model-servers-review-code-r4"
     approved_by_human: "yes you can run a fourth or fifth codex review if needed"
-    revision: "8c6204a..72a14f7"
+    revision: "2ac2f10..d06956c"
     verdict: "No new findings; R-1 remains resolved. Loop exits."
     notes:
       - "R-1 test's 1 s wait can miss the bad interleaving under extreme scheduling delay (weakens, never falsifies)."

@@ -6,9 +6,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f15d11d
-end_head: b3a5384   # code commit; the handoff commit follows it
-commit: b3a5384
+start_head: 7bf592a
+end_head: ab16214   # code commit; the handoff commit follows it
+commit: ab16214
 changed_files:
   - tests/test_reading_stages_static.py
   - tests/test_donations.py   # the one SL-04 line, reformatted to one physical line, meaning identical
@@ -30,7 +30,7 @@ escalations: []
   - `test_donations.py`: line count unchanged, exactly one line removed and one added, the removed line ends with `}`, and the added line equals the removed line with `, f"cases/{case['case_id']}/raw-replies/page-1-main.txt"` inserted before that `}`.
   - `test_donate_browser.py`: `removed == []` (additions only).
 
-`tests/test_donations.py:72`: the SL-04 edit spanned two physical lines. I joined it into one line (same set, same members, same order), so the guard's rule is exact and simple. Diff against `b98b017` is now one line removed and one added.
+`tests/test_donations.py:72`: the SL-04 edit spanned two physical lines. I joined it into one line (same set, same members, same order), so the guard's rule is exact and simple. Diff against `a445ff1` is now one line removed and one added.
 
 ## Each rule bites
 

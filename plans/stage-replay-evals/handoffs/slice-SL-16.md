@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 96fb3a0
-end_head: 39d443e
-commit: 39d443e
+start_head: 6a2ab61
+end_head: 0726dd5
+commit: 0726dd5
 changed_files:
   - evals/stages/chain.py
   - evals/replay.py

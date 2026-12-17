@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8c25cb7
-end_head: 0b8cdce          # the code + data commit; this handoff is committed on top in a separate commit
-commit: 0b8cdce          # fixtures + script + data; the handoff is committed on top
+start_head: 3efdb25
+end_head: 1f7ba56          # the code + data commit; this handoff is committed on top in a separate commit
+commit: 1f7ba56          # fixtures + script + data; the handoff is committed on top
 changed_files:
   - tests/reading_stages_fixtures.py   # chunked_model double added (E1)
   - tests/reading_stages_baseline.py   # ch3 uses chunked_model; E1 neutrality premise; ch2 format_inputs port masked
@@ -19,12 +19,12 @@ checks:
     exit_code: 0     # full run; wrote tests/reading_stages_data (680 generated cases, 30 eval PDFs, 62 image cases, 13 saved readings)
   - command: ".venv/bin/python -I tests/reading_stages_baseline.py /tmp/rs_scratch/second"
     exit_code: 0     # second full run into a scratch folder; `diff -r` against the first: byte-identical (all 76 files, sha256 of each equal)
-  - command: "git diff --quiet b98b017 -- src evals scripts"
+  - command: "git diff --quiet a445ff1 -- src evals scripts"
     exit_code: 0
   - command: ".venv/bin/python -m pytest tests/test_pdf.py tests/test_document_groups.py tests/test_regions.py -q"
     exit_code: 0     # 19 passed
-  - command: "git diff --quiet b98b017 HEAD -- src evals scripts   # resume precondition, before any edit"
-    exit_code: 0     # and `git diff --name-only b98b017 HEAD -- tests` listed only the two SL-01 files
+  - command: "git diff --quiet a445ff1 HEAD -- src evals scripts   # resume precondition, before any edit"
+    exit_code: 0     # and `git diff --name-only a445ff1 HEAD -- tests` listed only the two SL-01 files
 escalations: []
 ```
 
@@ -35,7 +35,7 @@ about 35 min) are byte-identical.
 
 ## Previous attempt (summary of E1)
 
-The first worker built the fixtures and the script (89556d8) but R-HUGE and R-EDGE (1 MiB replies) could not pass
+The first worker built the fixtures and the script (a3d5a76) but R-HUGE and R-EDGE (1 MiB replies) could not pass
 `tests/model_server.py`, which sends a reply as one SSE line while the client refuses lines over 64 KiB
 (`models/model_stream.py:74-76`). No data was written. The human chose option B; the contract and plan were amended
 and re-approved (E1): a `chunked_model` double in the fixtures file, used only for R-HUGE, R-EDGE and a new R-MAIN

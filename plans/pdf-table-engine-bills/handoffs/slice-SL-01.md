@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 5a7dd8b
-end_head: cc1d80d
-commit: cc1d80d
+start_head: 9dafc55
+end_head: 8675dd4
+commit: 8675dd4
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_engine.py -q"
     exit_code: 0   # 153 passed
@@ -20,7 +20,7 @@ escalations: []
 
 # SL-01: the charge table engine (plan P3, engine side)
 
-## Changed files (commit cc1d80d, three new files, nothing else tracked)
+## Changed files (commit 8675dd4, three new files, nothing else tracked)
 - `src/home_manager/documents/charge_tables.py` (new): `read(result) -> BillReading` with the P2 contracts (`ChargeColumn`, `SectionTitle`, `ChargeRow`, `ChargeTotal`,
   `Anchor`, `Unplaced`, `ChargeTable`, `BillReading`), the word lists (`ANCHOR_WORDS`, `LATE_WORDS`, `TOTAL_WORDS`, `CREDIT_SECTION`, `KEY_LABELS`, `PHONE`), and
   the helpers `anchor_kind(label)`, `key_kind(text)`, `usage_value(text)`. Pure; imports `table_engine` and `pay_tables` helpers only; neither is changed.

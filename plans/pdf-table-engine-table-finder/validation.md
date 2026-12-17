@@ -1,6 +1,6 @@
 # Validation: pdf-table-engine-table-finder (FR-44, phase 7)
 
-Stage: validate-feature. HEAD under test: `e0a95d1979cffbf81ee42677eee1419eb8022bee` (branch `reorganize-packages`). Validator: `claude-validate-pdf-table-engine-table-finder`
+Stage: validate-feature. HEAD under test: `c972e0a780e5d3a172eb00508a822ab4547b028f` (branch `reorganize-packages`). Validator: `claude-validate-pdf-table-engine-table-finder`
 (Claude Sonnet 5.5). Synthetic data only; no `P:\Finances`, `P:\EvalCorpus` or `%LOCALAPPDATA%\HomeManager` path was read, listed or touched.
 No application code, spec, contract, plan, `progress.yaml` or `approvals/` file was edited.
 
@@ -23,7 +23,7 @@ not a regression of this feature). No blocker.**
   through `/api/provenance/…`. Home currency was set to USD in Settings (the instance has none, which blocked the first W run: the stubbed tests pass `home_currency="USD"`).
 - **Engine fault (W).** A small wrapper (`/tmp/hm-validate/serve_wrap.py`, outside the repo) makes `finance.statement_tables.engine_pages` and `.read` raise
   `RuntimeError("injected engine fault")` while a flag file exists: the contract's own double, applied to the running server.
-- **Records saved before the change.** The START_HEAD tree (`b6628f6`, `EXTRACTION_VERSION` v60) was exported with `git archive` to `/tmp` and served on the `pre` root; its
+- **Records saved before the change.** The START_HEAD tree (`d6f72ed`, `EXTRACTION_VERSION` v60) was exported with `git archive` to `/tmp` and served on the `pre` root; its
   records are therefore genuinely v60 (not the new code under the old label, contract G14). The `pre` root was then served by HEAD code and the old records were opened,
   compared and re-extracted.
 - Scratch tooling is in `/tmp/hm-validate` (not committed). Screenshots chosen as evidence are in `plans/pdf-table-engine-table-finder/validation-evidence/`.

@@ -5,10 +5,10 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: d3c4772
-end_head: HEAD          # the handoff commit on top of code commit 0975daa (git log -1 on this file)
-commit: 0975daa          # last code/test commit; the handoff file is committed on top of it
-code_commits: [8f736b7, ccb0716, cd0ad2b, bad10eb, 0975daa]
+start_head: f4397b3
+end_head: HEAD          # the handoff commit on top of code commit a05c8f2 (git log -1 on this file)
+commit: a05c8f2          # last code/test commit; the handoff file is committed on top of it
+code_commits: [a5c5bb7, 05e9d25, d433dc9, 4292263, a05c8f2]
 changed_files:
   - evals/statement_layouts.py                        # new: the seeded generator (make, variations, REQUIRED, decides_order); imports nothing from tests/
   - tests/table_engine_generator.py                   # new: thin; Layout -> PDF with tests/test_pdf.py make_pdf; SEED = 20261028, CASES = 200
@@ -23,7 +23,7 @@ checks:
   - command: ".venv/bin/python -m pytest tests/test_table_engine.py -q"
     exit_code: 0     # 243 passed: the same tests, no expected value touched
   - command: ".venv/bin/python -m pytest tests/test_pdf_imports.py tests/test_statement_rebuild.py -q"
-    exit_code: 0     # 218 passed, 2 warnings, 230 s, unchanged tests (run on the engine files as committed in 8f736b7, which are final)
+    exit_code: 0     # 218 passed, 2 warnings, 230 s, unchanged tests (run on the engine files as committed in a5c5bb7, which are final)
   - command: ".venv/bin/ruff check src tests evals scripts"
     exit_code: 0
 extra_runs:           # not part of the contract; evidence only

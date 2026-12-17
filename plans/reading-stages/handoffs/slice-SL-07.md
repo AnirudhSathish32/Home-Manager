@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 5ae289f
-end_head: c3d339d   # the code commit; this handoff is committed on top in a separate commit
-commit: c3d339d
+start_head: 135e469
+end_head: 1032ec2   # the code commit; this handoff is committed on top in a separate commit
+commit: 1032ec2
 changed_files:
   - src/home_manager/documents/reading_stages.py      # ActiveRuns, ACTIVE, active_run, sweep (P9)
   - src/home_manager/documents/receipt_service.py     # run: whole body (try and its three handlers) inside `with reading_stages.active_run(run_id):`; the diff is the re-indent, `git diff -w` is one line
@@ -31,9 +31,9 @@ checks:
     exit_code: 0     # 12 passed each time, 0 failed
   - command: ".venv/bin/python -m ruff check src scripts <the new and changed tests>"
     exit_code: 0
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
-  - command: "git diff --quiet b98b017 -- src/home_manager/library/migrations   # no migration"
+  - command: "git diff --quiet a445ff1 -- src/home_manager/library/migrations   # no migration"
     exit_code: 0
 escalations: []
 ```

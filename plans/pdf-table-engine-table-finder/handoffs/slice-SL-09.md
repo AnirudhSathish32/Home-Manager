@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: f15de9b72da288aa9c5f79c24c6479111947804c
-end_head: 626638a   # plus the handoff-only commit after it
-commit: 626638a
+start_head: d7ad0c17481c66b8bbeb8935f95da2ece3b05d3c
+end_head: 25912b6   # plus the handoff-only commit after it
+commit: 25912b6
 checks:
   - command: ".venv/bin/python -m pytest tests/test_table_finder_record.py tests/test_provenance.py tests/test_statement_rebuild.py tests/test_table_engine_record.py tests/test_table_engine.py -q"
     exit_code: 0   # 475 passed

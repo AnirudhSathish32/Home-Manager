@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: eef1e27
-end_head: 09b5f5b   # the code commit; the handoff commit follows it
-commit: 09b5f5b
+start_head: 66a1daa
+end_head: 7351c05   # the code commit; the handoff commit follows it
+commit: 7351c05
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider --browser tests/test_add_missed_line_browser.py tests/test_document_v2_browser.py tests/test_receipt_items_browser.py tests/test_record_components_browser.py tests/test_donate_from_viewer_browser.py"
     exit_code: 0

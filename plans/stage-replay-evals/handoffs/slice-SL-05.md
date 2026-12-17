@@ -6,7 +6,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 82a3af9
+start_head: 84b9a9e
 end_head: <this handoff's commit>
 commit: <this handoff's commit>   # code, tests and this handoff in one commit
 checks:
@@ -22,7 +22,7 @@ checks:
 escalations: []
 ```
 
-## Attempt 1 (blocked, `e330b7e`)
+## Attempt 1 (blocked, `6a648cc`)
 Stopped before editing: capture dry-run lines on an implied (synthetic) capture would have broken `tests/test_evals.py:1338/:1345`. Resolved by amendment E2 (lines print only when `capture_stages` or `vision_only` is set), which this attempt follows.
 
 ## What attempt 2 built

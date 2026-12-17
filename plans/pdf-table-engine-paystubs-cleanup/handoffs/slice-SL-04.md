@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 3e1f752
-end_head: 74feadf   # the slice's commit; this handoff is committed on top of it
-commit: 74feadf
+start_head: 2d927b5
+end_head: a3f5053   # the slice's commit; this handoff is committed on top of it
+commit: a3f5053
 changed_files:
   - src/home_manager/finance/paystub_tables.py     # P4: untrusted pages -> pages_without_tables; fallback_pages removed
   - src/home_manager/documents/extraction.py       # P4: pay_tables_of / PAY_FAILED drop pdf_text tables; EXTRACTION_VERSION v36

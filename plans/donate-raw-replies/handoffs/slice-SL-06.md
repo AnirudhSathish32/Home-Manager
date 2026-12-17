@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 222bbc0
-end_head: 34d6ba8          # the slice commit; the handoff commit follows it (see git log)
-commit: 34d6ba8
+start_head: e6f1b6a
+end_head: e74d1f5          # the slice commit; the handoff commit follows it (see git log)
+commit: e74d1f5
 checks:
   - command: ".venv/bin/python -m pytest tests/test_reading_stages_retention.py -q"
     exit_code: 0           # 14 passed (9 existing + 5 new test_sc15_*), 2 warnings, 33.7 s
@@ -15,7 +15,7 @@ checks:
     exit_code: 0           # 20 passed, 10.1 s (the E1 guard does not trip: the retention file is new since its base)
   - command: ".venv/bin/python -m ruff check tests/test_reading_stages_retention.py"
     exit_code: 0
-  - command: "git diff --quiet 222bbc0 -- src evals docs specs"
+  - command: "git diff --quiet e6f1b6a -- src evals docs specs"
     exit_code: 0
 escalations: []
 ```
@@ -23,7 +23,7 @@ escalations: []
 # SL-06 handoff: SC-15, shares, backups and family copies hold no reply bytes (FR-15)
 
 ## What was done
-Tests only, committed as 34d6ba8: five `test_sc15_*` tests appended to `tests/test_reading_stages_retention.py` (+ imports `io`, `zipfile` and `donate_raw_replies_fixtures as drf`). No `src/`, `evals/`, docs, spec, plan or approvals change. `progress.yaml` shows modified in the working tree (not mine; not staged).
+Tests only, committed as e74d1f5: five `test_sc15_*` tests appended to `tests/test_reading_stages_retention.py` (+ imports `io`, `zipfile` and `donate_raw_replies_fixtures as drf`). No `src/`, `evals/`, docs, spec, plan or approvals change. `progress.yaml` shows modified in the working tree (not mine; not staged).
 
 - **State (`Donated`).** A `drf.library` with FX-PH (marker `ZQX-RAW-DON-PH-1`) and FX-MX (`…MX-1`), a finished hand check of each, and one saved zip from `manager.donations().export`. The constructor asserts the premise first (C-ZIP): the zip has two `raw-replies/` members that hold exactly the two markers, `with_reading` 2, the zip sits under `Donations/exports/`, the run folders keep both replies, and no other file under `Donations/` holds a reply.
 - **SC-15.1 backup.** No entry named `raw-reply-*`, no `Donations/` entry, no file in the unpacked folder holds a marker, `raw-reply-page` or `raw-replies/`, none equals a `Donations/` file by SHA-256; the only `extracted/` entries are the two `preview.png`; the snapshot database holds no marker; the source run folders are byte-unchanged afterwards.

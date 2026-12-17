@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 316b89f241e9f58c9fdff8670516745ae7385863
-end_head: 2fe5ef586ec754dcd8a185317116d802f326987b   # the code commit; the handoff commit follows it
-commit: 2fe5ef586ec754dcd8a185317116d802f326987b
+start_head: b53d2f354392eb9664a690fe6008c84cb7aea5cd
+end_head: 25a7288cf95ffbbb6c5bbbd3479ee7971e133f49   # the code commit; the handoff commit follows it
+commit: 25a7288cf95ffbbb6c5bbbd3479ee7971e133f49
 changed_files:
   - src/home_manager/library/migrations/082_donation_from_review.sql (new)
   - src/home_manager/library/trash.py

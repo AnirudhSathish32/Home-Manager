@@ -5,9 +5,9 @@ provider: claudeAgent
 model: claude-opus-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0e7da22
-end_head: 684b2f9                  # last code commit; this handoff is committed on top of it
-commits: [7bb86e3, 4f886f3, 684b2f9]
+start_head: 5494304
+end_head: 894f09a                  # last code commit; this handoff is committed on top of it
+commits: [6f5ad9a, 5e54fb7, 894f09a]
 changed_files:
   - src/home_manager/documents/bill_split.py
   - src/home_manager/finance/bill_tables.py
@@ -39,10 +39,10 @@ escalations:
 lines (`138.25`). No line matched `bill_split.anchor_of`, so `has_due` was false for every part and `bill_parts` returned one part with three FR-129 (b) reasons.
 `charge_tables.read` already had each pair as an `amount_due` Anchor (label line id, amount word ids from the other layout line).
 
-**Root cause (verified):** `documents/bill_split.py:171` (at 0e7da22): `has_due` read only `anchor_of(line)`, the label and amount on one evidence line.
+**Root cause (verified):** `documents/bill_split.py:171` (at 5494304): `has_due` read only `anchor_of(line)`, the label and amount on one evidence line.
 Run (`documents/extraction.py:4594`) had the engine reading (`bills`) in hand but did not pass it to the split.
 
-**Fix (7bb86e3):** `bill_split.bill_parts(lines, anchors=None)` also takes the engine's anchors keyed by the evidence line that holds the label
+**Fix (6f5ad9a):** `bill_split.bill_parts(lines, anchors=None)` also takes the engine's anchors keyed by the evidence line that holds the label
 (`bill_split.py:148` `anchors_of`, used by `has_due` :181 and by (c)'s new-charges values :213). `bill_tables.split_anchors(bills)` builds the map through
 `lines_of` (layout line to evidence line). `ExtractionService.bill_parts` passes it when the engine read the file (`extraction.py:4928`). A scanned file, or one
 where the engine failed, passes none and reads the lines as before. The `bill` diagnose mode passes it too (`scripts/statement_diagnose.py:224`), so it reports the
@@ -61,7 +61,7 @@ SectionTitle of page 2 and were signed as money off (`bill_tables.signed`). Case
 
 **Root cause (verified):** the table continuation over pages (FR-102, phase 3 FR-92 b) does not know where bills start. Neither `charge_tables` nor
 `bill_tables` limited a row's section to its own bill.
-**Fix (4f886f3):** `bill_tables.bill_starts` (`finance/bill_tables.py:344`) runs the split rule (lines plus the engine's anchors, as Run does) to find each
+**Fix (5e54fb7):** `bill_tables.bill_starts` (`finance/bill_tables.py:344`) runs the split rule (lines plus the engine's anchors, as Run does) to find each
 bill's first page. `[1]` if the rule raises, since Run words FR-129 (d) itself. `own_sections` (:359) drops a row's section and title when the title was
 printed in an earlier bill. `read` (:373) applies both before roles and the adapter. Within one bill a title still carries over pages.
 **Tests:** `test_bill_engine.py::test_a_section_title_of_one_bill_does_not_reach_the_rows_of_the_next_bill` (MINI-BILL 1 + `Account Credits` / MINI-BILL 2;
@@ -74,9 +74,9 @@ that differs from the rule, a section can still cross the user's boundary (or be
 **Reproduced:** case 64 (phone, 2 bills, `lastyear`, no heading, `swap: False`). One table over pages 1-2. `targets_of` gave [113.07, 118.44] (each bill's new
 charges), but `decide` compared the whole column's sum (231.51) with them. Nothing held, so the right-most column (last year) was guessed. Per page, column 1
 adds up to 113.07 and 118.44 exactly.
-**Root cause (verified):** `finance/bill_tables.py:256-257` (at 0e7da22): targets from all the table's pages against one sum over all its rows. SL-02's
+**Root cause (verified):** `finance/bill_tables.py:256-257` (at 5494304): targets from all the table's pages against one sum over all its rows. SL-02's
 handoff item 4 had flagged it.
-**Fix (684b2f9):** `adds_up(table, column, anchors, starts)` (`finance/bill_tables.py:222`) judges each bill's rows of the column against `targets_of(table,
+**Fix (894f09a):** `adds_up(table, column, anchors, starts)` (`finance/bill_tables.py:222`) judges each bill's rows of the column against `targets_of(table,
 anchors, that bill's pages of the table)` (:208, new `pages` argument). Every bill with rows in the column must add up. `decide` (:266, and the one-column
 `sum`/`single` label) uses it, and `read` passes `bill_starts` (:375). One bill is one portion: identical to before. `amounts_in` was used only there and is
 removed.

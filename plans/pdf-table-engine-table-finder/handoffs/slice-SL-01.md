@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b6628f68391004fcbf0f291350df27737d7d185c
-end_head: df1d7edf16b9817dd88dd660ba97847b99bb8138 (handoff-only commit after ee0be4535a285324746f70b793cd7af322c2c7ad)
-commit: ee0be4535a285324746f70b793cd7af322c2c7ad
+start_head: d6f72edec5b94ee16ec68582f9810207776f8198
+end_head: 9d3c1775fcba81bb9a51eabcf9d3a489d67b64f9 (handoff-only commit after d13013a2b0e9cd1d84d727336b97d9a48a6dc20a)
+commit: d13013a2b0e9cd1d84d727336b97d9a48a6dc20a
 checks:
   - command: ".venv/bin/python -I tests/table_finder_baseline.py"
     exit_code: 0
@@ -15,7 +15,7 @@ checks:
     exit_code: 0
   - command: ".venv/bin/python -m pytest tests/test_table_finder_record.py -k pcheck -q"
     exit_code: 0
-  - command: "git diff --quiet b6628f68391004fcbf0f291350df27737d7d185c -- src"
+  - command: "git diff --quiet d6f72edec5b94ee16ec68582f9810207776f8198 -- src"
     exit_code: 0
 escalations: []
 g16_cf_label_cross_checks: 1

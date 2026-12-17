@@ -1,5 +1,5 @@
-# Accepted baseline failures for reading-stages (67 ids). Reused from the full suite at 9ac8586
-# (src/tests/evals/scripts/pyproject identical to b98b017/3e115d5): plans/pdf-table-engine-table-finder/baseline-failures.txt
+# Accepted baseline failures for reading-stages (67 ids). Reused from the full suite at 2e3dc41
+# (src/tests/evals/scripts/pyproject identical to a445ff1/33fdb67): plans/pdf-table-engine-table-finder/baseline-failures.txt
 tests/test_agent_findings.py::test_comment_in_field_escaped
 tests/test_agent_findings.py::test_concurrent_findings
 tests/test_agent_findings.py::test_finding_cli_smoke

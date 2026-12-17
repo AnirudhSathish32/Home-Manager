@@ -2,9 +2,9 @@
 
 ```yaml
 result: done
-start_head: 860384950ad50cac98ff3d2390c87246c1b52986
-end_head: 47b04d8
-commit: 47b04d8
+start_head: b0c248cc92c5398d6e5f7c9396e16c2c6b7158f7
+end_head: 190c22a
+commit: 190c22a
 verification_command: python -m pytest tests/test_bill_kinds.py -k "journey or sc43" -q; python -m pytest tests/test_receipt_kinds.py tests/test_bills_ledger.py -q
 verification_result: passed (22 passed; 55 passed, 1 skipped)
 log: plans/bill-kinds/logs/slice-SL-06.log

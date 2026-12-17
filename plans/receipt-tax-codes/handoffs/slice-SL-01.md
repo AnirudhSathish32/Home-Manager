@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 5c9f014
-end_head: 3dde201          # the code commit; the handoff commit follows it
-commit: 3dde201
+start_head: ada4b3a
+end_head: 8ba9fdf          # the code commit; the handoff commit follows it
+commit: 8ba9fdf
 changed_files:
   - src/home_manager/library/migrations/075_receipt_tax_codes.sql   # new
   - src/home_manager/finance/ledger.py

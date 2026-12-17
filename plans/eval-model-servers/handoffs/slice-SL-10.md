@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: e7d1962
-end_head: c0bdb57
-commit: c0bdb570bd1758e2dfe44429cbf19d2f1ef2017e
+start_head: f421523
+end_head: 42b4429
+commit: 42b44290c436f0fa98c02bef838da638a3718526
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_report.py -q   # 24 passed"
     exit_code: 0
@@ -25,7 +25,7 @@ escalations:
 
 # SL-10 handoff: ranking, the server-change note, the reload sentence
 
-Commit `c0bdb57` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it (a `git stash`/`pop` pair I ran for a lint comparison restored it unchanged). Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No existing test was edited. No helper subagent was used. Only synthetic data and loopback doubles; nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`.
+Commit `42b4429` (code and tests). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it (a `git stash`/`pop` pair I ran for a lint comparison restored it unchanged). Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No existing test was edited. No helper subagent was used. Only synthetic data and loopback doubles; nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus`.
 
 ## Changed files
 - `evals/report.py`

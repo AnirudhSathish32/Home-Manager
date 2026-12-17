@@ -3,7 +3,7 @@
 ## Pass 1 (2026-10-26): HUMAN DECISION, then REVISE
 - **Reviewer:** provider `claude`, model `claude-opus-5-5`, native subagent `general-purpose`. Route `review-plan`,
   caller `plan-feature`, `max_subs=0`, recorded as `subagent-review-plan-1`.
-- **Scope:** a comprehensive pass against the spec, the test contract and the repository at HEAD `05f9aa4`, with
+- **Scope:** a comprehensive pass against the spec, the test contract and the repository at HEAD `4a729e9`, with
   synthetic probes only.
 - **Gate:** spec APPROVED `733d7de7728f`, equal to the plan's `Spec sha256`.
 - **Planner's checks:** B1 was reproduced by the planner with the real reader on the contract's S geometry. A flagged
@@ -49,7 +49,7 @@ x3 rejected. Pass 2 runs once the user has approved the amended bundle.
 - **Reviewer:** provider `claude`, model `claude-opus-5-5`, native subagent `general-purpose`. Route `review-plan`,
   caller `plan-feature`, `max_subs=0`, recorded as `subagent-review-plan-2`.
 - **Scope:** pass 1's findings and their corrections, the amended requirements (D5, FR-30, SC-27 and the amended FR/SC
-  and contract rows) and the changed plan sections, at HEAD `05f9aa4` with the uncommitted bundle. No probes run.
+  and contract rows) and the changed plan sections, at HEAD `4a729e9` with the uncommitted bundle. No probes run.
 - **Gate:** spec APPROVED `043927bcf806`, equal to the plan's `Spec sha256`.
 - **Pass 1 follow-up:** B2, B3, B4(1)/(2), M1–M3 and the minors confirmed addressed. Every FR-01 – FR-30 and SC-01 –
   SC-27 maps to a slice and a test.

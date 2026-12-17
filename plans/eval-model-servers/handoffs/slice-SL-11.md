@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 517c35e78f440f1ec444f61760bdd5e13568a069
-end_head: 751c7989da3fe2b7e8b12a5e989848f437530f87
-commit: 751c7989da3fe2b7e8b12a5e989848f437530f87
+start_head: a3d2d060ad16e3fc0a82ff8a17029c931c4b9b28
+end_head: c771bfac0ada417c67f9ed041165246f861c72a3
+commit: c771bfac0ada417c67f9ed041165246f861c72a3
 checks:
   - command: ".venv/bin/python -m pytest tests/test_eval_model_servers_docs.py -q   # 25 passed"
     exit_code: 0
@@ -28,7 +28,7 @@ escalations: []
 
 # SL-11 handoff: docs for model servers, spotting and the order to run it
 
-Commit `751c798` (docs, `evals/models.toml`, one new test file). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No existing test was edited. No helper subagent was used. No code in `evals/` or `src/` changed, and no doc describes behaviour the code lacks (each statement was checked against `evals/servers.py`, `evals/run.py`, `models/residency.py`, `models/model_client.py`, `evals/report.py` and the SL-04 – SL-10 handoffs). Nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus` was read or run.
+Commit `c771bfa` (docs, `evals/models.toml`, one new test file). `plans/eval-model-servers/progress.yaml` still shows as modified (the orchestrator's); I did not touch or stage it. Spec, test contract, plan, `approvals/` and the SL-01 CH captures are untouched. No existing test was edited. No helper subagent was used. No code in `evals/` or `src/` changed, and no doc describes behaviour the code lacks (each statement was checked against `evals/servers.py`, `evals/run.py`, `models/residency.py`, `models/model_client.py`, `evals/report.py` and the SL-04 – SL-10 handoffs). Nothing under `P:\Finances`, `%LOCALAPPDATA%\HomeManager` or `P:\EvalCorpus` was read or run.
 
 ## Changed files
 - `docs/evals.md`
@@ -41,7 +41,7 @@ Commit `751c798` (docs, `evals/models.toml`, one new test file). `plans/eval-mod
 - `tests/test_eval_model_servers_docs.py` (new, 25 tests): `sc22_1` (section placement; every key; providers equal `servers.SERVER_KEYS`/`PROVIDERS`; emptying and `load_fail`; `llama-server` residency; the setup items and the exact command; both reply layouts), `sc22_2` (the three notes), `sc22_3` (the `spotting` row, "set per candidate", no remaining "LM Studio on this computer only"/"loopback LM Studio server", the guard sentence and the "One model" sentence link the section), `sc22_4` (every key in a comment and none set; `load_config` of `evals/models.toml` equals CH-1's `models_toml`), `sc22_5` (citation scan, below), `sc22_6` (the doc's commands: the order has exactly the tasks, synthetic and run commands, all but the user-only third step; the doc's example config written to `tmp_path` with its two URLs pointed at doubles A and B, then `evals.tasks`, `evals.synthetic` and `evals.run` run through their real `main` as dry runs: exit 0, the example candidate lines and the emptying line appear, `paddle@v7-lines`/`paddle@spans` are expanded and `paddle-spotting` runs once, no POST reached any server, no run folder).
 
 ## Decisions the plan did not settle
-- **The citation scan covers `evals/`, plus every `src/` file changed since `6605121`, plus any citation of `docs/evals.md` anywhere in those.** A scan of all of `src` finds one citation that does not resolve and is not this feature's: `src/home_manager/documents/pay_tables.py:271` cites `docs/documents.md "Known limits"`, which is a bold bullet in four places and not a heading. I left it (outside my permissions).
+- **The citation scan covers `evals/`, plus every `src/` file changed since `9c56661`, plus any citation of `docs/evals.md` anywhere in those.** A scan of all of `src` finds one citation that does not resolve and is not this feature's: `src/home_manager/documents/pay_tables.py:271` cites `docs/documents.md "Known limits"`, which is a bold bullet in four places and not a heading. I left it (outside my permissions).
 - **The open-work intro keeps its old wording shape.** `tests/test_stage_replay_docs.py::test_sl14_r1_11…` pins the substrings "Items 3 and 4" and "item 2 is built" in that paragraph, so I wrote "Items 3 and 4 were planned as features to build … Item 3 is built and item 4 is not; item 2 is built and lists only what it left, as item 3 does". I did not edit that test.
 - **Where the dry-run commands point.** The doc uses relative names (`my-models.toml`, `synthetic`) so a reader can copy the lines; the test swaps in `tmp_path` paths and the doubles' URLs. The network guard (a process-wide audit hook) is patched out in the test, as in SL-06 – SL-10.
 - **`gguf_set_metadata.py` is named without a path** (the plan cites the card's command); it is `gguf-py` of llama.cpp. I did not run it.

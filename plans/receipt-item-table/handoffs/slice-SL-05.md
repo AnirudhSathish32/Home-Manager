@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 49729a8
-end_head: 7255210            # the docs commit; the handoff itself is committed on top of it
-commit: 7255210
+start_head: 5f75b03
+end_head: 735bd80            # the docs commit; the handoff itself is committed on top of it
+commit: 735bd80
 changed_files:
   - docs/money.md
   - plans/receipt-item-table/handoffs/slice-SL-05.md

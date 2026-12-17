@@ -24,7 +24,7 @@ with esf.servers(("A",)) as s:
     n = 1
     for suite, kind, module, args in cases:
         new = h.cli(module, *args)
-        # the same command on the code before the feature (git archive 112cbbf)
+        # the same command on the code before the feature (git archive b13610d)
         old = h.cli(module, *args, pre=True)
         h.record(f"01-{n}", f"dry-{suite}-{kind}", mask, [module, *args], new)
         n += 1

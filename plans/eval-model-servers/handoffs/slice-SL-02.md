@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 9600ad4
-end_head: ec56bf9
-commit: ec56bf9
+start_head: 833cd17
+end_head: 9c7078b
+commit: 9c7078b
 checks:
   - command: ".venv/bin/python -m pytest tests/test_spotting.py -q -k \"sc14 or sc15_parser\"   # 51 passed"
     exit_code: 0
@@ -21,7 +21,7 @@ escalations:
 
 # SL-02 handoff: the `spotting` parser
 
-Commit `ec56bf9` (`eval-model-servers: SL-02 spotting parser`). The checkout's `plans/eval-model-servers/progress.yaml` was already modified when I started; I did not touch or stage it.
+Commit `9c7078b` (`eval-model-servers: SL-02 spotting parser`). The checkout's `plans/eval-model-servers/progress.yaml` was already modified when I started; I did not touch or stage it.
 No change to the spec, test contract, plan, `approvals/` or SL-01's CH captures. No helper subagent was used.
 
 ## Changed files

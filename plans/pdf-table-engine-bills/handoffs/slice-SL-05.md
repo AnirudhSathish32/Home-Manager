@@ -5,9 +5,9 @@ provider: claude            # route provider instance: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: c456e92
-end_head: 20a954f
-commit: [daa5e69, 20a954f]  # daa5e69 source (finance/ledger.py), 20a954f tests (tests/test_bill_corrections.py). This handoff file is left uncommitted for the orchestrator.
+start_head: 8e6f449
+end_head: 572ded1
+commit: [404527b, 572ded1]  # 404527b source (finance/ledger.py), 572ded1 tests (tests/test_bill_corrections.py). This handoff file is left uncommitted for the orchestrator.
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_corrections.py -q"
     exit_code: 0   # 8 passed
@@ -25,14 +25,14 @@ escalations: []   # none needed; the open points below are gaps the contract doe
 No command failed, so nothing in `baseline_failures` was hit. No private data touched. Receipts' behaviour is unchanged (second command and the receipt variant test).
 
 ## Changed files
-`daa5e69`: `src/home_manager/finance/ledger.py` only (+168 / -9).
+`404527b`: `src/home_manager/finance/ledger.py` only (+168 / -9).
 - **Storage (no migration).** A reserved top-level key `line_corrections` in `receipts.details_json` (constant `LINE_CORRECTIONS`): `{"amounts": {"<correction id>": minor}, "held": ["<id>"], "undone": ["<undo row id>"]}`. `line_state` / `save_line_state` read and write it (the key is dropped when empty; `details_json` stays NULL if it was NULL and nothing is stored). `merged_details` already kept it; it now also keeps it for a reading with no kind (a bill without `bill_kind`) instead of returning NULL.
 - **When a correction is made** (`remember_line_amount`, called right after the `record_corrections` insert in `_correct_item`, `_correct_item_field`, `correct_line`, and the inline undo row of a line field in `undo_corrections`; before the line changes): on a `document_kind='bill'` row it stores the line's amount as read before any price correction of yours. That is the remembered amount of the position's latest earlier `price:<n>` when that one is applied (not held, not undone), else the row's current `line_total_minor`. A price correction made before this change and still applied uses the start of its price chain. The same `<field>:<position>` made again drops its held id and its reason from `validation_json`. Receipts keep nothing.
 - **When a bill is read again** (`publish_receipt` snapshots `{position: line_total_minor}` for bills before `_replace_items` and passes it to `apply_corrections(..., stored)`; `guard_line_corrections` runs first): each latest `receipt_item` correction is found its remembered amount `Y` (from `amounts`, else G4's price-chain start, else the snapshot; the result is persisted so later readings agree, FR-122). `X` is the amount the line now at the position prints. It is applied when `X == Y`, or for a price when `X` equals your corrected price. Otherwise it is held: skipped, id in `held`, reason appended to `validation_json` (`Your change to line N (L) wasn't applied: that line now prints X, not Y. Check the bill's lines and make the change again on the right line.`, L being `person: blair`, `type: …`, `price: 8.51`, `name:`, `code:`, `quantity:`, `unit price:`; X, Y plain decimals), `review_status='needs_review'`, `review_source=NULL`. `held` is recomputed each reading, so a correction that fits again is applied and its reason goes. `line_type` on a bill not read as rent is neither applied nor held (as before it was skipped).
 - **Undo of a held correction** (`undo_held_line`, called first in the `receipt_item` branch of `undo_corrections`; review pass 1, M4): writes the undo row as today (value = previous, previous = value, "Undid a change"), adds its id to `undone`, removes the held id and the reason, touches no `receipt_items` row. `apply_corrections` skips a latest correction whose id is in `undone` on every later reading.
 - Decided bills are never written (`_upsert`), so nothing is held on them; receipts pass `stored=None` and re-apply by position exactly as before.
 
-`20a954f`: `tests/test_bill_corrections.py`, 8 tests (they use `BillRun`, `started`, `expect_util`, `finished`, `model_rows`, `lines_of` from `tests/test_bill_engine_record.py`; the v39 seeding follows SC-121's):
+`572ded1`: `tests/test_bill_corrections.py`, 8 tests (they use `BillRun`, `started`, `expect_util`, `finished`, `model_rows`, `lines_of` from `tests/test_bill_engine_record.py`; the v39 seeding follows SC-121's):
 - SC-119 Journey A steps 1 – 6 in one ordered test (rows unchanged, remembered amounts 3500 and 815, EXP-PHONE lines, Basic Plan the same item id with member Blair by identity, Device Payment member null with holder `Alex 555-201-1111`, exactly the two reasons naming 24.99/35.00 and 35.00/8.15, History, the unchanged re-read, then the replacing corrections and both applied).
 - Journey A, then undo of the held `price:3` (Basic Plan stays 3500, reason gone, History lists the undo, two further Extract agains change nothing).
 - Variant "made before this change" (rows inserted by SQL, no remembered amount; same outcomes, amounts then persisted and stable on the next reading).

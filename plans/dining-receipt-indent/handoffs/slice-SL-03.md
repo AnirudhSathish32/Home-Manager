@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0aa10d0
-end_head: aa6dd06   # the code commit; the handoff itself is committed on top of it
-commit: aa6dd06
+start_head: bbc6ce2
+end_head: 0908d11   # the code commit; the handoff itself is committed on top of it
+commit: 0908d11
 checks:
   - command: ".venv/bin/python -m pytest tests/test_receipt_side_lines.py tests/test_vision_indent.py tests/test_extraction.py tests/test_receipt_kinds.py tests/test_bill_account_holder.py tests/test_bill_engine_record.py tests/test_bill_printed_total.py tests/test_receipt_tax_codes.py tests/test_layout_consumers.py -q -p no:cacheprovider"
     exit_code: 0     # 779 passed in 665s (needs a background run: over the 10 min foreground limit)
   - command: ".venv/bin/ruff check src scripts <the seven edited/new test files>"
     exit_code: 0
-  - command: "git diff --exit-code 0aa10d0 -- tests/dining_receipt_data"
+  - command: "git diff --exit-code bbc6ce2 -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

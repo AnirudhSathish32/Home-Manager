@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0537693
-end_head: 4a86098   # the code commit; this handoff is committed on top in a separate commit
-commit: 4a86098
+start_head: e584774
+end_head: 1908385   # the code commit; this handoff is committed on top in a separate commit
+commit: 1908385
 changed_files:
   - src/home_manager/documents/format_parsers.py        # new: parse helpers (moved), parse_reply, ParsedReply, FormatError, ImageFrame, FORMAT_PARSERS (P6)
   - src/home_manager/documents/shadow_engine.py         # new: shadow_engine_rows (P7); called by nothing in src
@@ -30,7 +30,7 @@ checks:
     exit_code: 0     # 173 passed, 0 failed (196 s)
   - command: ".venv/bin/python -m pytest tests/test_reading_formats.py tests/test_reading_format_capture.py tests/test_library.py -q   # focused: the reader's other callers"
     exit_code: 0     # 49 passed, 0 failed, 1 skipped (the capture writer, needs CAPTURE_READING_BASELINE=1: not run)
-  - command: "git diff --quiet 0b8cdce -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
+  - command: "git diff --quiet 1f7ba56 -- tests/reading_stages_data/{ch1,ch2.json,ch2_stubs,ch3.json,ch4.json,ch5.json,ch6.json,ch7.json,parsers.json}   # SC-14.4"
     exit_code: 0
   - command: ".venv/bin/python -m ruff check src scripts <changed tests>"
     exit_code: 0
@@ -53,7 +53,7 @@ The image reader now parses every reply through `documents/format_parsers.py`, t
 2. **Positioned lines and pieces of `spans`.** One positioned line per built row, with the id of the saved line of that row; one piece per answered piece with a usable box (`piece-N`, N = its place in the answer after blank pieces are dropped); one text block `block-1`. The row of a piece is found from the cell boxes (`build_rows` does not return membership and `vision_layout.py` is not mine to edit): the smallest cell of the same handwriting flag whose box holds the piece's box and whose text holds the piece's text. An unplaced piece (no usable box) has no `Piece`; its row's positioned line has no `piece_ids`. `Piece.size` and `baseline` are None; `text_size` is the median answered box height.
 3. **Untrusted and absent boxes.** If no piece has a usable box, or no `frame` is given, the page has no positions (`no_positions`). If `build_rows` reports its "most pieces have no usable position" note, the page keeps its pieces but its verdict is `untrusted_positions` and `position_review` is `other`. The plan says only `eligible`; this case could not be `eligible` honestly. Only `eligible` pages are engine-ready by the engines' own gate; the shadow entry point itself needs only `coordinate_system`.
 4. **Shadow entry point returns `{"table_engine": [EngineRow...], "item_tables": [ItemRow...]}`** (the rows of each engine's tables), as P7 says "rows"; a page without positions, or anything that is not a `SharedPage`, raises `ValueError`.
-5. **Test files.** `tests/test_shared_page.py` is a file the row lists and was added in SL-02 (not an existing file at b98b017); I changed one existing line in it: the `current` versions dict of `test_pins_hold_for_the_real_producers...` became `{producer: version() for ... in rsf.PIN_PRODUCERS.items()}` so it covers the parser pins. `tests/reading_stages_fixtures.py` changes are additions plus two lines inside `pin_cases` (extend with the parser cases) and a `PIN_PRODUCERS.update(...)` line after the dict. The parsers' pin goldens are new files under `tests/reading_stages_data/pins/`; the existing 21 pin files are byte-unchanged (checked after `write_pins()`).
+5. **Test files.** `tests/test_shared_page.py` is a file the row lists and was added in SL-02 (not an existing file at a445ff1); I changed one existing line in it: the `current` versions dict of `test_pins_hold_for_the_real_producers...` became `{producer: version() for ... in rsf.PIN_PRODUCERS.items()}` so it covers the parser pins. `tests/reading_stages_fixtures.py` changes are additions plus two lines inside `pin_cases` (extend with the parser cases) and a `PIN_PRODUCERS.update(...)` line after the dict. The parsers' pin goldens are new files under `tests/reading_stages_data/pins/`; the existing 21 pin files are byte-unchanged (checked after `write_pins()`).
 6. **Blank and too-long replies.** `check_lines` (in `format_parsers`) is the single rule; `VisionText`'s validator calls it, and `parse_reply` calls it at the point `VisionText(...)` was built, so the order of checks is today's. A blank reply to a `FormatParser` raises `FormatError` with the fixed text "Model response was blank. (<parser>)".
 7. **P-ERR.** `FormatError` is a `ValueError`, not a pydantic `ValidationError`; its text is fixed and carries only the parser name; raised `from None`.
 

@@ -52,7 +52,7 @@ class Mask:
         return text
 
 
-PRE = WORK / "pre"  # `git archive 112cbbf evals src`: the code before the feature, for "as today" comparisons
+PRE = WORK / "pre"  # `git archive b13610d evals src`: the code before the feature, for "as today" comparisons
 
 
 def cli(module, *args, timeout=1800, pre=False):

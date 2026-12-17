@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 64f249a
-end_head: 71af223f6c7e9bbf81b8ef9ecbfec1fa1ba744e9   # the code commit; the handoff commit follows it
-commit: 71af223f6c7e9bbf81b8ef9ecbfec1fa1ba744e9
+start_head: 89e66f5
+end_head: 3b1eca0c9d4595e9863ca4e6464cefd5cecb6be5   # the code commit; the handoff commit follows it
+commit: 3b1eca0c9d4595e9863ca4e6464cefd5cecb6be5
 changed_files:
   - evals/run.py                  # check_formats, format_variants, format_context, token/budget helpers, run(formats=), dry-run lines, labels
   - evals/tasks/runner.py         # run_tasks(formats=), run_one(candidate), vision-only default tasks, --formats
@@ -29,7 +29,7 @@ checks:
     exit_code: 0   # 17 passed; it imports evals.tasks
   - command: ".venv/bin/ruff check evals tests/test_eval_tasks.py tests/test_evals.py"
     exit_code: 0
-  - command: "git diff --exit-code 64f249a -- src tests/reading_format_data specs plans/receipt-layout-eval/plan.md approvals"
+  - command: "git diff --exit-code 89e66f5 -- src tests/reading_format_data specs plans/receipt-layout-eval/plan.md approvals"
     exit_code: 0   # nothing protected, and nothing under src/, touched
 escalations: []
 ```

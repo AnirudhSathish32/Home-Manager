@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 053cbe6
-end_head: b5d4e46          # the slice commit; the handoff commit follows it (see git log)
-commit: b5d4e46
+start_head: 614b821
+end_head: 9cd74fd          # the slice commit; the handoff commit follows it (see git log)
+commit: 9cd74fd
 checks:
   - command: ".venv/bin/python -I -c \"import sys; sys.path.insert(0,'tests'); import donate_raw_replies_fixtures as f; f.capture_ch()\""
-    exit_code: 0           # run once on 053cbe6; wrote the 7 CH files (see Notes: the exit code was seen through a grep pipe, so it is confirmed by the files and by an identical run into a temp dest, exit 0)
+    exit_code: 0           # run once on 614b821; wrote the 7 CH files (see Notes: the exit code was seen through a grep pipe, so it is confirmed by the files and by an identical run into a temp dest, exit 0)
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_export.py -k ch -q"
     exit_code: 0           # 15 passed, 2 warnings (starlette/anyio deprecations), 12.27 s
-  - command: "git diff --quiet 053cbe6 -- src evals"
+  - command: "git diff --quiet 614b821 -- src evals"
     exit_code: 0
   - command: "git diff --quiet HEAD -- src evals   # the plan's literal form, run before the slice commit"
     exit_code: 0
@@ -25,7 +25,7 @@ escalations: []
 # SL-01 handoff: fixtures and the "before" snapshots (CH-1 – CH-7)
 
 ## What was done
-No `src/` or `evals/` change. Three additions, all under `tests/`, committed as b5d4e46:
+No `src/` or `evals/` change. Three additions, all under `tests/`, committed as 9cd74fd:
 
 - `tests/donate_raw_replies_fixtures.py`
   - FX-MARK: `marker(case, n)` is `ZQX-RAW-DON-<case>-<n>`. `marked_reply`, `marked_rescue` and `huge_reply` put it in a shadowed `"lines"` key (`rsf.shadow`).
@@ -50,7 +50,7 @@ No `src/` or `evals/` change. Three additions, all under `tests/`, committed as 
   - CH capture and loaders: `capture_ch(dest=None)`, `ch_json`, `ch_path`, `panel_inventory`, `schema_of`, `masked_manifest` and `masked_members`.
   - `capture_ch` refuses to overwrite any CH file, and refuses when `src/` or `evals/` differs from HEAD.
   - The module puts `ROOT`, `ROOT/src` and `ROOT/tests` on `sys.path`, because under `python -I` `evals` is not importable otherwise.
-- `tests/donate_raw_replies_data/`, written by `capture_ch` on 053cbe6 (140 KB): `pre-feature.zip`, `pre-feature.json`, `ch2-schema.json`, `ch3-donate-panel.json`, `ch4-check-folder.json`, `ch5-case.json`, `ch7-allowed-keys.json`.
+- `tests/donate_raw_replies_data/`, written by `capture_ch` on 614b821 (140 KB): `pre-feature.zip`, `pre-feature.json`, `ch2-schema.json`, `ch3-donate-panel.json`, `ch4-check-folder.json`, `ch5-case.json`, `ch7-allowed-keys.json`.
 - `tests/test_donate_raw_replies_export.py`: 15 `test_ch_*` tests.
   - Files load.
   - The masked CH-1 member list is today's four members (CH-6: the ten case keys).

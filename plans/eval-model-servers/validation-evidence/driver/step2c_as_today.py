@@ -1,4 +1,4 @@
-"""Item 2 control: a config with no new keys (candidate L only) run by the pre-feature code (git archive 112cbbf) and by HEAD on identical fakes, documents and task suite:
+"""Item 2 control: a config with no new keys (candidate L only) run by the pre-feature code (git archive b13610d) and by HEAD on identical fakes, documents and task suite:
 request sequences and bodies, result lines, summary.json and report.md are equal; run.json differs only by roles and sampling in each candidate."""
 import json, re, sys
 from pathlib import Path

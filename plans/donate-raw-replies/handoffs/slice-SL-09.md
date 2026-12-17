@@ -5,9 +5,9 @@ provider: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 70be640
-end_head: b59a532          # the slice commit; the handoff commit follows it (see git log)
-commit: b59a532
+start_head: ab477ef
+end_head: bb1ab7b          # the slice commit; the handoff commit follows it (see git log)
+commit: bb1ab7b
 changed_files:
   - docs/evals.md
   - docs/documents.md
@@ -20,7 +20,7 @@ checks:
   - command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_docs.py tests/test_stage_replay_docs.py -q"
     exit_code: 0     # 31 passed
   - command: ".venv/bin/python -m pytest tests/test_reading_stages_static.py -q"
-    exit_code: 0     # 20 passed (test_ck_static_5 included: test_stage_replay_docs.py is new since b98b017, so it is not in the "modified since base" set)
+    exit_code: 0     # 20 passed (test_ck_static_5 included: test_stage_replay_docs.py is new since a445ff1, so it is not in the "modified since base" set)
   - command: "python3 ~/.agent-harness/gate.py check --feature donate-raw-replies --stage spec"
     exit_code: 0     # APPROVED spec: 4aa2b626ef55 (the spec bundle is unchanged)
   - command: ".venv/bin/python -m ruff check tests/test_donate_raw_replies_docs.py tests/test_stage_replay_docs.py"
@@ -31,7 +31,7 @@ escalations: []
 # SL-09 handoff: docs, open-work item 4, the reading-stages notes, CK-DOCS
 
 ## What was done
-Committed as b59a532. No `src/`, `evals/*.py`, spec (donate-raw-replies), plan, `progress.yaml` or `approvals/` change. No heading renamed.
+Committed as bb1ab7b. No `src/`, `evals/*.py`, spec (donate-raw-replies), plan, `progress.yaml` or `approvals/` change. No heading renamed.
 
 - `docs/evals.md`
   - "Donating documents": the export lists `raw-replies/` (file naming, `rescue`, none for a text PDF); the manifest line gains `raw_replies` and its two shapes (`included` with `clockwise_rotation` and the reply entries `file`, `page`, `region`, `attempt`, `prompt_version`, `bytes`; or `left_out` with a reason) and `with_reading`. A new paragraph "The model's reading in a donation" gives the rule (only when nothing is blacked out, "left out when redacted"), the reasons in precedence order (`redacted`, `text_only`, `no_record`, `unreadable`, `incomplete`), that a bad reply leaves only that document out and never stops the save, that a check by hand keeps the reading it started from while a built check is refused as stale, that nothing new is stored, that replies are never in logs or responses besides the download, the Donate page notice and the consent line. The consent bullet on retention now states two years.
@@ -48,12 +48,12 @@ Committed as b59a532. No `src/`, `evals/*.py`, spec (donate-raw-replies), plan, 
 - `tests/test_donate_raw_replies_docs.py` (+9 tests, the six SC-08 ones untouched):
   - the four parts (evals.md "Donating documents", evals.md "Stage capture and replay", the documents.md "Never copied" bullet) each hold `raw-replies/`, `raw_replies`, `--donated-readings` and "left out when redacted" (whitespace joined); the README holds `--donated-readings` in its `evals.run` usage line and an example;
   - a negative: a part missing a term is reported once per term;
-  - every `docs/<doc>.md "Heading"` in `src/`, `evals/`, `tests/` resolves; no heading of evals.md, documents.md, open-work.md or donation-consent.md at `790743e` is gone;
+  - every `docs/<doc>.md "Heading"` in `src/`, `evals/`, `tests/` resolves; no heading of evals.md, documents.md, open-work.md or donation-consent.md at `77c51d6` is gone;
   - SC-08.5: no "Donation consent" item and no item 4 in open-work, and the intro says "Items 3 and 4 are built".
 
 ## Notes and open issues
-- **Ten citations in `src/` and `tests/` were already broken before this feature** (a heading the doc never had at `790743e`, e.g. `docs/ui.md "Source viewer"` in `trace.js`/`document_v2.js`, `docs/documents.md "Known limits"` in `pay_tables.py`, `"Native PDF layout"` in `test_pdf_layout.py`, `docs/open-work.md "UI redesign"` in four tests, `docs/bugs.md` in `test_paystub_forms.py`). I could not fix them (out of the SL-09 row, and some are in `src/`), so the test holds them in `STALE_BEFORE_THIS_FEATURE`: a new broken citation fails, and one that starts to resolve must leave the list. FR-16's wording "every citation resolves" is therefore met for everything this feature touches, not for those ten. The orchestrator may want them fixed separately.
-- The CK-DOCS tests use no `pytest.mark`, `skip` or parametrize, because the SC-08.4 test scans this file for them. In a checkout without `790743e` the heading check compares against nothing and passes.
-- `test_stage_replay_docs.py` was new after `b98b017`, so `test_ck_static_5` never listed it; nothing was added to `EDITED_TESTS`.
+- **Ten citations in `src/` and `tests/` were already broken before this feature** (a heading the doc never had at `77c51d6`, e.g. `docs/ui.md "Source viewer"` in `trace.js`/`document_v2.js`, `docs/documents.md "Known limits"` in `pay_tables.py`, `"Native PDF layout"` in `test_pdf_layout.py`, `docs/open-work.md "UI redesign"` in four tests, `docs/bugs.md` in `test_paystub_forms.py`). I could not fix them (out of the SL-09 row, and some are in `src/`), so the test holds them in `STALE_BEFORE_THIS_FEATURE`: a new broken citation fails, and one that starts to resolve must leave the list. FR-16's wording "every citation resolves" is therefore met for everything this feature touches, not for those ten. The orchestrator may want them fixed separately.
+- The CK-DOCS tests use no `pytest.mark`, `skip` or parametrize, because the SC-08.4 test scans this file for them. In a checkout without `77c51d6` the heading check compares against nothing and passes.
+- `test_stage_replay_docs.py` was new after `a445ff1`, so `test_ck_static_5` never listed it; nothing was added to `EDITED_TESTS`.
 - Re-approving `specs/reading-stages/spec.md` is not done and not mine: its hash changed, so `gate.py check --feature reading-stages --stage spec` (and its plan and implementation approvals) will report stale until the human runs `gate.py approve --feature reading-stages --stage spec`. `approvals/` untouched. I did not run that check.
 - Not run: the full suite, the browser tests (targeted only).

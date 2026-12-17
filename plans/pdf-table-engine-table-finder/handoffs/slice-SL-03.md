@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4efa7cd219edbeb4c4c213b4b69e2160774ff22d
-end_head: "the handoff-only commit that follows 7612c9c32efdb90584c58f02f0012d47140b4c18 (see git log)"
-commit: 7612c9c32efdb90584c58f02f0012d47140b4c18
+start_head: 6e85c972fd0ca00569d9f4e3572cc0060fe7f2ae
+end_head: "the handoff-only commit that follows f849bac9f0075c78a2c9d55ed6b2cc9a01489c5a (see git log)"
+commit: f849bac9f0075c78a2c9d55ed6b2cc9a01489c5a
 checks:
   - command: ".venv/bin/python -m pytest tests/test_table_finder_unchanged.py -q"
     exit_code: 0   # 12 passed in 770 s (4 guard tests of the real capture + 8 self-tests of the sorting). An earlier run failed on a name clash in the test (`shown`), fixed, no code change.
@@ -33,7 +33,7 @@ layout), compares with `tests/table_finder_data/baseline.json` field by field an
 (`capsys.disabled()`, so `-q` shows it): per-sub-kind counts of (a), and each (b), (c), (c'), (d), (e), (f), bstop item with file, field, baseline and new value; a (c') item also
 prints the words the baseline ids and the new ids resolve to. The capture takes about 13 minutes; it runs once per session.
 - Tests: step 1 (every file's saved layout sha256 and `PDF_VERSION` equal, so do the four new fixtures and the three ST-FAULT files; 694 files captured), `pdf_layout.py` has no `git diff`
-  against START_HEAD `b6628f6` (skipped with a reason outside a checkout holding it), step 2 (no (e), (f) or header value / status difference), step 3 (CH-6: `analyze_legacy` rows, tables
+  against START_HEAD `d6f72ed` (skipped with a reason outside a checkout holding it), step 2 (no (e), (f) or header value / status difference), step 3 (CH-6: `analyze_legacy` rows, tables
   and issues on 15 fixtures + 200 generated files, `rebuild` on S, the `table_readers` counts, PDF import's "not a transactions table" entries for S + DAILY: **0 differences**), and 8
   self-tests of the sorting on hand-edited captured pairs (header value and status stop; evidence-only (b); (e) vs (f); (c) only on a grid-carrying file; (c') prints the words and refuses a moved
   value; (d) is only the two notes on a statement; a changed reading is never expected).

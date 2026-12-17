@@ -1,5 +1,5 @@
-# Accepted baseline failures for eval-model-servers (67 ids). Reused from stage-replay-evals: its full suite at e9791e8
-# matched plans/stage-replay-evals/baseline-failures.txt exactly; src/tests/evals/scripts/pyproject unchanged e9791e8..6605121.
+# Accepted baseline failures for eval-model-servers (67 ids). Reused from stage-replay-evals: its full suite at 39101b5
+# matched plans/stage-replay-evals/baseline-failures.txt exactly; src/tests/evals/scripts/pyproject unchanged 39101b5..9c56661.
 tests/test_agent_findings.py::test_comment_in_field_escaped
 tests/test_agent_findings.py::test_concurrent_findings
 tests/test_agent_findings.py::test_finding_cli_smoke

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 98b0b65
-end_head: 4ff0956   # the slice's commit; the handoff itself is committed on top of it
-commit: 4ff0956
+start_head: c3030ba
+end_head: a87833a   # the slice's commit; the handoff itself is committed on top of it
+commit: a87833a
 changed_files:
   - src/home_manager/documents/pay_tables.py     # P3 (b), (d), (f)
   - src/home_manager/finance/paystub_tables.py   # P3 (a), (e)
@@ -24,23 +24,23 @@ checks:
     exit_code: 0   # 46 passed; both build cases with evals/synthetic.py, which draws from the changed generator
   - command: ".venv/bin/python -m ruff check evals/paystub_layouts.py src/home_manager/documents/pay_tables.py src/home_manager/finance/paystub_tables.py tests/test_paystub_cleanup.py"
     exit_code: 0
-  - command: "tests/test_paystub_cleanup.py -k sc91 at 98b0b65 source (git stash of src/, new tests and generator kept)"
+  - command: "tests/test_paystub_cleanup.py -k sc91 at c3030ba source (git stash of src/, new tests and generator kept)"
     exit_code: 1   # 6 failed, each for the intended reason (table below); with the fix: 10 passed in the file
-  - command: "scratch scan of the generator (seed 20261104 cases 0-119, seeds 1-3 cases 0-39) at 98b0b65 source, then with the fix"
-    exit_code: 0   # 49 of 240 files fail at 98b0b65 (table below); 0 of 240 with the fix
+  - command: "scratch scan of the generator (seed 20261104 cases 0-119, seeds 1-3 cases 0-39) at c3030ba source, then with the fix"
+    exit_code: 0   # 49 of 240 files fail at c3030ba (table below); 0 of 240 with the fix
 escalations: []
 ```
 
 # SL-03 handoff: the avoided layouts (FR-92, SC-91)
 
-## First step: the layouts re-enabled in the generator, and what fails at START_HEAD (98b0b65)
+## First step: the layouts re-enabled in the generator, and what fails at START_HEAD (c3030ba)
 
 I changed `evals/paystub_layouts.py` first (source untouched, via `git stash` of `src/`), then scanned every generated file with the engine (the
 generator test's own rows-are-exact comparison). Main seed 20261104, cases 0-119, plus the sweep seeds 1-3 (cases 0-39). 49 of 240 files fail at
 START_HEAD; every one carries one of the five new layouts, and none fails without one (so nothing else regressed). Failing cases per layout
 (main seed first; "seed:case" is a sweep seed):
 
-| Layout | Draws in the main seed | Failing at 98b0b65 | What goes wrong |
+| Layout | Draws in the main seed | Failing at c3030ba | What goes wrong |
 |---|---|---|---|
 | (a) taxes/deductions negative, YTD left, no heading | 5 | 21, 24, 77, 89, 106; 2:11, 3:0, 3:11, 3:17 | this period and year to date swapped on every row of the table (the left column is read as this period): rows that print negative don't vote, so the order is a `left` guess |
 | (b) second stacked table starts page 2 | 7 | 7, 49 (also 40, 71, 97, which are (d) cases too) | page 2's rows lie 33 pt left of page 1's Hours/Rate columns (cases 7, 49: `cy_hr` order), so they continue page 1's table at offset -33 and their amounts land in Hours/Rate (`Federal Income Tax Withholding` has hours `(483.29)`, rate `(7,732.64)` and no current/YTD) |
@@ -93,11 +93,11 @@ cases: every new tag is drawn at least 5 times (the generator test requires 3).
 - `REQUIRED` gains `negative_rows:ytd_first_unheaded`, `stacked:second_table_starts_page`, `one_column:two_line_heading`, `hours:ytd_multiple`,
   `leave:lined_up`, each computed in `variations` from the printed choices. (c) stays avoided.
 
-## SC-91 hand-built tests (`tests/test_paystub_cleanup.py`), each failing at 98b0b65
+## SC-91 hand-built tests (`tests/test_paystub_cleanup.py`), each failing at c3030ba
 
-Run at 98b0b65's source (`git stash push -- src/`, then `pytest tests/test_paystub_cleanup.py -k sc91 --tb=line`): 6 failed, in these ways.
+Run at c3030ba's source (`git stash push -- src/`, then `pytest tests/test_paystub_cleanup.py -k sc91 --tb=line`): 6 failed, in these ways.
 
-| Test | Failure at 98b0b65 |
+| Test | Failure at c3030ba |
 |---|---|
 | `sc91_a` (-600.00/-50.00, -240.00/-20.00, Total Taxes -840.00/-70.00, no heading) | roles `{'current': ['-600.00', '-240.00'], ...}`: the left column is this period |
 | `sc91_b` (page 1 Current/YTD/Hours/Rate at 304/376/448/520; page 2 `Taxes` at 415/487; plus PS-CONT and PS-CONT-NH still continuing) | one table instead of two (`not enough values to unpack`): page 2 continues page 1's table |
@@ -106,7 +106,7 @@ Run at 98b0b65's source (`git stash push -- src/`, then `pytest tests/test_payst
 | `sc91_e` no heading (same values; one `columns_guessed` note) | same swap |
 | `sc91_f` (two stubs' left blocks, a Leave table lined up by its left/centre edges, from case 52) | `[['Base Pay'], ['Base Pay']]` where `Base Pay` and `Retro Pay` are expected in each stub's table |
 
-With the fix all 10 tests in the file pass. The PS-YTDH check is inside `sc91_e` (heading variant) so every `sc91_*` function fails at 98b0b65.
+With the fix all 10 tests in the file pass. The PS-YTDH check is inside `sc91_e` (heading variant) so every `sc91_*` function fails at c3030ba.
 Coordinates are literals in the tests (gap G2); `sc91_f` uses case 52's left blocks (the engine still reads a side layout page with a right block the same
 way; the left block alone reproduces the failure).
 

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8a23014
-end_head: 5e4d339   # the code commit; the handoff commit follows it
-commit: 5e4d339
+start_head: 2e94d2c
+end_head: 1c7fd24   # the code commit; the handoff commit follows it
+commit: 1c7fd24
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_reading_formats.py tests/test_reading_format_capture.py tests/test_vision_layout.py tests/test_receipt_layouts.py tests/test_receipt_layout_task.py tests/test_eval_tasks.py tests/test_evals.py"
     exit_code: 0   # 515 passed, 1 skipped (baseline capture); run after the last edit (2m38s)

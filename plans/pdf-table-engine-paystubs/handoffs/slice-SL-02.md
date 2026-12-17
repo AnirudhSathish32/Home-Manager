@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 13837cd
-end_head: c3e3a91   # the code commit; the handoff file is committed right after it
-commit: c3e3a91
+start_head: 6a5c48f
+end_head: 9620afc   # the code commit; the handoff file is committed right after it
+commit: 9620afc
 checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_engine.py -q"
     exit_code: 0   # 218 passed (156 from SL-01 + 62 new)

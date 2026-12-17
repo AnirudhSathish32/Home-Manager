@@ -6,38 +6,38 @@ session_plan_hash: c069140c31a86610d4b327e6c5b06141a9d65cd9cfae51463e8923bd5c6c3
 slices:
   - id: SL-01
     status: done
-    start_head: 7a10aaf
-    end_head: 2f34ece
-    commit: 9c5ddb5
+    start_head: dcb1a85
+    end_head: 3c67c2b
+    commit: 60ca07c
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_pay_tables_repairs.py tests/test_paystub_engine.py -q -> 226 passed (orchestrator rerun)"
-      - "git diff 7a10aaf 2f34ece -- src -> empty (no source change)"
+      - "git diff dcb1a85 3c67c2b -- src -> empty (no source change)"
     notes: >-
-      Eight tests, each revert-and-fail recorded in the handoff; revert 8 emulates the pre-02026cf offset_of/frame code.
+      Eight tests, each revert-and-fail recorded in the handoff; revert 8 emulates the pre-c670f8b offset_of/frame code.
   - id: SL-02
     status: done
-    start_head: 40423ef
-    end_head: 763d7ec
-    commit: [83d7dfe, 98d8b70]
+    start_head: 72ddf92
+    end_head: ebbea04
+    commit: [2c1f517, c517979]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py -q -> 913 passed (orchestrator rerun at 86534c5; no source change since)"
-      - ".venv/bin/python -m pytest tests/test_layout_consumers.py tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine_record.py -q -> 65 passed (orchestrator rerun at 763d7ec)"
+      - ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py -q -> 913 passed (orchestrator rerun at 095c436; no source change since)"
+      - ".venv/bin/python -m pytest tests/test_layout_consumers.py tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine_record.py -q -> 65 passed (orchestrator rerun at ebbea04)"
       - ".venv/bin/ruff check src tests -> the 2 pre-existing errors only (test_document_v2_browser.py I001, test_receipt_kinds.py F402)"
     notes: >-
       r1 escalated E-1 (two layout-consumer tests with partial model stubs now see every printed row via phase 2 FR-62).
-      User chose to amend SC-94 (61d03df), re-approved spec and plan (cf04bc5); r2 made both stubs classify all 11 rows.
+      User chose to amend SC-94 (2d2cdbe), re-approved spec and plan (9c7fd35); r2 made both stubs classify all 11 rows.
       Rewritten record test renamed to test_the_sectioned_payslip_page_is_trusted_and_read_in_full_by_the_engine; the
       untrusted case is left to SC-92 in SL-04. Known limit: a whole number within 1.5 font sizes after an amount in the
       same run is not seen as a column.
   - id: SL-03
     status: done
-    start_head: 98b0b65
-    end_head: 38d55d9
-    commit: 4ff0956
+    start_head: c3030ba
+    end_head: 8ab36ad
+    commit: a87833a
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -45,16 +45,16 @@ slices:
       - ".venv/bin/python -m pytest tests/test_layout_consumers.py -q -> 17 passed, unchanged (orchestrator rerun)"
       - ".venv/bin/ruff check src tests evals -> the 2 pre-existing errors only"
     notes: >-
-      Worker scanned 240 generated files: 49 failed at 98b0b65 (all carrying a re-enabled layout), 0 with the fix; each sc91_*
-      test fails at 98b0b65. (b) implemented as MAX_OFFSET = ALIGN (0.75 font sizes, was 8): matches spec FR-92 (b) "at a
+      Worker scanned 240 generated files: 49 failed at c3030ba (all carrying a re-enabled layout), 0 with the fix; each sc91_*
+      test fails at c3030ba. (b) implemented as MAX_OFFSET = ALIGN (0.75 font sizes, was 8): matches spec FR-92 (b) "at a
       single page offset within the alignment tolerance"; consequence for review: a continuation page shifted more than
       ~0.75 font sizes starts a new table. (f) failing case was generator case 52; rule cuts a block per table (after a totals
       line followed by a heading, and at a stub start after pay rows) before clustering, applied to every layout.
   - id: SL-04
     status: done
-    start_head: 3e1f752
-    end_head: 14a4697
-    commit: 74feadf
+    start_head: 2d927b5
+    end_head: c6090d9
+    commit: a3f5053
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -69,9 +69,9 @@ slices:
       test_sc65 docstring still says "today's path" (not on SC-94's edit list).
   - id: SL-05
     status: done
-    start_head: 6fb0570
-    end_head: 4fef0ee
-    commit: e7370f1
+    start_head: 892e835
+    end_head: 6eaec73
+    commit: b6b0c5e
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -86,43 +86,43 @@ slices:
   - id: SL-06
     status: done
     title: "fixes for code review round 1"
-    start_head: c1cbcf3
-    end_head: 5e2dfba
-    commit: [e990f8a, 114ae6e, 38351b0]
+    start_head: 402fd67
+    end_head: 9518ab7
+    commit: [7a8c766, 2c8818c, ca9c7d0]
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py tests/test_layout_consumers.py tests/test_extraction.py -q -> 972 passed (orchestrator rerun at 5e2dfba)"
+      - ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py tests/test_layout_consumers.py tests/test_extraction.py -q -> 972 passed (orchestrator rerun at 9518ab7)"
       - "reviewer probes R1-2 (original/one_run/two_runs) and R1-3 (end-to-end) -> fixed; orchestrator probe_title.py -> one table with Vision for every title (orchestrator rerun)"
       - ".venv/bin/ruff check src scripts tests evals -> the 2 pre-existing errors only"
     notes: >-
-      Round 1 (e990f8a, 114ae6e) fixed R1-2 and R1-3. The orchestrator then found that `wide_heading` cut at a 3+ word section
+      Round 1 (7a8c766, 2c8818c) fixed R1-2 and R1-3. The orchestrator then found that `wide_heading` cut at a 3+ word section
       title in the label column, splitting the table (correction: the lone Vision row was not silently lost; it went to
       `unplaced` with the "wasn't placed in any column" note; the orchestrator's probe didn't print `unplaced`). Round 2
-      (38351b0) requires a word of the one-run heading to overlap the next pay line's amounts. Remaining heuristic limit: a
+      (ca9c7d0) requires a word of the one-run heading to overlap the next pay line's amounts. Remaining heuristic limit: a
       2-word one-run heading over amounts, or a centred 3+ word title reaching into the amount columns.
   - id: SL-07
     status: done
     title: "FR-90 rows printed in whole numbers only (R1-1, plan P1 step 7)"
-    start_head: 6102d16
-    end_head: 7472aaf
-    commit: bcc038f
+    start_head: 2584f6d
+    end_head: 50ca82a
+    commit: 5995a9f
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_paystub_cleanup.py tests/test_pay_tables_repairs.py tests/test_paystub_engine.py tests/test_paystub_engine_record.py tests/test_paystub_engine_generator.py tests/test_table_engine.py tests/test_layout_consumers.py tests/test_extraction.py -q -> 979 passed (orchestrator rerun)"
       - "reviewer probe integers_only / integer_row_in_decimal_table -> one table, current/ytd, every row (orchestrator rerun); probe_title.py still one table"
-      - "git diff 6102d16 HEAD -- tests/ -> additions only; .venv/bin/ruff check src scripts tests evals -> the 2 pre-existing errors only"
+      - "git diff 2584f6d HEAD -- tests/ -> additions only; .venv/bin/ruff check src scripts tests evals -> the 2 pre-existing errors only"
     notes: >-
       r1 stopped on a Claude rate limit with uncommitted work (backup /tmp/claude-fv/SL-07-r1-partial.patch); r2 kept the
-      pay_tables.py change and new tests, reverted r1's broken edit of an existing test. 7 new tests, 5 fail at 6102d16 (the
+      pay_tables.py change and new tests, reverted r1's broken edit of an existing test. 7 new tests, 5 fail at 2584f6d (the
       other 2 guard behaviour already right). EXTRACTION_VERSION stays v36 (introduced by this unreleased feature).
   - id: SL-08
     status: done
     title: "fixes for code review round 2 (R2-1, R2-2)"
-    start_head: 1e5a909
-    end_head: 91b5829
-    commit: 4c8d3cb
+    start_head: e5d97eb
+    end_head: 26cfc5d
+    commit: b392361
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -138,55 +138,55 @@ slices:
   - id: SL-09
     status: done
     title: "fix for code review round 3 (R3-1)"
-    start_head: 721ed9b
-    end_head: 2dfd196
-    commit: 967698c
+    start_head: bad7bb4
+    end_head: bd4f7cc
+    commit: df0bd20
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "8-file targeted command (as SL-08) -> 985 passed (orchestrator rerun)"
       - "/tmp/claude-fv/r3 sparse_title_regression.py + review_r2_assertions.py -> 3 passed; 9 reviewer probe scripts exit 0 (orchestrator rerun)"
-      - "ruff -> the 2 pre-existing errors only; table_engine.py unchanged since ef7cff3 (FR-67)"
+      - "ruff -> the 2 pre-existing errors only; table_engine.py unchanged since 4de88bd (FR-67)"
     notes: >-
       Escalated: an exactly centred title of 3+ words (Health Insurance Premiums) still cuts, geometrically the same as the R1-2
       heading; and a one-run leave heading with fewer pieces than the pay table's columns no longer cuts. User chose a text cue:
-      FR-92 (f) / SC-91 (f) / plan P3 (f) amended (01292ee), re-approved; SL-10 replaces SL-09's table-above rule.
+      FR-92 (f) / SC-91 (f) / plan P3 (f) amended (8baa164), re-approved; SL-10 replaces SL-09's table-above rule.
   - id: SL-10
     status: done
     title: "one-run headings need a leave or deposit word (FR-92 f amendment; R2-1, R3-1)"
-    start_head: 45cc6a6
-    end_head: 22b6fc9
-    commit: d995239
+    start_head: cd85b71
+    end_head: e5c52fe
+    commit: 77dac93
     provider: claude
     model: claude-sonnet-5-5
     verification:
-      - "8-file targeted command -> 987 passed (orchestrator rerun); the 2 new SC-91 (f) tests fail at 45cc6a6 (handoff)"
-      - "/tmp/claude-fv/r3 sparse_title_regression.py + review_r2_assertions.py -> 3 passed; title_repro HEAD == fe54dae in 7/7 cases; 8 of 9 probe scripts exit 0 (orchestrator rerun)"
+      - "8-file targeted command -> 987 passed (orchestrator rerun); the 2 new SC-91 (f) tests fail at cd85b71 (handoff)"
+      - "/tmp/claude-fv/r3 sparse_title_regression.py + review_r2_assertions.py -> 3 passed; title_repro HEAD == 2239f58 in 7/7 cases; 8 of 9 probe scripts exit 0 (orchestrator rerun)"
       - "geometry_probes.py exits 1 on one assert: a one-run 'Rate Hours Current YTD' with no listed word cutting on geometry alone; expected under approved FR-92 (f) (no listed word -> no cut). Accepted: a differing column set still starts its own table; a same-column table merges with the same roles."
-      - "ruff -> the 2 pre-existing errors only; table_engine.py unchanged since ef7cff3 (FR-67); EXTRACTION_VERSION unchanged"
+      - "ruff -> the 2 pre-existing errors only; table_engine.py unchanged since 4de88bd (FR-67); EXTRACTION_VERSION unchanged"
     notes: >-
       Three tests' docstrings reworded (SL-09 a, SL-09 b, SL-07 centred title); no assertion changed. Remaining limit (docs/documents.md
       "Known limits"): a section title holding a listed word and lining up with the amounts still cuts; a leave heading with no listed word merges.
   - id: SL-11
     status: done
     title: "bug fix (user report): a one-row column under a tight two-phrase heading run is dropped (Co Match 401K This Period)"
-    start_head: 1b7dc98
+    start_head: 74384bc
     notes: >-
       User report: "Other Benefit And Information | This Period | Year to Date" / "Co Match 401K 133.05 266.1" loses 133.05, keeps YTD.
       User's diagnose output (scripts/statement_diagnose.py paystub, shapes only): page 2 pay table with 1 column (ytd, by headings), 1 row.
       Root cause (synthetic, /tmp/claude-fv/comatch/probe6.py, probe7.py): read_block `supported` checks only whole heading runs' edges; a
       tight "This Period Year to Date" is one run, so a one-row This Period column gets no support and its amount is stray. Fix restores
       FR-89 for one-row tables (no spec change); user chose "Fix it", no Codex review.
-    end_head: c774128
-    commits: [0d804bd, 6b75648, c774128]
+    end_head: c9cede6
+    commits: [d145c5d, d9e5c7a, c9cede6]
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "14 files (paystub_cleanup, pay_tables_repairs, paystub_engine*, table_engine, layout_consumers, extraction, pdf_layout, paystub_forms, paystub_split, vision_tables, evals, receipt_kinds) -> 1218 passed (orchestrator, after the version bump)"
-      - "the 3 new tests fail at 4dbe899 (handoff: AssertionError -3; IndexError; (None, 26610) != (13305, 26610)); the guard passes before and after"
+      - "the 3 new tests fail at 5902d28 (handoff: AssertionError -3; IndexError; (None, 26610) != (13305, 26610)); the guard passes before and after"
       - "ruff -> the 2 pre-existing errors only; table_engine.py unchanged (FR-67)"
     notes_orchestrator: >-
-      EXTRACTION_VERSION bumped by the orchestrator to typed-extraction-v37-paystub-one-row-headings (c774128; docs/documents.md
+      EXTRACTION_VERSION bumped by the orchestrator to typed-extraction-v37-paystub-one-row-headings (c9cede6; docs/documents.md
       updated): extraction.py:3540 reuses a succeeded run of the same version, and the user's library holds v36 readings, so
       without the bump Extract again would keep the stub's missing This Period.
 code_review:
@@ -194,43 +194,43 @@ code_review:
     reviewer: codex/gpt-6.1-sol (reasoningEffort high), 1 explorer helper
     independence: model-family
     risk: HIGH
-    reviewed_head: fe54dae
+    reviewed_head: 2239f58
     verdict: request changes (2 MAJOR, 1 MINOR)
     findings:
       - id: R1-1
         severity: MAJOR
         what: "FR-90: a headed table whose amounts are all bare integers (Current 100 / YTD 1300) is not read: integer promotion only runs on lines that are already pay lines (plan P1)."
-        orchestrator_check: "reproduced (tables=[], pages_without_tables=[1]); identical at 7a10aaf, so not a regression; page reads flat with the FR-64 note."
-        disposition: "escalated to user, who chose to extend FR-90: plan P1 step 7 added (858910b), plan re-approved (b2d1842), fixed in SL-07."
+        orchestrator_check: "reproduced (tables=[], pages_without_tables=[1]); identical at dcb1a85, so not a regression; page reads flat with the FR-64 note."
+        disposition: "escalated to user, who chose to extend FR-90: plan P1 step 7 added (4c3502e), plan re-approved (62a7a50), fixed in SL-07."
       - id: R1-2
         severity: MAJOR
         what: "FR-92 (f): tables_cut only cuts at is_heading_like (two or more runs); a leave table under a separate title and a one-run heading merges with the pay columns, Retro Pay leaves the pay table."
         orchestrator_check: "reproduced with the reviewer's probe (one_run: pay table keeps Base Pay only; two_runs: both rows)."
-        disposition: "fixed in SL-06 (e990f8a; its regression fixed in round 2, 38351b0)"
+        disposition: "fixed in SL-06 (7a8c766; its regression fixed in round 2, ca9c7d0)"
       - id: R1-3
         severity: MINOR
         what: "FR-93/FR-64: an untrusted page holding a summary box stays in `pages`, so `without` and the NO_PAY_TABLE filter (extraction.py `page not in part.pages`) drop its note while its amounts come from the model."
         orchestrator_check: "reproduced (untrusted_pages={1}, engine_pages=[], pages_without_tables=[], no page note)."
-        disposition: "fixed in SL-06 (114ae6e)"
+        disposition: "fixed in SL-06 (2c8818c)"
     unresolved_risks:
       - "Continuation bound 0.75 font sizes (approved): an 8 pt shift moves page 2 rows to an other table and the page reads flat with the note."
   - round: 2
     reviewer: codex/gpt-6.1-sol (reasoningEffort high), 0 helpers
     independence: model-family
     risk: HIGH
-    reviewed_head: 33c5fe0 (diff fe54dae..33c5fe0)
+    reviewed_head: 554e967 (diff 2239f58..554e967)
     verdict: request changes (2 MAJOR)
     prior_findings: "R1-1 resolved (amended P1 step 7); R1-3 resolved; R1-2 not fully resolved (R2-2) and its fix regressed (R2-1)."
     findings:
       - id: R2-1
         severity: MAJOR
-        what: "wide_heading: a long section title starting in the label column (or a centred shorter one) overlaps the amounts' extent, so tables_cut cuts and a following lone row (Vision 6.00/6.00) goes to unplaced (with the unplaced note; not silent). fe54dae kept it in the table."
-        orchestrator_check: "reproduced: /tmp/claude-fv/review_r2_long_title.py, review_r2_assertions.py::test_r2_long_section_title_does_not_remove_vision fails at 33c5fe0."
+        what: "wide_heading: a long section title starting in the label column (or a centred shorter one) overlaps the amounts' extent, so tables_cut cuts and a following lone row (Vision 6.00/6.00) goes to unplaced (with the unplaced note; not silent). 2239f58 kept it in the table."
+        orchestrator_check: "reproduced: /tmp/claude-fv/review_r2_long_title.py, review_r2_assertions.py::test_r2_long_section_title_does_not_remove_vision fails at 554e967."
         disposition: "user chose: fix in SL-08 with a column-geometry rule, then Codex round 3 (budget +1 by the user)"
       - id: R2-2
         severity: MAJOR
         what: "wide_heading's three-word floor rejects a two-word one-run leave heading (Used Balance); the leave amounts cluster with the pay column and Retro Pay 225.58 moves to other_tables (R1-2 mechanism)."
-        orchestrator_check: "reproduced: /tmp/claude-fv/review_r2_short_heading.py, review_r2_assertions.py::test_r2_two_word_leave_heading_preserves_retro_pay fails at 33c5fe0."
+        orchestrator_check: "reproduced: /tmp/claude-fv/review_r2_short_heading.py, review_r2_assertions.py::test_r2_two_word_leave_heading_preserves_retro_pay fails at 554e967."
         disposition: "user chose: fix in SL-08 with a column-geometry rule, then Codex round 3 (budget +1 by the user)"
     unresolved_risks:
       - "Integers printed under a recognised Current heading (metadata) can become pay amounts (accepted P1 risk R-B)."
@@ -238,18 +238,18 @@ code_review:
     reviewer: codex/gpt-6.1-sol (reasoningEffort high), 0 helpers
     independence: model-family
     risk: HIGH
-    reviewed_head: 69dbbe1 (diff 1e5a909..91b5829, SL-08 only)
+    reviewed_head: 498cc8b (diff e5d97eb..26cfc5d, SL-08 only)
     verdict: request changes (1 MAJOR)
     prior_findings: "R2-2 resolved (Used Balance keeps Retro Pay 225.58; one-word, gap, 3/4-amount variants pass). R2-1 not fully resolved (R3-1)."
     findings:
       - id: R3-1
         severity: MAJOR
-        what: "wide_heading (pay_tables.py:287) checks units only against the next pay line's amounts, so after a totals line a sparse next row (Travel 6.00, YTD blank) lets a one-word centred title (Reimbursements, Deductions) or a 3-word centred title (Health Insurance Premiums) cut: the row goes to unplaced with the 'wasn't recorded' note. fe54dae and 1e5a909 kept it. docs/documents.md Known limits ('4 or more words, aligned with every amount') does not describe this."
+        what: "wide_heading (pay_tables.py:287) checks units only against the next pay line's amounts, so after a totals line a sparse next row (Travel 6.00, YTD blank) lets a one-word centred title (Reimbursements, Deductions) or a 3-word centred title (Health Insurance Premiums) cut: the row goes to unplaced with the 'wasn't recorded' note. 2239f58 and e5d97eb kept it. docs/documents.md Known limits ('4 or more words, aligned with every amount') does not describe this."
         orchestrator_check: "reproduced: /tmp/codex-r3/sparse_title_regression.py fails at HEAD (pay rows Regular, Overtime; unplaced 'Travel 6.00'); /tmp/codex-r3/title_repro.py shows the same for 'Vision 6.00'."
         disposition: "user chose: fix in SL-09 (a heading cuts only with a unit over every amount column of the table above), no Codex round 4; orchestrator verifies."
-    checks_passed: "targeted 6 files 676 passed; test_table_engine 280 passed (FR-67 diff empty since ef7cff3); PS-CONT, PS-OTHER, STK, 8 repairs, FR-92 (f), SC-90 pass."
+    checks_passed: "targeted 6 files 676 passed; test_table_engine 280 passed (FR-67 diff empty since 4de88bd); PS-CONT, PS-OTHER, STK, 8 repairs, FR-92 (f), SC-90 pass."
 final_verification:
-  head: c774128
+  head: c9cede6
   commands:
     - command: ".venv/bin/python -m pytest -q"
       exit_code: 1
@@ -258,8 +258,8 @@ final_verification:
       exit_code: 0
       result: "23 passed"
   baseline_check: >-
-    The 74 failing ids (54 failed, 20 errors) are identical (empty diff) to those of the pre-feature commit 7a10aaf: no failure
-    introduced by this feature. Supersedes the run at 22b6fc9 (before SL-11).
+    The 74 failing ids (54 failed, 20 errors) are identical (empty diff) to those of the pre-feature commit dcb1a85: no failure
+    introduced by this feature. Supersedes the run at e5c52fe (before SL-11).
   verdict: "pass (no new failures; pre-existing failures recorded)"
   review: "3 Codex rounds done (budget 3/3); SL-09/SL-10 (R3-1) and SL-11 (user report) verified by the orchestrator, no further Codex round by the user's choice."
   pending: "final acceptance by the user; SL-11 not pushed"
