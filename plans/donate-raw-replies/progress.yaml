@@ -45,7 +45,7 @@ route_backs:
     decided: 2026-12-17
     by: "the human (Anirudh Sathish) via the orchestrator"
     resolution: "Amend the plan: fix every exact allowed_keys() pin to 'pinned keys plus exactly no_donated_reading'; FIX-CITATIONS is part of the change set. Re-approval delegated."
-    status: resolved in plan; fix pending
+    status: resolved; fix 170d903 (handoff plans/donate-raw-replies/handoffs/fix-E3.md)
 slices:
   SL-01:
     status: done
@@ -202,6 +202,11 @@ final_verification:
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
     result: "55 failed, 8198 passed, 271 skipped, 1 deselected, 20 errors in 1:52:56"
     vs_baseline: "68 failing+error ids: the 67 baseline ids plus 1 new, tests/test_spotting_stages.py::test_sc18_2 (E3). None fixed."
+  after_E3:
+    head: 7a54c16
+    command: ".venv/bin/python -m pytest <the 68 failing ids of the full run> tests/test_spotting_stages.py tests/test_reading_stages_static.py -q -rfE"
+    result: "54 failed, 56 passed, 20 errors"
+    vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); test_sc18_2 now passes; no new failure."
   after_fix_citations:
     head: fe045a2
     command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_docs.py tests/test_reading_stages_static.py tests/test_stage_replay_docs.py and the six edited test files -q"
