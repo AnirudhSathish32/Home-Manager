@@ -196,6 +196,28 @@ slices:
       specs/reading-stages/spec.md gains only the three HD-1 notes; test_stage_replay_docs.py:168 presence -> absence
       only. reading-stages spec approval is now stale (expected; human decision pending). Noted: ten doc citations in
       src/ and tests/ were already broken at 790743e; CK-DOCS lists them as known-stale (follow-up).
+review_code:
+  round_1:
+    reviewer: {provider: codex, model: gpt-6.1-sol, effort: high, via: t3, independence: model-family, risk: HIGH}
+    task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-review-code-r1"
+    reviewed: 790743e..6a226fa
+    verdict: changes required
+    findings:
+      - id: CR1-1
+        severity: MAJOR
+        what: "Duplicate case ids in a bundle: evals/intake.py:204 overwrites entries[case_id], so only the last entry's replies are validated; the duplicate is refused only while writing (:222), after earlier files are written (FR-11, SC-10)."
+        disposition: "confirmed by orchestrator (read intake.py:195-230); fix in SL-10"
+      - id: CR1-2
+        severity: MAJOR
+        what: "Eval seeding follows symlinks: evals/corpus.py:134 donated_replies() reads raw-replies/<file> without link or containment checks (FR-14 path safety)."
+        disposition: "confirmed by orchestrator (read corpus.py:128-135, seed.py:190-202); fix in SL-10"
+slices_review:
+  SL-10:
+    status: in_progress
+    start_head: 6a226fa
+    provider: claude
+    model: claude-sonnet-5-5
+    task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-10-r1"
 final_verification:
   full_suite:
     head: 7d4c96b  # code identical to 61ec948
