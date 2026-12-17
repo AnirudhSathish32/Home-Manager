@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import re
+import shutil
 import zipfile
 
 import pytest
@@ -253,6 +254,37 @@ def test_sc10_each_violation_refuses_the_whole_bundle_before_anything_is_written
 def test_sc10_v15_a_malformed_raw_replies_entry_refuses_the_bundle(src, corpus, capsys, which):
     path, rule, index = v15(src, which)
     assert_refused(corpus, path, rule, src.ids[index], capsys, retry=src.main)
+
+
+def test_sc10_a_case_id_listed_twice_refuses_the_bundle_even_when_only_the_first_listing_is_wrong(src, corpus, capsys):
+    """Review round 1: the second entry of a case id used to replace the first before the replies were checked, so the first (page 99 of a one-page document) went
+    unvalidated and the bundle failed only while writing, after the earlier cases were already on disk."""
+    def change(manifest):
+        bad = json.loads(json.dumps(manifest["cases"][0]))
+        bad["raw_replies"]["replies"][0]["page"] = 99
+        manifest["cases"].insert(0, bad)
+    path = src.make("duplicate-id", manifest=change)
+    assert_refused(corpus, path, "duplicate case", src.ids[0], capsys, retry=src.main)
+    assert set(src.ids) <= {case.id for case in corpus.cases(("pending", "admitted"))}
+
+
+def test_sc10_a_collision_with_a_case_already_in_the_corpus_refuses_the_whole_bundle_before_the_first_write(src, tmp_path):
+    """Only the last case of the bundle is already in the corpus: the earlier ones must not be written before it is found."""
+    corpus = intake.Corpus.create(tmp_path / "collide")
+    intake.add(corpus, src.main, rng=dr.AlwaysTest())
+    for case_id in src.ids[:2]:
+        shutil.rmtree(corpus.case_folder("d07", case_id))
+    manifest = corpus.manifest()
+    manifest["bundles"] = []
+    corpus.save_manifest(manifest)
+    before, saved = dr.tree(corpus.root), corpus.manifest()
+    with pytest.raises(ValueError) as caught:
+        intake.add(corpus, src.main, rng=dr.AlwaysTest())
+    assert f"Case {src.ids[2]} is already in the corpus." in str(caught.value) and not dr.leaks(str(caught.value))
+    assert dr.tree(corpus.root) == before and corpus.manifest() == saved
+    assert not any(corpus.case_folder("d07", case_id).exists() for case_id in src.ids[:2])
+    shutil.rmtree(corpus.case_folder("d07", src.ids[2]))  # the corrected state: the retry is taken in whole
+    assert intake.add(corpus, src.main, rng=dr.AlwaysTest()) == src.ids
 
 
 def test_sc10_a_refusal_message_holds_no_reply_text_even_when_the_reply_is_the_fault(src, corpus):

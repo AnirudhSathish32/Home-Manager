@@ -194,6 +194,8 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
             suffix = PurePosixPath(case["original"]).suffix.lstrip(".")
             if not CASE_ID.fullmatch(case_id) or suffix not in ORIGINAL_SUFFIXES or case["original"] != f"cases/{case_id}/original.{suffix}":
                 raise ValueError("The bundle lists a case it does not hold.")
+            if case_id in entries:  # Two entries of one case would leave one of them unchecked below: refused before anything is indexed or written.
+                refuse(case_id, "duplicate case")
             original = read_member(bundle, case["original"])
             if not original.startswith(SIGNATURES[suffix]):
                 raise ValueError(f"Case {case_id}'s original is not a {suffix.upper()} file.")
@@ -216,11 +218,12 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
                 refuse(PurePosixPath(name).parts[1], "unlisted reply")
         for info, *_ in staged:
             info.raw_replies = raw_replies_info(entries[info.case_id], replies[info.case_id])
+    for info, *_ in staged:  # Every destination is checked before the first write: a refused bundle leaves the corpus as it was.
+        if corpus.case_folder(donor, info.case_id).exists():
+            raise ValueError(f"Case {info.case_id} is already in the corpus.")
     created = []
     for info, suffix, original, answers, proposal in staged:
         folder = corpus.case_folder(donor, info.case_id)
-        if folder.exists():
-            raise ValueError(f"Case {info.case_id} is already in the corpus.")
         folder.mkdir(parents=True)
         (folder / f"original.{suffix}").write_bytes(original)
         (folder / "answers.json").write_text(answers.model_dump_json(indent=2) + "\n", encoding="utf-8")

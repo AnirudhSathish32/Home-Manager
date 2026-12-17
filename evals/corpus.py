@@ -125,13 +125,27 @@ class Case:
             return [self.answers()]
         return [Answers.model_validate(stub) for stub in json.loads(path.read_text(encoding="utf-8"))]
 
+    def reply_file(self, name):
+        """The path of one donated reply file, after the check that it really is the case's own: neither `raw-replies` nor the file is a link (symlink, or a junction
+        on Windows), both resolve to a place inside the case folder, and the file is a regular file. Anything else raises ValueError, with no path or text in it."""
+        folder = self.folder / "raw-replies"
+        path = folder / name
+        for part in (folder, path):
+            if part.is_symlink() or os.path.isjunction(part):
+                raise ValueError("A donated reply is a link, not a file of the case.")
+        root = Path(os.path.realpath(self.folder))
+        if not Path(os.path.realpath(path)).is_relative_to(root) or not path.is_file():
+            raise ValueError("A donated reply is not a regular file of the case.")
+        return path
+
     def donated_replies(self):
         """The donated raw replies of the case as {(page, region): (attempt, text)} (region None for a page read whole); None when the case has none.
-        Read from raw-replies/ as UTF-8; a listed file that is gone or not UTF-8 raises (OSError, UnicodeDecodeError): intake checked both when it wrote them."""
+        Read from raw-replies/ as UTF-8; a listed file that is gone or not UTF-8 raises (OSError, UnicodeDecodeError), and one that is a link or lies outside the case
+        folder raises ValueError (`reply_file`): intake checked the files when it wrote them, and nothing outside the case is ever read in their place."""
         replies = self.info.raw_replies
         if replies is None or replies.status != "included":
             return None
-        return {(reply.page, reply.region): (reply.attempt, (self.folder / "raw-replies" / reply.file).read_bytes().decode("utf-8")) for reply in replies.replies}
+        return {(reply.page, reply.region): (reply.attempt, self.reply_file(reply.file).read_bytes().decode("utf-8")) for reply in replies.replies}
 
     def save(self):
         write_json(self.folder / "case.json", self.info.model_dump())

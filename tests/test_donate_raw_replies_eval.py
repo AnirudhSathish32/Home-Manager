@@ -274,6 +274,50 @@ def test_seed_a_donated_reply_file_that_is_gone_is_refused(src, tmp_path):
         seeded(case, tmp_path)
 
 
+def outside_copy(case, tmp_path):
+    """A file outside the case folder that holds a reply the app would read, so a seed that follows a link to it succeeds and carries its marker text."""
+    outside = tmp_path / "outside" / "reply.txt"
+    outside.parent.mkdir()
+    outside.write_bytes((case.folder / "raw-replies" / "page-1-main.txt").read_bytes())
+    return outside
+
+
+def test_seed_a_reply_file_that_is_a_link_to_a_file_outside_the_case_is_refused_and_never_read(src, tmp_path):
+    """Review round 1: `donated_replies` read `raw-replies/<file>` through any link, so a planted link pulled a file from outside the case into the reading."""
+    case = src.variant("linked-file", "ph")
+    outside = outside_copy(case, tmp_path)
+    reply = case.folder / "raw-replies" / "page-1-main.txt"
+    reply.unlink()
+    reply.symlink_to(outside)
+    with pytest.raises(ValueError, match="link"):
+        case.donated_replies()
+    with pytest.raises(seed.SeedRefused, match="not there to read") as caught:
+        seeded(case, tmp_path / "work")
+    assert not dr.leaks(str(caught.value)) and dr.tree_leaks(tmp_path / "work") == {}
+
+
+def test_seed_a_raw_replies_folder_that_is_a_link_to_a_folder_outside_the_case_is_refused_and_never_read(src, tmp_path):
+    case = src.variant("linked-folder", "ph")
+    outside = outside_copy(case, tmp_path)
+    shutil.rmtree(case.folder / "raw-replies")
+    (case.folder / "raw-replies").symlink_to(outside.parent, target_is_directory=True)
+    (outside.parent / "page-1-main.txt").write_bytes(outside.read_bytes())
+    with pytest.raises(ValueError, match="link"):
+        case.donated_replies()
+    with pytest.raises(seed.SeedRefused, match="not there to read") as caught:
+        seeded(case, tmp_path / "work")
+    assert not dr.leaks(str(caught.value)) and dr.tree_leaks(tmp_path / "work") == {}
+
+
+def test_seed_a_reply_that_is_not_a_regular_file_is_refused(src, tmp_path):
+    case = src.variant("not-a-file", "ph")
+    reply = case.folder / "raw-replies" / "page-1-main.txt"
+    reply.unlink()
+    reply.mkdir()
+    with pytest.raises(seed.SeedRefused, match="not there to read"):
+        seeded(case, tmp_path)
+
+
 def test_seed_a_reply_for_a_page_the_app_reads_from_its_text_layer_is_refused(src, tmp_path):
     """Page 1 of the mixed PDF has a text layer: a reply listed for it is never asked for, so it would not be used."""
     first = src.member("mx", "page-1-main.txt")
