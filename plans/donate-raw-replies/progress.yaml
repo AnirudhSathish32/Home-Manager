@@ -205,4 +205,8 @@ final_verification:
     head: fe045a2
     command: ".venv/bin/python -m pytest tests/test_donate_raw_replies_docs.py tests/test_reading_stages_static.py tests/test_stage_replay_docs.py and the six edited test files -q"
     result: "3 failed (test_traces.py, all three in baseline), 179 passed"
-  browser: pending
+  browser:
+    head: d654236
+    command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_donate_browser.py tests/test_ui_parity.py -q"
+    result: "1 failed, 16 passed"
+    note: "The failure, test_ui_parity.py::test_every_screen_reconciles[taxes], also fails on a clean worktree at 790743e (before this feature): pre-existing, not caused by this feature." 
