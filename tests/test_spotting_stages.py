@@ -426,7 +426,7 @@ def test_sc18_2_no_private_string_reaches_the_summary_or_the_terminal_and_the_al
     terminal = "\n".join(spotted["said"]).encode("utf-8")
     assert esf.no_markers(terminal, markers) and b"PRIVATE" not in terminal
     ch6 = json.loads((Path(__file__).parent / "eval_model_servers_data" / "ch" / "ch6.json").read_text(encoding="utf-8"))
-    assert set(eval_report.allowed_keys()) == set(ch6["allowed_keys"])  # No provider, thinking or per-candidate temperature (OD-6).
+    assert set(eval_report.allowed_keys()) == {*ch6["allowed_keys"], "no_donated_reading"}  # No provider, thinking or per-candidate temperature (OD-6); donate-raw-replies HD-3/E3: plus exactly this one
 
 
 def test_sc18_3_no_box_is_in_the_summary(spotted):
