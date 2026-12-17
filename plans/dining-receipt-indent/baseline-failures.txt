@@ -1,4 +1,4 @@
-# Pre-change full-suite baseline at 66e97d5 (2026-11-14, Linux, .venv/bin/python -m pytest -q -p no:cacheprovider -rf)
+# Pre-change full-suite baseline at 0fe424a (2026-11-14, Linux, .venv/bin/python -m pytest -q -p no:cacheprovider -rf)
 # 54 failed, 4366 passed, 121 skipped, 1 deselected, 20 errors in 2687.59s
 FAILED tests/test_agent_findings.py::test_sc09_recorded_once_and_seen_again
 FAILED tests/test_agent_findings.py::test_seen_again_message

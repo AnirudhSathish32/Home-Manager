@@ -5,14 +5,14 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: c116adb
-end_head: 37ce009   # the code commit; the handoff commit follows it
-commit: 37ce009
+start_head: 0991fdb
+end_head: 1b49863   # the code commit; the handoff commit follows it
+commit: 1b49863
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider --browser tests/test_add_missed_line_browser.py tests/test_document_v2_browser.py tests/test_receipt_items_browser.py tests/test_donate_from_viewer_browser.py tests/test_record_components_browser.py \"tests/test_bill_kinds_browser.py::test_sc46_sc46e_phone_the_rows_under_a_bills_lines\""
     exit_code: 0
     note: "31 passed in 3m40s (3 new tests; run once against the finished tree)"
-  - command: "bash -c 'grep -q \"Add a line\" docs/ui.md && grep -q \"Added by you\" docs/ui.md && git diff -U0 e492817 -- docs > /tmp/aml-docs.diff && ! grep -qE \"^-#{1,4} \" /tmp/aml-docs.diff'"
+  - command: "bash -c 'grep -q \"Add a line\" docs/ui.md && grep -q \"Added by you\" docs/ui.md && git diff -U0 5bf578c -- docs > /tmp/aml-docs.diff && ! grep -qE \"^-#{1,4} \" /tmp/aml-docs.diff'"
     exit_code: 0
   - command: ".venv/bin/ruff check tests/test_add_missed_line_browser.py tests/donation_fixtures.py"
     exit_code: 0

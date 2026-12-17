@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 3312952
-end_head: 2a36bab   # a following commit changes only this header
-commit: 2a36bab
+start_head: 156790f
+end_head: a0d7021   # a following commit changes only this header
+commit: a0d7021
 checks:
   - command: ".venv/bin/python -m pytest tests/test_document_split.py -p no:cacheprovider -q"
     exit_code: 0   # 14 passed (12 from SL-01 + 2 new)

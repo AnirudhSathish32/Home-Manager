@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: c77e9368283c5edb43443c692cae148bcca5d2df
-end_head: a835e271b1da08c6a56ca3c9c45b0548b5ac8a5f   # the code commit; the handoff commit follows it
-commit: a835e271b1da08c6a56ca3c9c45b0548b5ac8a5f
+start_head: 95748c7a598ec6ea379d022ea0f93706f5d26c50
+end_head: e20fdc140d7b0f41cfa07a893dcf6f1a50550708   # the code commit; the handoff commit follows it
+commit: e20fdc140d7b0f41cfa07a893dcf6f1a50550708
 changed_files:
   - evals/receipt_pdf_layouts.py                 # new: the seeded generator (`make(seed, index, **choices)`, `variations`)
   - tests/receipt_engine_generator.py            # new: SEED = 20261201, CASES = 120, `layout`, `build`

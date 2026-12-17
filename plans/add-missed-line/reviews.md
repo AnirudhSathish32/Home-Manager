@@ -3,7 +3,7 @@ Plan: plans/add-missed-line/plan.md · Spec sha256 1ffca7405a75b16befed79e8508c9
 Review-Risk: HIGH · Route: `route_task.py --skill review-plan --caller plan-feature --feature add-missed-line` → via=subagent,
 general-purpose, claude-opus-5-5, max_subs=0.
 
-Planner: claude / claude-opus-5-5 (design sub-agent, plan-feature), HEAD e492817 on branch `donate-from-viewer`. An earlier
+Planner: claude / claude-opus-5-5 (design sub-agent, plan-feature), HEAD 5bf578c on branch `donate-from-viewer`. An earlier
 planning attempt stopped on a provider rate limit before writing anything (delegations.log, 2026-11-28T08:02:55Z).
 
 ## Pass 1 (2026-11-28): no result
@@ -11,7 +11,7 @@ The pass-1 dispatch (delegations.log `subagent-review-plan-1`, 2026-11-28T11:10:
 stopped on a provider rate limit before the review came back. Nothing from it is used.
 
 ## Planner corrections before pass 2 (2026-11-28)
-A new planning round (delegations.log 2026-11-28T17:08:23Z) re-checked the draft against the code at e492817 and fixed:
+A new planning round (delegations.log 2026-11-28T17:08:23Z) re-checked the draft against the code at 5bf578c and fixed:
 - **Pay line signs (money).** The draft stored an added pay line "signed as entered"; a reading stores every non-earnings
   amount as a magnitude (`documents/extraction.py:4182-4183`) and the gross − taken = net check relies on it, so a tax line
   typed "-12,000.00" would have broken the check and the tax-year withholding. P2, P3, P6, P12, SL-02, SL-04, Risks.
@@ -36,7 +36,7 @@ Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` subagent (recorded 
 itself: spec gate APPROVED and hash matches; migration 083's SQL applied to a 001–082 in-memory schema (SQLite 3.50.4): version
 83, CHECK and partial UNIQUE refuse what they should; a synthetic-library probe of a bill whose total is its lines' sum;
 `test_migrations.py` + sc121 29 passed; ruff only the 2 known findings; every ledger line reference, test id and fixture checked
-at e492817. Comprehensive pass (pass 1 had no result).
+at 5bf578c. Comprehensive pass (pass 1 had no result).
 Verdict: **REVISE** (2 MAJOR, 3 MINOR, 3 INFO).
 
 | # | Sev | Finding | Disposition |
@@ -61,7 +61,7 @@ after 19 tool calls, before any finding. Nothing from it is used; pass 3 was dis
 
 ## Pass 3 (2026-11-28)
 Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` subagent (recorded `subagent-review-plan-3b`). Evidence it gathered
-itself: spec gate APPROVED and hash matches; HEAD e492817, only `plans/add-missed-line/` untracked before and after; the whole
+itself: spec gate APPROVED and hash matches; HEAD 5bf578c, only `plans/add-missed-line/` untracked before and after; the whole
 plan, spec, reviews.md and the code paths P2–P11 cite; every named test id and fixture exists; 67 baseline ids; one probe in
 /tmp (deleted) with the stub model server and a synthetic bill, reading `document_traces.reading()` at the end of publication.
 Verdict: **REVISE** (1 MAJOR, 1 MINOR, 2 INFO). Previous findings: M-1 partial (fixed for add, change, removal and Undo; not for
@@ -69,8 +69,8 @@ the reading after, N-1); M-2 holds; m-1, m-2, m-3, I-1, I-2, I-3 and the coverag
 
 | # | Sev | Finding | Disposition |
 |---|---|---|---|
-| N-1 | MAJOR (verified: `extraction.py:4962-4983` publishes before the run's `result_json` is saved; `family_routing.py:330`, `:380` publish with `run_id` None; `extraction.py:77` a receipt header has no `new_charges`; probe) | P4a took "no saved header" as "new charges not printed": a bill printing New charges 1,488.42 whose lines add up to it, with a "Late fee 25.00" added, read again → `total_minor` 1,513.42, a printed amount changed; a family copy or a receipt recorded as a bill likewise at add time | **Fixed in the plan, not yet re-reviewed.** P4a acts only on the reading's own evidence: `bill_lines` sets `record["total_from_lines"]` in the one branch that counts the lines' sum (`extraction.py:3782-3783`, never an invoice); `publish_bill` passes it and `publish_receipt` stores it in a new `receipts.total_from_lines` (migration 083, `NOT NULL DEFAULT 0 CHECK`, 081's pattern; 0 for every existing record, so older bills keep their totals until read again). No saved header is read. P1, P4a, P7, OD-9, risks. SL-01 tests the flag's values, the printed-equals-lines bill, a receipt recorded as a bill and a no-reading publication (no move); SL-03 the reading after (stays 1,488.42). SL-01 now runs `test_bill_engine_record.py`, `test_bill_kinds.py` and `test_reread_links.py` whole (planner's run at e492817: 199 passed, 4 min). Planner's scratch check: the revised 083 applies to a 001–082 schema (version 83). |
-| N-2 | MINOR (verified) | SL-05 lifts `undoToast` and changes `historyList` but didn't run `tests/test_record_components_browser.py` or `tests/test_planned_bugfixes_browser.py` | **Fixed.** Planner's run at e492817 (`--browser`): `test_record_components_browser.py` 3 passed; both tests of `test_planned_bugfixes_browser.py` fail before reaching anything this feature changes (`:31`, a field Correct button receipts hide until Correct… is open since 38b0893; `:109`, the Records table). SL-05 runs the first file; final step 2 runs both and names the two failures; risks updated. The document page's toast Undo stays covered by `test_document_v2_browser.py:101`, `:347`. |
+| N-1 | MAJOR (verified: `extraction.py:4962-4983` publishes before the run's `result_json` is saved; `family_routing.py:330`, `:380` publish with `run_id` None; `extraction.py:77` a receipt header has no `new_charges`; probe) | P4a took "no saved header" as "new charges not printed": a bill printing New charges 1,488.42 whose lines add up to it, with a "Late fee 25.00" added, read again → `total_minor` 1,513.42, a printed amount changed; a family copy or a receipt recorded as a bill likewise at add time | **Fixed in the plan, not yet re-reviewed.** P4a acts only on the reading's own evidence: `bill_lines` sets `record["total_from_lines"]` in the one branch that counts the lines' sum (`extraction.py:3782-3783`, never an invoice); `publish_bill` passes it and `publish_receipt` stores it in a new `receipts.total_from_lines` (migration 083, `NOT NULL DEFAULT 0 CHECK`, 081's pattern; 0 for every existing record, so older bills keep their totals until read again). No saved header is read. P1, P4a, P7, OD-9, risks. SL-01 tests the flag's values, the printed-equals-lines bill, a receipt recorded as a bill and a no-reading publication (no move); SL-03 the reading after (stays 1,488.42). SL-01 now runs `test_bill_engine_record.py`, `test_bill_kinds.py` and `test_reread_links.py` whole (planner's run at 5bf578c: 199 passed, 4 min). Planner's scratch check: the revised 083 applies to a 001–082 schema (version 83). |
+| N-2 | MINOR (verified) | SL-05 lifts `undoToast` and changes `historyList` but didn't run `tests/test_record_components_browser.py` or `tests/test_planned_bugfixes_browser.py` | **Fixed.** Planner's run at 5bf578c (`--browser`): `test_record_components_browser.py` 3 passed; both tests of `test_planned_bugfixes_browser.py` fail before reaching anything this feature changes (`:31`, a field Correct button receipts hide until Correct… is open since 4ef7820; `:109`, the Records table). SL-05 runs the first file; final step 2 runs both and names the two failures; risks updated. The document page's toast Undo stays covered by `test_document_v2_browser.py:101`, `:347`. |
 | N-3 | INFO (risk) | OD-3 matched on the typed description, which rarely equals the printed one | **Adopted.** P7/OD-3 match on the amount among lines the reading newly finds (pay lines: group and this period); SL-03 tests a match and a non-match. |
 | N-4 | INFO (verified: `extraction.py:3709`) | An added bill line was signed by the bill's direction; a reading signs bill lines by kind | **Fixed.** P3: an added bill line is a charge (positive), as a reading stores a line that isn't a credit; OD-5 says a credit can't be added yet. |
 
@@ -81,7 +81,7 @@ N-2–N-4 edits before plan approval; OD-1 – OD-9 then go to the user.
 ## Pass 4 (2026-11-28): verification
 Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` native subagent of the orchestrator (recorded
 `subagent-review-plan-4b`; the planner's own pass-4 dispatch `subagent-review-plan-4` returned no result because of a provider
-rate limit). Read-only. Evidence it gathered itself: spec gate APPROVED, hash matches; HEAD e492817; the code paths named below;
+rate limit). Read-only. Evidence it gathered itself: spec gate APPROVED, hash matches; HEAD 5bf578c; the code paths named below;
 a scratch copy under /tmp (deleted) with the plan's 083 applied: `test_statement_accounts.py`, `test_paystub_split.py`,
 `test_document_split.py` 84 passed without 083, 20 failed with it (`duplicate column name: added_key`); `test_migrations.py`
 etc. 72 passed, 1 failed (`test_081_…`); forward-only builds (`test_spending_splits`, `test_investments`, `test_text_index`) pass.
@@ -106,7 +106,7 @@ one pass beyond the policy's 3, recorded for the user at approval.
 ## Pass 5 (2026-11-28): full pass on the final text
 Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` native subagent (recorded `subagent-review-plan-5`), at the
 user's request ("go through a review pass until the verdict is acceptable"). Read-only. Evidence: spec gate APPROVED, hash
-matches; HEAD 5881652; every code reference behind R-1 – R-6 read; scratch copy under /tmp (deleted) with 083, R-1's rewind
+matches; HEAD e34e274; every code reference behind R-1 – R-6 read; scratch copy under /tmp (deleted) with 083, R-1's rewind
 edits, R-2's change and the sc121 count: `test_migrations.py` + sc121 29 passed; `test_backup.py` 15 passed; the three rewind
 files 2 failed, 82 passed, and all passed with S-1's two edits. Previous findings: R-1 partial (S-1); R-2, R-3, R-4, R-6 hold;
 R-5 holds in design, its test didn't exercise the guard (S-3).
@@ -124,7 +124,7 @@ Exit check after pass 5: plan-text edits only; a further pass follows at the use
 
 ## Pass 6 (2026-11-28): full pass on the final text
 Reviewer: claude / claude-opus-5-5 / fresh `general-purpose` native subagent (recorded `subagent-review-plan-6`). Read-only.
-Evidence: spec gate APPROVED, hash matches; HEAD 798057e; every file, node id, fixture, helper and doc heading named exists
+Evidence: spec gate APPROVED, hash matches; HEAD bf475fe; every file, node id, fixture, helper and doc heading named exists
 (except `tests/test_add_missed_line.py`, which the plan creates); scratch `git archive HEAD` copy (deleted) with 083 verbatim,
 R-1's rewind edits, R-2's change, the sc121 count and S-1's edits: `test_migrations.py`, `test_statement_accounts.py`,
 `test_paystub_split.py`, `test_document_split.py`, `test_backup.py` and sc121: **128 passed** (122 s). S-1 – S-5 hold.

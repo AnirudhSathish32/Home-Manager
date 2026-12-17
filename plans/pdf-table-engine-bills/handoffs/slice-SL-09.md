@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 8fc02cb            # plus the uncommitted draft of the worker that died on a rate limit (backup /tmp/bills-sl09-partial)
-end_head: cde2fe7              # last code commit; this handoff is committed on top of it
-commit: [25d3dc9, 75bd763, 5dc8e1a, cde2fe7]
+start_head: 5823454            # plus the uncommitted draft of the worker that died on a rate limit (backup /tmp/bills-sl09-partial)
+end_head: 40f94d3              # last code commit; this handoff is committed on top of it
+commit: [c281cf0, efb33eb, 6c0b5b0, 40f94d3]
 changed_files:
   - evals/bill_layouts.py
   - tests/bill_engine_generator.py

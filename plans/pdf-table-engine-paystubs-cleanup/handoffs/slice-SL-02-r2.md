@@ -6,9 +6,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: cf04bc5
-end_head: 98d8b70   # the test commit; the handoff itself is committed on top of it
-commit: 98d8b70
+start_head: 9c7fd35
+end_head: c517979   # the test commit; the handoff itself is committed on top of it
+commit: c517979
 changed_files:
   - tests/test_layout_consumers.py   # only the two tests named in SC-94 (E-1); no source file, no other test
 checks:
@@ -19,7 +19,7 @@ checks:
   - command: ".venv/bin/python -m ruff check tests/test_layout_consumers.py"
     exit_code: 0
   - command: "round 1's long generator/table_engine command"
-    exit_code: null   # not rerun, by instruction: it passed at 83d7dfe and no source file changed since
+    exit_code: null   # not rerun, by instruction: it passed at 2c1f517 and no source file changed since
 escalations: []   # E-1 resolved by this round
 ```
 
@@ -27,7 +27,7 @@ escalations: []   # E-1 resolved by this round
 
 ## What changed
 
-`tests/test_layout_consumers.py`, only these two tests (SC-94, amended in 61d03df):
+`tests/test_layout_consumers.py`, only these two tests (SC-94, amended in 2d2cdbe):
 
 - `test_a_sectioned_payslip_records_when_the_model_quotes_rows_without_separators`: the stub's `PayRowClasses` now classify all 11 pay rows of
   page 1 in the sectioned payslip's two tables (`rows[:2]` earnings, `rows[2:]` deductions), with the same groups and categories as
@@ -47,7 +47,7 @@ Medical HDP 9000 / 189000, Vision Insurance 600 / 600, Dental PPO 1200 / 25200, 
 
 - The fully classified stubs produced exactly the expected 11 lines on the first run, so there was nothing to escalate and no source file was touched.
 - The 11-row list is written out in each of the two tests (the edit was limited to those two tests, so no shared module-level constant was added).
-- Round 1's source work (83d7dfe) and its revert-and-fail table are unchanged; see `slice-SL-02.md`.
+- Round 1's source work (2c1f517) and its revert-and-fail table are unchanged; see `slice-SL-02.md`.
 
 ## Open issues
 

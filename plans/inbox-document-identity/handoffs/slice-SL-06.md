@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 043aa76
-end_head: cb01afd   # a following commit changes only this header
-commit: cb01afd
+start_head: e7d50f5
+end_head: 5f356ee   # a following commit changes only this header
+commit: 5f356ee
 changed_files:
   - src/home_manager/library/storage.py
   - tests/test_managed_library.py

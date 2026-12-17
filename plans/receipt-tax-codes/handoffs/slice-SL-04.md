@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: d47a195
-end_head: 2d8344b      # the code commit; the handoff commit follows it
-commit: 2d8344b
+start_head: 1c0a323
+end_head: 264745b      # the code commit; the handoff commit follows it
+commit: 264745b
 changed_files:
   - src/home_manager/app/static/receipt.js
   - src/home_manager/app/static/document_v2.js

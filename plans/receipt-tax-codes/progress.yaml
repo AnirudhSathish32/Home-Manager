@@ -7,9 +7,9 @@ verification_policy: >-
 slices:
   - id: SL-01
     status: done
-    start_head: 5c9f014
-    end_head: 56c0f44
-    commit: 3dde201
+    start_head: ada4b3a
+    end_head: d0af4f2
+    commit: 8ba9fdf
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-01-r1
@@ -21,27 +21,27 @@ slices:
     notes: "Diff reviewed against the plan's Stored data section and P6. The family delivery test asserts equal shares; exact 445/4347/1400 waits for SL-02."
   - id: SL-02
     status: done
-    start_head: 2197ef4
-    end_head: aad5c71
-    commit: [bb35893, 4359a37]
+    start_head: 39fa362
+    end_head: ef3cd27
+    commit: [66c7e4d, 6d72974]
     provider: claude
     model: claude-sonnet-5-5
     task: [receipt-tax-codes-SL-02-r1, receipt-tax-codes-SL-02-r2]
     verification:
       - ".venv/bin/python -m pytest tests/test_splits_by_code.py tests/test_receipt_tax_codes.py -q -> 51 passed (orchestrator rerun after r2)"
       - "SL-02 regression files without test_traces (spending_splits, receipt_item_table, family_routing, family_inbox, health, returns, bills_ledger) -> 121 passed, 1 skipped (orchestrator rerun after r2)"
-      - "tests/test_traces.py -> 3 failed, 7 passed after r1; the same 3 fail at 5c9f014 (tax engine subprocess: node: bad option --allow-fs-read); in the pre-feature baseline"
+      - "tests/test_traces.py -> 3 failed, 7 passed after r1; the same 3 fail at ada4b3a (tax engine subprocess: node: bad option --allow-fs-read); in the pre-feature baseline"
       - ".venv/bin/ruff check src tests -> all checks passed (orchestrator rerun)"
     notes: >-
       r1 gap found in orchestrator review: tax_parts returned before the tax lines when tax was 0/None, so correcting Tax to
-      0.00 showed no FR-16/FR-17 issue. Fixed in r2 (4359a37). Accepted deviation: item.table.tax_note is set only for the
+      0.00 showed no FR-16/FR-17 issue. Fixed in r2 (6d72974). Accepted deviation: item.table.tax_note is set only for the
       per-code note ("with B tax"), so receipt-item-table's pinned table dicts stay unchanged; SL-04 shows "with tax" from
       tax_included otherwise.
   - id: SL-03
     status: done
-    start_head: 29afc51
-    end_head: ce1bb24
-    commit: 2c8ba59
+    start_head: f7e6fb3
+    end_head: a95ef7f
+    commit: 6452618
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-03-r1
@@ -57,9 +57,9 @@ slices:
       lines. Code matching in the citation is as a standalone mark (stricter than plain substring; answers plan review p2-i1).
   - id: SL-04
     status: done
-    start_head: d47a195
-    end_head: 1e51bef
-    commit: 2d8344b
+    start_head: 1c0a323
+    end_head: d2df163
+    commit: 264745b
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-04-r1
@@ -71,9 +71,9 @@ slices:
     notes: "No CSS or tokens changed. doc2Issues filters tax_issues before the length check at both doc2Why call sites."
   - id: SL-05
     status: done
-    start_head: cc11dbf
-    end_head: 22d666b
-    commit: 60115db
+    start_head: ba34d36
+    end_head: 93fed42
+    commit: c78b79d
     provider: claude
     model: claude-sonnet-5-5
     task: [receipt-tax-codes-SL-05-r1 (rate limit, no changes), receipt-tax-codes-SL-05-r2]
@@ -87,9 +87,9 @@ slices:
   - id: SL-06
     status: done
     scope: "fixes for code review round 1 (CR1-M1, CR1-m1)"
-    start_head: b3cc333
-    end_head: 9ba3447
-    commit: e0e1e0c
+    start_head: 2510ce1
+    end_head: 1046dec
+    commit: 0f74937
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-06-r1
@@ -101,9 +101,9 @@ slices:
   - id: SL-07
     status: done
     scope: "fix for code review round 2 (CR2-M1)"
-    start_head: 068cd52
-    end_head: a1a25f1
-    commit: bfc70e6
+    start_head: a5478df
+    end_head: ef72b15
+    commit: 3fc8fdb
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-07-r1
@@ -115,9 +115,9 @@ slices:
   - id: SL-08
     status: done
     scope: "fix for code review round 3 (CR3-m1)"
-    start_head: a3e84e7
-    end_head: 100cf9a
-    commit: 211f9e2
+    start_head: 9d9bd2f
+    end_head: 20f95ad
+    commit: 6febf52
     provider: claude
     model: claude-sonnet-5-5
     task: receipt-tax-codes-SL-08-r1
@@ -125,7 +125,7 @@ slices:
       - "orchestrator: food_stamp_meaning on T/SNAP and E/EBT space-separated lines -> False; F = EBT: / F: SNAP = / combined ';' line F -> True, T -> False"
       - ".venv/bin/python -m pytest tests/test_receipt_tax_codes.py tests/test_splits_by_code.py -q -> 92 passed (orchestrator rerun)"
 final_verification:
-  - head: c6c0fd7
+  - head: 4224cf5
     command: ".venv/bin/python -m pytest -q -p no:randomly"
     exit_code: 1
     result: "55 failed, 20 errors, 2248 passed, 109 skipped, 1 deselected (orchestrator run, 23m45s)"
@@ -135,19 +135,19 @@ final_verification:
       test_statement_accounts.py::test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing.
       Its fixture fakes v72 by dropping only accounts.origin, so reopening re-runs 075 and ADD COLUMN tax_code fails
       (duplicate column). Test-fixture problem, not a migration bug; fix dispatched (receipt-tax-codes-SL-01-fix-r1).
-  - head: 3616b12
+  - head: f336504
     command: ".venv/bin/python -m pytest -q -p no:randomly"
     exit_code: 1
     result: "54 failed, 20 errors, 2249 passed, 109 skipped, 1 deselected (orchestrator run, 24m17s)"
     notes: >-
-      After the test-only fix d607806 (tests/test_statement_accounts.py take_back also removes what 075 added; fix task
+      After the test-only fix 4446f57 (tests/test_statement_accounts.py take_back also removes what 075 added; fix task
       receipt-tax-codes-SL-01-fix-r1, 92 passed on rerun). Every failure and error is in the baseline's 11 files, with the
       same counts as receipt-item-table's final run (54 failed, 20 errors). No new failure.
-  - head: 3616b12
+  - head: f336504
     command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_receipt_items_browser.py tests/test_planned_bugfixes_browser.py tests/test_document_v2_browser.py -q"
     exit_code: 1
     result: "15 passed, 2 failed: test_idle_badge_read_filter_and_record_selected, test_document_page_states_find_correct_and_decide (both pre-existing, see SL-04)"
-  - head: 3616b12
+  - head: f336504
     command: ".venv/bin/ruff check src tests"
     exit_code: 0
 code_review:
@@ -155,7 +155,7 @@ code_review:
     reviewer: "codex / gpt-6.1-sol (reasoningEffort high), via t3, 1 explorer helper"
     independence: model-family
     risk: "HIGH (approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit)"
-    range: 3f3225b..b3cc333
+    range: 40adde0..2510ce1
     verdict: "REVISE: 1 MAJOR, 1 MINOR, 1 INFO, no BLOCKER"
     findings:
       - id: CR1-M1
@@ -165,13 +165,13 @@ code_review:
           A legend entry is dropped whenever any cited quote mentions food stamps, so one combined line
           "T = TAXABLE; N = NON-TAXABLE; F = FOOD STAMP" loses every entry (FR-22); reviewer reproduced splits 800/362 vs 862/300.
         orchestrator_check: "confirmed by reading the loop: the guard tests the whole quote, not the entry's own meaning"
-        status: fixed in SL-06 (e0e1e0c)
+        status: fixed in SL-06 (0f74937)
       - id: CR1-m1
         severity: MINOR
         where: "extraction.py tax_codes rate check (~1745) via printed_in (2469)"
         summary: "Digit-substring match accepts rate 75 against 7.75000 (FR-09); footer would show 75%."
         orchestrator_check: "confirmed: printed_in strips non-digits and tests substring"
-        status: fixed in SL-06 (e0e1e0c)
+        status: fixed in SL-06 (0f74937)
       - id: CR1-i1
         severity: INFO
         where: "finance/family_routing.py:263"
@@ -183,7 +183,7 @@ code_review:
     reviewer: "codex / gpt-6.1-sol (reasoningEffort high), via t3, 0 helpers"
     independence: model-family
     risk: HIGH
-    range: b3cc333..e0e1e0c
+    range: 2510ce1..0f74937
     verdict: "REVISE: 1 new MAJOR, no BLOCKER; CR1-M1 and CR1-m1 resolved; CR1-i1 accepted (P6)"
     findings:
       - id: CR2-M1
@@ -193,7 +193,7 @@ code_review:
           "F = EBT: ELIGIBLE" (or SNAP:) is parsed as two definitions, so F's meaning is empty and the food-stamp guard
           misses it (FR-22/FR-24); reviewer reproduced shares 845/317 instead of 862/300.
         orchestrator_check: "confirmed by reading the regex: any 1-4 character word before ':' or '=' starts a new definition"
-        status: fixed in SL-07 (bfc70e6)
+        status: fixed in SL-07 (3fc8fdb)
 review_round_3_route: >-
   route_task.py review-code HIGH exited 3 (CODEX_BUDGET_EXHAUSTED 2/2). The user chose a fresh Claude reviewer for round 3
   (2026-11-02), with context-only independence, scoped to SL-07's change and CR2-M1.
@@ -201,7 +201,7 @@ review_round_3_route: >-
     reviewer: "claude / claude-opus-5-5, native general-purpose subagent, 0 helpers (user's choice: Codex budget 2/2 spent)"
     independence: context-only
     risk: HIGH
-    range: 068cd52..bfc70e6
+    range: a5478df..3fc8fdb
     verdict: "no BLOCKER/MAJOR; CR2-M1 resolved (reproduction rerun: 862/300); CR1-M1 and CR1-m1 still resolved; review loop exits"
     findings:
       - id: CR3-m1
@@ -211,13 +211,13 @@ review_round_3_route: >-
           SL-07's skip ignores any later food-stamp-labelled definition, so "T = TAXABLE SNAP = FOOD STAMP ITEM" drops T
           (was kept before SL-07).
         orchestrator_check: "reproduced: food_stamp_meaning('T', 'T = TAXABLE SNAP = FOOD STAMP ITEM') is True; with ';' it is False"
-        status: fixed in SL-08 (211f9e2); no further review round (MINOR)
+        status: fixed in SL-08 (6febf52); no further review round (MINOR)
       - id: CR3-i1
         severity: INFO
         summary: "A T entry citing another entry's line as a second citation is judged as a whole (pre-existing fallback)."
         disposition: "not a regression; unchanged"
 post_review_verification:
-  head: cbf4210
+  head: 22c16bb
   commands:
     - ".venv/bin/python -m pytest -q -p no:randomly -> 54 failed, 20 errors, 2268 passed, 109 skipped, 1 deselected (25m05s); every failure and error in the baseline's 11 files, same counts; no new failure"
     - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_receipt_items_browser.py tests/test_planned_bugfixes_browser.py tests/test_document_v2_browser.py -q -> 15 passed, 2 failed (the two pre-existing)"

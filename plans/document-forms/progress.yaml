@@ -4,7 +4,7 @@ plan_sha256: 97e5e6496c74af34d051fcd2dcf0f712e7d50326d284881a960226e522f6ea7d
 slices:
   - id: SL-01
     status: done
-    commit: f7461fa
+    commit: 910658c
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_migrations.py -k \"document_forms or 070\" -q -> 1 passed, 11 deselected"
       - ".venv/Scripts/python.exe -m pytest tests/test_migrations.py tests/test_extraction.py -q -> 38 passed (the by_schema harness leaves the outputs order intact)"
@@ -17,7 +17,7 @@ slices:
       add the new forms' stubs. SC-11's last checkpoint (record view) is SL-07.
   - id: SL-02
     status: done
-    commit: 0654788
+    commit: 3fcb598
     verification:
       - "Characterization (FR-24), on the tree after SL-01 with none of SL-02's non-test changes: .venv/Scripts/python.exe -m pytest tests/test_paystub_forms.py -k sc20_e -q -s -> 1 failed; printed 'characterization: verified 3250000 []' (AssertionError: assert 3250000 is None). First pre-change run printed 'needs_review 3250000' with 'Pay line 6 has multiple amounts…': fixture P-flat printed '401(K) 50.00' (two numbers), against the plan's one-amount-per-line premise; P-flat now prints that line as 'PRE-TAX RETIREMENT', and the rerun reproduced the defect."
       - "After: .venv/Scripts/python.exe -m pytest tests/test_paystub_forms.py -k \"sc20 or version\" -q -> 10 passed (20-a…20-h, 20-e follow-on, SC-15)"
@@ -38,7 +38,7 @@ slices:
       EXTRACTION_VERSION = typed-extraction-v23-document-forms.
   - id: SL-03
     status: done
-    commit: 95fc5d4
+    commit: 856859a
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_paystub_forms.py -k \"sc21 or sc25 or fallback\" -q -> 7 passed (whole file: 17 passed)"
       - ".venv/Scripts/python.exe -m pytest tests/test_identifiers.py -q -> 21 passed"
@@ -60,7 +60,7 @@ slices:
       locator and details). NullRecorder gains a no-op input_text; the live one is SL-07.
   - id: SL-04
     status: done
-    commit: 23f5e97
+    commit: a850b0b
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_statement_forms.py -q -> 12 passed (SC-22 + 22a–c, SC-23 + 23a–b, SC-24, SC-25 statement, SC-26, unprinted details x2)"
       - "SC-24 asserts the hard-coded figures (money in 4,412.34, net spending 1,992.95, refunds 20.00, balance 2,299.50, no income link) and the same figures from a second library read with statement_details, pay_details and cited_label patched to do nothing"
@@ -79,7 +79,7 @@ slices:
       would block publication); SC-24 releases both statements (reconcile_statement), since the card purchase must count.
   - id: SL-05
     status: done
-    commit: 983d46a
+    commit: 8c46fba
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_kinds.py -k \"sc01 or sc02 or sc03 or sc04 or sc05 or sc07 or sc08 or version\" -q -> 20 passed, 2 deselected (whole file: 22 passed, incl. SC-06 and a fixture sanity test)"
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_segments.py -q -> 6 passed (incl. the new SC-12 kind test)"
@@ -105,7 +105,7 @@ slices:
       missing= (a 0 step flagged as not printed), used by document_checks.dining; build() shows it in SL-07.
   - id: SL-06
     status: done
-    commit: 05041ec
+    commit: 84f37af
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_kinds.py -k \"sc04 or sc27\" -q -> 11 passed (SC-04 gift checkpoints + 4d–4f + the plan's return variant, SC-27 journey + 27a + 27b; plus test_a_receipt_with_no_total_publishes_as_today)"
       - ".venv/Scripts/python.exe -m pytest tests/test_health.py tests/test_reconcile_tools.py tests/test_spending_splits.py tests/test_returns.py -q -> 43 passed"
@@ -131,7 +131,7 @@ slices:
       12.10). Counting rules unchanged.
   - id: SL-07
     status: done
-    commit: f42d672
+    commit: 4c1b416
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_migrations.py -k \"document_forms or 070\" -q -> 2 passed (incl. the new record-view checkpoint of SC-11)"
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_kinds.py -k \"sc19 or sc27\" -q -> 9 passed"
@@ -157,7 +157,7 @@ slices:
       traces.trace(store, ref, manager), the function the API route calls.
   - id: SL-08
     status: done
-    commit: 563a156
+    commit: fe1eee0
     verification:
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_kinds.py -k \"journey or sc18\" -q -> 6 passed (the journey with J-a, J-d, J-f inline; J-e, J-b, J-c; SC-18 and 18a)"
       - "Also test_a_kind_change_on_a_bill_or_an_unknown_receipt_is_refused -> passed"
@@ -184,11 +184,11 @@ slices:
       receipt_kind (it isn't in CORRECTABLE). J-c simulated by a queued kind-change row set to running, then a restart.
   - id: SL-09
     status: done
-    commit: 53b9cbe
+    commit: b8ec0c7
     verification:
       - "RUN_BROWSER_TESTS=1 .venv/Scripts/python.exe -m pytest tests/test_document_v2_browser.py -k \"kind or forms or kind_trace\" --browser -q -> 2 passed (SC-14 steps 1–6 with no page errors or CSP violations; SC-19 step 8)"
       - "RUN_BROWSER_TESTS=1 ... tests/test_document_v2_browser.py tests/test_record_components_browser.py tests/test_ui_parity.py tests/test_review_v2_browser.py --browser -q -> 21 passed"
-      - "tests/test_browser.py::test_real_browser_configures_scans_and_inspects_versions FAILS, and is PRE-EXISTING: it failed 3 of 3 runs on dacf976 (the commit before SL-01, in a scratch git worktree with PYTHONPATH on its src) with the same 'Recorded, failed: Extraction output failed validation … document_type: missing' at varying lines (160/196/213/388). Not caused by this feature; not fixed here."
+      - "tests/test_browser.py::test_real_browser_configures_scans_and_inspects_versions FAILS, and is PRE-EXISTING: it failed 3 of 3 runs on 78568f5 (the commit before SL-01, in a scratch git worktree with PYTHONPATH on its src) with the same 'Recorded, failed: Extraction output failed validation … document_type: missing' at varying lines (160/196/213/388). Not caused by this feature; not fixed here."
       - "Synthetic screenshots (scratchpad forms_shots.py on document_server(forms=True)): fuel, grocery, pay stub, bank, card at 390 and 1440, light and dark -> no HORIZONTAL OVERFLOW, no page errors; inspected by eye. ui_shots.py's household seed has no document-forms records, so it wasn't used for these."
       - ".venv/Scripts/python.exe -m pytest tests/test_receipt_kinds.py tests/test_paystub_forms.py tests/test_statement_forms.py tests/test_extraction.py tests/test_receipts.py -q -> 113 passed; ruff check src and touched tests -> all checks passed"
     notes: >-

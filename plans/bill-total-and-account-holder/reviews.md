@@ -2,7 +2,7 @@
 
 Reviewer: OpenAI Codex, `gpt-6.1-sol`, high reasoning effort; independent delegated reviewer, no helper subagents. Independence: model family and fresh context (both implementation handoffs identify `model_family: anthropic`, model `claude-sonnet-5-5`).
 
-Reviewed branch `bill-total-and-account-holder`, revision `931fa45234350c330386bcc6f77be91976c3e51b`, against `git diff reorganize-packages bill-total-and-account-holder` (33 files). Risk: **HIGH**. The expected risk-gate BLOCKED result for the absent feature plan is a user-authorized process exception, not a finding. The binding review contract is `specs/bill-total-and-account-holder/spec.md`, including Decisions taken and User clarification (2026-11-12), with the inherited bill-engine spec, test contract and plan as context. No feature plan, test contract, approval file or progress file was invented or required.
+Reviewed branch `bill-total-and-account-holder`, revision `a1d8284d14323a90209940217f2c0d266b4126c4`, against `git diff reorganize-packages bill-total-and-account-holder` (33 files). Risk: **HIGH**. The expected risk-gate BLOCKED result for the absent feature plan is a user-authorized process exception, not a finding. The binding review contract is `specs/bill-total-and-account-holder/spec.md`, including Decisions taken and User clarification (2026-11-12), with the inherited bill-engine spec, test contract and plan as context. No feature plan, test contract, approval file or progress file was invented or required.
 
 ### Findings
 
@@ -88,7 +88,7 @@ The full suite was not run, as instructed. The known date-dependent `test_sc48_a
 
 Reviewer: OpenAI Codex, `gpt-6.1-sol`, high reasoning effort; independent delegated reviewer, no helper subagents. Independence: fresh context and different model family from SL-03 (`model_family: anthropic`, `claude-sonnet-5-5`).
 
-Reviewed only `git diff ed49983 f0b0018` (SL-03, 10 files) and surrounding code needed to trace its effects, on branch `bill-total-and-account-holder`, HEAD `f0b001845ffc2c510bc99088833a71081743feca`, in `/home/anirudh/Documents/Projects/Home-Manager-billtotal`. Risk remains **HIGH**. The risk gate's expected **BLOCKED** result for the deliberately absent plan/test contract/approval remains a user-authorized process exception, not a code finding. The gate was not rerun by this read-only reviewer. The binding contract remains the feature spec, including Decisions taken and User clarification: Paid must count the printed new charges, and a due-now amount must never become what the bill counts.
+Reviewed only `git diff daf7386 a7da251` (SL-03, 10 files) and surrounding code needed to trace its effects, on branch `bill-total-and-account-holder`, HEAD `a7da2517561a65c544136fa4b015a6eb4121fe1f`, in `/home/anirudh/Documents/Projects/Home-Manager-billtotal`. Risk remains **HIGH**. The risk gate's expected **BLOCKED** result for the deliberately absent plan/test contract/approval remains a user-authorized process exception, not a code finding. The gate was not rerun by this read-only reviewer. The binding contract remains the feature spec, including Decisions taken and User clarification: Paid must count the printed new charges, and a due-now amount must never become what the bill counts.
 
 ### Round-1 dispositions
 
@@ -119,7 +119,7 @@ All eight original reproductions are covered by the independently rerun targeted
 
    Synthetic failure scenario: use the photographed rent reproduction from finding 4, but transcribe and cite `Payments Received 20.001` on a USD bill. The initial normalization already rejects that value through `money`, recording `Payments received: Amount has more precision than USD allows.` The new merged map then supplies the same payments field to a second, unguarded `to_minor`. `amount_supported` checks numeric citation support, not currency or allowed precision, so it does not prevent the exception.
 
-   Independently observed through the real scan/extraction service: extraction status `failed`, error `Amount has more precision than USD allows.`, publication null, receipt count zero. A direct normalizer probe also raises `MoneyError` for a cited payments value `20.00 EUR` under USD. For comparison, substituting only the `ed49983` version of `due_now_cited` in memory leaves the overprecision case normalized with total 166791 and the existing payments review issue instead of throwing. This confirms the regression introduced by consuming common-header payments in the changed calculation.
+   Independently observed through the real scan/extraction service: extraction status `failed`, error `Amount has more precision than USD allows.`, publication null, receipt count zero. A direct normalizer probe also raises `MoneyError` for a cited payments value `20.00 EUR` under USD. For comparison, substituting only the `daf7386` version of `due_now_cited` in memory leaves the overprecision case normalized with total 166791 and the existing payments review issue instead of throwing. This confirms the regression introduced by consuming common-header payments in the changed calculation.
 
    Suggested fix: use the already money-validated payments value after checking citation support, and parse the kind-specific previous balance with the same guarded validation. A rejected carried input must be unavailable to the worked-out calculation and retain its review issue, rather than abort publication. Add an end-to-end regression for invalid precision and a targeted currency-mismatch case.
 
@@ -129,7 +129,7 @@ All eight original reproductions are covered by the independently rerun targeted
 - Targeted inherited-date/carried-check command using the same pytest flags, selecting `tests/test_bill_kinds.py` nodes `test_sc42_a_a_due_date_not_printed_where_cited_is_dropped`, `test_sc42_c_an_issued_date_after_the_due_date_drops_both`, `test_sc46b_dates_without_a_year_take_the_due_dates`, `test_sc46b_1_next_months_dates_take_the_due_dates_year`, `test_sc46b_2_a_due_date_without_a_year_is_dropped_and_lends_no_year`, and `test_sc46_carried_amounts_and_the_cross_check` — **7 passed**, 10.67 seconds.
 - **Independent targeted total: 384 passed.** Only the existing dependency deprecation warnings were emitted. The orchestrator's separately reported 341 passed / 1 skipped remains supplied evidence, not an additional independent run.
 - Additional in-memory probes checked row retention/engine metadata alignment, signed parser variants, and valid/invalid carried fields. The two reported defects were also exercised through real extraction services with synthetic PDFs, temporary libraries and the loopback model stub; the sign defect additionally exercised reconciliation.
-- `git diff --check ed49983 f0b0018` — passed.
+- `git diff --check daf7386 a7da251` — passed.
 
 | Changed contract | Assessment |
 | --- | --- |
@@ -149,7 +149,7 @@ No protected financial directory or donated corpus was read, listed or opened. N
 
 Reviewer: OpenAI Codex, `gpt-6.1-sol`, high reasoning effort; independent delegated reviewer, no helper subagents. Independence: fresh review context and different model family from SL-04 (`model_family: anthropic`, `claude-sonnet-5-5`).
 
-Reviewed **only `git diff 74878e4 8e55201`**, six files, plus surrounding code and synthetic fixtures needed to trace those changes. Branch `bill-total-and-account-holder`, HEAD `8e55201d31f0773fd3b57db785a331971ef26e33`, worktree `/home/anirudh/Documents/Projects/Home-Manager-billtotal`. Risk remains **HIGH**. The expected risk-gate **BLOCKED** result for the deliberately absent plan remains the authorized process exception described in the spec's Decisions taken; this reviewer did not rerun the orchestrator's gate or invent missing artifacts. The binding User clarification still forbids a due-now amount from becoming what a bill counts.
+Reviewed **only `git diff eaa813a 6bdbb4f`**, six files, plus surrounding code and synthetic fixtures needed to trace those changes. Branch `bill-total-and-account-holder`, HEAD `6bdbb4fbb3d7a1a9aa4a3b9bef7540955661df14`, worktree `/home/anirudh/Documents/Projects/Home-Manager-billtotal`. Risk remains **HIGH**. The expected risk-gate **BLOCKED** result for the deliberately absent plan remains the authorized process exception described in the spec's Decisions taken; this reviewer did not rerun the orchestrator's gate or invent missing artifacts. The binding User clarification still forbids a due-now amount from becoming what a bill counts.
 
 Routing audit: `route_task.py --skill review-code --risk HIGH --implementer-families anthropic --feature bill-total-and-account-holder` returned exit 3, `CODEX_BUDGET_EXHAUSTED: 3/3`. The existing delegation log already includes the explicitly authorized current `review-code-r3` dispatch as its third Codex review. This report completes that dispatch; no fourth dispatch or substitute reviewer was started.
 
@@ -181,7 +181,7 @@ Suggested fix: make negative-marker handling idempotent across the recognized le
 - **Carried inputs:** no valid-amount loss was found in the added helper. Thousands-separated 1250.00 / 1020.00 produce amount due 189791; negative and parenthesized payments produce 169791. A model payment `-20.00` citing printed `20.00 CR` also produces 169791 with no issues. Matching EUR codes/symbols and GBP symbols preserve the calculation; BHD three-decimal and JPY integer carried inputs preserve their currency exponents when the due-now/total lines use the existing recognized syntax.
 - With **only previous balance invalid**, or **only payments invalid**, overprecision and currency-mismatch probes each produce amount due equal to new charges, no partial carried calculation, no worked-out provenance, and the original validation issue. The valid other input is retained in details through the existing path. R2-2's recovery claim is accurate.
 - **Version/docs:** v54 is set in production and all three scoped test pins; the docs agree. Searching `src`, `tests`, `docs`, `scripts`, `evals` and `specs` finds no stale v53 pin. The v54 bump is warranted because the exact R2-1 persisted result changes. All six explicitly documented credit forms work; the handoff's broader claim that any combination of markers is negative is too broad because of R3-1. The documented invalid-carried-input behavior is accurate.
-- `git diff --check 74878e4 8e55201` — passed. The supplied SL-04 broader test results were read as implementation evidence, not counted as independent runs here.
+- `git diff --check eaa813a 6bdbb4f` — passed. The supplied SL-04 broader test results were read as implementation evidence, not counted as independent runs here.
 
 | Changed contract | Assessment |
 | --- | --- |

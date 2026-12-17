@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 72a9634
-end_head: 6746b8a   # the code commit; the handoff itself is committed on top of it
-commit: 6746b8a
+start_head: 0aac805
+end_head: 8bfc190   # the code commit; the handoff itself is committed on top of it
+commit: 8bfc190
 checks:
   - command: "python -m pytest -q -p no:cacheprovider tests/test_dining_receipts.py"
     exit_code: 0     # 130 passed (3m40s); includes the three new tests

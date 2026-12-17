@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0793b8c   # plus a previous worker's uncommitted draft, reviewed and kept in part (see below)
+start_head: d37a4ba   # plus a previous worker's uncommitted draft, reviewed and kept in part (see below)
 end_head: this commit (a commit cannot name itself; see `git log --grep "statement-accounts SL-05:"`)
 commit: HEAD of "statement-accounts SL-05:"
 checks:
@@ -18,7 +18,7 @@ checks:
   - command: ".venv/bin/python -m ruff check src tests"
     exit_code: 0
   - command: ".venv/bin/python -m pytest -q --deselect tests/test_traces.py   # whole suite, before the test_receipt_kinds fix"
-    exit_code: 1   # 1401 passed, 53 failed, 20 errors; 51 failed and the 20 errors fail the same on 0793b8c, the other 2 were mine (fixed, below)
+    exit_code: 1   # 1401 passed, 53 failed, 20 errors; 51 failed and the 20 errors fail the same on d37a4ba, the other 2 were mine (fixed, below)
   - command: ".venv/bin/python -m pytest tests/test_receipt_kinds.py -q"
     exit_code: 0   # 43 passed, after the fix below
 escalations:
@@ -110,10 +110,10 @@ No other existing test changed. `test_layout_consumers`, `test_reextraction`, `t
 - `tests/test_traces.py` (in SL-05's gate): the same 3 fail as before this slice, `test_the_return_and_tax_zen_trace_to_the_engines_lines_and_the_records`,
   `test_the_engines_own_steps_trace_down_to_the_return_inputs_and_the_law` and `test_family_figures_trace_to_each_members_own`. Cause:
   `Engine 1 gave no answer (exit 9: /usr/bin/node: bad option: --allow-fs-read=…)`, node v18.19.1. I ran `tests/test_traces.py` on a clean
-  checkout of 0793b8c (a temporary `git worktree`, removed): the same 3 fail, 7 pass. Nothing else in the gate fails.
+  checkout of d37a4ba (a temporary `git worktree`, removed): the same 3 fail, 7 pass. Nothing else in the gate fails.
 - Whole suite (not required by the plan; run to catch Record tests the plan's list missed): outside `tests/test_traces.py`, 64 tests fail or error
   (tax engines and worksheets, `test_agent_*`, `test_scenarios`, `test_cpa_pack`, `test_tax_*`, and 13 `test_agent_instance` teardown errors on
-  `socket.SO_EXCLUSIVEADDRUSE`, which is Windows-only). I ran those exact 64 ids on 0793b8c: they fail or error the same way (51 failed, 13 passed with a teardown
+  `socket.SO_EXCLUSIVEADDRUSE`, which is Windows-only). I ran those exact 64 ids on d37a4ba: they fail or error the same way (51 failed, 13 passed with a teardown
   error, 20 errors, equal to this checkout). Only the 2 `test_receipt_kinds` tests were mine, now fixed.
 - `progress.yaml` was not touched or staged.
 

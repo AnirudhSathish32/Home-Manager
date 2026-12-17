@@ -4,9 +4,9 @@ plan_sha256: e8891e87e08e52bf9432ea437dc07832daafd34c472b6567d242325b42898beb
 slices:
   - id: SL-01
     status: done
-    start_head: adff24b
-    end_head: 3312952
-    commit: 98a63c2
+    start_head: d9db913
+    end_head: 156790f
+    commit: 6817433
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-01-r1
@@ -20,9 +20,9 @@ slices:
       raw connection with apply_migrations, since Store(root)'s recover() bumps library_revision on any fixture.
   - id: SL-02
     status: done
-    start_head: 3312952
-    end_head: 30a2ccf
-    commit: 2a36bab
+    start_head: 156790f
+    end_head: 499d1ef
+    commit: a0d7021
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-02-r1
@@ -36,9 +36,9 @@ slices:
       SC-08 checks the Library file at its recorded path instead (the app serves it through its preview route).
   - id: SL-03
     status: done
-    start_head: 30a2ccf
-    end_head: 919567e
-    commit: d82a0f4
+    start_head: 499d1ef
+    end_head: fdcd1bb
+    commit: c431821
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-03-r1
@@ -50,9 +50,9 @@ slices:
       unchanged.
   - id: SL-04
     status: done
-    start_head: 919567e
-    end_head: 5010305
-    commit: 4b06c8c
+    start_head: fdcd1bb
+    end_head: 5cb4271
+    commit: 357bc73
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-04-r2
@@ -64,30 +64,30 @@ slices:
       - "r1: stopped on a Claude API rate limit before any change; redispatched as r2"
   - id: SL-05
     status: done
-    start_head: 219c55f
-    end_head: 093b7df
-    commit: 81b28ad
+    start_head: 7bafe3a
+    end_head: aca0b73
+    commit: 08a1296
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-05-r1
     notes: fixes for code review round 1 (CR1-1 to CR1-4), one regression test each
     verification:
       - ".venv/bin/python -m pytest tests/test_document_split.py tests/test_managed_library.py tests/test_library.py tests/test_statement_accounts.py tests/test_migrations.py tests/test_capture.py tests/test_trash.py tests/test_receipts.py -> 131 passed, 2 skipped (orchestrator rerun)"
-      - "orchestrator read the storage.py and 080 diff 219c55f..81b28ad against the amended plan rule"
+      - "orchestrator read the storage.py and 080 diff 7bafe3a..08a1296 against the amended plan rule"
   - id: SL-06
     status: done
-    start_head: 043aa76
-    end_head: 3e24093
-    commit: cb01afd
+    start_head: e7d50f5
+    end_head: eef468a
+    commit: 5f356ee
     provider: claude
     model: claude-sonnet-5-5
     task: inbox-document-identity-SL-06-r1
     notes: fix for code review round 2 (CR2-1); the bare-key trashed-holder case is left open in the handoff
     verification:
-      - "orchestrator read the storage.py diff 043aa76..cb01afd (deleted_at filter on the released lookup only)"
+      - "orchestrator read the storage.py diff e7d50f5..5f356ee (deleted_at filter on the released lookup only)"
       - ".venv/bin/python -m pytest tests/test_managed_library.py tests/test_capture.py tests/test_document_split.py -> 57 passed, 2 skipped (orchestrator rerun)"
 final_verification:
-  head: 5010305
+  head: 5cb4271
   commands:
     - command: ".venv/bin/python -m pytest -q -p no:cacheprovider"
       exit_code: 1
@@ -101,7 +101,7 @@ final_verification:
   verdict: "no new failures"
 code_review:
   - round: 1
-    head: e322aa6
+    head: 14dfb9d
     reviewer: codex/gpt-6.1-sol (model-family independence)
     task: inbox-document-identity-review-code-r1
     risk: HIGH
@@ -123,7 +123,7 @@ code_review:
         summary: "document_splits.from_document_id is a foreign key, so emptying Trash of the original deletes a restored piece's split row and retag_ids never renames it"
         disposition: "confirmed by reading trash.py FK walk and retag_ids; fix in SL-05 (080 is unreleased, so its table can change)"
   - round: 2
-    head: 043aa76
+    head: e7d50f5
     reviewer: codex/gpt-6.1-sol (model-family independence)
     task: inbox-document-identity-review-code-r2
     risk: HIGH
@@ -138,7 +138,7 @@ code_review:
         summary: "the split_link_pairs tie-break orders by the link's own side, then the other side, not by the canonical pair"
         disposition: "accepted: deterministic, documented in handoffs/slice-SL-05.md; ties need two equally recent shared captures, so no change"
   - round: 3
-    head: 14c536e
+    head: d1ce841
     reviewer: codex/gpt-6.1-sol (model-family independence)
     task: inbox-document-identity-review-code-r3
     risk: HIGH
@@ -147,14 +147,14 @@ code_review:
       - id: CR3-1
         severity: INFO
         summary: "a trashed document still holding the bare Inbox key is matched by a same-bytes re-drop: unchanged, filing fails, nothing visible"
-        disposition: "pre-existing (reproduced at 28cf91b by the reviewer), not a regression of this feature; recorded in docs/open-work.md"
+        disposition: "pre-existing (reproduced at 22232b0 by the reviewer), not a regression of this feature; recorded in docs/open-work.md"
       - id: CR3-2
         severity: INFO
         summary: "finance/family_routing.py selects documents by hash without excluding Trash"
         disposition: "pre-existing, unchanged by this feature; recorded in docs/open-work.md"
     exit: "no BLOCKER or MAJOR remains after round 3"
 review_final_verification:
-  head: 14c536e
+  head: d1ce841
   command: ".venv/bin/python -m pytest -q -p no:cacheprovider"
   exit_code: 1
   result: "54 failed, 3064 passed, 115 skipped, 1 deselected, 20 errors; failures and errors are the same pre-existing files as final_verification (agent instance/findings/guards, cpa pack, engine worksheets, scenarios, tax engines/family/year/zen, traces); 8 more passed from the SL-05 and SL-06 regression tests"

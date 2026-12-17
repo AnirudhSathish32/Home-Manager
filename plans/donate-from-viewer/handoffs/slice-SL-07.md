@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a24aea2
-end_head: 76c88a257abf54fed37124a08455b4e5ca0f2588   # the code commit; the handoff commit follows it
-commit: 76c88a257abf54fed37124a08455b4e5ca0f2588
+start_head: a4ea797
+end_head: 315da2e70be4ca74afa982993a9d6aa643d0cb96   # the code commit; the handoff commit follows it
+commit: 315da2e70be4ca74afa982993a9d6aa643d0cb96
 changed_files:
   - src/home_manager/app/static/index.html
   - src/home_manager/app/static/donate.js
@@ -22,7 +22,7 @@ changed_files:
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider --browser tests/test_donate_browser.py tests/test_settings_browser.py tests/test_donate_from_viewer_browser.py"
     exit_code: 0   # 7 passed (3 new), no skips, 55 s
-  - command: "bash -c '! grep -n \"Donate has no sidebar link\" docs/ui.md && ! grep -n \"Count it\" docs/evals.md && grep -q \"Ideally the app works nothing out itself\" docs/open-work.md && ! git diff -U0 f5b43bb -- docs | grep -E \"^-#{1,4} \"'"
+  - command: "bash -c '! grep -n \"Donate has no sidebar link\" docs/ui.md && ! grep -n \"Count it\" docs/evals.md && grep -q \"Ideally the app works nothing out itself\" docs/open-work.md && ! git diff -U0 607a67a -- docs | grep -E \"^-#{1,4} \"'"
     exit_code: 0
   - command: ".venv/bin/ruff check tests/test_donate_browser.py tests/test_donate_from_viewer_browser.py"
     exit_code: 0

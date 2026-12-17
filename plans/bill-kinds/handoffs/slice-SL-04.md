@@ -2,9 +2,9 @@
 
 ```yaml
 result: done
-start_head: 822f35c561cd171985d3577bed96ccb88efc3dbb
-end_head: f9b7c13
-commit: f9b7c13
+start_head: 0e0502f2ab9ecaec5b506f0b5cd062e4b79b70f9
+end_head: 58fd71a
+commit: 58fd71a
 verification_command: python -m pytest tests/test_bill_kinds.py -k "sc38 or sc46" -q; python -m pytest tests/test_traces.py tests/test_recurring_bills.py tests/test_bills_ledger.py -q
 verification_result: passed
 log: plans/bill-kinds/logs/slice-SL-04.log

@@ -2,7 +2,7 @@
 
 ## Pass 1 (2026-10-27)
 Reviewer: provider claude, model claude-opus-5-5, native subagent `general-purpose` (route: review-plan via subagent,
-max_subs 0). Plan at spec bundle `31d06e09ac86`, HEAD `3ee7d56`. Verdict: REVISE (2 BLOCKER, 4 MAJOR, 11 MINOR).
+max_subs 0). Plan at spec bundle `31d06e09ac86`, HEAD `ff7f67b`. Verdict: REVISE (2 BLOCKER, 4 MAJOR, 11 MINOR).
 Every cited line was rechecked by the planner before acting.
 
 | ID | Severity | Finding | Disposition |

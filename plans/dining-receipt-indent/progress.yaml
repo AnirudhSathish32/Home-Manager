@@ -4,15 +4,15 @@ plan_sha256: 0e31d3ebeda4441b1a4d12e2d6bbed091e0ee6c01eb404267f445eb7f6911f44  #
 session_plan_hash: 0e31d3ebeda4441b1a4d12e2d6bbed091e0ee6c01eb404267f445eb7f6911f44
 spec_sha256: 28182c7a24ad443d65770ee97f10625225800f37b33229d6ae14a4e5649294f7  # D42 amendment (was 0f8ed366305f)
 checkout: /home/anirudh/Documents/Projects/Home-Manager-dining  # git worktree, branch dining-receipt-indent (.venv symlinked to the main checkout's; pytest pythonpath puts this tree's src first)
-start_head: 19c0475
-baseline_failures: plans/dining-receipt-indent/baseline-failures.txt  # 66e97d5, 54 failed + 20 errors; src/ and tests/ unchanged since
+start_head: 462f4b2
+baseline_failures: plans/dining-receipt-indent/baseline-failures.txt  # 0fe424a, 54 failed + 20 errors; src/ and tests/ unchanged since
 slices:
   SL-01:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 7980943
-    end_head: e9e9732  # code ec90f2d, handoff e9e9732
+    start_head: 22fe291
+    end_head: a27a813  # code 670505c, handoff a27a813
     verification: >-
       Orchestrator rerun 2026-11-15: CAPTURE_DINING_BASELINE=1 pytest tests/test_dining_baseline_capture.py (29 passed, exit 0),
       then git diff --exit-code tests/dining_receipt_data clean (byte-identical to the committed capture); self-test 28 passed
@@ -24,8 +24,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: f2572f3
-    end_head: d907253  # code 3128497, handoff d907253
+    start_head: 02e3a2c
+    end_head: 36f35a1  # code 25559dd, handoff 36f35a1
     verification: >-
       Orchestrator rerun 2026-11-15: the plan's SL-02 command (12 files) 269 passed, exit 0. Versions verified in code:
       receipt-vision-v7-indent, pdf-pages-v4-indent (PDF_VERSIONS keeps v1-v3, LAYOUT_PDF_VERSIONS v3+v4),
@@ -40,8 +40,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 0aa10d0
-    end_head: a053d39  # code aa6dd06, handoff a053d39
+    start_head: bbc6ce2
+    end_head: 145572f  # code 0908d11, handoff 145572f
     verification: >-
       Orchestrator rerun 2026-11-15: the plan's SL-03 command (9 files) 779 passed, exit 0 (11m05s). Diff reviewed:
       line_payload at all six places, SIDE_LINES_RULE receipts only, attach_side_lines acts only on known indent >= 1 with no amount.
@@ -54,8 +54,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 045bb57
-    end_head: 7a63a2a  # code 39aba82, handoff 7a63a2a
+    start_head: 035c37c
+    end_head: 546b26d  # code 28c9967, handoff 546b26d
     verification: >-
       Orchestrator rerun 2026-11-15: the plan's SL-04 command plus test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature:
       153 passed, 3 failed (exit 1); all 3 failures are tests/test_traces.py ids listed in baseline-failures.txt. Migration 081 read:
@@ -68,8 +68,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 9b09d4b
-    end_head: 60ea8c5  # code 655dfc9, handoff 60ea8c5
+    start_head: 630140a
+    end_head: f7e5f4f  # code f4de506, handoff f7e5f4f
     verification: >-
       Orchestrator rerun 2026-11-15: the plan's SL-05 command (8 files) exit 0. allocate diff reviewed against D18.
       specs/, approvals/, plan.md, tests/dining_receipt_data unchanged; plan hash matches.
@@ -84,8 +84,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 74127d4
-    end_head: cfc2469  # code 01ceea7, handoff cfc2469
+    start_head: b8bdbfd
+    end_head: 7236052  # code a5ac4ce, handoff 7236052
     verification: >-
       Orchestrator rerun 2026-11-15 (after the worker's ruff --fix): the plan's SL-06 command 184 passed, exit 0.
       specs/, approvals/, plan.md, tests/dining_receipt_data unchanged; plan hash matches.
@@ -96,8 +96,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 3ad658d
-    end_head: 703010a  # SL-07 code f65c1ed, handoff 768f2b4; fix worker d3e151b + handoff 703010a
+    start_head: 13d0038
+    end_head: 00c4fe1  # SL-07 code 1a59885, handoff a7fea39; fix worker e9315ce + handoff 00c4fe1
     verification: >-
       Orchestrator rerun 2026-11-15: the plan's SL-07 command plus tests/test_document_split.py: 288 passed, 2 skipped, exit 0.
       link_holds / drop_stale_links reviewed against D35-D41. src/ unchanged by the fix; specs/, approvals/, plan.md,
@@ -114,12 +114,12 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 4fa0f04
-    end_head: 3bc5c88  # code 7ed5fc5, c0cc970; handoff 3bc5c88 (retry after a rate-limit failure; first retry's turn ended mid-run, then resumed)
+    start_head: 4c585f3
+    end_head: 8aa94d7  # code b662f30, 31d271a; handoff 8aa94d7 (retry after a rate-limit failure; first retry's turn ended mid-run, then resumed)
     verification: >-
       Orchestrator rerun 2026-11-15: RUN_BROWSER_TESTS=1 test_receipt_items_browser.py + test_document_v2_browser.py: 21 passed, exit 0.
       src/ diff reviewed (receipt.js category_column filter + tip_note, trace.js data-indent, style.css); page calculates nothing.
-      ruff I001 in test_document_v2_browser.py exists at 66e97d5 (pre-existing). tests/dining_receipt_data unchanged.
+      ruff I001 in test_document_v2_browser.py exists at 0fe424a (pre-existing). tests/dining_receipt_data unchanged.
       Looked at dining-b0-text-1440: sides indented, no Category column, Tip note in footer, total 61.55.
     notes: >-
       Synthetic B0 prints Bottled Water on two lines, shown as two qty-1 rows (faithful to the print). The document page's own
@@ -128,19 +128,19 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: ab82408
-    end_head: da1fcba  # docs 68a217c, handoff da1fcba
+    start_head: e0af68c
+    end_head: 7905a0f  # docs 182600e, handoff 7905a0f
     verification: >-
       Orchestrator check 2026-11-15: diff touches docs/ only (documents.md, money.md, open-work.md, evals.md transcription shape);
       src/tests/specs/approvals/plan.md unchanged; plan hash matches. 356 doc citations in src, 3 unresolved, all present
-      at 66e97d5 (docs/ui.md "Source viewer" x2, docs/documents.md "Known limits"), none added by this feature. No Q2 entry in open-work.
+      at 0fe424a (docs/ui.md "Source viewer" x2, docs/documents.md "Known limits"), none added by this feature. No Q2 entry in open-work.
   SL-10:
     status: done
     title: fixes for code review round 1
     provider: claude
     model: claude-sonnet-5-5
-    start_head: ce84cb6
-    end_head: fe6d547  # a150f9c, 9037ef3, 38d7d78, f9303e5; handoff fe6d547 (worked in worktree Home-Manager-dining-fix1, branch dining-receipt-indent-fix1)
+    start_head: 0018c59
+    end_head: a55d1dc  # c0adc44, 1d0943c, 5b1dd9f, f136c47; handoff a55d1dc (worked in worktree Home-Manager-dining-fix1, branch dining-receipt-indent-fix1)
     verification: >-
       Orchestrator rerun 2026-11-15 in fix1: test_dining_receipts, test_receipt_side_lines, test_reread_links, test_vision_indent: 188 passed.
       src diff read (record_payload kind, category_snapshot/_undo_categories category, problems_in side_lines, unlink_documents r.document_id).
@@ -149,8 +149,8 @@ slices:
     title: test_paystub_split 076 take-back drops the 081 columns (same class as fix-081-replay)
     provider: claude
     model: claude-sonnet-5-5
-    start_head: fe6d547
-    end_head: 72a9634  # 83a904a, handoff 72a9634
+    start_head: a55d1dc
+    end_head: 0aac805  # 3a262e2, handoff 0aac805
     verification: >-
       Found by the SL-10 worker and the first full run (test_sc75 x2, the only failures beyond baseline). Orchestrator rerun:
       tests/test_paystub_split.py 37 passed. Test-only, 3 lines.
@@ -159,8 +159,8 @@ slices:
     title: fixes for code review round 2
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 72a9634
-    end_head: 0935cac  # 6746b8a, handoff 0935cac
+    start_head: 0aac805
+    end_head: edb7cc6  # 8bfc190, handoff edb7cc6
     verification: >-
       record_payload sends only receipt_kind (no bill_kind, no details) and Ledger.worked_out_tip. Orchestrator rerun of delivery/gift tests: 8 passed.
   SL-12:
@@ -168,19 +168,19 @@ slices:
     title: code review round 3 minor (dining gratuity on delivery)
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 0935cac
-    end_head: 6a640b3  # cefd114, handoff 6a640b3
+    start_head: edb7cc6
+    end_head: 27a4a4a  # aed4390, handoff 27a4a4a
     verification: >-
       A dining receipt also sends its details without tenders. Orchestrator rerun in fix1: test_dining_receipts, test_receipt_side_lines,
       test_reread_links, test_vision_indent, test_paystub_split, test_family_routing: 237 passed; ruff only the 2 pre-existing findings.
-      fix1 fast-forwarded into dining-receipt-indent at 6a640b3.
+      fix1 fast-forwarded into dining-receipt-indent at 27a4a4a.
   SL-13:
     status: done
     title: D42 — a kind change to dining makes the receipt's category dining (user decision after code review)
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 80d4012
-    end_head: 14bef77  # code/tests/docs 8628365, handoff 14bef77
+    start_head: f34aee8
+    end_head: 1079cce  # code/tests/docs 98a1361, handoff 1079cce
     verification: >-
       Orchestrator rerun 2026-11-15: plan's SL-13 command (test_dining_receipts, test_receipt_kinds, test_family_routing) 201 passed.
       src diff read: publish_receipt kind-change branch for a reviewed receipt sets category dining unless Ledger.category_corrected; plan hash matches.
@@ -192,7 +192,7 @@ code_review:
   reviewer: codex gpt-6.1-sol (reasoningEffort high), independence model-family (implementers anthropic claude-sonnet-5-5)
   rounds:
     - round: 1
-      revision: ce84cb6
+      revision: 0018c59
       findings:
         - {severity: MAJOR, what: family delivery omitted receipt_kind so FR-10 not applied (FR-14 a), disposition: confirmed, fixed SL-10}
         - {severity: MAJOR, what: Undo of a kind change kept the replacement reading's receipts.category (FR-13), disposition: confirmed, fixed SL-10}
@@ -200,34 +200,34 @@ code_review:
         - {severity: MINOR, what: unlink_documents ignored other receipts of the same document (D41), disposition: confirmed, fixed SL-10}
       known_items: "(a) difference category not None (fallback uncategorized); (b) FR-13 reviewed grocery->dining counts under groceries per spec; (c) tip note footer only per plan"
     - round: 2
-      revision: 72a9634
+      revision: 0aac805
       prior: all 4 resolved
       findings:
         - {severity: MAJOR, what: SL-10 payload details re-deducted gift-card tenders from an already-paid total, disposition: confirmed, fixed SL-11}
         - {severity: MINOR, what: raw tip_worked_out_json resurrected a corrected tip's marker on the copy, disposition: confirmed, fixed SL-11}
     - round: 3
-      revision: 0935cac
+      revision: edb7cc6
       prior: both resolved; no BLOCKER/MAJOR
       findings:
         - {severity: MINOR, what: dining copy lost gratuity (details) so its arithmetic check failed, disposition: confirmed, fixed SL-12 (orchestrator-verified; no further review round, budget 3/3)}
   result: no BLOCKER/MAJOR open after round 3
 final_verification:
-  revision: 62cb234
+  revision: dc85ea0
   date: 2026-11-15
   full_suite:
     command: .venv/bin/python -m pytest -q -p no:cacheprovider -rf -rE
     exit_code: 1
     result: 54 failed, 4592 passed, 125 skipped, 1 deselected, 20 errors (51m45s)
-    vs_baseline: every failing and erroring id is in baseline-failures.txt (54 failed + 20 errors at 66e97d5); no new failure
+    vs_baseline: every failing and erroring id is in baseline-failures.txt (54 failed + 20 errors at 0fe424a); no new failure
   browser:
     command: RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_receipt_items_browser.py tests/test_document_v2_browser.py tests/test_browser.py tests/test_planned_bugfixes_browser.py -q
     exit_code: 1
     result: 25 passed, 3 failed
     vs_baseline: >-
       The 3 (test_browser.py::test_real_browser_configures_scans_and_inspects_versions, test_planned_bugfixes_browser.py::
-      test_receipt_money_item_price_undo_and_pay_period, ::test_idle_badge_read_filter_and_record_selected) fail identically at 19c0475
+      test_receipt_money_item_price_undo_and_pay_period, ::test_idle_badge_read_filter_and_record_selected) fail identically at 462f4b2
       (rerun in a temporary checkout): pre-existing, not this feature. Both feature browser files pass.
-  ruff: only test_document_v2_browser.py I001 and test_receipt_kinds.py F402, both present at 66e97d5
-  captures: git diff ec90f2d HEAD -- tests/dining_receipt_data empty
+  ruff: only test_document_v2_browser.py I001 and test_receipt_kinds.py F402, both present at 0fe424a
+  captures: git diff 670505c HEAD -- tests/dining_receipt_data empty
   review_checks: receipt_service.py :118 and :192 use the same GROUP_VERSIONS; FR-25 docs checked in SL-09 and SL-13
 

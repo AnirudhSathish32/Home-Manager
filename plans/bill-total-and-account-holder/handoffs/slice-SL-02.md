@@ -7,13 +7,13 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 2577e5b
+start_head: 20456fc
 end_head: see the last commit of this branch (the handoff is committed after the code commits below)
 commits:
-  - 0761bce  the due-now line, the printed total as the amount due, due date, payment match, page row (code; WIP tests)
-  - f9e1fb4  tests/test_bill_printed_total.py and the fixtures
-  - 7dac783  generator, eval counts, diagnose, docs
-  - 02dd187  browser test for the due-now row
+  - a70c4a6  the due-now line, the printed total as the amount due, due date, payment match, page row (code; WIP tests)
+  - fbdc13b  tests/test_bill_printed_total.py and the fixtures
+  - 4f92970  generator, eval counts, diagnose, docs
+  - 66af950  browser test for the due-now row
   - (this handoff)
 ```
 

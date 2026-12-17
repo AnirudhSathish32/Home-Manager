@@ -23,7 +23,7 @@ Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; re
 | m7 | Lone integer in a details box | Fixed: SC-90 step 1 and FR-90 acceptance |
 
 ## Pass 2
-Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; ran the engine at ef7cff3 on the sectioned payslip fixture). Verdict: REVISE (2 BLOCKER, 2 MAJOR, 4 MINOR). B3, M1–M6, m1–m7 resolved; B1, B2 partly.
+Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; ran the engine at 4de88bd on the sectioned payslip fixture). Verdict: REVISE (2 BLOCKER, 2 MAJOR, 4 MINOR). B3, M1–M6, m1–m7 resolved; B1, B2 partly.
 
 | ID | Finding | Disposition |
 |---|---|---|
@@ -33,11 +33,11 @@ Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; ra
 | M-2 | Whole hours on several rows start a second block | Fixed: P1 step 1 (a single-integer run never starts a group); contract case with hours 40/4/8 |
 | m-a | `heading_runs` already splits by zone | Fixed: P0 extends `heading_runs`; `size/2` gap kept |
 | m-b | Which sum FR-63's note prints | Fixed: the wider set (since the previous total); contract names 28,314.00 |
-| m-c | Baseline for sc91 failures | Fixed: `ef7cff3` in both |
+| m-c | Baseline for sc91 failures | Fixed: `4de88bd` in both |
 | m-d | `offset_of` line | Fixed |
 
 ## Pass 3
-Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; ran the engine at ef7cff3 on the sectioned payslip and the contract's 40/4/8 page). Verdict: REVISE (0 BLOCKER, 1 MAJOR, 3 MINOR). All pass-2 findings resolved (B-1 subject to MAJOR-1).
+Reviewer: claude / claude-opus-5-5 / subagent general-purpose (fresh context; ran the engine at 4de88bd on the sectioned payslip and the contract's 40/4/8 page). Verdict: REVISE (0 BLOCKER, 1 MAJOR, 3 MINOR). All pass-2 findings resolved (B-1 subject to MAJOR-1).
 
 | ID | Finding | Disposition |
 |---|---|---|

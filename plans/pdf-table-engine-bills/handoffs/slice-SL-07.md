@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 2885575
-end_head: 6c8eed6
-commit: [2b8165d, 6c8eed6]
+start_head: 0c675f6
+end_head: 54b184a
+commit: [55540b7, 54b184a]
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_split.py -k sc131 -q"
     exit_code: 0   # 10 passed, 51 deselected

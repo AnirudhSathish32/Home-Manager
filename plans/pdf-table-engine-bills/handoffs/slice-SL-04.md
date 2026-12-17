@@ -5,9 +5,9 @@ provider: claude            # route provider instance: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0ab6f53
-end_head: 32fb96d
-commit: [b244221, 32fb96d]  # b244221 source, 32fb96d tests. This handoff file is left uncommitted for the orchestrator.
+start_head: f070062
+end_head: 87de500
+commit: [a538fec, 87de500]  # a538fec source, 87de500 tests. This handoff file is left uncommitted for the orchestrator.
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_engine_record.py -q"
     exit_code: 0   # 84 passed (70 from SL-03 + 14 new)
@@ -27,7 +27,7 @@ escalations: []
 No failure occurred in any command, so nothing in `baseline_failures` was hit. No private data touched.
 
 ## Changed files
-`b244221` (source):
+`a538fec` (source):
 - `src/home_manager/documents/extraction.py`
   - `anchor_bill` (the `ANCHOR_FIELDS` loop is replaced). It now returns a ninth value, `worked_out`.
     - **Repeats (FR-111).** For previous balance, payments and new charges, the distinct values (payments by magnitude, so `-100.00` and `100.00` are one) are taken in reading order (`anchor.order`). The first is used. When there are several, the note is `The <previous balance|payment received|new charges> is printed as A and B; A, the first on page N, was used.` (A, B are the printed token texts, a value printed alike once).
@@ -38,7 +38,7 @@ No failure occurred in any command, so nothing in `baseline_failures` was hit. N
   - `bill_lines`: when `worked_out` is set (and its currency has an exponent), `record["new_charges_minor"]` is the worked-out value, `details["new_charges"] = {"minor", "locator", "worked_out": {"amount_due","previous_balance","payments"} (minor)}`, and the note `New charges aren't printed; worked out as amount due A − previous balance P + payments R = N.` (U+2212 minus, plain decimals) is added. The lines check is the existing new-charges one (G3: `New charges: the lines add up to X, but the bill's new charges are N …`). The carried check is not run.
 - `src/home_manager/finance/document_traces.py` `bill_checks`: when `details.new_charges.worked_out` is set, the `lines` check's inputs are the lines plus Amount due, Previous balance and Payments received (each with its provenance), its formula reads `…the new charges worked out as the amount due A − previous balance P + payments R = N; the bill doesn't print them.`, and the `carried` check is not offered (so it is not among `record["checks"]` either).
 
-`32fb96d` (tests): `tests/test_bill_engine_record.py`, 14 new tests:
+`87de500` (tests): `tests/test_bill_engine_record.py`, 14 new tests:
 - SC-111 step 4 (`sl04` in the names): `Previous Balance` 82.10 then 90.00 (note names 90.00, carried holds, C-auto); 90.00 first then 82.10 (9000 used, note, `Amount due: previous balance 90.00 USD … 97.55 USD`); and 82.10 printed twice (no note).
 - SC-117 (a), (b), (c), and the late-payment case (UTIL-LATE-COL with R1 (c)'s box: 102.55 appears in no note, issue or guess).
 - SC-118 R2, R2-BAD, R2-NOPREV. R2 reads the lines check's trace through `traces.trace` and asserts the three inputs and the working in the formula.

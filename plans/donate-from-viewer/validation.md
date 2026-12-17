@@ -1,6 +1,6 @@
 # donate-from-viewer: validation report
 
-Branch `donate-from-viewer`, HEAD 8abc39c. Spec `specs/donate-from-viewer/spec.md` (SC-01..SC-16), plan decisions OD-1..OD-13 at
+Branch `donate-from-viewer`, HEAD 33397dc. Spec `specs/donate-from-viewer/spec.md` (SC-01..SC-16), plan decisions OD-1..OD-13 at
 their defaults. Tested through the browser (Edge, headless, Playwright) and the HTTP API of the synthetic test instance
 (`http://127.0.0.1:8775`, "Test data" marker checked before every screenshot). Persisted state was read straight from the
 instance's SQLite database (read-only), the `Donations/` folders and the exported zips. No source, spec, plan, progress or

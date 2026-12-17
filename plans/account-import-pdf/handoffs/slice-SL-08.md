@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ffeded7
+start_head: 770594a
 end_head: <the commit; see `git log -1`>
 commit: <this commit>
 changed_files:
@@ -22,7 +22,7 @@ checks:
   - command: 'RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_pdf_imports_browser.py -k sc20 -q'
     exit_code: 0   # 1 passed
   - command: 'RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_records_v2_browser.py tests/test_document_v2_browser.py -q'
-    exit_code: 1   # 7 passed, 1 failed: test_records_v2_filters_strip_read_all_and_trash (tests/test_records_v2_browser.py:98, "Element is not attached to the DOM" on scroll_into_view). It fails identically at START_HEAD ffeded7 with my changes stashed (run 2 of 2). Not in the known list; pre-existing and unrelated, not fixed (test file outside my permissions)
+    exit_code: 1   # 7 passed, 1 failed: test_records_v2_filters_strip_read_all_and_trash (tests/test_records_v2_browser.py:98, "Element is not attached to the DOM" on scroll_into_view). It fails identically at START_HEAD 770594a with my changes stashed (run 2 of 2). Not in the known list; pre-existing and unrelated, not fixed (test file outside my permissions)
   - command: '.venv/bin/python -m pytest tests/test_pdf_imports.py tests/test_imports.py tests/test_formats.py tests/test_tabular.py tests/test_pdf.py tests/test_pdf_layout.py tests/test_provenance.py -q'
     exit_code: 0   # M3 line 1: 225 passed in 194 s
   - command: 'RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_pdf_imports_browser.py tests/test_transactions_v2_browser.py tests/test_records_v2_browser.py tests/test_document_v2_browser.py -q'
@@ -64,7 +64,7 @@ Spec, plan, `progress.yaml`, approvals, `reviews.md`, design-system, every Pytho
 
 ## Pre-existing failures seen
 
-- `tests/test_records_v2_browser.py::test_records_v2_filters_strip_read_all_and_trash`: fails at `:98` (`link.scroll_into_view_if_needed()` -> "Element is not attached to the DOM" after Read all re-renders the list). Reproduced with my changes stashed at ffeded7, so not from this slice; not on the known list. It is a list-redraw race in the test itself (the 13 background reads redraw the list while it scrolls). The test file is outside this slice's permissions.
+- `tests/test_records_v2_browser.py::test_records_v2_filters_strip_read_all_and_trash`: fails at `:98` (`link.scroll_into_view_if_needed()` -> "Element is not attached to the DOM" after Read all re-renders the list). Reproduced with my changes stashed at 770594a, so not from this slice; not on the known list. It is a list-redraw race in the test itself (the 13 background reads redraw the list while it scrolls). The test file is outside this slice's permissions.
 - `test_transactions_v2_filters_categorises_adds_and_imports` (known) passed in the M3 run this time.
 
 ## Manual run: NOT performed

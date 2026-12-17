@@ -5,9 +5,9 @@ provider: claude            # route provider instance: claudeAgent
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6218ae8
-end_head: 4782414
-commit: 4782414
+start_head: fd9b7db
+end_head: e016691
+commit: e016691
 checks:
   - command: ".venv/bin/python -m pytest tests/test_bill_engine.py -q"
     exit_code: 0   # 233 passed (153 from SL-01 + 80 new)
@@ -20,7 +20,7 @@ escalations: []
 
 # SL-02: roles, money off, the rate rule, guesses and the adapter (plan P4)
 
-## Changed files (commit 4782414)
+## Changed files (commit e016691)
 - `src/home_manager/finance/bill_tables.py` (new). Contracts `Roles`, `Guess`, `PrintedRate`, `BillTables`; `GUESS_KINDS` and the four kind constants; `ROLES`;
   `printed_rate(text, currency)`; `signed(token, section)`, `money_off(row, roles)`, `charge_column(roles)`; `decide(table, anchors)`; `adapt`; `read(evidence)`;
   `for_lines(bills, line_ids)`. Imports only `charge_tables`, `paystub_tables` (`PageMap`, `cell_of`, `spans_of`, `evidence_index`, `multiplies`, plus `adapt_header` and

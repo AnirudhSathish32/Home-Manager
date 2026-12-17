@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 2197ef4
-end_head: bb35893          # the code commit; the handoff commit follows it
-commit: bb35893
+start_head: 39fa362
+end_head: 66c7e4d          # the code commit; the handoff commit follows it
+commit: 66c7e4d
 changed_files:
   - src/home_manager/finance/splits.py
   - src/home_manager/finance/ledger.py

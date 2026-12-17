@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 62b10cb81d7ae86ff01e3793e3142e4baaec31a0
-end_head: 2e951d8b82016268c154be07b823a22faa867546   # the code commit; the handoff commit follows it
-commit: 2e951d8b82016268c154be07b823a22faa867546
+start_head: 98515f0ef70e22614d0b19d74ceeb630c5b88738
+end_head: 1b682036776e8d8ce4a5568f7d15be0e865e7844   # the code commit; the handoff commit follows it
+commit: 1b682036776e8d8ce4a5568f7d15be0e865e7844
 changed_files:
   - src/home_manager/finance/ledger.py              # CR1-1
   - src/home_manager/documents/extraction.py        # CR1-2, CR1-6

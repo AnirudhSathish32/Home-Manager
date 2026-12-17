@@ -7,10 +7,10 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 74878e4
+start_head: eaa813a
 end_head: see the last commit of this branch (the handoff is committed after the code commit below)
 commits:
-  - 32f28bf  R2-1, R2-2, version bump to v54, docs, tests
+  - eeff038  R2-1, R2-2, version bump to v54, docs, tests
   - (this handoff)
 escalations: []
 checks:
@@ -31,7 +31,7 @@ Both new/extended tests were run against the pre-fix code first (tests added, so
 | R2-1 MAJOR `$-62.91 CR` negated twice, stored +6291, linked an outgoing payment | `extraction.due_now_line` no longer rewrites the text: it returns the amount as printed plus `credit` (the `CR` marker). `due_now_cited` parses the amount once with `core.money.to_minor` (which already reads `-`, `$-`, parentheses, trailing minus), then `CR` makes the result `-abs(figure)`: any combination of markers is negative, once. | `test_review1_a_photographed_due_now_credit_keeps_its_sign_and_is_no_payment_candidate` now parametrized over `-$62.91`, `$-62.91`, `($62.91)`, `(62.91)`, `62.91-`, `$62.91 CR`, `62.91 CR`, `$-62.91 CR`, `-62.91 CR` (all `details.due_now.minor == -6291`, and an outgoing −6291 payment is linked to nothing through `Reconciler.run` → `bill_payment`) plus `$62.91` (+6291, the payment IS linked). Pre-fix: `[$-62.91 CR]` failed. |
 | R2-2 MAJOR cited payments `20.001` raised an uncaught `MoneyError`, extraction failed, nothing published | New `extraction.carried_minor(field, currency)`: None unless the field is proposed and its citations support the amount, and a `MoneyError` also gives None. `due_now_cited` reads previous balance and payments through it. A rejected carried amount is unavailable to the worked-out calculation (the amount due is then the new charges alone, no "worked out" note, `worked` None) and keeps the review issue `normalize` already recorded (`Payments received: …`). | `test_review2_a_cited_payments_amount_that_is_not_valid_money_is_left_out_with_its_issue_and_extraction_still_succeeds[20.001, 20.00 EUR]` (rent bill through the real pipeline: run not failed, publication present, `Payments received:` issue present, needs_review, total and amount due 166791, no "worked out" note, `due_now.worked` None). Pre-fix: both failed with `MoneyError` from `due_now_cited`. |
 
-Same-pattern grep: the diff of SL-03 (`ed49983..HEAD`, `src`) added only two `to_minor` calls: the due-now amount (already guarded by `try/except MoneyError`) and the carried amounts (now guarded). `due_now_settled`'s `to_minor` calls read text the code itself produced with `as_decimal_text` (photo path) or `format(figure, "f")` from an integer (engine path), so they can't raise.
+Same-pattern grep: the diff of SL-03 (`daf7386..HEAD`, `src`) added only two `to_minor` calls: the due-now amount (already guarded by `try/except MoneyError`) and the carried amounts (now guarded). `due_now_settled`'s `to_minor` calls read text the code itself produced with `as_decimal_text` (photo path) or `format(figure, "f")` from an integer (engine path), so they can't raise.
 
 ## Version and docs
 

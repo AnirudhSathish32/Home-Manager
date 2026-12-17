@@ -4,9 +4,9 @@ plan_sha256: 2e936134343341fea063a2b48580e3ec3ec1f86ba27be818b264bfe725b49e4f
 slices:
   - id: SL-01
     status: done
-    start_head: 4131858
-    end_head: cfdb7e4
-    commit: cfdb7e4
+    start_head: f77d64b
+    end_head: 8d90d9b
+    commit: 8d90d9b
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -16,12 +16,12 @@ slices:
     notes: >-
       Escalation NB-P4: contract fixture NB had one row in column B (FR-04 needs two). User chose to add n4; spec and plan
       re-approved (delegated) at spec 2ccf15724179 / plan e90629607262. The NB fixture update and removal of the strict
-      xfail are carried into SL-02 as its first step. First attempt hit a rate limit; resumed run committed cfdb7e4.
+      xfail are carried into SL-02 as its first step. First attempt hit a rate limit; resumed run committed 8d90d9b.
   - id: SL-02
     status: done
-    start_head: fd0c65a
-    end_head: 04ed779
-    commit: 5e82e70
+    start_head: 32a45f3
+    end_head: 0e18c18
+    commit: ae2b3da
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -41,9 +41,9 @@ slices:
       amounts only in money columns, so FX's rate column is never parsed); anchors re-classed per candidate.
   - id: SL-03
     status: done
-    start_head: a602cad
-    end_head: e91b21b
-    commit: f7a09f2
+    start_head: 3933abc
+    end_head: 1b8fd04
+    commit: c86493b
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -52,7 +52,7 @@ slices:
       - ".venv/bin/ruff check src tests -> all checks passed"
     attempts:
       - "r1: rate limit; left uncommitted partial diff (table_engine.py, statement_rows.py, new statement_dates.py, statement_tables.py), no handoff"
-      - "r2: resumed from r1's diff; commits cd4bd67, 700b6c2, f7a09f2, 5ab2a34, e91b21b. 700b6c2 also carried the orchestrator's own uncommitted progress.yaml line unchanged (not a worker edit)."
+      - "r2: resumed from r1's diff; commits 00a5c66, ee8c9c4, c86493b, caa60fa, 1b8fd04. ee8c9c4 also carried the orchestrator's own uncommitted progress.yaml line unchanged (not a worker edit)."
     notes: >-
       Accepted as non-material: a balance-column candidate with no holding chain link and no balance heading loses ties
       to "other" (neither is an amount, so no money decision changes); FX's foreign column is other. Issue texts added
@@ -61,9 +61,9 @@ slices:
       is for SL-04's generator to show.
   - id: SL-04
     status: done
-    start_head: d3c4772
-    end_head: 3d0af39
-    commit: 0975daa
+    start_head: f4397b3
+    end_head: 0981d27
+    commit: a05c8f2
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -82,9 +82,9 @@ slices:
       one-row column. make() takes **overrides (for SL-07).
   - id: SL-05
     status: done
-    start_head: 3ec646c
-    end_head: e356267
-    commit: 9f4278e
+    start_head: b0e4b35
+    end_head: a189ea6
+    commit: 11858bd
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -93,10 +93,10 @@ slices:
       - ".venv/bin/ruff check src tests evals scripts -> all checks passed (orchestrator rerun)"
       - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_engine_browser.py tests/test_statement_accounts_browser.py -q -> 11 passed (orchestrator rerun)"
     attempts:
-      - "r1 (dispatched with start_head 3d0af39, tree at 3ec646c): weekly rate limit after 16 s, no changes"
-      - "r2: commits d9ce7cc..ae36886, handoff 86030d3; escalated row numbering, SC-11's second request, SC-19's rows"
-      - "user decisions 2026-10-31: row 6 (1-based); FR-19 missed-row check broadened (date anywhere); SC-19 step 1 on fixture S, fallback kept until D4. Spec ff85ea3e / plan bfa6d9bd re-approved (delegated) in 1175b62. Orchestrator full-suite probe: the broader check moved only SC-11."
-      - "r3: commit 9f4278e, handoff e356267"
+      - "r1 (dispatched with start_head 0981d27, tree at b0e4b35): weekly rate limit after 16 s, no changes"
+      - "r2: commits d8f185b..559bae5, handoff f86ace1; escalated row numbering, SC-11's second request, SC-19's rows"
+      - "user decisions 2026-10-31: row 6 (1-based); FR-19 missed-row check broadened (date anywhere); SC-19 step 1 on fixture S, fallback kept until D4. Spec ff85ea3e / plan bfa6d9bd re-approved (delegated) in 9ebbbd5. Orchestrator full-suite probe: the broader check moved only SC-11."
+      - "r3: commit 11858bd, handoff a189ea6"
     notes: >-
       Repairs reviewed by the orchestrator and accepted as non-material (no contract value changes): table_engine.continuation (a heading
       with another column count starts its own table; statement-accounts D2) and statement_tables.cited_words (one native-table row cites
@@ -104,19 +104,19 @@ slices:
       without the change (test_agent_instance needs Windows-only socket.SO_EXCLUSIVEADDRUSE; tax/traces/cpa_pack/scenarios untouched by SL-05).
       Carried to SL-06: J1 as written (Y and Z in one account, 8 and 20 rows) can't hold because the ledger drops rows an account already has
       (same date, amount, text) and Y's row 7 reads the same both ways; SC-13's Extract-again test publishes Z in its own account. Needs a
-      contract decision before SL-06 implements J1. Decided 2026-10-31: one account, Y with 19 rows (contract amended in 3755252).
+      contract decision before SL-06 implements J1. Decided 2026-10-31: one account, Y with 19 rows (contract amended in 3c247fb).
   - id: SL-06
     status: done
-    start_head: 90bf5b1
-    end_head: 1c5efaa
-    commit: 2067fc9
+    start_head: 338725a
+    end_head: c4e6e3f
+    commit: 308f80c
     provider: claude
     model: claude-sonnet-5-5
     attempts:
-      - "r1: commits 1e726c2..ba227c0, handoff 31d6087; 2 unlisted pdf-import tests failing by design (FR-06), 7-a' period contradiction, P11 piece ids, unlisted value changes. Orchestrator rerun: 18 passed; 239 passed + 2 failed; 470 passed; ruff clean."
+      - "r1: commits f5e8fed..f8e325c, handoff b85af6b; 2 unlisted pdf-import tests failing by design (FR-06), 7-a' period contradiction, P11 piece ids, unlisted value changes. Orchestrator rerun: 18 passed; 239 passed + 2 failed; 470 passed; ruff clean."
       - "user decisions 2026-10-31: approve all; contract and plan amended (P11 keeps old import names), approvals renewed (delegated). Engine repairs a-e accepted by the orchestrator as non-material. r2 dispatched to update the two tests."
-      - "r2: session limit 4 s after start (resets 8:40pm ET 2026-10-31), no changes; tree clean at 3b46c5a. Retry as r3 with the same brief."
-      - "r3: commit 2067fc9, handoff 1c5efaa"
+      - "r2: session limit 4 s after start (resets 8:40pm ET 2026-10-31), no changes; tree clean at febebce. Retry as r3 with the same brief."
+      - "r3: commit 308f80c, handoff c4e6e3f"
     verification:
       - ".venv/bin/python -m pytest tests/test_table_engine_record.py -k \"_import or journey_j1\" -q -> 18 passed (orchestrator rerun)"
       - ".venv/bin/python -m pytest tests/test_statement_rebuild.py tests/test_pdf_imports.py tests/test_imports.py tests/test_layout_consumers.py -q -> 241 passed (orchestrator rerun)"
@@ -130,16 +130,16 @@ slices:
       reading (time per reading on a large library not measured); scripts/statement_diagnose.py still imports old pdf_import internals.
   - id: SL-07
     status: done
-    start_head: a59932c
-    end_head: b1eeece
-    commit: b65eb87
+    start_head: e4fa37e
+    end_head: fb682e1
+    commit: 4b69cb8
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - ".venv/bin/python -m pytest tests/test_evals.py -q -> 21 passed (orchestrator rerun)"
       - ".venv/bin/python -m evals.synthetic <tmp> -> 48 cases (orchestrator rerun)"
       - ".venv/bin/ruff check src tests evals scripts -> all checks passed (orchestrator rerun)"
-      - ".venv/bin/python -m pytest tests -q -> 54 failed, 2071 passed, 102 skipped, 20 errors (orchestrator rerun); failure set equals the pre-SL-05 baseline at 46a29f5 less the fixed T-edge test; all unrelated (Windows-only socket option in test_agent_instance; tax, traces, cpa_pack, scenarios, agent_findings/guards)"
+      - ".venv/bin/python -m pytest tests -q -> 54 failed, 2071 passed, 102 skipped, 20 errors (orchestrator rerun); failure set equals the pre-SL-05 baseline at 85c795a less the fixed T-edge test; all unrelated (Windows-only socket option in test_agent_instance; tax, traces, cpa_pack, scenarios, agent_findings/guards)"
       - "RUN_BROWSER_TESTS=1 the four browser files -> 28 passed (orchestrator rerun)"
     notes: >-
       Accepted as non-material: P12's "engine <= old on dropped" is shown but not compared, because the engine reports every unplaced
@@ -149,8 +149,8 @@ slices:
       re-audited and may be partly stale. D4 (remove the old path) waits on the user's corpus run.
   - id: SL-08
     status: done
-    start_head: a8b4891
-    commit: f0e46d8
+    start_head: a4016e2
+    commit: b63830f
     provider: claude
     model: claude-opus-5-5
     origin: >-
@@ -159,7 +159,7 @@ slices:
     verification:
       - ".venv/bin/python -m pytest tests/test_table_engine.py tests/test_statement_rebuild.py tests/test_pdf_imports.py -k \"not generator_only\" -q -> 461 passed + the 2 changed tests below"
       - ".venv/bin/python -m pytest tests/test_table_engine_record.py tests/test_table_engine_generator.py tests/test_evals.py tests/test_statement_accounts.py tests/test_statement_forms.py tests/test_extraction.py tests/test_provenance.py tests/test_reextraction.py tests/test_imports.py tests/test_layout_consumers.py tests/test_pdf_imports.py -q -> 681 passed"
-      - ".venv/bin/python -m pytest tests/test_table_engine.py tests/test_table_engine_record.py -k sl08 -q -> 13 passed; all 13 fail with src/ reverted to a8b4891"
+      - ".venv/bin/python -m pytest tests/test_table_engine.py tests/test_table_engine_record.py -k sl08 -q -> 13 passed; all 13 fail with src/ reverted to a4016e2"
       - "RUN_BROWSER_TESTS=1 the four browser files -> 28 passed"
       - ".venv/bin/ruff check src tests evals scripts -> all checks passed"
     notes: >-
@@ -173,17 +173,17 @@ slices:
       and candidate retention (no change needed for correctness).
   - id: SL-09
     status: done (reviewed: fresh Claude general-purpose subagent, context-only independence; findings F-A..F-E fixed in SL-10)
-    start_head: f0e46d8
-    commit: e7da227
+    start_head: b63830f
+    commit: 04436c6
     provider: claude
     model: claude-opus-5-5
     origin: >-
-      review-code round 2 on f0e46d8 (Codex gpt-6.1-sol, high): F1 and F6 resolved; N1, N2 MAJOR (regressions from SL-08), N3-N5 MINOR;
+      review-code round 2 on b63830f (Codex gpt-6.1-sol, high): F1 and F6 resolved; N1, N2 MAJOR (regressions from SL-08), N3-N5 MINOR;
       F4 signed-column totals and F7 same-table duplicates left over.
     verification:
       - ".venv/bin/python -m pytest tests/test_table_engine.py tests/test_statement_rebuild.py tests/test_table_engine_record.py tests/test_table_engine_generator.py tests/test_evals.py tests/test_statement_accounts.py tests/test_statement_forms.py tests/test_extraction.py tests/test_provenance.py tests/test_reextraction.py tests/test_imports.py tests/test_layout_consumers.py tests/test_pdf_imports.py -q -> 1016 passed"
-      - ".venv/bin/python -m pytest tests/test_table_engine.py -k sl09 -q -> 9 passed; 7 fail with src/ at f0e46d8 (the other two: a guard that a checked lead title still counts, and F7, which passes but took ~70 s)"
-      - "RUN_BROWSER_TESTS=1 the four browser files -> 27 passed, 1 failed: test_document_v2_browser::test_document_page_states_find_correct_and_decide, which fails identically with src/ at f0e46d8 (date-dependent: on the 1st of a month its corrected date and the receipt's fall in the same month, so no total moves). Not this feature."
+      - ".venv/bin/python -m pytest tests/test_table_engine.py -k sl09 -q -> 9 passed; 7 fail with src/ at b63830f (the other two: a guard that a checked lead title still counts, and F7, which passes but took ~70 s)"
+      - "RUN_BROWSER_TESTS=1 the four browser files -> 27 passed, 1 failed: test_document_v2_browser::test_document_page_states_find_correct_and_decide, which fails identically with src/ at b63830f (date-dependent: on the 1st of a month its corrected date and the receipt's fall in the same month, so no total moves). Not this feature."
       - ".venv/bin/ruff check src tests evals scripts -> all checks passed"
     notes: >-
       N1 label_role: a heading with "transfer" is not a balance. N2 EngineTable.lead holds the title seeded above a headless table; its
@@ -195,16 +195,16 @@ slices:
       F7 duplicate_pairs groups by key then by (page, table) and pairs only across groups.
   - id: SL-10
     status: done (reviewed: fresh Claude general-purpose subagent, context-only; findings 1-4 fixed in SL-11)
-    start_head: e7da227
-    commit: 7cdc2cb
+    start_head: 04436c6
+    commit: ea1c97f
     provider: claude
     model: claude-opus-5-5
     origin: >-
-      Claude review of e7da227: F-A, F-B, F-C MAJOR; F-D, F-E MINOR. The user chose option B for totals (accept a total any plausible group
+      Claude review of 04436c6: F-A, F-B, F-C MAJOR; F-D, F-E MINOR. The user chose option B for totals (accept a total any plausible group
       of rows adds up to; never decide a total's scope) over refining the scope rules.
     verification:
       - "the 13-file regression set (as SL-09) -> 1027 passed; ruff clean"
-      - ".venv/bin/python -m pytest tests/test_table_engine.py -k sl10 -q -> 12 passed; 9 fail with src/ at e7da227 (the other 3 are guards: 50.00 section total, a lead title agreeing with the default, a per-page subtotal)"
+      - ".venv/bin/python -m pytest tests/test_table_engine.py -k sl10 -q -> 12 passed; 9 fail with src/ at 04436c6 (the other 3 are guards: 50.00 section total, a lead title agreeing with the default, a per-page subtotal)"
       - "RUN_BROWSER_TESTS=1 the four browser files -> 27 passed, 1 failed: the same date-dependent test_document_page_states_find_correct_and_decide as SL-09 (not this feature)"
     notes: >-
       F-A the lead title's direction is unverified only for the table's first section run (a later same-text title is a real section).
@@ -216,15 +216,15 @@ slices:
       every withdrawal above it), 70.00 is flagged.
   - id: SL-11
     status: implemented (not reviewed)
-    start_head: 7cdc2cb
+    start_head: ea1c97f
     provider: claude
     model: claude-opus-5-5
     origin: >-
-      Claude review of 7cdc2cb: 1 MAJOR, 3 MINOR (fixed here), 3 INFO (not changed: the mismatch message always quotes the posted rows above;
+      Claude review of ea1c97f: 1 MAJOR, 3 MINOR (fixed here), 3 INFO (not changed: the mismatch message always quotes the posted rows above;
       lead_title_unchecked wording under a chosen sign; card headings Charges/Purchases | Credits, logged in docs/open-work.md).
     verification:
       - "the 13-file regression set -> 1035 passed; ruff clean"
-      - ".venv/bin/python -m pytest tests/test_table_engine.py -k \"sl11 or sl10_fd or sl09_n2_a_page\" -q -> 12 passed; 6 fail with src/ at 7cdc2cb (the rest are guard cases)"
+      - ".venv/bin/python -m pytest tests/test_table_engine.py -k \"sl11 or sl10_fd or sl09_n2_a_page\" -q -> 12 passed; 6 fail with src/ at ea1c97f (the rest are guard cases)"
       - "RUN_BROWSER_TESTS=1 the four browser files -> 27 passed, 1 failed: the same date-dependent receipt test as SL-09/SL-10 (not this feature)"
     notes: >-
       1 Sheet.run_summary adds column totals with column_value and compares with total_value, as check_totals does, so a correct net

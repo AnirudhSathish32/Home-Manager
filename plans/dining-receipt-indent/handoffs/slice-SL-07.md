@@ -5,15 +5,15 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 3ad658d
-end_head: f65c1ed   # the code commit; the handoff itself is committed on top of it
-commit: f65c1ed
+start_head: 13d0038
+end_head: 1a59885   # the code commit; the handoff itself is committed on top of it
+commit: 1a59885
 checks:
   - command: ".venv/bin/python -m pytest tests/test_reread_links.py tests/test_dining_receipts.py tests/test_receipt_counting.py tests/test_reconcile_tools.py tests/test_fx.py tests/test_receipt_kinds.py tests/test_bills_ledger.py tests/test_reextraction.py tests/test_statement_accounts.py -q -p no:cacheprovider -rf"
     exit_code: 1     # 267 passed, 2 skipped, 1 failed (5m32s): tests/test_statement_accounts.py::test_sc07_the_upgrade_sorts_existing_accounts_and_running_it_again_changes_nothing. NOT in baseline-failures.txt, and NOT caused by SL-07: it fails the same with my src/ changes stashed (see Open issues).
   - command: ".venv/bin/ruff check src tests/test_dining_receipts.py tests/test_reread_links.py tests/dining_receipt_fixtures.py"
     exit_code: 0
-  - command: "git diff --exit-code 3ad658d -- tests/dining_receipt_data"
+  - command: "git diff --exit-code 13d0038 -- tests/dining_receipt_data"
     exit_code: 0
 escalations: []
 ```

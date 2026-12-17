@@ -2,7 +2,7 @@
 
 ## Before pass 1 (resumed planner, no reviewer input)
 The first planning attempt left a complete draft and stopped on a provider rate limit before any review. The resumed
-planner checked it against the spec, the test contract and the code at HEAD `66e97d5` and changed it before pass 1:
+planner checked it against the spec, the test contract and the code at HEAD `0fe424a` and changed it before pass 1:
 - Line payloads to the extraction model: six sites, not four (`extraction.py:1226`, `:1234` were missing).
 - P4: `decide` runs before the currency is known, so its issues are formatted in `publish` with `amount_text` after
   `currency_for` (`extraction.py:4621`), through a new `dining=` keyword.
@@ -36,7 +36,7 @@ confirmed; every FR/SC owned by a slice; cited integration points verified; P10'
 ## Pass 2 (`subagent-review-plan-2`)
 Reviewer: provider claude, model claude-opus-5-5, subagent_type general-purpose (fresh native subagent; route
 `review-plan` via=subagent, max_subs 0). Verdict: PASS WITH MINORS. 0 BLOCKER, 0 MAJOR, 2 MINOR, 3 INFO. Every pass-1
-fix (M1, M2, m1 – m7, the `FxError` INFO) found applied and correct at `66e97d5` (snapshot point safe before `_upsert`
+fix (M1, M2, m1 – m7, the `FxError` INFO) found applied and correct at `0fe424a` (snapshot point safe before `_upsert`
 side effects, item ids kept by `_replace_items`, `category_splits.id` stable for C-snap, `summary_references` keyed by
 field, `ui_shots.py` routes and Edge channel available). The loop exits here: no BLOCKER/MAJOR remains.
 

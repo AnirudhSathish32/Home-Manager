@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 10f873814adf8b226d94f11aaa0af0cc20b041eb
-end_head: 6f009e145b63d3701259fb0921037415ac85650a   # the code commit; the handoff commit follows it
-commit: 6f009e145b63d3701259fb0921037415ac85650a
+start_head: 064f305de67539bcfca62525c5fa4e2d39072aea
+end_head: d570dd8a0073512cc81d10d056c5d6c6a645f65b   # the code commit; the handoff commit follows it
+commit: d570dd8a0073512cc81d10d056c5d6c6a645f65b
 changed_files:
   - .gitattributes
   - tests/reading_format_fixtures.py

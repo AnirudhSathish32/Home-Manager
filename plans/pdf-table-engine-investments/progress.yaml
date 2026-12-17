@@ -4,13 +4,13 @@ plan_sha256: a750dd82fac1a2430be1d05614d16c2a6a75dddd3e1432285993342ced3a628d
 session_plan_hash: a750dd82fac1a2430be1d05614d16c2a6a75dddd3e1432285993342ced3a628d
 spec_sha256: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
-planned_at_head: 1f72532
-start_head: e63ea3e
+planned_at_head: af0a39e
+start_head: e80ba1b
 baseline_failures: plans/pdf-table-engine-investments/baseline-failures.txt  # 67 ids
 baseline_run:
   full_suite: >-
-    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between f757b56 and START_HEAD e63ea3e
-    (git diff --stat empty). pdf-table-engine-receipts final_verification at f757b56 on 2026-12-02: exit 1, 54 failed, 5944 passed,
+    Reused, not rerun: src/, tests/, evals/, scripts/ and pyproject.toml are byte-identical between ae4889e and START_HEAD e80ba1b
+    (git diff --stat empty). pdf-table-engine-receipts final_verification at ae4889e on 2026-12-02: exit 1, 54 failed, 5944 passed,
     262 skipped, 20 errors; 67 failing ids, identical to its baseline-failures.txt, copied here.
   browser: >-
     START_HEAD in detached worktree /tmp/hm-baseline-investments (PYTHONPATH=src:., main .venv): RUN_BROWSER_TESTS=1
@@ -27,8 +27,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 3530935
-    end_head: 120f77f  # code 3c49a00, handoff 120f77f
+    start_head: 5bd3db2
+    end_head: 6be4899  # code afa24eb, handoff 6be4899
     verification: >-
       Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 217 passed; test_receipt_engine, test_bill_engine,
       test_table_engine 773 passed; plan hash a750dd82 matches; only holding_tables.py, the fixtures module, the test file and
@@ -42,8 +42,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bee8acd
-    end_head: 453d110  # code ccfad60, handoff 453d110
+    start_head: 331d20b
+    end_head: 56ede88  # code aa041de, handoff 56ede88
     verification: >-
       Orchestrator rerun 2026-12-02: tests/test_investment_engine.py 301 passed; no shared engine code touched (diff: investment_tables.py
       new, the fixtures module, the test file, the handoff); plan hash a750dd82 matches.
@@ -56,8 +56,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 1822b32
-    end_head: bd40252  # code 3cf48d4, handoff bd40252
+    start_head: 0e09665
+    end_head: 3ca5754  # code d5df257, handoff 3ca5754
     verification: >-
       Orchestrator rerun 2026-12-02: test_investment_corrections -k 'unit or two_candidates' 14 passed; test_investment_engine_record
       -k 'sc176_b or sc176_c_unit or sc185_step3' 3 passed; the investments/provenance/assets/tax lots/traces/confirmations/migrations

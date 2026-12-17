@@ -6,9 +6,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 6102d16
-end_head: bcc038f   # plus the handoff commit on top
-commit: bcc038f
+start_head: 2584f6d
+end_head: 5995a9f   # plus the handoff commit on top
+commit: 5995a9f
 changed_files:
   - src/home_manager/documents/pay_tables.py
   - tests/test_paystub_cleanup.py
@@ -18,7 +18,7 @@ checks:
     exit_code: 0   # 979 passed in 5:57
   - command: ".venv/bin/ruff check src scripts tests evals"
     exit_code: 1   # only the 2 pre-existing F402 errors (tests/test_document_v2_browser.py, tests/test_receipt_kinds.py)
-  - command: "pay_tables.py reverted to 6102d16, pytest tests/test_paystub_cleanup.py -q"
+  - command: "pay_tables.py reverted to 2584f6d, pytest tests/test_paystub_cleanup.py -q"
     exit_code: 1   # 5 failed, 22 passed (see Tests); restored afterwards
 escalations: []
 ---
@@ -29,7 +29,7 @@ escalations: []
 - **Kept, unchanged:** the whole `pay_tables.py` change (`integer_only`, `nearest_column`, `whole_numbers`, and `read_block` calling it in
   place of the old inline tentative-column block) and the new tests. I read it against step 7 and it matches it; it also passes SC-94.
 - **Changed:** one hunk the round-1 worker had added to the *existing* test `test_sc90_a_lone_integer_on_the_details_box_line_gives_no_row`
-  (it referenced an undefined `result`). I reverted it; no existing test is edited (`git diff 6102d16 -- tests` is additions only).
+  (it referenced an undefined `result`). I reverted it; no existing test is edited (`git diff 2584f6d -- tests` is additions only).
 - **Added:** the docs paragraph in `docs/documents.md` "Rows".
 
 ## Rule as built (`pay_tables.py`)
@@ -47,7 +47,7 @@ escalations: []
   to their decimal column. `table_engine.tokenize`, `tokenize_page` and `Line` are untouched (FR-67).
 
 ## Tests (tests/test_paystub_cleanup.py, SC-90 R1-1; literal values)
-Run with `pay_tables.py` at 6102d16: 5 fail, the other 2 pass because they guard behaviour that was already right (recorded):
+Run with `pay_tables.py` at 2584f6d: 5 fail, the other 2 pass because they guard behaviour that was already right (recorded):
 - FAIL before: `test_sc90_r1_1_a_table_printed_in_whole_numbers_only_reads_three_rows_with_the_total_holding` (case 1; also asserts values 100, 1300, 20, 260)
 - FAIL before: `test_sc90_r1_1_a_whole_number_total_that_does_not_add_up_is_noted` (125 vs 120 gives a note)
 - FAIL before: `test_sc90_r1_1_a_whole_number_in_a_table_of_decimal_amounts_is_an_amount_of_its_column` (case 2)
@@ -56,7 +56,7 @@ Run with `pay_tables.py` at 6102d16: 5 fail, the other 2 pass because they guard
 - pass before (guards): `test_sc90_r1_1_a_one_row_whole_number_column_under_no_heading_stays_text` (case 4), and
   `test_sc90_r1_1_a_column_of_integer_only_rows_with_no_heading_over_it_stays_text_though_two_rows_line_up` (the R-B stricter rule).
 
-## Reviewer probe (/tmp/claude-fv/review_paystub_cleanup.py, rerun at bcc038f)
+## Reviewer probe (/tmp/claude-fv/review_paystub_cleanup.py, rerun at 5995a9f)
 - `integers_only`: one table, columns Current / YTD with roles current / ytd, rows Regular {current 100, ytd 1300}, Bonus {current 20, ytd 260}; notes [], unplaced [].
 - `integer_row_in_decimal_table`: same columns and roles, rows Regular {current 100, ytd 1300}, Bonus {current 20.00, ytd 260.00}; notes [], unplaced [].
 

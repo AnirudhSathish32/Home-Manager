@@ -5,12 +5,12 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 84c8c36
-end_head: 95ba84e   # the last code commit; the handoff commit follows it
+start_head: d0630a4
+end_head: 463ff9c   # the last code commit; the handoff commit follows it
 commits:
-  - 3a2a092  # fix 1: letters alone are not a currency code
-  - 2d2a799  # fix 2: Correct… stays open after Add a line
-  - 95ba84e  # fix 3: item-sum warning follows the lines (OD-4)
+  - f34ad0a  # fix 1: letters alone are not a currency code
+  - 2fd8133  # fix 2: Correct… stays open after Add a line
+  - 463ff9c  # fix 3: item-sum warning follows the lines (OD-4)
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_add_missed_line.py tests/test_planned_bugfixes.py tests/test_bills_ledger.py tests/test_bill_corrections.py tests/test_record_history.py tests/test_correction_preview.py tests/test_paystub_forms.py tests/test_bill_kinds.py tests/test_items.py tests/test_reread_links.py tests/test_dining_receipts.py tests/test_receipt_kinds.py tests/test_receipt_tax_codes.py tests/test_extraction.py tests/test_reextraction.py tests/test_finance.py tests/test_bill_printed_total.py"
     exit_code: 0

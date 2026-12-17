@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fd0c65a
-end_head: 5e82e70              # the code commit; this handoff is committed on top of it in a second commit
-commit: 5e82e70
+start_head: 32a45f3
+end_head: ae2b3da              # the code commit; this handoff is committed on top of it in a second commit
+commit: ae2b3da
 changed_files:
   - src/home_manager/documents/table_engine.py        # extent/cuts, continuation, line classes, unplaced, rejections
   - tests/table_engine_fixtures.py                    # NB amended (n4, 674.80); OR and CS-split added

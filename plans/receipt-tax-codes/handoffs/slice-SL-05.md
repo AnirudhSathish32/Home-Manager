@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: cc11dbf
-end_head: 60115db      # the code commit; the handoff commit follows it
-commit: 60115db
+start_head: ba34d36
+end_head: c78b79d      # the code commit; the handoff commit follows it
+commit: c78b79d
 changed_files:
   - docs/money.md
   - docs/documents.md

@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ed1baf62e5fab3f2271a221624a3fbfb18cc673d
-end_head: 709f140908a1ddf87e284ab23f01a38c9c4be18e   # the code commit; the handoff commit follows it
-commit: 709f140908a1ddf87e284ab23f01a38c9c4be18e
+start_head: daf6f656e6153d7b796e260443080197daef103e
+end_head: 6c3d96bc4c4b938e242f21350506b0b488b7ee82   # the code commit; the handoff commit follows it
+commit: 6c3d96bc4c4b938e242f21350506b0b488b7ee82
 changed_files:
   - evals/synthetic.py                  # RECEIPT_SEED, RECEIPT_BASE, RECEIPT_FILES, aligned_receipt; five files appended after the 59
   - evals/run.py                        # invoice_file, item_amounts, receipt_table_readers; bill_readers skips invoice files; grade_case counts a receipt's guesses

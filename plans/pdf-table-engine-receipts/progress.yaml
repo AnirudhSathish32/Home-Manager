@@ -4,10 +4,10 @@ plan_sha256: a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffdeb09
 session_plan_hash: a55b2c5177f0b45ba83b29e356c38de08cf0a61802b0d81a2cce0231dffdeb09
 spec_sha256: 167fb6d80716e8b41c645c6a2f4b1edef76555616accba98ea033b7e8b161c24  # re-approved 2026-12-01 after the SC-163 amendment (CR5)
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages, sequential workers in this checkout
-start_head: 2b1e32f
+start_head: e6efdd2
 baseline_failures: plans/pdf-table-engine-receipts/baseline-failures.txt  # 67 ids, all already in plans/receipt-layout-eval/baseline-failures.txt
 baseline_run:
-  head: 2b1e32f  # detached worktree /tmp/hm-baseline-receipts, main checkout's .venv
+  head: e6efdd2  # detached worktree /tmp/hm-baseline-receipts, main checkout's .venv
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 5325 passed, 139 skipped, 1 deselected, 20 errors in 56m14s"
   browser: "RUN_BROWSER_TESTS=1 ... test_bill_engine_browser.py test_document_v2_browser.py test_receipt_items_browser.py -> exit 0, 27 passed (test_receipt_engine_browser.py does not exist yet)"
 slices:
@@ -15,8 +15,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bff0e61
-    end_head: e6f348a  # code 5e8123d, handoff e6f348a
+    start_head: 7df01fd
+    end_head: 9acc1a0  # code a6948f9, handoff 9acc1a0
     verification: >-
       Orchestrator rerun 2026-11-30: tests/test_receipt_engine.py 158 passed; test_bill_engine, test_paystub_engine,
       test_table_engine 751 passed; ruff on the four changed files clean; plan hash matches; no protected files touched.
@@ -30,8 +30,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bbf2c3d
-    end_head: 2e0187f  # code 70deade, handoff 2e0187f
+    start_head: fc7ce8b
+    end_head: 59a8aea  # code 759a812, handoff 59a8aea
     verification: >-
       Orchestrator rerun 2026-11-30: tests/test_receipt_engine.py 228 passed; ruff on receipt_tables.py and the test file
       clean; plan hash matches; no protected files touched; no test deleted (one test parametrized for the SL-01 gap).
@@ -43,8 +43,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 6897578
-    end_head: e6f77ca  # code e2f584e, handoff e6f77ca
+    start_head: ea5e61c
+    end_head: 64c841a  # code 99c9780, handoff 64c841a
     verification: >-
       Orchestrator rerun 2026-11-30: tests/test_receipt_engine_record.py 31 passed; the SL-03 regression list (17 files)
       1124 passed, 1 skipped (opt-in browser) in 17m14s; ruff clean; the five version pins change only the version string
@@ -59,8 +59,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 45823f0
-    end_head: 6da8ec2  # code 189f545, handoff 6da8ec2
+    start_head: 5d606ed
+    end_head: 698a6a3  # code 2b8ffe2, handoff 698a6a3
     verification: >-
       Orchestrator rerun 2026-11-30: test_receipt_engine_record.py + test_receipt_engine.py 282 passed; the SL-04
       regression list (13 files) 592 passed, 1 skipped (capture-only) in 9m35s; ruff clean on the 7 changed files; plan
@@ -76,8 +76,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bf0a697
-    end_head: 19b6ea2  # code 627432f, handoff 19b6ea2
+    start_head: 08f41bf
+    end_head: c3f4e0d  # code 49544d5, handoff c3f4e0d
     verification: >-
       Orchestrator rerun 2026-11-30: test_receipt_engine_record.py (59) + test_receipt_segments.py + test_receipt_worker.py
       78 passed; ruff clean; plan hash matches; no protected files touched.
@@ -90,8 +90,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 969b566
-    end_head: 35dfb02  # code 6f9b9e2, handoff 35dfb02
+    start_head: 4e3881c
+    end_head: 4ce4984  # code e8e3369, handoff 4ce4984
     verification: >-
       Orchestrator rerun 2026-11-30: test_invoice_engine.py + test_receipt_engine_record.py 72 passed; the SL-06 regression
       list (9 bill files) 707 passed, 1 skipped (opt-in browser) in 10m04s; ruff clean; plan hash matches; no protected files
@@ -107,8 +107,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: f0bcb03
-    end_head: 68aaa80  # code c7e9cfc, handoff 68aaa80
+    start_head: 874f424
+    end_head: 77a5679  # code cce9603, handoff 77a5679
     verification: >-
       Orchestrator rerun 2026-11-30: test_invoice_engine.py + test_receipt_engine_record.py 86 passed; the SL-07 regression
       list plus test_bill_account_holder and test_bill_corrections (8 files) 610 passed; ruff clean; plan hash matches; no
@@ -122,8 +122,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: b2b1be4
-    end_head: 66a8b58  # code 7f9dfa4, handoff 66a8b58
+    start_head: 85022ef
+    end_head: 7f7cdbd  # code 40e4788, handoff 7f7cdbd
     verification: >-
       Orchestrator rerun 2026-12-01: test_receipt_corrections + test_receipt_engine_record + test_invoice_engine 93 passed;
       the SL-08 regression list widened with test_bill_engine_record, test_dining_receipts and test_receipts (12 files) 531
@@ -138,12 +138,12 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 9c4454b
-    end_head: ee78f01  # code 690d166, handoff ee78f01
+    start_head: 5f8d3b2
+    end_head: a67a62b  # code 30a3c46, handoff a67a62b
     verification: >-
       Orchestrator rerun 2026-12-01: RUN_BROWSER_TESTS=1 test_receipt_engine_browser + test_document_v2_browser +
       test_receipt_items_browser + test_bill_engine_browser -> 29 passed, 1 failed
-      (test_document_v2_browser::test_document_page_states_find_correct_and_decide). That test also fails at start_head 2b1e32f
+      (test_document_v2_browser::test_document_page_states_find_correct_and_decide). That test also fails at start_head e6efdd2
       with its own source (checked in a detached worktree), so it is not this feature: it is date-dependent. The fixture's purchase
       date is today-2 and the correction is the 1st of this month minus 20 days, so on the 1st and 2nd of a month both fall in the
       same month, nothing moves and no preview row appears (it passed in the 2026-11-30 baseline run). ruff clean; plan hash
@@ -158,8 +158,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: c77e936
-    end_head: 8fee072  # code a835e27, handoff 8fee072
+    start_head: 95748c7
+    end_head: 3a53018  # code e20fdc1, handoff 3a53018
     verification: >-
       Orchestrator rerun 2026-12-01: test_receipt_engine_generator.py + test_bill_engine_generator.py 527 passed, 120 skipped
       (each case runs in the receipt or the invoice test), 12 xfailed in 8m45s; ruff clean on the four files; plan hash matches;
@@ -175,8 +175,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: ef3277b
-    end_head: ad9ee5a  # code a710e6b, handoff ad9ee5a
+    start_head: 1ab6f09
+    end_head: a1ace03  # code 9b1aa44, handoff a1ace03
     scope: SL10-E1, read a whole-number amount followed by a tax-code mark (apart or joined) as the amount and its mark.
     verification: >-
       Orchestrator rerun 2026-12-01: test_receipt_engine + test_receipt_engine_record + test_invoice_engine +
@@ -192,8 +192,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: ed1baf6
-    end_head: 13e0ddc  # code 709f140, handoff 13e0ddc
+    start_head: daf6f65
+    end_head: 13e0ddc  # code 6c3d96b, handoff 13e0ddc
     verification: >-
       Orchestrator rerun 2026-12-01: test_evals + test_eval_tasks + test_sampling 86 passed; evals.synthetic writes 64 cases;
       ruff clean; plan hash matches; no protected files touched.
@@ -208,8 +208,8 @@ slices:
     title: "fixes for code review round 1"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 62b10cb
-    end_head: 813af44  # code 2e951d8, handoff 813af44
+    start_head: 98515f0
+    end_head: 81370d8  # code 1b68203, handoff 81370d8
     verification: >-
       Orchestrator rerun 2026-12-01: receipt engine, record, invoice, corrections, bill corrections, add-missed-line, planned
       bugfixes, segments, evals, eval tasks, generator, bill engine + generator, paystub, table engine -> 1842 passed, 120 skipped,
@@ -220,8 +220,8 @@ slices:
     title: "fixes for code review round 2"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: af717a8
-    end_head: d6422bf  # code 66134f6, handoff d6422bf
+    start_head: ddb4188
+    end_head: b0c4a0d  # code c35c722, handoff b0c4a0d
     verification: >-
       Orchestrator rerun 2026-12-01: the same 15 files as SL-12 -> 1848 passed, 120 skipped, 0 failed in 16m18s; ruff clean;
       plan hash matches; no protected files touched; charge_tables.py untouched; the only removed test lines are the two charge
@@ -232,8 +232,8 @@ slices:
     title: "fix for code review round 3 (CR3-1)"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: b2b31c4
-    end_head: fd91f06  # code 8dd8001, handoff fd91f06
+    start_head: 269823b
+    end_head: eef8047  # code eb540e5, handoff eef8047
     verification: >-
       Orchestrator rerun 2026-12-01: receipt and bill corrections, add-missed-line, planned bugfixes, receipt engine record,
       invoice engine, receipts, dining receipts, bill engine record, returns, receipt kinds, segments, record history -> 559 passed
@@ -242,8 +242,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: a616986
-    end_head: 6e36379  # code c6c9e2b, handoff 6e36379
+    start_head: bac868a
+    end_head: 5d2ff54  # code a97f57f, handoff 5d2ff54
     verification: >-
       Orchestrator rerun 2026-12-01: the same 13 files as SL-14 -> 562 passed in 11m52s; ruff clean; plan hash matches; no
       protected files touched; no test line removed. Deviation (capture_reading snapshot) found unsound in review round 5.
@@ -252,8 +252,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 9856fef
-    end_head: 48d0577  # code 2c24963, handoff 48d0577
+    start_head: 2627f5c
+    end_head: 665ab9a  # code a2d5482, handoff 665ab9a
     verification: >-
       Orchestrator rerun 2026-12-01: the 13 slice files plus migrations, bill account holder, bill printed total, bill kinds,
       statement forms, paystub forms and paystub split (every other details_json test) -> 1270 passed in 21m33s; ruff clean on the
@@ -264,8 +264,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 760eec4
-    end_head: c0e0949  # code 560a973, handoff c0e0949
+    start_head: 43379b8
+    end_head: 90f9e50  # code 7c9a26a, handoff 90f9e50
     verification: >-
       Orchestrator rerun 2026-12-01: the same 20 files as SL-16 -> 1274 passed in 21m32s; ruff clean; plan gate approved; the only
       removed test lines are the :677 held-forever test (renamed and flipped, as CR6-1 requires) and a helper signature.
@@ -274,18 +274,18 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: a3756c2
-    end_head: f6c10e6  # code 0b8c606, handoff f6c10e6
+    start_head: c42c9a8
+    end_head: 5184ade  # code c48a2bf, handoff 5184ade
     verification: >-
       Orchestrator rerun 2026-12-01: the same 20 files as SL-16 -> 1276 passed in 21m38s; ruff clean; no test line removed;
       carry_basis now counts the ordinal as printed_item does.
     title: "fix for code review round 7 (CR7-1): a kept line's ordinal from printed amounts only"
 code_review:
-  risk: HIGH  # risk-gate --base 2b1e32f: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
+  risk: HIGH  # risk-gate --base e6efdd2: approved_plan_high_risk, changed_files_over_limit, changed_lines_over_limit, sensitive_operation
   rounds:
     - round: 1
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents
-      revision: fe6b178
+      revision: c3e1604
       result: changes required (5 MAJOR, 2 MINOR, 0 BLOCKER)
       findings:
         - {id: CR1-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections", what: "a whole-receipt return compares every line unsigned, so on an exchange a +450 purchase's correction lands on a -450 return (FR-170)", disposition: "confirmed (code read); fix in SL-12"}
@@ -297,7 +297,7 @@ code_review:
         - {id: CR1-7, severity: MINOR, where: "evals/graders.py arithmetic; evals/synthetic.py RC-ONLINE", what: "the arithmetic grader rejects correct summary-charge receipts; RC-ONLINE's eval file dropped its charge to dodge it", disposition: "fix in SL-12"}
     - round: 2
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents
-      revision: 813af44  # SL-12 (2e951d8, handoff 813af44); changed hunks 62b10cb..813af44
+      revision: 81370d8  # SL-12 (1b68203, handoff 81370d8); changed hunks 98515f0..81370d8
       result: changes required (3 MAJOR, 1 MINOR)
       round1_status: {CR1-1: partial (see CR2-1), CR1-2: resolved, CR1-3: resolved, CR1-4: partial (see CR2-2), CR1-5: resolved, CR1-6: resolved, CR1-7: resolved (assertions misplaced, CR2-3)}
       findings:
@@ -307,14 +307,14 @@ code_review:
         - {id: CR2-4, severity: MINOR, where: "finance/receipt_tables.py for_lines", what: "each part rereads the whole file (12 page tokenizations vs 3 for a 3-part file); FR-167 says the engine reads the file once", disposition: "fix in SL-13 (cache prepared pages)"}
     - round: 3
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents
-      revision: d6422bf  # SL-13 (66134f6, handoff d6422bf); changed hunks af717a8..d6422bf
+      revision: b0c4a0d  # SL-13 (c35c722, handoff b0c4a0d); changed hunks ddb4188..b0c4a0d
       result: changes required (1 MAJOR); final allowed round, so the loop stops for the human
       round2_status: {CR2-1: partial (see CR3-1), CR2-2: resolved, CR2-3: resolved, CR2-4: resolved}
       findings:
         - {id: CR3-1, severity: MAJOR, where: "finance/ledger.py guard_line_corrections previously_mixed", what: "exchange LAMP -450, PAN -500, MUG +450 saved as a return; correct LAMP code; reread MUG only -> held (right); the identical reread again -> LAMP-01 lands on MUG, held reason gone. The exchange evidence is rebuilt from the latest reading only (FR-170, FR-173)", disposition: "human 2026-12-01: fix (remember the printed amount, compare signed; ambiguous legacy corrections held) + a 4th Codex review of that change; codex budget raised to 4; fix in SL-14"}
     - round: 4
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
-      revision: fd91f06  # SL-14 (8dd8001, handoff fd91f06); changed hunks b2b31c4..fd91f06
+      revision: eef8047  # SL-14 (eb540e5, handoff eef8047); changed hunks 269823b..eef8047
       result: changes required (2 MAJOR); stops for the human
       prior_status: {CR1-1: resolved, CR2-1: resolved, CR3-1: exact repro resolved, broader leak remains via CR4-2}
       findings:
@@ -322,7 +322,7 @@ code_review:
         - {id: CR4-2, severity: MAJOR, where: "finance/ledger.py guard printed map (~3240, ~3249) with retention (~1120)", what: "a retained item (kept because the user worked on it) enters the printed map; after one reread direction normalization signs it, and a second identical reread applies a held code correction to it (FR-170, FR-173)", disposition: "human 2026-12-01: source fix in SL-15 + a 5th Codex review (budget 5)"}
     - round: 5
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
-      revision: 6e36379  # SL-15 (c6c9e2b, handoff 6e36379); changed hunks a616986..6e36379
+      revision: 5d2ff54  # SL-15 (a97f57f, handoff 5d2ff54); changed hunks bac868a..5d2ff54
       result: changes required (2 MAJOR); stops for the human
       prior_status: {CR1-1: resolved, CR2-1: resolved, CR3-1: resolved, CR4-1: resolved, CR4-2: exact repro resolved; capture_reading reopens it (CR5-1)}
       findings:
@@ -330,28 +330,28 @@ code_review:
         - {id: CR5-2, severity: MAJOR, where: "finance/ledger.py (~3218, filters ~3159, ~3264)", what: "an incoming line with no amount is dropped from `read`, so a fresh price correction on it is called legacy and held on every identical reread; the base code reapplied it (regression)", disposition: "human 2026-12-01: amend SC-163 (two tests), store every receipt reading, remove capture_reading; 6th Codex review (budget 6); fix in SL-16"}
     - round: 6
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
-      revision: 48d0577  # SL-16 (2c24963, handoff 48d0577); changed hunks 9856fef..48d0577
+      revision: 665ab9a  # SL-16 (a2d5482, handoff 665ab9a); changed hunks 2627f5c..665ab9a
       result: changes required (1 MAJOR); stops for the human
       prior_status: {CR1-1..CR4-2: resolved, CR5-1: resolved, CR5-2: resolved}
       findings:
         - {id: CR6-1, severity: MAJOR, where: "finance/ledger.py guard (~3277, `not unprinted`); tests/test_receipt_corrections.py:677", what: "an `unprinted` correction (made on a retained line) is held forever: the same MUG +450 coming back at position 1 never gets its code, and a price corrected to 4.00 stays held even when a reading prints exactly 400, which FR-170 allows", disposition: "human 2026-12-01: small fix (exact corrected-price match applies; a kept line carries the amount it was last printed with) + a 7th Codex review (budget 7); fix in SL-17"}
     - round: 7
       reviewer: codex/gpt-6.1-sol (effort high), independence model-family, no helper subagents; extra round approved by the human
-      revision: c0e0949  # SL-17 (560a973, handoff c0e0949); changed hunks 760eec4..c0e0949
+      revision: 90f9e50  # SL-17 (7c9a26a, handoff 90f9e50); changed hunks 43379b8..90f9e50
       result: changes required (1 MAJOR, fails safe); stops for the human
       prior_status: {CR6-1: both repros resolved, incomplete for duplicate descriptions (CR7-1), CR5-1: resolved, CR5-2: resolved, CR1..CR4: resolved}
       findings:
         - {id: CR7-1, severity: MAJOR, where: "finance/ledger.py carry_basis (~1173, item_keys(earlier)), consumed ~3315", what: "a kept line's ordinal comes from stored (possibly corrected) amounts: MUG 4.50 + MUG 4.00, line 1 price corrected to 4.00, both kept, line 2 code corrected -> basis [MUG, 400, 1] instead of ordinal 0, so the returning line 2 stays held (fails safe: held, never misapplied)", disposition: "human 2026-12-01: tiny fix (ordinal from printed amounts only) + regression, orchestrator verification and a fresh Claude subagent review of the hunk; no 8th Codex round; fix in SL-18"}
     - round: 8
       reviewer: claude/opus general-purpose subagent (fresh context), independence context-only; the human chose it over an 8th Codex round
-      revision: f6c10e6  # SL-18 (0b8c606); changed hunks a3756c2..f6c10e6
+      revision: 5184ade  # SL-18 (c48a2bf); changed hunks c42c9a8..5184ade
       result: approve (0 BLOCKER, 0 MAJOR, 1 MINOR, 2 INFO)
-      prior_status: {CR7-1: resolved (test a fails on a3756c2's source, b passes)}
+      prior_status: {CR7-1: resolved (test a fails on c42c9a8's source, b passes)}
       findings:
         - {id: CR8-1, severity: MINOR, where: "finance/ledger.py carry_basis (~1175)", what: "a kept line's name is the stored description, so renaming one of two same-named lines can keep the other's correction held (fails safe)", disposition: "accepted as a known gap (the human's CR7-1 decision kept the description source); recorded in docs/open-work.md"}
 final_verification:
   status: done
-  head: f757b56
+  head: ae4889e
   date: 2026-12-02
   full_suite: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE -> exit 1, 54 failed, 5944 passed, 262 skipped, 1 deselected, 20 errors in 1h03m"
   compared_to_baseline: "67 failing ids, identical to baseline-failures.txt: 0 new, 0 fixed"
@@ -359,7 +359,7 @@ final_verification:
     RUN_BROWSER_TESTS=1 test_receipt_engine_browser + test_bill_engine_browser + test_document_v2_browser +
     test_receipt_items_browser -> 29 passed, 1 failed: test_document_v2_browser::test_document_page_states_find_correct_and_decide
     at :343 (.cc-preview-row). Pre-existing date bug: on 2026-12-02 the fixture's purchase date (today-2 = 11-30) and the
-    corrected date (1st of the month - 20 = 11-11) fall in one month, so nothing moves; it also failed at start_head 2b1e32f on
+    corrected date (1st of the month - 20 = 11-11) fall in one month, so nothing moves; it also failed at start_head e6efdd2 on
     2026-12-01 with that commit's own source (SL-09 notes) and passed in the 2026-11-30 baseline run. Not this feature's.
 validate_feature:
   status: skipped

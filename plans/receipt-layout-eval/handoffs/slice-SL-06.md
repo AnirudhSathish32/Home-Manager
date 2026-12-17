@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0707b6652b00603f549d60e946fc1e3fb18d19d1
-end_head: 73ee8823dffd6026e9ca5ce45eaee2a3a067419f   # the code commit; the handoff commit follows it
-commit: 73ee8823dffd6026e9ca5ce45eaee2a3a067419f
+start_head: 786499c214f96d3572e71730dad7fc095f31843c
+end_head: 97551ccec674ba8ade080a4811a0bd32256d2df6   # the code commit; the handoff commit follows it
+commit: 97551ccec674ba8ade080a4811a0bd32256d2df6
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_reading_formats.py tests/test_reading_format_capture.py tests/test_vision_layout.py tests/test_receipt_layouts.py tests/test_receipt_layout_task.py tests/test_eval_tasks.py tests/test_evals.py"
     exit_code: 1   # first run: 3 failures in test_evals.py caused by finding 1's first draft (`split` is also a status count); fixed, see below

@@ -7,9 +7,9 @@ model_family: anthropic
 helper_subagents: 0
 worktree: /home/anirudh/Documents/Projects/Home-Manager-tominor
 branch: to-minor-sign-rule
-start_head: 92ec969
+start_head: 4cbe025
 end_head: see "Heads" (the handoff commit follows the code commit)
-commit: 90336e4   # code, tests, docs, version
+commit: a087e66   # code, tests, docs, version
 checks:
   - command: ".venv/bin/python -m pytest tests/test_finance.py -q -p no:cacheprovider -k 'money or negative or marks'  (before the fix)"
     exit_code: 1   # 25 failed, 70 passed: `(-62.91)` and `-62.91-` read +6291
@@ -25,8 +25,8 @@ escalations: []
 # to_minor sign rule: any negative mark, applied once
 
 ## Heads / commits
-- start `92ec969` (branch `to-minor-sign-rule`).
-- `90336e4` to-minor-sign-rule: the fix, tests, docs, EXTRACTION_VERSION v56.
+- start `4cbe025` (branch `to-minor-sign-rule`).
+- `a087e66` to-minor-sign-rule: the fix, tests, docs, EXTRACTION_VERSION v56.
 - the handoff commit follows (`git log` on the branch).
 
 ## The fix

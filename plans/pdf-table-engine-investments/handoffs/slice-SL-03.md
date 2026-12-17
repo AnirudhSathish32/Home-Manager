@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1822b328f5b5d437d1466619ded14377d1de3ba7
-end_head: 3cf48d49daa2d7311959686b94c25f923ae1e62c   # the code commit; the handoff commit follows it
-commit: 3cf48d49daa2d7311959686b94c25f923ae1e62c
+start_head: 0e09665f22e39315d895711758b2e26e3f5bbe6d
+end_head: d5df257513862e29e429f50f9a96cbbba960ec18   # the code commit; the handoff commit follows it
+commit: d5df257513862e29e429f50f9a96cbbba960ec18
 checks:
   - command: '.venv/bin/python -m pytest tests/test_investment_corrections.py -k "unit or two_candidates" -q'
     exit_code: 0   # 14 passed

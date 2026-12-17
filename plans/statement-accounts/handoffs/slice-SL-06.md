@@ -5,7 +5,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fc2d68ecda82071b0dc0dadfcb575192881d3dfb
+start_head: ce0cd0932c4b8356f63a6c1fea073c33d051077d
 end_head: this commit (a commit cannot name itself; see `git log --grep "statement-accounts SL-06:"`)
 commit: HEAD of "statement-accounts SL-06:"
 checks:

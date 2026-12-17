@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 768f2b4
-end_head: d3e151b   # the code commit; the handoff commit follows it
-commit: d3e151b
+start_head: a7fea39
+end_head: e9315ce   # the code commit; the handoff commit follows it
+commit: e9315ce
 checks:
   - command: ".venv/bin/python -m pytest tests/test_statement_accounts.py tests/test_migrations.py -q -p no:cacheprovider -rf"
     exit_code: 0   # 54 passed

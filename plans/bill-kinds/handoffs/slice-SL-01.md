@@ -1,8 +1,8 @@
 # Handoff: bill-kinds SL-01
 
 - **Status:** done (pending orchestrator acceptance)
-- **START_HEAD:** 4d9a3e27bb55d8beca0b88d1a0eca4f7c11afadb
-- **Commit:** 6adbe16 (`bill-kinds SL-01: bill_kind and line_type columns, v31 extraction version`)
+- **START_HEAD:** e6f965f3cb6fd1af9cd0b83d78a45f4abcb8ea31
+- **Commit:** 069ceb7 (`bill-kinds SL-01: bill_kind and line_type columns, v31 extraction version`)
 - **Git state after:** clean except the pre-existing `M plans/bill-kinds/progress.yaml` (not touched by this worker) and this handoff.
 - **Covers:** FR-52; SC-49 steps 1–2.
 

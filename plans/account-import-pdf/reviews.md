@@ -2,7 +2,7 @@
 
 ## Pass 1 (2026-10-24): REVISE
 Reviewer: provider `claude`, model `claude-opus-5-5`, native subagent `general-purpose` (route `review-plan`, `max_subs=0`,
-recorded as `subagent-review-plan-1`). Comprehensive pass against spec, contract, interview and repository at `ea79e16`
+recorded as `subagent-review-plan-1`). Comprehensive pass against spec, contract, interview and repository at `b43572c`
 plus the working tree. The planner checked every cited path before deciding a disposition.
 
 | # | Sev | Finding (evidence) | Disposition |

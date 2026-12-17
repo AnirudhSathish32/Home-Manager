@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: c81cd11
-end_head: ddf1443        # the slice commit; the handoff itself is committed after it
-commit: ddf1443
+start_head: c640bd3
+end_head: c971e9d        # the slice commit; the handoff itself is committed after it
+commit: c971e9d
 changed_files:
   - src/home_manager/finance/splits.py
   - src/home_manager/finance/ledger.py
@@ -47,7 +47,7 @@ escalations: []
 - The full suite is **not** green: 54 failed + 20 errors in `test_agent_instance`, `test_agent_findings`, `test_agent_guards`,
   `test_cpa_pack`, `test_engine_worksheets`, `test_scenarios`, `test_tax_engines`, `test_tax_family`, `test_tax_year`,
   `test_tax_zen`, `test_traces` (tax engines and the agent harness; e.g. `KeyError: 'result_minor'`, `AttributeError`). I ran
-  those 11 files against `git archive c81cd11 src` (START_HEAD, without my change) via `PYTHONPATH`: the same 54 failed and
+  those 11 files against `git archive c640bd3 src` (START_HEAD, without my change) via `PYTHONPATH`: the same 54 failed and
   20 errors. So they predate SL-01 and are unrelated to receipts. Nothing in the receipt, splits, bills or re-extraction
   suites fails. The orchestrator should decide whether these block the "full suite green" rule in the plan.
 - The full run takes about 22 minutes here. I ran it once after the code was final (the only later edit was ruff's import

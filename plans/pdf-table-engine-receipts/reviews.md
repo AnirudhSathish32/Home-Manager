@@ -1,6 +1,6 @@
 # Plan reviews: pdf-table-engine-receipts
 Spec bundle: 2d34e34c39cee8b7b39274d34865d482c83f0b3df66abf44533cd39c63936eed (re-approved after R-B1; pass 1 ran on
-f8c7c11d…). HEAD 273005f.
+f8c7c11d…). HEAD c0d0f22.
 
 ## Pass 1
 Reviewer: provider claudeAgent, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`,

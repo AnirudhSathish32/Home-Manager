@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b3cc333
-end_head: e0e1e0c   # last code commit; the handoff commit follows it
-commit: e0e1e0c
+start_head: 2510ce1
+end_head: 0f74937   # last code commit; the handoff commit follows it
+commit: 0f74937
 checks:
   - command: ".venv/bin/python -m pytest tests/test_receipt_tax_codes.py tests/test_splits_by_code.py -q"
     exit_code: 0   # 78 passed

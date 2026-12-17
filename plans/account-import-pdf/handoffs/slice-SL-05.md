@@ -4,7 +4,7 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 58d9796
+start_head: 6f9b5a2
 end_head: <the commit; see `git log -1`>
 commit: <this commit>
 changed_files:

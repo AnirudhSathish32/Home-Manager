@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 7133d7b
-end_head: 5cae040a10a8d3b7328e5e3c1462230383482329   # the code commit; the handoff commit follows it
-commit: 5cae040a10a8d3b7328e5e3c1462230383482329
+start_head: e34fd8e
+end_head: e022b464a0fbc291f3ab3e5fa54b503d53101543   # the code commit; the handoff commit follows it
+commit: e022b464a0fbc291f3ab3e5fa54b503d53101543
 changed_files:
   - src/home_manager/app/static/index.html
   - src/home_manager/app/static/app.js

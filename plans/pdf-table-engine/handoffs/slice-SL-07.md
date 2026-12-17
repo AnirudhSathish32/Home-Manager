@@ -5,10 +5,10 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a59932c
-end_head: b65eb87        # code and docs; this handoff file is committed on top of it
-commit: b65eb87
-code_commits: [2f4d462, 28f6f63, b65eb87]
+start_head: e4fa37e
+end_head: 4b69cb8        # code and docs; this handoff file is committed on top of it
+commit: 4b69cb8
+code_commits: [184987d, 6033b90, 4b69cb8]
 changed_files:
   - evals/synthetic.py        # 48 documents: four aligned-column text-PDF statements appended (aligned_statement, write_layout_pdf, assemble)
   - evals/corpus.py           # TAGS gains "aligned"
@@ -29,7 +29,7 @@ checks:
     exit_code: 0     # All checks passed
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider"
     exit_code: 1     # 54 failed, 2071 passed, 102 skipped, 1 deselected, 20 errors (24 min). Failure set identical to START_HEAD (below)
-  - command: "PYTHONPATH=<worktree of a59932c>/src:... .venv/bin/python -m pytest -q tests/test_agent_findings.py tests/test_agent_guards.py tests/test_agent_instance.py tests/test_traces.py tests/test_tax_year.py tests/test_tax_zen.py tests/test_tax_family.py tests/test_scenarios.py tests/test_cpa_pack.py tests/test_tax_engines.py tests/test_engine_worksheets.py"
+  - command: "PYTHONPATH=<worktree of e4fa37e>/src:... .venv/bin/python -m pytest -q tests/test_agent_findings.py tests/test_agent_guards.py tests/test_agent_instance.py tests/test_traces.py tests/test_tax_year.py tests/test_tax_zen.py tests/test_tax_family.py tests/test_scenarios.py tests/test_cpa_pack.py tests/test_tax_engines.py tests/test_engine_worksheets.py"
     exit_code: 1     # at START_HEAD: 54 failed, 137 passed, 20 errors; sorted FAILED/ERROR ids diffed against the full run: identical (74 lines); worktree removed
   - command: "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_table_engine_browser.py tests/test_statement_accounts_browser.py tests/test_pdf_imports_browser.py tests/test_document_v2_browser.py -q"
     exit_code: 0     # 28 passed (193 s)

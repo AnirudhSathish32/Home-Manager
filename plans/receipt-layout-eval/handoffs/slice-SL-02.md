@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: bb81cf2
-end_head: c8104963f344c3421b4a8ff8332db1870f3b2c44   # the code commit; the handoff commit follows it
-commit: c8104963f344c3421b4a8ff8332db1870f3b2c44
+start_head: 8d83c75
+end_head: 0cc8d86d86f989b63a5b14f0d23600c195972377   # the code commit; the handoff commit follows it
+commit: 0cc8d86d86f989b63a5b14f0d23600c195972377
 changed_files:
   - src/home_manager/models/vision.py
   - src/home_manager/documents/vision_layout.py        # new
@@ -18,14 +18,14 @@ changed_files:
 checks:
   - command: ".venv/bin/python -m pytest tests/test_vision_layout.py tests/test_reading_formats.py tests/test_reading_format_capture.py tests/test_vision_indent.py tests/test_vision_tables.py tests/test_receipts.py tests/test_pdf_reader.py tests/test_pdf.py tests/test_document_groups.py tests/test_regions.py tests/test_sampling.py tests/test_vision_batch.py tests/test_gpu_host.py tests/test_eval_tasks.py -q"
     exit_code: 0   # 233 passed, 1 skipped (the env-gated SL-01 capture), 2 warnings
-  - command: "git diff --exit-code 6f009e1 HEAD -- tests/reading_format_data"
+  - command: "git diff --exit-code d570dd8 HEAD -- tests/reading_format_data"
     exit_code: 0   # run before the code commit; the commit touches no file there
 escalations: []
 ```
 
 ## What was done
 - **`models/vision.py`** (P1 – P5): `READING_FORMATS`, `DEFAULT_FORMAT`, `reading_format(name)` (lock, restored in `finally`, nesting-safe, unknown name raises the plan's message), `active_format()`. `transcribe` gains three lines after the base64 encoding that send any non-default format to `FORMAT_READERS`; **v7's body is textually unchanged**. `VisionText` gains `format`, `rows`, `spans`, `notes`, all `exclude=True`. `transcribe_preview` records `READING_FORMATS[active_format()]` as `engine.prompt_version` (v7's value by default) and one `vision_positions_unusable` issue when a reading has notes.
-  - `v6-text`: `V6_PROMPT` / `V6_RESCUE_PROMPT` (checked equal to `git show 3128497^` with `ast`), keys `{"full_text"}` or `{"full_text","tables"}`, lines `lstrip`ped with indent `None`, tables validated like v7.
+  - `v6-text`: `V6_PROMPT` / `V6_RESCUE_PROMPT` (checked equal to `git show 25559dd^` with `ast`), keys `{"full_text"}` or `{"full_text","tables"}`, lines `lstrip`ped with indent `None`, tables validated like v7.
   - `layout-text`: `LAYOUT_TEXT_RULES` inserted after "footer text. " in the v6 prompt; schema names `document_layout_text` / `document_layout_text_fallback`; `parse_layout_text(full_text) -> (lines, rows)`.
   - `spans`: `SPANS_PROMPT`, `SPANS_SCHEMA`, `parse_spans`; schema `document_text_spans`; rescue `document_text_spans_fallback` with `'Return ONLY a JSON object with exactly one key: "spans". ' + SPANS_PROMPT`. Blank answer or blank rescue → `BLANK_RESPONSE`; two invalid answers → "Model output did not contain valid full text after a text-only retry.".
 - **`documents/vision_layout.py`** (P6): `build_rows(pieces) -> (rows, notes)` with `Row`/`Cell`, named threshold constants.
@@ -51,4 +51,4 @@ escalations: []
 - The reading-format tests that start a `Manager` take ~25 s together.
 
 ## Open issues
-None. SL-01's captures are untouched (`git diff --exit-code 6f009e1 HEAD -- tests/reading_format_data` exits 0).
+None. SL-01's captures are untouched (`git diff --exit-code d570dd8 HEAD -- tests/reading_format_data` exits 0).

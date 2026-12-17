@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 30a2ccf
-end_head: d82a0f4
-commit: d82a0f4
+start_head: 499d1ef
+end_head: c431821
+commit: c431821
 changed_files:
   - scripts/document_splits.py
   - tests/test_document_split.py

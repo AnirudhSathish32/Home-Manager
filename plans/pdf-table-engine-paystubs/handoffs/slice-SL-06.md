@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 244dee0
-end_head: 12dbb13
-commit: 12dbb13   # code commit; the handoff is the commit after it
+start_head: e301158
+end_head: 77e76c5
+commit: 77e76c5   # code commit; the handoff is the commit after it
 checks:
   - command: ".venv/bin/python -m pytest tests/test_paystub_split.py -k \"sc75 or library\" -q"
     exit_code: 0   # 5 passed

@@ -5,10 +5,10 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 1175b62        # r3 (r2 started at 3ec646c)
-end_head: HEAD             # the handoff commit on top of code commit 9f4278e (git log -1 on this file)
-commit: 9f4278e            # r3 code/test/docs commit; r2's code commits: d9ce7cc, 06456a6, 5d9b3a5, 0e3d396, 147c58b, ae36886
-code_commits: [d9ce7cc, 06456a6, 5d9b3a5, 0e3d396, 147c58b, ae36886, 9f4278e]
+start_head: 9ebbbd5        # r3 (r2 started at b0e4b35)
+end_head: HEAD             # the handoff commit on top of code commit 11858bd (git log -1 on this file)
+commit: 11858bd            # r3 code/test/docs commit; r2's code commits: d8f185b, 1bbd054, b4f8f9f, 0887574, 2170dcb, 559bae5
+code_commits: [d8f185b, 1bbd054, b4f8f9f, 0887574, 2170dcb, 559bae5, 11858bd]
 changed_files:   # r3 only; r2's list is in "What was built" below and git log
   - src/home_manager/documents/extraction.py          # ANY_DATE; missed_statement_lines flags a date anywhere (FR-19 / plan P10 bullet)
   - tests/test_table_engine_record.py                 # SC-11 xfail removed; SC-19 step 1 rewritten on fixture S (imports s_replies from test_statement_rebuild)
@@ -28,11 +28,11 @@ checks:
     exit_code: 0     # 218 passed; extra evidence, not in the slice's list (the broader check moved none of them)
 escalations:
   - id: 1
-    status: resolved   # 1-based numbering confirmed; test_sc17_a_rejected_row_turns_the_arithmetic_check_off... now expects "Page 1 row 6" (9f4278e)
+    status: resolved   # 1-based numbering confirmed; test_sc17_a_rejected_row_turns_the_arithmetic_check_off... now expects "Page 1 row 6" (11858bd)
   - id: 2
-    status: resolved   # FR-19 amended: missed_statement_lines flags a date anywhere in an uncited line with an amount besides it; SC-11's xfail removed, the test passes as written (9f4278e)
+    status: resolved   # FR-19 amended: missed_statement_lines flags a date anywhere in an uncited line with an amount besides it; SC-11's xfail removed, the test passes as written (11858bd)
   - id: 3
-    status: resolved   # SC-19 step 1 on fixture S: the stub's 6 rows [36, 2, -38, 150000, -50000, 2], needs_review, REBUILD_FAILED once, no `rebuilt` evidence, one failure logged with no description/amount/account number (9f4278e)
+    status: resolved   # SC-19 step 1 on fixture S: the stub's 6 rows [36, 2, -38, 150000, -50000, 2], needs_review, REBUILD_FAILED once, no `rebuilt` evidence, one failure logged with no description/amount/account number (11858bd)
 ```
 
 ## Round r3 (the three settled escalations)

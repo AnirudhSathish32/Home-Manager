@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 4131858
-end_head: cfdb7e4
-commit: cfdb7e4
+start_head: f77d64b
+end_head: 8d90d9b
+commit: 8d90d9b
 changed_files:
   - src/home_manager/documents/table_engine.py        # new
   - src/home_manager/finance/pdf_import.py             # PageView removed, re-exported from the engine; two unused imports dropped

@@ -7,10 +7,10 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: e574cd9
+start_head: 2595ffd
 end_head: see the last commit of this branch (the handoff is committed after the code commit below)
 commits:
-  - 07c27f3  R3-1 fix, engine CR fix, v55, docs, tests
+  - d8b43eb  R3-1 fix, engine CR fix, v55, docs, tests
   - (this handoff)
 escalations: []
 checks:

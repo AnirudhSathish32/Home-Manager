@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fc3b0eb
-end_head: ffefadb   # the handoff commit follows; see git log
-commit: ffefadb
+start_head: 0f4f941
+end_head: facd486   # the handoff commit follows; see git log
+commit: facd486
 changed_files:
   - src/home_manager/app/static/document_v2.js
   - tests/test_bill_engine_browser.py   # new

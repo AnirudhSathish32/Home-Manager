@@ -1,14 +1,14 @@
 ```yaml
 slice: SL-06
-result: ready_for_verification   # r3: all four verification commands exit 0; escalations 1-4 resolved by the user and the contract/plan amendment (3b46c5a)
+result: ready_for_verification   # r3: all four verification commands exit 0; escalations 1-4 resolved by the user and the contract/plan amendment (febebce)
 provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ba6b1c6       # r3 start; r1 started at 90bf5b1
-end_head: HEAD            # the handoff commit on top of code commit 2067fc9 (git log -1 on this file)
-commit: 2067fc9           # last code/test commit (r1 code commits: 1e726c2, 68b7aeb, 284ff12, a995034, dd40b48, df8367c, d29bfb5, ba227c0)
-code_commits: [1e726c2, 68b7aeb, 284ff12, a995034, dd40b48, df8367c, d29bfb5, ba227c0, 2067fc9]
+start_head: 3e799d3       # r3 start; r1 started at 338725a
+end_head: HEAD            # the handoff commit on top of code commit 308f80c (git log -1 on this file)
+commit: 308f80c           # last code/test commit (r1 code commits: f5e8fed, 6f6423b, 2810265, a8b3506, 0063bae, 5db7da3, d02a79e, f8e325c)
+code_commits: [f5e8fed, 6f6423b, 2810265, a8b3506, 0063bae, 5db7da3, d02a79e, f8e325c, 308f80c]
 changed_files:
   - src/home_manager/finance/pdf_import.py          # analyze = adapter over the engine (as_analysis); analyze_legacy = the old body; ANALYZER_VERSION = 3
   - src/home_manager/finance/statement_tables.py    # per-row outcomes, shared piece names, year walk, FR-13 reason for a one-row statement, outcome_key
@@ -22,7 +22,7 @@ changed_files:
   - tests/test_statement_rebuild.py                 # bank()/analysis() on the engine; listed changes; legacy() helper
   - tests/test_table_engine.py                      # patch target of the x-reasons test; three SL-03 tests follow the shared piece names / FR-13
   - plans/pdf-table-engine/handoffs/slice-SL-06.md
-checks:   # r3 run on 2067fc9
+checks:   # r3 run on 308f80c
   - command: ".venv/bin/python -m pytest tests/test_table_engine_record.py -k \"_import or journey_j1\" -q"
     exit_code: 0     # 18 passed
   - command: ".venv/bin/python -m pytest tests/test_statement_rebuild.py tests/test_pdf_imports.py tests/test_imports.py tests/test_layout_consumers.py -q"
@@ -76,7 +76,7 @@ helper_subagents_used: none
   SL-03's `test_stmt_sc08_k3…` and `test_stmt_as_rebuild…` expect the shared piece names in `locator["table_id"]`; SL-03's CS-split test no longer expects the FR-13 issue (renamed, see escalation 4 e).
 
 ## Escalations
-All four were settled by the user and the contract/plan amendment in 3b46c5a (status in the header). The original text follows for the record.
+All four were settled by the user and the contract/plan amendment in febebce (status in the header). The original text follows for the record.
 1. **Two existing tests fail by design and are left as they were** (FR-06, the engine ignores a repeated heading; the contract lists no change for them):
    - `test_analyzer_sc07_7b_a_new_transactions_table_ends_the_chain`: page 2 repeats the heading, page 3 has none. X-7b and K3 are the same shape (K3's page 2 is a native table too), and SC-08 step 2
      says K3's page 3 is linked to page 1's table, so the engine gives one table: pieces (1, transactions), (2, continuation → page 1's), (3, continuation → page 1's); labels `[[]]*2 + [["continued from page 1"]]*4`.

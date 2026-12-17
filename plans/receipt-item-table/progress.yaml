@@ -8,9 +8,9 @@ verification_policy: >-
 slices:
   - id: SL-01
     status: done
-    start_head: c81cd11
-    end_head: 13e4d1e
-    commit: ddf1443
+    start_head: c640bd3
+    end_head: 03fb0d9
+    commit: c971e9d
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -21,19 +21,19 @@ slices:
     notes: >-
       allocate change reviewed: tax_basis recomputes item_amount, identical to allocate's base, so shares are unchanged.
       Full suite not green: the worker reports the same 54 failures and 20 errors (agent harness and tax engine files) at
-      START_HEAD c81cd11, so they predate this feature. Not rerun by the orchestrator (about 22 minutes); to be compared
+      START_HEAD c640bd3, so they predate this feature. Not rerun by the orchestrator (about 22 minutes); to be compared
       against this baseline in the final full run.
   - id: SL-02
     status: done
-    start_head: b5427c8
-    end_head: a0a3c08
-    commit: bfbbc04
+    start_head: 4490761
+    end_head: cc7dffe
+    commit: 26d950f
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_receipt_items_browser.py -q -> 4 passed (orchestrator rerun)"
       - "RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest tests/test_planned_bugfixes_browser.py tests/test_document_v2_browser.py tests/test_browser.py -q -> 11 passed, 3 failed (orchestrator rerun)"
-      - "same command at START_HEAD b5427c8 in a temporary worktree -> the same 3 failed, 11 passed (orchestrator)"
+      - "same command at START_HEAD 4490761 in a temporary worktree -> the same 3 failed, 11 passed (orchestrator)"
       - ".venv/bin/ruff check src tests -> all checks passed (orchestrator rerun)"
       - "full non-browser suite deferred to the final verification (verification_policy)"
     notes: >-
@@ -44,9 +44,9 @@ slices:
       reviewed: footer amounts under Line total, source cell last.
   - id: SL-03
     status: done
-    start_head: 584c74b
-    end_head: 6589985
-    commit: 5a52fd1
+    start_head: 6609561
+    end_head: f51609b
+    commit: 6114f83
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -58,9 +58,9 @@ slices:
   - id: SL-04
     status: done
     scope: "fixes for code review round 1 (CR1-M1, CR1-m1)"
-    start_head: 24950d0
-    end_head: c637d56
-    commit: c90a340
+    start_head: c876ee7
+    end_head: c299cae
+    commit: 1f832a5
     provider: claude
     model: claude-sonnet-5-5
     verification:
@@ -71,16 +71,16 @@ slices:
   - id: SL-05
     status: done
     scope: "fix for code review round 2 (CR2-m1, docs only)"
-    start_head: 49729a8
-    end_head: 293a1ed
-    commit: 7255210
+    start_head: 5f75b03
+    end_head: 71d06cb
+    commit: 735bd80
     provider: claude
     model: claude-sonnet-5-5
     verification:
       - "docs/money.md Paid bullet checked by the orchestrator against splits.tax_basis and ledger.item_table"
       - ".venv/bin/ruff check src tests -> exit 0 (worker)"
 final_verification:
-  head: 6589985
+  head: f51609b
   command: ".venv/bin/python -m pytest -q"
   result: "54 failed, 20 errors, 2165 passed, 107 skipped (orchestrator run, 22m42s)"
   notes: >-
@@ -93,7 +93,7 @@ code_review:
     reviewer: "codex / gpt-6.1-sol (reasoningEffort high), via t3, 0 helper subagents"
     independence: model-family
     risk: "HIGH (approved_plan_high_risk, changed_lines_over_limit)"
-    range: ebedfef..681a84c
+    range: 62a35d9..d262f6c
     verdict: "1 MAJOR, 1 MINOR, no BLOCKER"
     findings:
       - id: CR1-M1
@@ -104,7 +104,7 @@ code_review:
           "1.00000000000000000000000000001" / "0.99999999999999999999999999999" round to 1 and wrongly show the line
           total as Unit price. Fix: compare with Decimal(1)/Decimal(-1) or copy_abs(); add regression tests.
         orchestrator_check: "reproduced (Overflow; long fraction compares equal to 1)"
-        status: fixed in SL-04 (c90a340)
+        status: fixed in SL-04 (1f832a5)
       - id: CR1-m1
         severity: MINOR
         where: "docs/money.md Item categories and splits (Unit price and Paid bullets)"
@@ -112,14 +112,14 @@ code_review:
           Docs say any count other than 1 shows "—" (code also accepts -1), and that tax falls back to every item only
           when none is marked taxed (code falls back whenever the taxed amounts sum to zero; badge needs a non-zero basis).
         orchestrator_check: "confirmed against ledger.py item_table and splits.tax_basis"
-        status: fixed in SL-04 (c90a340)
+        status: fixed in SL-04 (1f832a5)
     verified_by_reviewer: "allocate matches the baseline on 10,000 deterministic cases; footer spans correct for all Code/Paid combinations; source cell last; no browser money arithmetic; tests assert hand-worked values"
     not_covered: "browser assertions for Paid hidden when every share is absent, mixed missing-share rows, rejected items through the full record/UI path"
   - round: 2
     reviewer: "codex / gpt-6.1-sol (reasoningEffort high), via t3, 0 helper subagents"
     independence: model-family
     risk: HIGH
-    range: 24950d0..c90a340
+    range: c876ee7..1f832a5
     verdict: "no BLOCKER/MAJOR; CR1-M1 fixed; CR1-m1 residual MINOR (CR2-m1); review loop exits"
     findings:
       - id: CR2-m1
@@ -129,10 +129,10 @@ code_review:
           The parenthetical "an untaxed item, when some items are taxed, ... carries none of the tax" contradicts the
           zero-sum fallback: taxed 100 and -100 with untaxed 200 spreads tax over all three.
         orchestrator_check: "reproduced: tax_basis gives [100, -100, 200]"
-        status: fixed in SL-05 (7255210)
+        status: fixed in SL-05 (735bd80)
     verified_by_reviewer: "10,000 generated quantity strings and 52 edge cases, no exception; Ledger.record reads leave the database unchanged"
 post_review_verification:
-  head: ca8332f code (SL-04); SL-05 changed docs only
+  head: 8c5abf8 code (SL-04); SL-05 changed docs only
   command: ".venv/bin/python -m pytest -q"
   result: "54 failed, 20 errors, 2172 passed, 107 skipped (orchestrator run, 22m28s)"
   notes: >-

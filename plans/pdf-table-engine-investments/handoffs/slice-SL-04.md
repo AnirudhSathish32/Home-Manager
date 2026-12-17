@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 68b0eb5a4866e58caf8f9e5f28719ca0f0531e36
-end_head: cd46beffe468cbc0de46d946031647de0f5c0b38   # the code commit; the handoff commit follows it
-commit: cd46beffe468cbc0de46d946031647de0f5c0b38
+start_head: e6d280fba57be6262c305d72d190a1e41743a18a
+end_head: 8075256d0d53441f2d719c82f304085712bdea2d   # the code commit; the handoff commit follows it
+commit: 8075256d0d53441f2d719c82f304085712bdea2d
 checks:
   - command: '.venv/bin/python -m pytest tests/test_investment_engine_record.py -k "sc170 or sc171 or sc172 or sc173 or sc174 or sc175 or sc176 or sc177 or sc178 or sc179 or sc180_a or sc185 or sc186_single or duplicate_brok" -q'
     exit_code: 0   # 49 passed (includes SL-03's sc176_b, sc176_c_unit, sc185_step3)

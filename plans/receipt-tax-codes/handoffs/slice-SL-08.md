@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: a3e84e7
-end_head: 211f9e2   # fix commit; the handoff commit follows it
-commit: 211f9e2
+start_head: 9d9bd2f
+end_head: 6febf52   # fix commit; the handoff commit follows it
+commit: 6febf52
 checks:
   - command: ".venv/bin/python -m pytest tests/test_receipt_tax_codes.py -q -k food_stamp_meaning (new cases, before the fix, at START_HEAD code)"
     exit_code: 1   # 2 failed (the two new False cases), 11 passed

@@ -2,9 +2,9 @@
 
 ```yaml
 result: done
-start_head: b208ad19615262d7c63a567f712b46b0543ccde1
-end_head: cfaf0f8
-commit: cfaf0f8
+start_head: 3ac17a27b67a03713f505c48b680dd20bd33105e
+end_head: ea7d49e
+commit: ea7d49e
 verification_command: RUN_BROWSER_TESTS=1 python -m pytest tests/test_bill_kinds.py tests/test_bill_kinds_browser.py tests/test_bills_ledger.py tests/test_recurring_bills.py tests/test_invoice_ingestion.py tests/test_migrations.py tests/test_eval_tasks.py tests/test_document_v2_browser.py tests/test_budgets.py -q
 verification_result: passed (167 passed, 0 skipped)
 log: plans/bill-kinds/logs/slice-SL-08.log

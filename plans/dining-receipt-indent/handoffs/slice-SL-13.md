@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 80d4012
-end_head: 8628365   # the code commit; the handoff itself is committed on top of it
-commit: 8628365
+start_head: f34aee8
+end_head: 98a1361   # the code commit; the handoff itself is committed on top of it
+commit: 98a1361
 checks:
   - command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_dining_receipts.py tests/test_receipt_kinds.py tests/test_family_routing.py"
     exit_code: 0     # 201 passed
@@ -15,7 +15,7 @@ checks:
     exit_code: 1     # 3 failed (a, c-undone, d), 3 passed at START_HEAD behaviour; all 6 pass with the change
   - command: ".venv/bin/ruff check src tests"
     exit_code: 1     # only the 2 known findings: test_document_v2_browser.py I001, test_receipt_kinds.py F402
-  - command: "git diff 80d4012 -- specs approvals plans/dining-receipt-indent/plan.md tests/dining_receipt_data"
+  - command: "git diff f34aee8 -- specs approvals plans/dining-receipt-indent/plan.md tests/dining_receipt_data"
     exit_code: 0     # empty
 escalations: []
 ```

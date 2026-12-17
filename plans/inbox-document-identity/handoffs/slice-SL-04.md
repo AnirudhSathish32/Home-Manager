@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 919567e
-end_head: 4b06c8c   # a following commit changes only this header
-commit: 4b06c8c
+start_head: fdcd1bb
+end_head: 357bc73   # a following commit changes only this header
+commit: 357bc73
 changed_files:
   - docs/documents.md
   - docs/development.md

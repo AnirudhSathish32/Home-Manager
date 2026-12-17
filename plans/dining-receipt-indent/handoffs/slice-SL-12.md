@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 0935cac
-end_head: cefd114   # the code commit; the handoff itself is committed on top of it
-commit: cefd114
+start_head: edb7cc6
+end_head: aed4390   # the code commit; the handoff itself is committed on top of it
+commit: aed4390
 checks:
   - command: "python -m pytest -q -p no:cacheprovider tests/test_dining_receipts.py tests/test_receipt_kinds.py tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_family_routing.py tests/test_family_inbox.py tests/test_returns.py tests/test_statement_accounts.py"
     exit_code: 0     # 349 passed, 1 skipped (opt-in browser); the two new tests plus every apply_delivery / record_payload file

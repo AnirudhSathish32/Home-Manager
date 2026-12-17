@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: b2b1be4af029e62a800532ee78eebbdbe3a45c00
-end_head: 7f9dfa44964364c0644cc4c0bd471a80f11f7064   # the code commit; the handoff commit follows it
-commit: 7f9dfa44964364c0644cc4c0bd471a80f11f7064
+start_head: 85022ef10654b396baad0656bf20638d9af43362
+end_head: 40e4788e2ee65822186ec539af01b1d2e2cb9942   # the code commit; the handoff commit follows it
+commit: 40e4788e2ee65822186ec539af01b1d2e2cb9942
 changed_files:
   - src/home_manager/finance/ledger.py
   - tests/test_receipt_corrections.py        # new: 7 tests (SC-162 Journeys A, B, C and the three variants)

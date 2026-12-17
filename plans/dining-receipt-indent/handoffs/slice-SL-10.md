@@ -5,19 +5,19 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: ce84cb6
-end_head: f9303e5   # the last code commit; the handoff itself is committed on top of it
-commit: f9303e5     # code commits: a150f9c (findings 1, 2), 9037ef3 (finding 3), 38d7d78 (finding 4), f9303e5 (import order)
+start_head: 0018c59
+end_head: f136c47   # the last code commit; the handoff itself is committed on top of it
+commit: f136c47     # code commits: c0adc44 (findings 1, 2), 1d0943c (finding 3), 5b1dd9f (finding 4), f136c47 (import order)
 checks:
   - command: "cd Home-Manager-dining-fix1 && python -m pytest -q -p no:cacheprovider tests/test_dining_receipts.py tests/test_receipt_side_lines.py tests/test_reread_links.py tests/test_vision_indent.py"
     exit_code: 0     # 188 passed (5m07s)
   - command: "pytest -q -p no:cacheprovider tests/test_family_routing.py tests/test_family_inbox.py tests/test_bills_ledger.py tests/test_bill_kinds.py tests/test_returns.py tests/test_statement_accounts.py   (run after finding 1)"
     exit_code: 0     # 158 passed, 1 skipped (opt-in browser)
   - command: "pytest -q -p no:cacheprovider tests/test_extraction.py tests/test_receipt_kinds.py tests/test_family_routing.py tests/test_family_inbox.py tests/test_record_history.py tests/test_spending_splits.py tests/test_bill_kinds.py tests/test_bills_ledger.py tests/test_bill_split.py tests/test_paystub_split.py tests/test_vision_tables.py   (all four fixes in)"
-    exit_code: 1     # 390 passed, 1 skipped, 2 failed: test_paystub_split.py::test_sc75_* ("duplicate column name: one_category", migration 081); both fail identically at START_HEAD ce84cb6 (checked in a throwaway worktree, since removed)
+    exit_code: 1     # 390 passed, 1 skipped, 2 failed: test_paystub_split.py::test_sc75_* ("duplicate column name: one_category", migration 081); both fail identically at START_HEAD 0018c59 (checked in a throwaway worktree, since removed)
   - command: "ruff check src tests"
-    exit_code: 1     # only the 2 pre-existing findings: test_document_v2_browser.py I001, test_receipt_kinds.py F402 (my own two import findings were fixed in f9303e5)
-  - command: "git diff ce84cb6 -- tests/dining_receipt_data specs approvals plans/dining-receipt-indent/plan.md"
+    exit_code: 1     # only the 2 pre-existing findings: test_document_v2_browser.py I001, test_receipt_kinds.py F402 (my own two import findings were fixed in f136c47)
+  - command: "git diff 0018c59 -- tests/dining_receipt_data specs approvals plans/dining-receipt-indent/plan.md"
     exit_code: 0     # empty
 escalations: []
 ```
@@ -45,7 +45,7 @@ SL-10 fixes the four confirmed code-review findings. No requirement or test-cont
 
 ## Open issues
 - The SC-20 (c) test lives in `tests/test_dining_receipts.py` (`test_sc20c_the_documents_of_a_removed_link_…`), not `test_reread_links.py`; the finding-4 test sits next to it there.
-- `tests/test_paystub_split.py::test_sc75_*` (two tests) fail with "duplicate column name: one_category" at migration 081, identically at START_HEAD ce84cb6; not caused by this slice, not investigated.
+- `tests/test_paystub_split.py::test_sc75_*` (two tests) fail with "duplicate column name: one_category" at migration 081, identically at START_HEAD 0018c59; not caused by this slice, not investigated.
 - A zero-valued item row citing only unpriced indented lines now passes the amount check even if it is the first row of a chunk (nothing kept before it, so `attach_side_lines` leaves it as a 0.00 item, as it does an unpriced one in SC-13 (b)).
 - Undo restores the category only; amounts a kind-change reading rewrote (total, tip) are not restored, as before. Finding 2's tests therefore use readings whose amounts match.
 - Not run: the full suite; browser tests.

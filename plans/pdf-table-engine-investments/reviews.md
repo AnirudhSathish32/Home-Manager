@@ -1,5 +1,5 @@
 # Plan reviews: pdf-table-engine-investments
-Spec bundle: 8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839 (APPROVED). HEAD 1f72532.
+Spec bundle: 8f115edcdc5292f1b2b105d9c57cff2d93f0543a9493eab8c29ce2d04e57b839 (APPROVED). HEAD af0a39e.
 
 ## Pass 1
 Reviewer: provider claudeAgent, model claude-opus-5-5, subagent type general-purpose (fresh context; route `via=subagent`,
@@ -59,7 +59,7 @@ Plan status: **NOT READY for approval — held for route-back R-B1** (no open BL
 The human chose to amend the contract. SC-184 now lists `tests/test_bill_engine_record.py::test_sc121_no_migration_is_added_by_this_feature`
 and `tests/test_receipt_engine_record.py::test_sc164_step3_no_migration_file_was_added` as edited tests (each keeps asserting
 001 – 084 exactly and accepts exactly one later file, `085_investment_printed_price.sql`); SC-185 step 3 names that file. The spec
-bundle was re-approved: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48 (was 8f115edc…), HEAD 7dab147. The plan
+bundle was re-approved: 62b85580e70e272341bd5890b39ed39a459a0f49f56c989b650bf1df3b064b48 (was 8f115edc…), HEAD 4648c26. The plan
 records the new hash and SL-03 edits and runs the two pins. Pass verdicts above are unchanged; slice scope is unchanged, so no new
 review pass was run.
 

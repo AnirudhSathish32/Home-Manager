@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: acb4f086ca66393ddc3d732f05297e5d2b656bd0
-end_head: daf3646403c3b1c67c09b93d73a5ed26660fb533   # the code commit; the handoff commit follows it
-commit: daf3646
+start_head: d5917d60ebb227d366712a996f2c7a8d5c1c5bcc
+end_head: 449d9ea956999880d2d771f95f79322ccb0884e5   # the code commit; the handoff commit follows it
+commit: 449d9ea
 changed_files:
   - src/home_manager/documents/extraction.py
   - tests/test_investment_engine_record.py
@@ -16,7 +16,7 @@ checks:
     exit_code: 0   # 54 passed
   - command: ".venv/bin/python -m pytest tests/test_extraction.py tests/test_receipt_engine_record.py tests/test_bill_engine_record.py tests/test_paystub_engine_record.py tests/test_investments.py -q"
     exit_code: 0   # 247 passed
-  - command: "mutation check: the new tests run against extraction.py at HEAD (acb4f08)"
+  - command: "mutation check: the new tests run against extraction.py at HEAD (d5917d6)"
     exit_code: 1   # 5 of the 7 new/changed tests fail without the fix (the other 2 are positive controls)
 escalations: []
 

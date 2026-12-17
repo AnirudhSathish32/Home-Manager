@@ -4,15 +4,15 @@ plan_sha256: 28c29cf7d5a15caf0bd8e5b17319ef292cf06dd4e305390889afaf27bd8f434b
 session_plan_hash: 28c29cf7d5a15caf0bd8e5b17319ef292cf06dd4e305390889afaf27bd8f434b
 spec_sha256: b0938b87b74f685f1e5759e4ea5f0298c92dd65a7699d398406b451e2da0f1b1
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch receipt-layout-eval, sequential workers in this checkout
-start_head: ab23d5c
+start_head: 2d40062
 baseline_failures: plans/receipt-layout-eval/baseline-failures.txt
 slices:
   SL-01:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 10f8738
-    end_head: 78874b0  # code 6f009e1, handoff 78874b0
+    start_head: 064f305
+    end_head: c3a6a0f  # code d570dd8, handoff c3a6a0f
     verification: >-
       Orchestrator rerun 2026-11-16: test_reading_format_capture.py 5 passed 1 skipped; CAPTURE_READING_BASELINE=1 rerun
       6 passed and git diff -- tests/reading_format_data clean (byte-identical); scan.pdf text unset; ports masked; src/ unchanged;
@@ -24,11 +24,11 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: bb81cf2
-    end_head: 94a9b1a  # code c810496, handoff 94a9b1a (attempt 1 stopped on a provider rate limit with no changes; retried once)
+    start_head: 8d83c75
+    end_head: fe15d50  # code 0cc8d86, handoff fe15d50 (attempt 1 stopped on a provider rate limit with no changes; retried once)
     verification: >-
       Orchestrator rerun 2026-11-16: the plan's SL-02 command (14 files) 233 passed, 1 skipped (env-gated capture), exit 0;
-      git diff --exit-code 6f009e1 HEAD -- tests/reading_format_data clean; ruff clean on changed files; only vision.py
+      git diff --exit-code d570dd8 HEAD -- tests/reading_format_data clean; ruff clean on changed files; only vision.py
       contains reading_format(; the one removed line in vision.py is engine prompt_version (default value unchanged).
     notes: >-
       Accepted deviations (within the spec, recorded in the handoff): row-slope search uses a 0.25 tolerance, includes
@@ -39,8 +39,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 74cbbe7
-    end_head: 8b097f5  # code d76d99b, handoff 8b097f5
+    start_head: 790b770
+    end_head: b642bff  # code b0a6ec2, handoff b642bff
     verification: >-
       Orchestrator rerun 2026-11-16: tests/test_receipt_layouts.py 32 passed, none skipped (recorded hash asserted);
       font sha256 match the plan; no real receipt values in the generator; src/ unchanged; plan hash matches.
@@ -51,8 +51,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: fa898d8
-    end_head: 2ebf20e  # code a2fea83, handoff 2ebf20e
+    start_head: 97d1953
+    end_head: 5f3cabb  # code 590df4a, handoff 5f3cabb
     verification: >-
       Orchestrator rerun 2026-11-16: the plan's SL-04 command (5 files) 189 passed, exit 0; the 24-case build_rows test
       (parametrized over CASES) is committed; plan hash matches.
@@ -65,8 +65,8 @@ slices:
     status: done
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 64f249a
-    end_head: 20b7bfc  # code 71af223, handoff 20b7bfc
+    start_head: 89e66f5
+    end_head: 60b8ce3  # code 3b1eca0, handoff 60b8ce3
     verification: >-
       Orchestrator rerun 2026-11-16: the plan's SL-05 command (4 files) 168 passed, exit 0 (not piped); both CLIs list
       --formats; doc diff reviewed against FR-23 (docs/evals.md "Reading formats", task row 18, documents.md bullet,
@@ -80,8 +80,8 @@ slices:
     title: "SL-06: fixes for code review round 1"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 0707b66
-    end_head: 5ea7229  # code 73ee882, handoff 5ea7229
+    start_head: 786499c
+    end_head: d5cd59f  # code 97551cc, handoff d5cd59f
     verification: >-
       Orchestrator rerun 2026-11-16: the seven targeted test files 309 passed, 1 skipped (capture writer), exit 0;
       ruff on changed .py files clean; protected artifacts (spec, plan, approvals, progress, reading_format_data)
@@ -94,8 +94,8 @@ slices:
     title: "SL-07: fixes for code review round 2"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: b80b099
-    end_head: 6fe23a8  # code 96c82cf, handoff 6fe23a8
+    start_head: 309ae78
+    end_head: 56edef1  # code 48f6dff, handoff 56edef1
     verification: >-
       Orchestrator rerun 2026-11-16: the seven targeted test files 368 passed, 1 skipped, exit 0; ruff clean on changed
       files; protected artifacts untouched; plan hash unchanged. All four round-2 reproductions rechecked by the
@@ -105,8 +105,8 @@ slices:
     title: "SL-08: fixes for code review round 3"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: a647594
-    end_head: 25d6fc7  # code 4ae7640, handoff 25d6fc7
+    start_head: 58be1da
+    end_head: db33ee7  # code 39ddb2a, handoff db33ee7
     verification: >-
       Orchestrator rerun 2026-11-16: the seven targeted test files 437 passed, 1 skipped, exit 0; ruff clean;
       all round-3 reproductions rechecked (split 1 / merged 1 / missing 1 / margin indents 0); protected artifacts
@@ -116,8 +116,8 @@ slices:
     title: "SL-09: fixes for code review round 4"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 82145d5
-    end_head: e83d962  # code 5942a3b, handoff e83d962
+    start_head: 84e8ed8
+    end_head: 419f899  # code fee255f, handoff 419f899
     verification: >-
       Orchestrator rerun 2026-11-16: the seven targeted test files pass, exit 0; ruff clean; R4-1 reproductions rechecked
       ('$' | '3.95' -> split 1; Baguette/e -> whole 1 + missing 1; deleted Tea heading -> missing 1; Tea/Sea -> split 1);
@@ -130,8 +130,8 @@ slices:
     title: "SL-10: fixes for code review round 5"
     provider: claude
     model: claude-sonnet-5-5
-    start_head: 8a23014
-    end_head: d96bdab  # code 5e4d339, handoff f38105c + d96bdab (first attempt hit an API rate limit with no changes; retried once)
+    start_head: 2e94d2c
+    end_head: 1ce43fa  # code 1c7fd24, handoff 2f87aad + 1ce43fa (first attempt hit an API rate limit with no changes; retried once)
     verification: >-
       Orchestrator 2026-11-16: R5-1 reproductions rechecked (anchored Tea -> whole 2 split 1 extra 0; anchored deleted
       heading -> missing 1; unrelated line -> extra 1); earliest_end('', 'a', 0) == 0; diff read; protected artifacts
@@ -142,7 +142,7 @@ slices:
       the conservative side of the human's "an ambiguous reading never passes" policy.
 code_review:
   round_1:
-    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 0707b66, risk HIGH
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 786499c, risk HIGH
     task: review-code-receipt-layout-eval-r1
     findings:
       - {id: R1-1, severity: MAJOR, area: "evals/report.py summary reading_format nested values", disposition: fixed SL-06}
@@ -157,7 +157,7 @@ code_review:
       - {id: R1-10, severity: MINOR, area: "output_characters missing", disposition: fixed SL-06}
       - {id: R1-11, severity: MINOR, area: "test precedence bug", disposition: fixed SL-06}
   round_2:
-    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision b80b099 (hunks 0707b66..73ee882), risk HIGH
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 309ae78 (hunks 786499c..97551cc), risk HIGH
     task: review-code-receipt-layout-eval-r2
     round_1_status: "R1-1,2,3,4,6,7,10,11 resolved; R1-5 incomplete; R1-8, R1-9 regressed"
     findings:
@@ -166,7 +166,7 @@ code_review:
       - {id: R2-3, severity: MAJOR, area: "one stray box sets the margin", disposition: fixed SL-07}
       - {id: R2-4, severity: MAJOR, area: "sparse tilt pairs title with distant price", disposition: fixed SL-07}
   round_3:
-    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 0fcb3c8 (hunks b80b099..96c82cf), risk HIGH
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision bb0267a (hunks 309ae78..48f6dff), risk HIGH
     task: review-code-receipt-layout-eval-r3
     round_2_status: "R2-4 resolved; R2-1, R2-2, R2-3 fixed for their reproductions but not comprehensively"
     findings:
@@ -175,7 +175,7 @@ code_review:
       - {id: R3-3, severity: MAJOR, area: "short-stray test uses row.text incl. handwriting; margin_rows('x2') + handwritten scribble indents all main rows", disposition: "fixed SL-08 (human chose option A, 2026-11-16)"}
     status: "human authorised one extra fix round and a fourth Codex review (option A)"
   round_4:
-    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 6ac59d2 (hunks a647594..4ae7640), risk HIGH
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 6170350 (hunks 58be1da..39ddb2a), risk HIGH
     authorisation: human chose option A (one extra fix round, Codex review) 2026-11-16; router budget 3/3 exceeded by that decision
     task: review-code-receipt-layout-eval-r4
     round_3_status: "R3-1, R3-2, R3-3 resolved"
@@ -184,7 +184,7 @@ code_review:
       - {id: R4-2, severity: MINOR, area: "stretches enumerates every span; 150 near-duplicate 48-char rows >50 s (was 8.75 s)", disposition: "fixed SL-09 (earliest_end semi-global DP; 48-char case 48.7 s -> 10.1 s)"}
     status: "human chose option B 2026-11-16: tie policy fix plus one more Codex review"
   round_5:
-    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 0bf7ced (hunks 82145d5..5942a3b), risk HIGH
+    reviewer: codex/gpt-6.1-sol (high), independence model-family, revision 7288bb6 (hunks 84e8ed8..fee255f), risk HIGH
     authorisation: human chose option B 2026-11-16
     task: review-code-receipt-layout-eval-r5
     round_4_status: "R4-2 resolved; R4-1 resolved inside gap but bypassed by anchors"
@@ -194,7 +194,7 @@ code_review:
       - {id: R5-3, severity: INFO, area: "trailing duplicated short cell (Pump|11 read 'zump 11' / '11') passes: reviewer judges acceptable under FR-13/FR-19", disposition: "accepted, documented in SL-09 notes"}
     status: "human chose option A 2026-11-16: fix, verify without another review, then full suite"
 final_verification_after_review:
-  head: 4c9dba9
+  head: bfa4fad
   command: .venv/bin/python -m pytest -q -p no:cacheprovider -rfE
   exit_code: 1
   counts: 54 failed, 5058 passed, 126 skipped, 1 deselected, 20 errors (50:37)
@@ -206,7 +206,7 @@ final_verification_after_review:
     R5-3 (trailing duplicated short cell passes as extra) accepted per reviewer. SL-10 verified by the orchestrator
     without a further review, per the human's choice.
 final_verification:
-  head: 618d0d5
+  head: 858aca0
   command: .venv/bin/python -m pytest -q -p no:cacheprovider -rf -rE
   exit_code: 1
   counts: 54 failed, 4787 passed, 126 skipped, 1 deselected, 20 errors (49:50)
@@ -215,5 +215,5 @@ final_verification:
     13 passed-with-errors, exactly as on untouched HEAD; every failure header in the full run is a baseline test name.
     (-rE overrode -rf, so the summary listed only errors; failed ids were checked through headers and the rerun.)
   other: >-
-    ruff: the two allowed baseline findings (a third, I001 in tests/reading_format_fixtures.py, fixed in 618d0d5);
-    mypy: 13 errors, all in files this feature did not change; git diff 6f009e1 HEAD -- tests/reading_format_data clean.
+    ruff: the two allowed baseline findings (a third, I001 in tests/reading_format_fixtures.py, fixed in 858aca0);
+    mypy: 13 errors, all in files this feature did not change; git diff d570dd8 HEAD -- tests/reading_format_data clean.

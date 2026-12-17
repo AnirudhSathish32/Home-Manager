@@ -5,7 +5,7 @@ Verdict: REVISE. Three MAJOR, nine MINOR, four INFO.
 
 | Finding | Severity | Disposition |
 |---|---|---|
-| M1 A document already released by 3466ebb collides with a recomputed bare key; 080 would fail at every start | MAJOR | Fixed: P1 stage 6 uses the stored key and a `base` before any `|`; released keys are built from `base`; an already-released variant of SC-14 was added to the test data |
+| M1 A document already released by aca4ed5 collides with a recomputed bare key; 080 would fail at every start | MAJOR | Fixed: P1 stage 6 uses the stored key and a `base` before any `|`; released keys are built from `base`; an already-released variant of SC-14 was added to the test data |
 | M2 `organize` falls back to a full-hash name instead of blocking on a clash (verified, `managed_library.py` after `target = …`) | MAJOR | Fixed: with `name=` there is no fallback, so `execute` blocks it (`:337`), as SC-08 step 4 says |
 | M3 The `-k` filter deselected the regression files | MAJOR | Fixed: each slice runs the split selection and the regression files as separate commands |
 | m1 SC-14 needs the row moves; a half-written 080 could reach a library | MINOR | Fixed: all of 080 is one slice (SL-01); slices renumbered SL-01 – SL-04 |

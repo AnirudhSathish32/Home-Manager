@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: 219c55f
-end_head: 81b28ad   # a following commit changes only this header
-commit: 81b28ad
+start_head: 7bafe3a
+end_head: 08a1296   # a following commit changes only this header
+commit: 08a1296
 changed_files:
   - src/home_manager/library/storage.py
   - src/home_manager/library/migrations/080_split_merged_documents.sql

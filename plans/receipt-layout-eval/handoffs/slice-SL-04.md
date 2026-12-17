@@ -5,9 +5,9 @@ provider: claude
 model: claude-sonnet-5-5
 model_family: anthropic
 helper_subagents: 0
-start_head: fa898d8
-end_head: a2fea832eacc32357e9c73fd86e704b46ce02358   # the code commit; the handoff commit follows it
-commit: a2fea832eacc32357e9c73fd86e704b46ce02358
+start_head: 97d1953
+end_head: 590df4a3ab3fb889ec7a2fa70a68721436081906   # the code commit; the handoff commit follows it
+commit: 590df4a3ab3fb889ec7a2fa70a68721436081906
 changed_files:
   - evals/layout_grading.py            # new (P8)
   - evals/tasks/receipt_layout.py      # new (P12, P14)

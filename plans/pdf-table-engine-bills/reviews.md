@@ -25,7 +25,7 @@ Dispatched 2026-11-09T05:41Z as `subagent-review-plan-2`. The planning task died
 reviewer's findings were recorded. Nothing from it was used. Pass 2 was run again from scratch as `subagent-review-plan-2b`.
 
 Changes made before pass 2b (resumed planner, no reviewer input):
-- Re-based on HEAD `e2c2d5d` (landed during planning): `extraction.py` citations moved (+3 after `:697`, +10 after
+- Re-based on HEAD `eee1c11` (landed during planning): `extraction.py` citations moved (+3 after `:697`, +10 after
   `:2510`); the Publish row's citations corrected (`issues.extend(notes)` is `:4050`); the Base paragraph rewritten (the
   once-uncommitted changes are now that commit); `EXTRACTION_VERSION` target v40 → `typed-extraction-v41-bill-engine`,
   with a "Version" decision (v40 is taken; SC-121 step 1 still holds; no spec amendment).
@@ -39,7 +39,7 @@ Changes made before pass 2b (resumed planner, no reviewer input):
 ## Pass 2 (`subagent-review-plan-2b`)
 Reviewer: provider claude, model claude-opus-5-5, subagent_type general-purpose (fresh native subagent; route
 `review-plan` via=subagent, max_subs 0). Verdict: REVISE. 0 BLOCKER, 1 MAJOR, 5 MINOR, 3 INFO. Pass-1 fixes M1 – M5 and
-m1 – m6 all found applied correctly; every integration-point citation verified at `e2c2d5d`; v41 version decision sound;
+m1 – m6 all found applied correctly; every integration-point citation verified at `eee1c11`; v41 version decision sound;
 G3 – G8, G13, G14 and the 80-character cut settled without changing a contract value; H1 – H3 correctly raised.
 
 | # | Finding | Disposition |
@@ -72,7 +72,7 @@ in-flight work before SL-01) are open.
 
 Reviewer: Codex / OpenAI `gpt-6.1-sol`, high reasoning effort, independent delegated reviewer; two read-only mapping helpers. Risk: **HIGH**. Independence: **model-family** (all implementation/fix handoffs identify `model_family: anthropic`; the review router selected OpenAI with `independence: model-family`).
 
-Reviewed `git diff f95182a pdf-table-engine-bills` (`f95182a843b174a82071fe396ebfde8dd3c6f85a` to `183b3d0e46709c3c8aaa51eea1c9c8212f913aa7`) and the merged checkout `68d921fe531dce060cdd5a3711f83071d6dba2ab` on `reorganize-packages`. Checked both parents' changes to `library/storage.py` and `docs/open-work.md`: the segment ordering and the other branch's capture/recovery changes are present; no separate merge defect found. Reviewed against the approved spec/test contract, plan including the 2026-11-10 answers, progress and handoffs. The documented v47/migrations 078–080 base drift is not a finding. H1–H3's accepted behavior is not a finding.
+Reviewed `git diff b396c31 pdf-table-engine-bills` (`b396c31f631f7df45a884ed171dbb82618fbe7ab` to `1fd66be992e5ed2375d7f4816746e0685315c797`) and the merged checkout `0389db7f5b4a9f8ecfd7e5e968e5d92137e12fb8` on `reorganize-packages`. Checked both parents' changes to `library/storage.py` and `docs/open-work.md`: the segment ordering and the other branch's capture/recovery changes are present; no separate merge defect found. Reviewed against the approved spec/test contract, plan including the 2026-11-10 answers, progress and handoffs. The documented v47/migrations 078–080 base drift is not a finding. H1–H3's accepted behavior is not a finding.
 
 **Verdict: REQUEST CHANGES — 7 major, 2 minor; no blocker or nit.**
 
@@ -157,7 +157,7 @@ Only this findings section was written; no source, tests, other docs, commits, p
 
 ## Code review (round 2)
 
-Reviewer: OpenAI / Codex `gpt-6.1-sol`, high reasoning effort, fresh independent review sub-agent; no helper subagents. Risk: **HIGH**. Independence: **model-family** (`slice-SL-11.md` identifies the fix worker as `model_family: anthropic`; the earlier implementation handoffs also identify anthropic). Reviewed only `git diff 4e31dc4 cab0922`, with surrounding code to trace the changed paths, at HEAD `cab092277d21bb65be492cf2766596334bd295fe` in `/home/anirudh/Documents/Projects/Home-Manager-bills`. Read round 1 in full, SL-11's handoff and progress dispositions, and the relevant approved FR/SC and plan contracts. All reproductions used synthetic data and temporary stores. No protected path was accessed.
+Reviewer: OpenAI / Codex `gpt-6.1-sol`, high reasoning effort, fresh independent review sub-agent; no helper subagents. Risk: **HIGH**. Independence: **model-family** (`slice-SL-11.md` identifies the fix worker as `model_family: anthropic`; the earlier implementation handoffs also identify anthropic). Reviewed only `git diff 0844b56 8dd1185`, with surrounding code to trace the changed paths, at HEAD `8dd118598417701ad77f80794fe9dc9fbe517e61` in `/home/anirudh/Documents/Projects/Home-Manager-bills`. Read round 1 in full, SL-11's handoff and progress dispositions, and the relevant approved FR/SC and plan contracts. All reproductions used synthetic data and temporary stores. No protected path was accessed.
 
 **Verdict: REQUEST CHANGES — 1 major and 1 minor introduced by the fixes; no blocker or nit.** Eight prior findings are resolved; finding 7 is partially resolved because its fix introduces R2-1 below.
 
@@ -182,8 +182,8 @@ The new full-token match accepts only digits, `x/X`, masking characters and hyph
 Independent inline reproduction ran the real base and head `bill_split` modules on identical synthetic lines. For two four-line pages, each printing the same due date `10/15/2026`, new charges `30.00` and total amount due `30.00`, with account values `AB1234-5678-9012` and `AB1234-5678-3456` respectively:
 
 ```text
-4e31dc4: keys 9012 / 3456; parts [(0,4),(4,8)]; reasons {}
-cab0922: keys None / None; parts [(0,8)]; reasons {}
+0844b56: keys 9012 / 3456; parts [(0,4),(4,8)]; reasons {}
+8dd1185: keys None / None; parts [(0,8)]; reasons {}
 ```
 
 Two distinct service accounts are silently treated as one bill. **Suggested fix:** preserve recognition of alphanumeric account tokens containing digits while accumulating space-separated numeric/masked groups; continue stopping at a following textual field such as `Due Date`. Add the different-account/same-date reproduction and an alphanumeric/full/masked equivalent-account continuation regression. Keep the numeric-group and following-field tests.
@@ -214,23 +214,23 @@ Commands ran with `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src` in the specified wo
 79 passed (98.19s)
 ```
 
-The audit wrapper invoked pytest on `tests/test_bill_split.py -k 'sl11_f1 and not store_transaction' -q -p no:cacheprovider`: **3 passed**, 76 deselected (6.81s); these repeat three of the 40 selected tests. Separate inline scripts used `PYTHONPATH=src:tests` for the account regression, correction/rate outputs and temporary-store concurrency probe. `git diff --check 4e31dc4 cab0922` passed.
+The audit wrapper invoked pytest on `tests/test_bill_split.py -k 'sl11_f1 and not store_transaction' -q -p no:cacheprovider`: **3 passed**, 76 deselected (6.81s); these repeat three of the 40 selected tests. Separate inline scripts used `PYTHONPATH=src:tests` for the account regression, correction/rate outputs and temporary-store concurrency probe. `git diff --check 0844b56 8dd1185` passed.
 
 - **Verified for the reviewed fixes:** FR-103/105/106/110/113/119/122/130/131/132 edge cases above, SC-105/106/110/113/119 and publication/saved-split variants of SC-128–130; shared receipt/paystub regressions support FR-120/125 within the selected paths. The targeted v48 pin passes (FR-121).
 - **Failed/uncovered edge:** FR-128's alphanumeric-account variant (R2-1); FR-126's changed masked-account explanation is incorrect (R2-2). Existing numeric SC-126 examples pass but do not cover R2-1.
-- **Reported, not independently rerun here:** the orchestrator's 1089 passed / 1 skipped at f46e02e and 18 browser passes. No full suite or browser run was performed in round 2. The full-suite rerun remains the orchestrator's post-review step; real-data accuracy remains unmeasured.
+- **Reported, not independently rerun here:** the orchestrator's 1089 passed / 1 skipped at 5b2156a and 18 browser passes. No full suite or browser run was performed in round 2. The full-suite rerun remains the orchestrator's post-review step; real-data accuracy remains unmeasured.
 
 Only this round-2 section was appended. No source, test or other documentation edit, commit, push or merge was made.
 
 ## Code review (round 3)
 
-Reviewer: OpenAI / Codex `gpt-6.1-sol`, high reasoning effort, fresh independent review sub-agent; no helper subagents. Risk: **HIGH**, final allowed review round. Independence: **model-family** (`handoffs/slice-SL-12.md` identifies the fix worker as `model_family: anthropic`). Reviewed only `git diff a4b8578 bfdef11`, including code commit `d00c3fa`, with surrounding code and prior revisions read to establish behavior. Reviewed HEAD `bfdef1117f4883d81d37e13ad25f66bdea62c821` in `/home/anirudh/Documents/Projects/Home-Manager-bills`. Read both earlier code-review sections in full, SL-12's handoff/progress dispositions, FR-126/FR-128, SC-126 and the relevant plan contract. Synthetic data only; no protected path was accessed.
+Reviewer: OpenAI / Codex `gpt-6.1-sol`, high reasoning effort, fresh independent review sub-agent; no helper subagents. Risk: **HIGH**, final allowed review round. Independence: **model-family** (`handoffs/slice-SL-12.md` identifies the fix worker as `model_family: anthropic`). Reviewed only `git diff 428cb9b ade5614`, including code commit `13dec66`, with surrounding code and prior revisions read to establish behavior. Reviewed HEAD `ade5614af3b22dfbc1589f8b9093bc72f65738bc` in `/home/anirudh/Documents/Projects/Home-Manager-bills`. Read both earlier code-review sections in full, SL-12's handoff/progress dispositions, FR-126/FR-128, SC-126 and the relevant plan contract. Synthetic data only; no protected path was accessed.
 
 **Verdict: REQUEST CHANGES — 2 major findings; no blocker, minor or nit.** R2-1's reported reproduction and R2-2 are resolved; round-1 finding 7 remains partially resolved because the account value can still be truncated or extended into another field.
 
 ### Prior finding dispositions
 
-- **R2-1: resolved as reported.** Re-ran the round-2 reproduction using the real modules loaded from Git at `4e31dc4`, `a4b8578` and `bfdef11`. Each synthetic page prints the same due date `10/15/2026`, new charges `30.00` and total amount due `30.00`; only `AB1234-5678-9012` versus `AB1234-5678-3456` differs. Results: `4e31dc4` keys `9012 / 3456`, parts `[(0,4),(4,8)]`; `a4b8578` keys `None / None`, parts `[(0,8)]`; `bfdef11` again keys `9012 / 3456`, parts `[(0,4),(4,8)]`. All three return empty reasons. The reported regression is repaired; this does not establish that every alphanumeric format is handled (R3-1).
+- **R2-1: resolved as reported.** Re-ran the round-2 reproduction using the real modules loaded from Git at `0844b56`, `428cb9b` and `ade5614`. Each synthetic page prints the same due date `10/15/2026`, new charges `30.00` and total amount due `30.00`; only `AB1234-5678-9012` versus `AB1234-5678-3456` differs. Results: `0844b56` keys `9012 / 3456`, parts `[(0,4),(4,8)]`; `428cb9b` keys `None / None`, parts `[(0,8)]`; `ade5614` again keys `9012 / 3456`, parts `[(0,4),(4,8)]`. All three return empty reasons. The reported regression is repaired; this does not establish that every alphanumeric format is handled (R3-1).
 - **R2-2: resolved.** `docs/documents.md:1153` now correctly says `Account no. xxxx 3456` keys `3456` and uses `xxxx 345` for fewer than four digits. Independently reproduced both results.
 - **Round-1 finding 7: partially resolved.** Numeric space-separated groups now key the final group, and ordinary full/masked/hyphenated equivalents continue one bill. However, the changed account loop still fails the whole-account/last-four requirement in R3-1 and R3-2 below. Earlier findings 1–6, 8 and 9 were not reopened or re-reviewed; their code is outside this fix diff.
 
@@ -240,7 +240,7 @@ Reviewer: OpenAI / Codex `gpt-6.1-sol`, high reasoning effort, fresh independent
 
 Only the first group can contain letters other than masking `x/X`; a subsequent digit-bearing group such as `CD9012` terminates the value. Consequently `Account Number AB1234-5678-CD9012` keys `9012`, but the equivalent space-separated `Account Number AB1234 5678 CD9012` keys **5678**. Two four-line pages with these equivalent account values and otherwise identical dates/charges/amounts return `[(0,4),(4,8)]`, reasons `{}`: one bill becomes two. Two genuinely different accounts `AB1234 5678 CD9012` and `AB1234 5678 CD3456` both key **5678**, returning `[(0,8)]`, reasons `{}`: two bills merge. A full grouped value followed by its masked `****9012` form also splits incorrectly.
 
-This is directly attributable to the changed first-versus-later-group condition: at `a4b8578` the equivalent alphanumeric inputs yielded no keys and stayed one part; the fix now emits contradictory partial keys and introduces a false split. The older `4e31dc4` first-token parser also mishandled grouped alphanumeric values, so the different-account merge is an unresolved whole-value case of round-1 finding 7, rather than a claim that all of this behavior first appeared in SL-12. SL-12's handoff acknowledges later mixed groups as a residual, but FR-128 does not authorize dropping digits from those account groups.
+This is directly attributable to the changed first-versus-later-group condition: at `428cb9b` the equivalent alphanumeric inputs yielded no keys and stayed one part; the fix now emits contradictory partial keys and introduces a false split. The older `0844b56` first-token parser also mishandled grouped alphanumeric values, so the different-account merge is an unresolved whole-value case of round-1 finding 7, rather than a claim that all of this behavior first appeared in SL-12. SL-12's handoff acknowledges later mixed groups as a residual, but FR-128 does not authorize dropping digits from those account groups.
 
 **Suggested fix:** accept digit-bearing alphanumeric groups throughout the account value, while retaining termination at following textual fields and real cell boundaries. Add equivalent compact/grouped/masked continuation and different-tail/same-prefix split cases for accounts with letters in later groups. Do not publish a truncated prefix as the complete account key.
 
@@ -257,7 +257,7 @@ parts:  [(0,4),(4,8)]; reasons {}
 
 The repeated account wrongly starts another bill because its adjacent address cell contributes `12`. Conversely, two account lines `Account Number AB1234-5678-9012 | 212-555-0123` and `Account Number AB1234-5678-3456 | 212-555-0123` both key **0123** and silently merge into `[(0,8)]`. This scenario concerns a digit-leading address/phone cell, not the correctly handled label-first field `Service Address 12 Main St` or `Phone 212-555-0123`.
 
-At `4e31dc4`, the account's complete first token keyed `9012 / 3456` without consuming the next cell; the repeated-account/address case remained one bill and the different-account/shared-phone case split correctly. At the scoped base `a4b8578`, the alphanumeric inputs yielded no keys; SL-12 restores recognition but now consumes the unrelated cell. The numeric-only path already had the separator-loss weakness before this diff; this finding is the newly restored alphanumeric path's incorrect keys and regression against its pre-SL-11 behavior.
+At `0844b56`, the account's complete first token keyed `9012 / 3456` without consuming the next cell; the repeated-account/address case remained one bill and the different-account/shared-phone case split correctly. At the scoped base `428cb9b`, the alphanumeric inputs yielded no keys; SL-12 restores recognition but now consumes the unrelated cell. The numeric-only path already had the separator-loss weakness before this diff; this finding is the newly restored alphanumeric path's incorrect keys and regression against its pre-SL-11 behavior.
 
 **Suggested fix:** preserve field/cell boundaries while parsing the account, allowing a separator between the key label and its value but stopping before a subsequent address/phone cell. Continue accumulating actual space-separated account groups. Add both repeated-account/different-adjacent-field and different-account/shared-adjacent-field regressions; assert keys, part ranges and reasons.
 
@@ -284,6 +284,6 @@ Commands ran in the specified worktree with `PYTHONDONTWRITEBYTECODE=1`, without
 1 passed, 89 deselected, 2 warnings (2.35s)
 ```
 
-`git diff --check a4b8578 bfdef11` passed. Independent inline synthetic probes produced the prior-revision comparisons and edge-case outputs above; they were not added as tests. The 99 passing tests support the existing SC-126–131 split/service coverage and FR-121 version/reread behavior within their fixtures. **FR-128 fails the two additional account-value variants above; FR-126's R2-2 correction and v49 documentation are verified.** No full-suite, browser, maximum-size or real-data accuracy claim is made. The orchestrator's 801-passed result at `d27f9b3` is reported evidence, not independently rerun in full here.
+`git diff --check 428cb9b ade5614` passed. Independent inline synthetic probes produced the prior-revision comparisons and edge-case outputs above; they were not added as tests. The 99 passing tests support the existing SC-126–131 split/service coverage and FR-121 version/reread behavior within their fixtures. **FR-128 fails the two additional account-value variants above; FR-126's R2-2 correction and v49 documentation are verified.** No full-suite, browser, maximum-size or real-data accuracy claim is made. The orchestrator's 801-passed result at `d27989a` is reported evidence, not independently rerun in full here.
 
 Only this round-3 section was appended. No source, test or other documentation edit, commit, push or merge was made. Two major findings remain after the final allowed review round; no additional review round or implementation was started.
