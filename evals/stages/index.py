@@ -19,8 +19,10 @@ STAGES = ("reader", "parser", "shared_page", "engine", "handoff", "reasoning", "
 STATUSES = ("ran", "not_run", "missing")
 NOT_RUN_REASONS = ("no_positions", "untrusted_positions", "model_tables_preferred", "engine_unsupported", "vision_only", "no_reasoning_candidates",
                    "not_applicable")
+# A case with no donated replies under --donated-readings (specs/donate-raw-replies FR-14, HD-3). Kept apart from NOT_RUN_REASONS, which tests/test_stage_replay_capture.py pins exactly.
+DONATED_NOT_RUN_REASONS = ("no_donated_reading",)
 MISSING_REASONS = ("write_failed", "too_large", "not_produced", "not_in_chain", "original_absent", "index_write_failed", "incompatible")
-MODES = ("capture", "vision_only", "known_good", "replay")
+MODES = ("capture", "vision_only", "known_good", "donated_reading", "replay")
 # The version a stage's label comes from in `versions` (the reasoning and final stages both carry the extraction version).
 VERSION_OF = {"reader": "reader", "parser": "parser", "shared_page": "shared_page", "engine": "engine", "handoff": "handoff", "reasoning": "extraction",
               "final": "extraction"}
@@ -44,7 +46,7 @@ def version_list(value):
 FILE_NAME = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){0,2}")
 
 Status = Literal[*STATUSES]
-Reason = Literal[*NOT_RUN_REASONS, *MISSING_REASONS]
+Reason = Literal[*NOT_RUN_REASONS, *DONATED_NOT_RUN_REASONS, *MISSING_REASONS]
 SourceKind = CaseInfo.model_fields["source_kind"].annotation
 DocumentType = CaseInfo.model_fields["document_type"].annotation
 Split = CaseInfo.model_fields["split"].annotation
@@ -52,7 +54,7 @@ Split = CaseInfo.model_fields["split"].annotation
 
 def check_reason(status, reason):
     """`ran` has no reason; `not_run` and `missing` have one from their own enum."""
-    allowed = {"ran": (), "not_run": NOT_RUN_REASONS, "missing": MISSING_REASONS}[status]
+    allowed = {"ran": (), "not_run": NOT_RUN_REASONS + DONATED_NOT_RUN_REASONS, "missing": MISSING_REASONS}[status]
     if status == "ran" and reason is not None or status != "ran" and reason not in allowed:
         raise ValueError(f"A {status} entry needs {'no reason' if status == 'ran' else 'a reason from its own list'}.")
 

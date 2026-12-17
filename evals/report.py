@@ -98,8 +98,9 @@ def case_pass(line):
 
 def aggregate(lines):
     """Everything the reports show, for one candidate's lines."""
+    scored = [line for line in lines if line["status"] != "not_scored"]  # A case that was never sent (no donated reading, an incompatible reply) is counted by status alone.
     out = {"runs": len(lines), "cases": len({line["case_id"] for line in lines}), "status": Counter(line["status"] for line in lines),
-           "type": Counter("correct" if line["type_correct"] else "wrong" if line["type_correct"] is False else "unknown" for line in lines),
+           "type": Counter("correct" if line["type_correct"] else "wrong" if line["type_correct"] is False else "unknown" for line in scored),
            "fields": defaultdict(lambda: defaultdict(lambda: {"checked": 0, "wrong": 0, "errors": Counter(), "by_state": defaultdict(lambda: [0, 0])})),
            "rows": Counter(), "documents": Counter(), "strata": defaultdict(lambda: defaultdict(lambda: {"checked": 0, "wrong": 0, "cases": 0, "passed": 0})),
            "wall": [], "model_ms": [], "tokens": Counter(), "failures": Counter(), "first_try": Counter(), "arithmetic": Counter(),
@@ -107,7 +108,7 @@ def aggregate(lines):
            "bill_readers": {reader: Counter() for reader in BILL_READERS},
            "receipt_tables": {reader: Counter() for reader in RECEIPT_TABLE_READERS},
            "investment_tables": {reader: Counter() for reader in INVESTMENT_TABLE_READERS}, "guesses": defaultdict(Counter), "receipt_rows": Counter()}
-    for line in lines:
+    for line in scored:
         kind, grades = line["document_type"], line["grades"] or {"fields": {}, "rows": {"scored": False}, "document": {"fully_checked": False, "perfect": None}}
         line_checked = line_wrong = 0
         for name, field in grades["fields"].items():
@@ -215,7 +216,7 @@ def aggregate(lines):
             for key in ("prompt_tokens", "completion_tokens", "model_calls"):
                 out["tokens"][key] += (details.get(stage) or {}).get(key, 0)
     by_case, scores = defaultdict(list), defaultdict(list)
-    for line in lines:
+    for line in scored:
         by_case[line["case_id"]].append(case_pass(line))
         value = score(line["grades"])
         if value is not None:
@@ -233,7 +234,7 @@ def aggregate(lines):
 
 
 REASONING_STAGES = ("reasoning", "final")  # What a reasoning replay recomputes (evals/replay.py).
-NOT_COMPARED_MODES = ("vision_only", "known_good")  # A capture that stops after the handoff, or reads known-good input, is never diffed against a normal run.
+NOT_COMPARED_MODES = ("vision_only", "known_good", "donated_reading")  # A capture that stops after the handoff, or reads known-good input or donated readings, is never diffed against a normal run (G-7).
 
 
 def mode_of(manifest):
@@ -591,7 +592,7 @@ def allowed_keys():
             "split_review", "account_holder_read", "due_now", "amount_due_total", "reading_format", "stages", "ran", "not_run", "missing",
             "replay_of", "replay_stage", "stage_versions", "replay", "ab", "better", "worse", "same", "not_comparable", "incompatible"}
     keys |= stage_report.scorecard_keys()
-    keys |= set(stage_index.STAGES) | set(stage_index.NOT_RUN_REASONS) | set(stage_index.MISSING_REASONS)
+    keys |= set(stage_index.STAGES) | set(stage_index.NOT_RUN_REASONS) | set(stage_index.DONATED_NOT_RUN_REASONS) | set(stage_index.MISSING_REASONS)
     keys |= {"receipt_rows", "on_row_share", "receipt_tables", "investment_tables", "holdings", "products_held", "with_issues"} | set(RECEIPT_COUNTS)
     keys |= set(STATUSES) | set(SOURCE_KINDS) | set(PAGE_BUCKETS) | set(ROW_COUNTS) | set(DOCUMENT_TYPES) | set(FIELD_ERRORS) | CASE_LISTS
     keys |= set(FAILURE_KINDS) | set(TAGS) | set(GUESS_KINDS) | set(BILL_GUESS_KINDS) | set(RECEIPT_GUESS_KINDS) | set(INVESTMENT_GUESS_KINDS)
@@ -747,10 +748,30 @@ def known_good_name(name):
     return name.endswith(KNOWN_GOOD_SUFFIX)
 
 
+DONATED_SUFFIX = "@donated-reading"  # A donated-reading variant (`<candidate>@donated-reading`, specs/donate-raw-replies FR-14): its reading is a donor's, so it is never ranked.
+
+
+def donated_name(name):
+    return name.endswith(DONATED_SUFFIX)
+
+
+def unranked_name(name):
+    """A variant whose reading no model of the run made (known-good or donated): measured and reported, never ranked."""
+    return known_good_name(name) or donated_name(name)
+
+
 def known_good_run(manifest):
-    """True when every candidate of the run is a known-good variant: the run names no model winner."""
+    """True when every candidate of the run is a known-good or donated-reading variant: the run names no model winner (its table is not a leaderboard)."""
     candidates = manifest["candidates"]
-    return bool(candidates) and all(known_good_name(candidate["name"]) for candidate in candidates)
+    return bool(candidates) and all(unranked_name(candidate["name"]) for candidate in candidates)
+
+
+def donated_run(manifest):
+    return mode_of(manifest) == "donated_reading"
+
+
+def donated_decision():
+    return ["## Decision", "", "Donated readings (not ranked): no vision model; each case read from its donor's saved replies.", ""]
 
 
 def known_good_decision(manifest):
@@ -772,7 +793,7 @@ def decision_rows(manifest, results):
     rows = []
     for candidate in manifest["candidates"]:
         stats = results.get(candidate["name"])
-        if stats is None or candidate.get("schema_enforced") is False or not format_ranked(candidate, manifest) or known_good_name(candidate["name"]):
+        if stats is None or candidate.get("schema_enforced") is False or not format_ranked(candidate, manifest) or unranked_name(candidate["name"]):
             continue
         consistency = stats["consistency"]
         share = (consistency["pass_all"] if consistency["repeats"] > 1 else len(stats["passed_cases"])) / consistency["cases"] if consistency["cases"] else 0.0
@@ -882,12 +903,12 @@ def leaderboard(manifest, results):
         wrong, checked = sum(cell["wrong"] for cell in cells), sum(cell["checked"] for cell in cells)
         consistency, rows, first = stats["consistency"], stats["rows"], stats["first_try"]
         repeats = consistency["repeats"]
-        failed = sum(count for status, count in stats["status"].items() if status not in ("ok", "split"))
+        failed = sum(count for status, count in stats["status"].items() if status not in ("ok", "split", "not_scored"))
         out.append(f"| {candidate['name']} | {len(stats['passed_cases'])} of {consistency['cases']} | "
                    f"{'—' if stats['mean_score'] is None else f'{stats['mean_score']:.1%}'} | {wrong} of {checked} | "
                    f"{f'{rows['matched']} of {rows['expected']}' if rows['scored'] else '—'} | {first['valid']} of {first['of']} | "
                    f"{f'{consistency['pass_all']} / {consistency['pass_any']} (of {repeats})' if repeats > 1 else '—'} | "
-                   f"{'—' if consistency['score_spread'] is None else consistency['score_spread']} | {failed} of {stats['runs']} | "
+                   f"{'—' if consistency['score_spread'] is None else consistency['score_spread']} | {failed} of {stats['runs'] - stats['status']['not_scored']} | "
                    f"{percentile(stats['wall'], .5)} s / {percentile(stats['wall'], .95)} s |")
     return out + ["", "Cases passed counts the first repeat. Mean score is the share of checked fields and expected rows that came out "
                   "right, with unprocessed documents scoring 0. A valid answer is a document that was read and extracted.", ""]
@@ -1094,6 +1115,8 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
     if vision_only_run(manifest):  # Every document stops after the handoff, so there is no extraction to rank.
         out += ["## Decision", "", "**Vision-only capture: no model is ranked.**", "",
                 "Each document was read and stopped after the handoff; no reasoning model was used, so nothing was extracted or graded.", ""]
+    elif donated_run(manifest):
+        out += donated_decision()
     elif known_good_run(manifest):
         out += known_good_decision(manifest)
     else:
@@ -1112,6 +1135,7 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
         identity = candidate.get("identity", {})
         out += [f"## {candidate['name']}", "",
                 ("Known-good input (not ranked): no vision model, " if known_good_name(candidate["name"]) else
+                 "Donated readings (not ranked): no vision model, " if donated_name(candidate["name"]) else
                  f"Vision `{candidate['vision']}` ({identity.get('vision', {}).get('quantization', 'unknown')}), ")
                 + (f"reasoning `{candidate['reasoning']}` ({identity.get('reasoning', {}).get('quantization', 'unknown')})." if candidate["reasoning"]
                    else "no reasoning model (vision only)."), ""]

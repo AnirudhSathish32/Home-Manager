@@ -57,6 +57,7 @@ from .graders import (
     table_reader,
 )
 from .guard import GuardError, check_server, install_network_guard
+from .report import DONATED_SUFFIX
 from .servers import (NO_SCHEMA, PROVIDERS, ROLES, case_scope, check_servers, lmstudio_servers, netloc, openai_servers, own_format, role_server, role_url,
                       roles_entry, server_lines)
 from .servers import identity as server_identity
@@ -64,7 +65,7 @@ from .stages.capture import CaseCapture
 from .stages.estimate import capture_lines
 from .stages.measures import case_measures
 from .stages.paths import Refusal, check_placement, check_variants, private_message
-from .stages.seed import KnownGood
+from .stages.seed import DonatedReading, KnownGood, NoDonatedReading, SeedRefused
 from .stages.seed import extract as seeded_extraction
 from .stages.truth import KNOWN_GOOD_SUFFIX
 
@@ -783,7 +784,7 @@ def load_models(candidate, base_url):
 
 
 def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=True, probe=True, echo=print, dry_run=False, keep_outputs=False,
-        compare_schema=False, formats=None, capture_stages=False, vision_only=False, repo_root=None, known_good=False):
+        compare_schema=False, formats=None, capture_stages=False, vision_only=False, repo_root=None, known_good=False, donated_readings=False):
     """Run every candidate over the chosen cases, once per reading format when formats are named. Returns the run folder, or None for a dry run.
 
     The stages of every case are saved under the run folder (docs/evals.md "Stage capture and replay") when the corpus is the synthetic one (always) or `capture_stages`
@@ -793,8 +794,20 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
 
     `known_good` (FR-20; synthetic corpus only, refused before anything is written otherwise) runs one variant per candidate, named `<candidate>@known-good`, in place of
     the real vision candidates: no vision model is configured, and each case's reading is built from its truth file (stages.seed.KnownGood) and goes through the
-    app's own extraction with the candidate's reasoning model. Such a variant is reported and never ranked."""
+    app's own extraction with the candidate's reasoning model. Such a variant is reported and never ranked.
+
+    `donated_readings` (specs/donate-raw-replies FR-14; a corpus that is not synthetic, with `capture_stages`; refused before anything is written otherwise) does the same with
+    the replies a donor's check carried: one variant per candidate, named `<candidate>@donated-reading`, no vision model named, loaded or called, each case's reading built from
+    its donated replies (stages.seed.DonatedReading). A case with no donated reply is `not_scored` (`not_run: no_donated_reading`) and one whose replies the app's reader
+    refuses is `not_scored` (`missing: incompatible`). Such a variant is reported and never ranked."""
     formats = check_formats(formats)  # Before the guard and any model call.
+    if donated_readings:
+        if corpus.synthetic:
+            raise ValueError("Donated readings come from donations; the synthetic corpus has none.")
+        if known_good or vision_only or formats or compare_schema:
+            raise ValueError("Donated readings are a run of their own: combine them with neither --known-good, --vision-only, --formats nor --compare-schema.")
+        if not capture_stages:
+            raise ValueError("Donated readings are a capture option: add --capture-stages.")
     if known_good:
         if not corpus.synthetic:
             raise ValueError("Known-good inputs are built from a truth file, which only the synthetic corpus (python -m evals.synthetic) has.")
@@ -808,6 +821,9 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     check_names(config["candidates"])  # Before the guard: an own-format candidate named like another's variant.
     if vision_only:  # Whatever the config names, no reasoning model is used.
         config = {**config, "candidates": [{**candidate, "reasoning": ""} for candidate in config["candidates"]]}
+    if donated_readings:  # No vision model is named, listed, loaded or called, and no image is sent: the replies come from the donors.
+        config = {**config, "candidates": [{**{key: value for key, value in candidate.items() if key != "reading_format"}, "name": candidate["name"] + DONATED_SUFFIX,
+                                            "vision": ""} for candidate in config["candidates"]]}
     if known_good:  # No vision model is named, listed, loaded or called.
         # No image is read, so an own reading format goes with the vision model (docs/evals.md "Model servers").
         config = {**config, "candidates": [{**{key: value for key, value in candidate.items() if key != "reading_format"}, "name": candidate["name"] + KNOWN_GOOD_SUFFIX,
@@ -820,7 +836,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
         install_network_guard()
     if not 1 <= repeat <= 10:
         raise ValueError("Repeat each case 1 to 10 times.")
-    partial = [candidate["name"] for candidate in config["candidates"] if not ((candidate["vision"] or known_good) and (candidate["reasoning"] or vision_only))]
+    partial = [candidate["name"] for candidate in config["candidates"] if not ((candidate["vision"] or known_good or donated_readings) and (candidate["reasoning"] or vision_only))]
     if partial:
         raise ValueError("These candidates have only a decision model, which `python -m evals.tasks --tasks decisions` measures: "
                          + ", ".join(partial) + ".")
@@ -847,7 +863,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
              f"{len(cases) * len(config['candidates']) * repeat} documents. Server {base_url}; every model is listed. "
              f"Sampling: temperature {sampling['temperature']}, seed {sampling['seed']}, schema enforced {sampling['schema_enforced']}.")
         for candidate in config["candidates"]:
-            echo(f"  {candidate['name']}: vision {candidate['vision'] or 'none (known-good input)'}, reasoning {candidate['reasoning'] or 'none (vision only)'}")
+            echo(f"  {candidate['name']}: vision {candidate['vision'] or ('none (donated reading)' if donated_readings else 'none (known-good input)')}, reasoning {candidate['reasoning'] or 'none (vision only)'}")
         for name in formats:
             # A text page of a PDF is never sent to the vision model (pdf_reader), so only the pages of other cases count.
             pages = sum(case.info.pages for case in cases if case.info.source_kind != "native_pdf")
@@ -866,12 +882,13 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
     if capture:
         check_placement(corpus, folder, repo_root)  # FR-36: refused before `results/` or the run folder is made.
     folder.mkdir(parents=True)
+    capture_mode = "vision_only" if vision_only else "known_good" if known_good else "donated_reading" if donated_readings else "capture"
     manifest = {"format": RUN_FORMAT, "run_id": run_id, "started_at": utc(), "finished_at": None, "split": split, "repeat": repeat,
                 "cases": len(cases), "git": git_revision(), "extraction_version": EXTRACTION_VERSION, "vision_version": VISION_VERSION,
                 "base_url": base_url, "sampling": effective_sampling(config.get("sampling", {})), "formats": formats,
                 "decision": config.get("decision") or decision_rules(None), "candidates": []}
     if capture:
-        manifest["capture"] = {"stages": True, "mode": "vision_only" if vision_only else "known_good" if known_good else "capture"}
+        manifest["capture"] = {"stages": True, "mode": capture_mode}
     for candidate in config["candidates"]:
         manifest["candidates"].append({**candidate, "prompt_version": candidate_prompt_version(candidate), "roles": roles_entry(candidate, base_url),
                                        "sampling": candidate_run_sampling(candidate, config), "identity": candidate_roles_identity(candidate, base_url)})
@@ -894,7 +911,7 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                         outputs = []
                         stages = CaseCapture(folder, candidate["name"], case, index, identity=described["identity"], reading_format=candidate_format(candidate),
                                              sampling=candidate_sampling_of(candidate, config),
-                                             mode="vision_only" if vision_only else "known_good" if known_good else "capture") if capture else None
+                                             mode=capture_mode) if capture else None
                         seed = None
                         if load_error:
                             status, record, details = "load_fail", None, {"failure": "load_fail", "error": load_error}
@@ -904,11 +921,24 @@ def run(corpus, config, split="test", repeat=1, case_ids=None, network_guard=Tru
                                     seed = KnownGood(case)
                                     if stages is not None:
                                         stages.reading_format = seed.format
+                                elif donated_readings:
+                                    seed = DonatedReading(case)
+                                    if stages is not None:
+                                        stages.reading_format = seed.format
                                 status, record, details, outputs = run_case(case, candidate, base_url, config.get("timeout_seconds", CASE_TIMEOUT),
                                                                             candidate_sampling(candidate, config.get("sampling")), stages, vision_only, seed,
                                                                             (lmstudio, openai))
                             except GuardError:
                                 raise
+                            except (NoDonatedReading, SeedRefused) as exc:
+                                if not donated_readings:  # A known-good seed that is refused stays an `error`, as before.
+                                    status, record, details = "error", None, {"error": type(exc).__name__}
+                                elif isinstance(exc, NoDonatedReading):  # A photo or scan with no donated reply: not read, not scored (G-9: a text PDF never gets here).
+                                    status, record, details = "not_scored", None, {"not_scored": "no_donated_reading"}
+                                    stages.unscored("not_run", "no_donated_reading")
+                                else:  # Replies the app's reader will not read: another prompt, no parse, a unit it never asks for.
+                                    status, record, details = "not_scored", None, {"not_scored": "incompatible"}
+                                    stages.unscored("missing", "incompatible")
                             except Exception as exc:  # One broken case never stops the run; its category is reported.
                                 status, record, details = "error", None, {"error": type(exc).__name__}
                         if vision_only:
@@ -982,13 +1012,15 @@ def main(argv=None):
                         "On a corpus that is not synthetic, add --capture-stages.")
     parser.add_argument("--known-good", action="store_true", help="Synthetic corpus only: read each document from its truth file instead of by a vision model, "
                         "and run the reasoning model on that reading. Reported as <candidate>@known-good, never ranked.")
+    parser.add_argument("--donated-readings", action="store_true", help="A donated corpus with --capture-stages: read each document from the raw replies its donor "
+                        "gave instead of by a vision model, and run the reasoning model on that reading. Reported as <candidate>@donated-reading, never ranked.")
     parser.add_argument("--formats", help="Comma-separated reading formats: each candidate runs once per format, as <candidate>@<format>. "
                         "Known: " + ", ".join(VARIANT_FORMATS) + " (spotting is set per candidate). Compared, never ranked.")
     args = parser.parse_args(argv)
     try:
         folder = run(Corpus(args.corpus), load_config(args.config, vision_only=args.vision_only), args.split, args.repeat, args.cases, dry_run=args.dry_run,
                      keep_outputs=args.keep_outputs, compare_schema=args.compare_schema, capture_stages=args.capture_stages, vision_only=args.vision_only,
-                     known_good=args.known_good, formats=args.formats.split(",") if args.formats is not None else None)
+                     known_good=args.known_good, donated_readings=args.donated_readings, formats=args.formats.split(",") if args.formats is not None else None)
     except (ValueError, OSError, GuardError) as exc:
         print(f"error: {private_message(exc) if args.capture_stages and not marked(args.corpus) else exc}", file=sys.stderr)
         return 1

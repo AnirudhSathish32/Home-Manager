@@ -396,6 +396,15 @@ class CaseCapture:
 
     # --- The end ----------------------------------------------------------------------------------------------------------------------------------------------
 
+    def unscored(self, state, reason):
+        """A case that was never read (a donated-reading case with no donated reply, or one the app's reader refuses; specs/donate-raw-replies FR-14): every stage is the one
+        unit `state` (`not_run` or `missing`) with `reason`, and the case folder holds the index alone. `pipeline`'s `finally` runs `from_library` even after the seed raised,
+        so whatever it wrote for this variant, case and repeat is removed first, by the writer's own prefix and only inside the run folder (`remove_folder`)."""
+        self.remove_folder()
+        self.units, self.extraction, self.apps, self.positioned = [], None, {}, {}
+        unit = {"not_run": not_run, "missing": missing}[state](reason)
+        self.stages = {stage: [dict(unit)] for stage in stage_index.STAGES}
+
     def finish(self, status, record):
         """Write `final` and then the index. Returns {stage: (status, reason)} (all `missing: index_write_failed` when the index could not be written)."""
         try:
