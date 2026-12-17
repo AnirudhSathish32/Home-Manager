@@ -1,18 +1,10 @@
 {
   "feature": "reading-stages",
   "spec": {
-    "sha256": "cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090",
+    "sha256": "fba31a0f8558e7dab6ce8f97ab891187a97ee1e331ae332205112b950b30fa98",
     "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-05T18:48:06-05:00",
+    "approved_at": "2026-12-17T00:36:55-05:00",
     "approved_via": "agent",
-    "permission": "Yes, re-approve both (answer to: once the amendment is written and the plan updated to match, should I record both new approvals for you?) - E1 option B amendment"
-  },
-  "plan": {
-    "sha256": "e5d3a083cd8c1582d3ba7f04904391d5e217c59cdb2e2fc89c1f1b415e5e0c20",
-    "approved_by": "Anirudh Sathish",
-    "approved_at": "2026-12-05T18:51:10-05:00",
-    "approved_via": "agent",
-    "permission": "Yes, re-approve both (answer to: once the amendment is written and the plan updated to match, should I record both new approvals for you?) - E1 option B plan amendment",
-    "spec_sha256": "cb98cf3fea19ac232a96256a0895cab0f8ef75eb3d90ea6ae76ff1330fa90090"
+    "permission": "While the full suite is running reapprove the reading stages spec and fix the doc citations"
   }
 }
