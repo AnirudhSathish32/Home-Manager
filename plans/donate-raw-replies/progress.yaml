@@ -234,10 +234,14 @@ slices_review:
     handoff: plans/donate-raw-replies/handoffs/slice-SL-10.md
     verification: "Orchestrator rerun on 712f724: intake + eval + reading_stages_static 136 passed; plan hash 593eb8f9125c unchanged; worker showed 4 of 5 regression tests fail without the fix."
   SL-11:
-    status: in_progress
+    status: done
     provider: claude
     model: claude-sonnet-5-5
     task: "node:delegated-task:command%3Amcp%3A213e4875-73dd-4df4-af12-fe6a186c3407%3Adelegate-task%3Adonate-raw-replies-implement-SL-11-r1"
+    end_head: 499c1a7
+    commits: [499c1a7, 1c8ef5b]
+    handoff: plans/donate-raw-replies/handoffs/slice-SL-11.md
+    verification: "Orchestrator rerun on 1c8ef5b: intake + reading_stages_static 77 passed; one-line os.path.lexists fix; plan hash unchanged; worker showed the regression test fails without the fix (FileExistsError partial import)."
 final_verification:
   full_suite:
     head: 7d4c96b  # code identical to 61ec948
