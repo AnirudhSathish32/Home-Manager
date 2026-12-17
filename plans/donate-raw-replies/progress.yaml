@@ -251,6 +251,12 @@ slices_review:
     handoff: plans/donate-raw-replies/handoffs/slice-SL-11.md
     verification: "Orchestrator rerun on 1c8ef5b: intake + reading_stages_static 77 passed; one-line os.path.lexists fix; plan hash unchanged; worker showed the regression test fails without the fix (FileExistsError partial import)."
 final_verification:
+  after_review_fixes:
+    head: 0471e2f  # code identical to 099b980
+    command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
+    result: "54 failed, 8205 passed, 271 skipped, 1 deselected, 20 errors in 1:46:18"
+    vs_baseline: "Failing+error ids == baseline-failures.txt exactly (67 ids); no new failure, none fixed."
+
   full_suite:
     head: 7d4c96b  # code identical to 61ec948
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -rfE"
