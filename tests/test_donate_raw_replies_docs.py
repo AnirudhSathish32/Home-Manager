@@ -175,18 +175,8 @@ def test_ck_docs_a_part_missing_a_term_is_reported_once_per_term():
     assert len(problems) == len(TERMS) + 1
 
 
-# Citations whose heading was already missing at 790743e, from features before this one. They are listed so that a new broken citation fails and these do not.
-STALE_BEFORE_THIS_FEATURE = {
-    ("src/home_manager/app/static/document_v2.js", "docs/ui.md", "Source viewer"),
-    ("src/home_manager/app/static/trace.js", "docs/ui.md", "Source viewer"),
-    ("src/home_manager/documents/pay_tables.py", "docs/documents.md", "Known limits"),
-    ("tests/test_backend_dependencies.py", "docs/open-work.md", "UI redesign"),
-    ("tests/test_paystub_forms.py", "docs/bugs.md", "Gross pay and Net pay read as earnings lines"),
-    ("tests/test_pdf_layout.py", "docs/documents.md", "Native PDF layout"),
-    ("tests/test_tax_return.py", "docs/open-work.md", "UI redesign"),
-    ("tests/test_tax_tags.py", "docs/open-work.md", "UI redesign"),
-    ("tests/test_traces.py", "docs/open-work.md", "UI redesign"),
-}
+# Citations known to be broken and tolerated. Empty since donate-raw-replies FIX-CITATIONS retargeted the nine that were stale at 790743e; a new broken citation fails, and a listed one that resolves must leave.
+STALE_BEFORE_THIS_FEATURE = set()
 
 
 def unresolved_citations():

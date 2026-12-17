@@ -268,7 +268,7 @@ def wide_heading(view, bl, position):
     line comes next, the line does not start in its label column, and each amount of that line has a unit of the heading of its own: a piece over it
     (the line splits where its words lie further apart than a space, as `heading_runs` does) or a word aligned with it by an edge within `ALIGN` font
     sizes (a heading phrase printed at one pitch, "Accrued Vacation Used Leave Balance"; the same edge for every word); no word serves two amounts.
-    A section title holding one of the words that lines up with the amounts still cuts (docs/documents.md "Known limits")."""
+    A section title holding one of the words that lines up with the amounts still cuts (docs/documents.md "Pay stub rows from the printed columns")."""
     line = bl[position]
     if not is_title_like(line) or not LEAVE_HEADING_WORDS & {re.sub(r"^\W+|\W+$", "", word.text.lower()) for word in line.runs[0]}:
         return False

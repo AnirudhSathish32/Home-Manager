@@ -369,7 +369,7 @@ function sourceViewer(doc, reading, {runId = null, digest = null} = {}) {
     copy.disabled = !result;
     const sources = result?.pages || (result ? [result] : []);
     // The engines' tables (page by page, as the run read them), then the vision tables of the pages no engine read. A printed grid is never drawn:
-    // no engine table on a text page means no table was read there (docs/ui.md "Source viewer").
+    // no engine table on a text page means no table was read there (docs/ui.md "Observability components").
     const engineTables = state.engineTables, enginePages = new Set(engineTables.map(table => table.page));
     const tables = [...engineTables.map(table => ({table, source: {number: table.page}, engine: true})),
       ...sources.filter(source => !enginePages.has(source.number))

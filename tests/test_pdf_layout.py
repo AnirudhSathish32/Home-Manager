@@ -138,7 +138,7 @@ def tight_payroll_items():
 
 def test_packed_amount_columns_and_run_together_headings_stay_separate_columns(tmp_path):
     """Two amounts side by side are never one cell, and a heading that runs into the next is split where the amounts
-    below it split (docs/documents.md "Native PDF layout")."""
+    below it split (docs/documents.md "PDFs")."""
     layout = read_layout(tmp_path, tight_payroll_items())
     assert grid(layout) == [["Earnings", "rate", "hours", "this period", "year to date"],
                             ["Regular", "50.0000", "80.00", "4,000.00", "52,000.00"],

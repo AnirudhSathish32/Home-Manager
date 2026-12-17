@@ -346,7 +346,7 @@ function doc2ClearRecord() {
   if (doc2) { doc2.record = null; doc2.type = null; doc2.recordId = null; doc2.donateKey = ""; doc2.donateShown = null; doc2.cc = null; doc2.recordStatus = null; doc2.reload = null; doc2.awaitingAccount = false; }
 }
 // The engines' tables of the extraction shown (its run result's pay_tables, then engine_tables) are the source viewer's Tables tab, with the vision tables of
-// pages no engine read (docs/ui.md "Source viewer"); the tab is drawn again only when they change.
+// pages no engine read (docs/ui.md "Observability components"); the tab is drawn again only when they change.
 async function doc2EngineTables(state, tables) {
   const key = JSON.stringify(tables);
   if (state.engineKey === key) return;

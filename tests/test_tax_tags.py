@@ -146,7 +146,7 @@ def test_tax_tag_endpoints(tmp_path):
         assert client.get("/api/tax-tags/on/account/1").status_code == 422
         assert client.get("/api/tax/write-offs/2026").json()["lines"] == []
         assert client.delete(f"/api/tax/rules/{rule.json()['id']}").json()["deleted"]
-        # Rename and archive (no screen yet: docs/open-work.md "UI redesign" 7).
+        # Rename and archive (no screen yet: docs/taxes.md "Tax tags").
         assert client.put(f"/api/tax/businesses/{business['id']}", json={"name": "  Design   work "}).json() == {"id": business["id"], "name": "Design work"}
         assert client.put(f"/api/tax/businesses/{business['id']}", json={"name": " "}).status_code == 400
         assert client.put("/api/tax/businesses/999", json={"name": "Elsewhere"}).status_code == 400

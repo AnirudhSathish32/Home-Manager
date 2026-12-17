@@ -342,10 +342,18 @@ EDITED_TESTS = {
     "tests/test_reading_formats.py": "eval-model-servers FR-20 (G-12, amendment E3): the `spotting` format joins the 'Choose from' message and the READING_FORMATS pin, and nothing else",
     "tests/test_donations.py": "donate-raw-replies E1 (SL-04): the exact member set of a photo export gains `raw-replies/page-1-main.txt`, and nothing else",
     "tests/test_donate_browser.py": "donate-raw-replies E1 (SL-05): browser tests are appended; no existing line is removed",
+    "tests/test_backend_dependencies.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
+    "tests/test_paystub_forms.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
+    "tests/test_pdf_layout.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
+    "tests/test_tax_return.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
+    "tests/test_tax_tags.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
+    "tests/test_traces.py": "donate-raw-replies FIX-CITATIONS: only a `docs/<doc>.md \"Heading\"` citation inside a comment or docstring line is retargeted; the line count and every code line are unchanged",
 }
 SPOTTING_ADDITIONS = (", spotting", ', "spotting": "receipt-vision-spotting-1"')  # what `tests/test_reading_formats.py` may gain: the message and the pin
 REPLY_MEMBER = ''', f"cases/{case['case_id']}/raw-replies/page-1-main.txt"'''  # what `tests/test_donations.py` may gain in its member-set assertion (donate-raw-replies E1)
 BASE_COMMIT = "b98b017"
+CITE = re.compile(r'docs/[a-z-]+\.md "[^"]+"(?: \d+)?')  # a doc citation, with the item number a list citation ends in (donate-raw-replies FIX-CITATIONS)
+CITATION_ONLY = {f"tests/{n}.py" for n in ("test_backend_dependencies", "test_paystub_forms", "test_pdf_layout", "test_tax_return", "test_tax_tags", "test_traces")}
 
 
 def git(*arguments):
@@ -400,6 +408,14 @@ def test_ck_static_5_existing_tests_differ_from_the_base_only_where_the_plan_lis
             continue
         if name == "tests/test_donate_browser.py":
             assert removed == [], "E1: browser tests are added, no base line is removed"
+            continue
+        if name in CITATION_ONLY:
+            # donate-raw-replies FIX-CITATIONS: the line count is unchanged, and each changed line is a comment or docstring line that differs from its base line only in its doc citations.
+            assert len(old) == len(new), "FIX-CITATIONS: no line added or removed"
+            for before, after in ((a, b) for a, b in zip(old, new, strict=True) if a != b):
+                assert CITE.search(before) and CITE.search(after), "FIX-CITATIONS: a changed line must hold a doc citation before and after"
+                assert CITE.sub("", before) == CITE.sub("", after), "FIX-CITATIONS: nothing but the citation changes"
+                assert not re.match(r"\s*(def |assert |with |for |import |from |return |class )", after), "FIX-CITATIONS: no code line changes"
             continue
         assert [without_view_argument(line) for line in removed if "assert" in line] == [without_view_argument(line) for line in added if "assert" in line], name
 

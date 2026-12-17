@@ -287,7 +287,7 @@ def test_new_endpoints_are_typed_and_wired(tmp_path, local_model):
         test = client.post("/api/model-connection-tests", json={"base_url": local_model["config"].base_url, "model": "synthetic-reasoning"}).json()
         assert test["model_listed"] is True
         assert client.post("/api/model-connection-tests", json={"base_url": "http://example.com/v1", "model": "x"}).status_code == 422
-        # Settings with no screen yet (docs/open-work.md "UI redesign" 7): saved, read back, and checked like the rest.
+        # Settings with no screen yet (docs/assistant.md "The independent reviewer"): saved, read back, and checked like the rest.
         assert client.put("/api/reviewer-settings", json={"provider": "decision"}).json()["provider"] == "decision"
         assert client.get("/api/settings").json()["reviewer"]["provider"] == "decision"
         assert client.put("/api/reviewer-settings", json={"provider": "chat", "base_url": "http://example.com/v1", "model": "x"}).status_code == 422

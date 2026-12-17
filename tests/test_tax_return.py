@@ -29,7 +29,7 @@ def test_bracket_tax_is_exact_and_the_marginal_rate_is_the_next_dollars():
 
 
 def test_the_pay_stub_the_planner_the_state_return_and_engine_2_agree_on_one_income():
-    """docs/open-work.md "UI redesign" 1: bracket tax and the marginal rate are worked out once (tax_return.bracket_slices)."""
+    """docs/taxes.md "How the taxes were figured": bracket tax and the marginal rate are worked out once (tax_return.bracket_slices)."""
     from decimal import Decimal
 
     from home_manager.finance.engines.taxcalc import schedule
@@ -50,7 +50,7 @@ def test_the_pay_stub_the_planner_the_state_return_and_engine_2_agree_on_one_inc
     engine = int((schedule(Decimal(taxable) / 100, policy) * 100).to_integral_value())
     assert federal["annual_tax_minor"] == stub["annual_tax_minor"] == state["tax_minor"] == engine == round(bracket_tax(taxable, FEDERAL["brackets"]))
     assert federal["top_rate_bp"] == stub["top_rate_bp"] == marginal(taxable, FEDERAL["brackets"])
-    # Rates reach the pages as percent text, never divided in the browser (docs/open-work.md "UI redesign" 2).
+    # Rates reach the pages as percent text, never divided in the browser (docs/ui.md "Number display").
     from home_manager.core.money import percent_text
     assert [percent_text(bp) for bp in (2200, 519, 620, 1000, 0, None)] == ["22", "5.19", "6.2", "10", "0", None]
     assert (federal["top_rate_percent"], planned["rates"]["federal_marginal_percent"]) == ("22", "22")

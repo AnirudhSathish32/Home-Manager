@@ -551,7 +551,7 @@ def totals_box(gross_ytd="5,500.00"):
     classes = [{"description": name, "group": group, "category": category, "evidence": at(lines, number_of(lines, f"{name} |"))}
                for name, group, category in (("Regular Salary", "earnings", "regular_pay"), ("Relocation Bonus", "earnings", "bonus"),
                                              ("Statutory", "tax", "other"), ("Federal Tax", "tax", "federal_income_tax"), ("Medicare Tax", "tax", "medicare"))]
-    # The model also lists the totals outside the tables as pay lines (docs/bugs.md "Gross pay and Net pay read as earnings lines").
+    # The model also lists the totals outside the tables as pay lines (docs/bugs.md "#/documents/ID: Gross pay and Net pay read as earnings lines").
     totals = [{"description": name, "group": "earnings", "category": "other_earnings", "current": amount, "ytd": amount, "evidence": at(lines, number)}
               for name, amount, number in (("Gross Pay", "5,500.00", crowded), ("Net Payment (A-B)", "4,920.25", net_lines[0]))]
     replies = {"Classification": [paystub_classification(lines)], "PaystubSummary": [paystub_summary(lines, **summary)],

@@ -1,4 +1,4 @@
-"""A trace for each calculation (docs/ui.md "Trace contract"; docs/open-work.md "UI redesign" 4): every traced figure's
+"""A trace for each calculation (docs/ui.md "Trace contract"; docs/ui.md "What's built"): every traced figure's
 trace re-runs the calculation that produced it, gives the same result as the figure shown, and its steps add up to it.
 Synthetic data only."""
 
