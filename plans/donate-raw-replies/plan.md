@@ -128,6 +128,12 @@ Read on HEAD `790743e` (all paths are relative to the repo).
   (the member-set assertion at :72) and it may only gain the `raw-replies/page-1-main.txt` member; and
   `tests/test_donate_browser.py`, additions only (no base line removed). Each entry's reason names donate-raw-replies E1.
   The SL-04 fix worker adds both entries; nothing else in the guard changes.
+- **Amendment E2 (human, 2026-12-16: "amend and reapprove for both items").** HD-3's one new allowlisted key breaks
+  `tests/test_eval_model_servers_report.py::test_sc23_4`, which pins `sorted(allowed_keys()) == CH6["allowed_keys"]`
+  (new since `b98b017`, so the reading-stages guard does not apply). The SL-08b fix worker (1) changes that one
+  assertion to "CH6's keys plus exactly `no_donated_reading`", still strict, and nothing else in the file; and (2) makes
+  `evals/stages/estimate.py`'s dry-run estimate count 0 vision calls for a `--donated-readings` run (the mode names, loads
+  and calls no vision model), with a test in `tests/test_donate_raw_replies_eval.py`.
 
 ## Architecture, contracts, data flow and decisions
 **P1. One reader of the run folder, `reading_stages.donation_replies` (FR-02, FR-03, FR-05, G-1, G-2, G-11).** New code
@@ -487,7 +493,8 @@ Run once, after SL-09:
    - new `tests/donate_raw_replies_*` and `tests/test_donate_raw_replies_*`;
    - `tests/test_donate_browser.py` and `tests/test_reading_stages_retention.py` (additions only);
    - the three pre-authorised one-line edits (`test_reading_stages_leaks.py`, `test_donations.py`,
-     `test_stage_replay_docs.py`), and the E1 guard entries in `test_reading_stages_static.py`.
+     `test_stage_replay_docs.py`), the E1 guard entries in `test_reading_stages_static.py`, and the E2 one-assertion
+     edit in `test_eval_model_servers_report.py`.
 5. CK-REPO: `git status --porcelain` shows no new file outside `tests/`, `docs/`, `evals/`, `src/`, `specs/`, `plans/`
    and `approvals/`. `python3 ~/.agent-harness/gate.py check --feature donate-raw-replies --stage spec` reports APPROVED, so the spec bundle is unchanged.
 

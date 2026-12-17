@@ -1,7 +1,7 @@
 # plans/<slug>/progress.yaml — execution state, kept out of the hashed plan.
 feature: donate-raw-replies
-plan_sha256: aba3361dd062593c858a84e76bd69d9d10becf6034ca79ae35f2f5cf9c040de8  # re-approved 2026-12-16 after E1 (delegated: "amend and reapprove"); earlier 2e11ebc534df
-session_plan_hash: aba3361dd062593c858a84e76bd69d9d10becf6034ca79ae35f2f5cf9c040de8
+plan_sha256: df0ed9eb600536e554b0df60a1c4dcda40ccc99e579ee9734efbfdb221891326  # re-approved 2026-12-16 after E2 (delegated: "amend and reapprove for both items then go on to slice 9"); earlier aba3361dd062 (E1), 2e11ebc534df
+session_plan_hash: df0ed9eb600536e554b0df60a1c4dcda40ccc99e579ee9734efbfdb221891326
 spec_sha256: 4aa2b626ef55828c3bac914050e8f7e98b28014a2fb07f6a1f019ed6ab2313ee
 checkout: /home/anirudh/Documents/Projects/Home-Manager  # branch reorganize-packages
 planned_at_head: 790743e
@@ -33,7 +33,10 @@ route_backs:
       b98b017 (the reading-stages guard does not apply), but the plan's final check limits edits to existing tests.
       Also found: evals/stages/estimate.py's dry-run "vision calls" line still counts photo pages for a
       --donated-readings run (outside the plan's files).
-    status: pending human decision
+    decided: 2026-12-16
+    by: "the human (Anirudh Sathish) via the orchestrator"
+    resolution: "Amend the plan: (1) test_sc23_4's allowlist assertion becomes CH6 plus exactly no_donated_reading; (2) the dry-run estimate counts 0 vision calls for --donated-readings, with a test. Re-approval delegated."
+    status: resolved in plan; fix pending
 slices:
   SL-01:
     status: done
