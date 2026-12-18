@@ -793,7 +793,9 @@ def test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_m
     with sqlite3.connect(apart.root / "inventory.sqlite3") as db:  # The step alone: opening the store also runs the startup recovery.
         storage.apply_migrations(db, SPLIT_STEP - 1)
     assert user_version(apart.root) == len(storage.MIGRATIONS)
-    # Steps 081 and 083, which run after it, add columns to these tables and nothing else; their CREATE text is the one thing they change.
+    # 087 extends the empty tax line table. Expect exactly those columns and keep comparing every INSERT.
+    columns = ", read_key TEXT, read_json TEXT, added_key TEXT, covers_json TEXT, removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0,1))"
+    before = [line.replace("updated_at TEXT,", f"updated_at TEXT{columns},") if line.startswith("CREATE TABLE receipt_tax_lines (") else line for line in before]
     assert without_081_columns(dump(apart.root, without=("document_splits",)), upgraded=True) == without_081_columns(before)
 
 

@@ -638,6 +638,13 @@ def baseline():
     return module
 
 
+def check_tax_evidence(record):
+    """CH-2 and CH-4 predate 087. Check the new columns before comparing the original capture, including its hashes."""
+    for receipt in record.get("ledger", {}).get("receipts", []):
+        assert receipt.pop("read_tax_source") == "printed"
+        assert receipt.pop("tax_legend_json") is None
+
+
 def golden_part(node, key):
     """One part of a bounded golden node (`reading_stages_baseline.bounded`): a small value is kept whole, a large one keeps its parts."""
     return node["parts"][key] if isinstance(node, dict) and "parts" in node else node[key]

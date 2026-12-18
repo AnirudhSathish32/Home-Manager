@@ -271,7 +271,9 @@ def test_photo_ch2_every_image_eval_case_reads_and_records_as_it_did(local_model
         for name, lines, indents, path in cases:
             stub = base.v7_answer(lines, indents)
             assert stub == json.loads((DATA / "ch2_stubs" / f"{name}.json").read_text(encoding="utf-8")), f"{name}: the committed stub differs"
-            found = first_difference(json.loads(json.dumps(base.plain(base.ch2_image_case(local_model, name, path, stub)))), expected[name])
+            case = json.loads(json.dumps(base.plain(base.ch2_image_case(local_model, name, path, stub))))
+            rsf.check_tax_evidence(case["record"])
+            found = first_difference(case, expected[name])
             if found:
                 wrong[name] = found
     assert wrong == {}

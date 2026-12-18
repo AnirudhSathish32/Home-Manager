@@ -97,6 +97,7 @@ def test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did(local_model,
     expected = golden()[name]
     found = captured(local_model, saved_reading(local_model, name))
     assert found["get"]["status"] == "succeeded"
+    rsf.check_tax_evidence(found["record"])
     assert differences(found, expected) == []
     assert set(found) - {"viewer_context", "evidence"} == {key for key in expected if key not in ("kind", "version", "viewer_context", "evidence")}
 
