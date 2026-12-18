@@ -587,6 +587,8 @@ async function doc2Ledger(state, target, type, id, kept) {
     const section = element("section", "", "doc2-section");
     section.append(element("h3", type === "statement" ? `Transactions (${record.transactions.length})` : `Items (${record.items?.length || 0})`), rows,
                    ...(type === "receipt" && addLine ? [addLine] : []));
+    if (type === "receipt" && record.document_kind !== "bill" && addLine && state.digest === state.doc.current_hash && !state.doc.deleted_at)
+      doc2TaxControls(state, record, section);
     parts.push(section);
   }
   if (record.shareable_by_line && !familyMode && activeProfile?.family && record.review_status !== "rejected") parts.push(doc2ShareByLine(state, record));
@@ -837,6 +839,113 @@ function doc2Pending(state, record) {
                     await doc2Changed(state);
                   }, "secondary")});
 }
+function doc2TaxControls(state, record, section) {
+  const path = `/api/receipts/${record.id}/tax-lines`;
+  const changed = () => doc2Changed(state);
+  const undo = ids => api(`/api/finance/records/receipt/${record.id}/corrections/undo`, {method: "POST", body: JSON.stringify({ids})});
+  const editor = element("div");
+  const edit = (button, line) => {
+    const key = line ? null : crypto.randomUUID().replaceAll("-", "");
+    const correctable = line?.correctable || [
+      {field: "label", label: "Label", kind: "text"}, {field: "rate", label: "Rate", kind: "text"},
+      {field: "taxable", label: "Taxable amount", kind: "receipt_money"}, {field: "amount", label: "Amount", kind: "receipt_money"}
+    ];
+    const cc = confirmCorrect({recordType: "receipt", recordId: record.id, decision: false, preview: false, correctable,
+      saveCorrection: ({changes, reason}) => api(line ? `${path}/${line.ref}` : path, {
+        method: line ? "PATCH" : "POST", body: JSON.stringify(line ? {...changes, reason} : {key, label: "", ...changes, reason})
+      }), onChange: changed, onClose: () => { editor.replaceChildren(); button.focus(); }});
+    cc.el.querySelector(".cc-actions").hidden = true;
+    editor.replaceChildren(element("h4", line ? `Correct ${line.code} tax line` : "Add a tax line"), cc.el);
+    cc.openCorrect();
+  };
+  section.querySelectorAll(".doc2-tax-line").forEach((row, index) => {
+    const line = record.tax_lines[index];
+    const correct = element("button", "Correct", "link-button"), remove = element("button", "Remove", "link-button danger-text");
+    correct.setAttribute("aria-label", `Correct ${line.code} tax line`);
+    remove.setAttribute("aria-label", `Remove ${line.code} tax line`);
+    correct.addEventListener("click", () => edit(correct, line));
+    remove.addEventListener("click", async () => {
+      if (!await confirmAction({title: `Remove ${line.code}?`, message: "Item shares will be recalculated. The receipt’s tax and total stay the same.",
+                               confirmLabel: "Remove tax line", danger: true})) return;
+      remove.disabled = true;
+      try {
+        const saved = await api(`${path}/${line.ref}`, {method: "DELETE"});
+        undoToast("Tax line removed.", () => undo(saved.correction_ids), changed);
+        await changed();
+      } catch (error) { notice(error, true); remove.disabled = false; }
+    });
+    row.lastElementChild.append(correct, remove);
+  });
+  const add = element("button", "Add a tax line", "link-button");
+  add.addEventListener("click", () => edit(add));
+  section.append(add, editor);
+  if (record.tax_lines.length) section.append(doc2TaxCoverage(record, changed, undo));
+  for (const held of record.tax_held) {
+    const warning = element("p", held.reason, "item-warning"), button = element("button", "Undo", "link-button");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await undo([held.id]); await changed(); notice("Undone."); }
+      catch (error) { notice(error, true); button.disabled = false; }
+    });
+    warning.append(" ", button); section.append(warning);
+  }
+}
+
+function doc2TaxCoverage(record, changed, undo) {
+  const path = `/api/receipts/${record.id}/tax-coverage`;
+  const details = element("details", "", "doc2-coverage"), form = element("form");
+  details.append(element("summary", "Tax lines cover…"), form);
+  form.append(element("p", "Choose every tax line that covers each code, or mark it as covered by none.", "muted"));
+  const groups = new Map();
+  function group(ref, label, selected = []) {
+    const box = element("fieldset");
+    box.append(element("legend", label));
+    const inputs = record.tax_marks.map(mark => {
+      const caption = element("label"), input = document.createElement("input");
+      input.type = "checkbox"; input.value = mark; input.checked = selected.includes(mark);
+      caption.append(input, mark); box.append(caption);
+      return input;
+    });
+    groups.set(ref, inputs); form.append(box);
+  }
+  record.tax_lines.forEach((line, index) => {
+    group(line.ref, `${index + 1}. ${line.code} · ${line.display.amount_minor || "—"}`, line.covers?.marks);
+  });
+  group(null, "Covered by none", record.tax_lines[0].covers?.none);
+  const status = element("p"), buttons = element("div", "", "button-row");
+  status.setAttribute("role", "status");
+  const suggest = element("button", "Suggest"), save = element("button", "Save", "primary");
+  suggest.type = "button"; save.type = "submit";
+  buttons.append(suggest, save); form.append(status, buttons);
+  async function request(saving) {
+    if (save.disabled) return;
+    save.disabled = suggest.disabled = true;
+    status.textContent = saving ? "Saving…" : "Checking the printed amounts…";
+    try {
+      if (saving) {
+        const selected = ref => groups.get(ref).filter(input => input.checked).map(input => input.value);
+        const coverage = Object.fromEntries(record.tax_lines.map(line => [line.ref, selected(line.ref)]));
+        const saved = await api(path, {method: "PUT", body: JSON.stringify({coverage, none: selected(null)})});
+        undoToast("Coverage saved.", () => undo(saved.correction_ids), changed);
+        await changed();
+      } else {
+        const result = await api(`${path}/suggestion`);
+        if (!result.message) {
+          for (const [ref, inputs] of groups) {
+            const marks = ref === null ? result.none : result.coverage[ref];
+            for (const input of inputs) input.checked = marks.includes(input.value);
+          }
+        }
+        status.textContent = result.message || "Suggestion filled in. Save to apply it.";
+      }
+    } catch (error) { status.textContent = error.message; }
+    finally { save.disabled = suggest.disabled = false; }
+  }
+  suggest.addEventListener("click", () => request(false));
+  form.addEventListener("submit", event => { event.preventDefault(); request(true); });
+  return details;
+}
+
 function doc2ShowRowEdits(state, shown) {
   const kind = $("doc2-kind-choice");
   if (kind && !shown) kind.value = kind.dataset.current;
@@ -901,6 +1010,7 @@ function doc2AddLineForm(state, record, type, kind) {
   };
   if (kind === "receipt") {
     field("description", "Item", {max: 200}); field("product_code", "Code", {max: 60}); field("price", "Line total", {money: true});
+    field("tax_code", "Tax code", {max: 10});
     field("quantity", "Qty"); field("unit_price", "Unit price", {money: true});
     // Paid is the line's share of the receipt's total, so it is offered once there is a total (docs/money.md "Item categories and splits").
     if (record.total_minor != null) field("paid", "Paid", {money: true, hint: "Optional. Leave blank to have it worked out."});

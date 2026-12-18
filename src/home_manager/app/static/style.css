@@ -1250,6 +1250,10 @@ button.source-link { min-height: 22px; padding: 0 6px; font-size: var(--text-xs)
 /* A line you added: the mark under its description, and the Add a line control with its form under the table (docs/ui.md "The document page"). */
 .doc2-added { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
 .doc2-add-line { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-3); }
+.doc2-tax-line button + button { margin-inline-start: var(--space-2); }
+.doc2-coverage { margin-block: var(--space-3); }
+.doc2-coverage fieldset { min-width: 0; border: 0; padding: var(--space-2) 0; }
+.doc2-coverage label { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2); }
 .doc2-add-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); width: 100%; padding: var(--space-3);
                  background: var(--surface-sunken); border-radius: var(--radius-sm); }
 .doc2-add-form > .doc2-add-wide { grid-column: 1 / -1; }

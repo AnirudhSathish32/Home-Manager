@@ -82,7 +82,7 @@ def add_receipt_line(page, expect, description="Bag fee", price="0.50", code=Non
     form = open_form(page, expect)
     form.get_by_label("Item").fill(description)
     if code:
-        form.get_by_label("Code").fill(code)
+        form.get_by_label("Code", exact=True).fill(code)
     form.get_by_label("Line total").fill(price)
     form.get_by_role("button", name="Save").click()
     expect(page.locator("tr[data-added]", has_text=description)).to_be_visible()

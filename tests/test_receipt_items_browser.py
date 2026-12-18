@@ -310,10 +310,10 @@ def test_sc19_tax_lines_and_codes(tmp_path):
         # 1. Paid, with the code of the tax line each share holds (FR-26).
         assert [cells(table_row(page, name))["paid"] for name in ("RUFFLES", "LITLE VEGET", "WATER FILTER")] == [
             "$4.45 with B tax", "$43.47 with B tax", "$14.00 with T tax"]
-        # 2. Ruffles' row says its printed code; no column is added (FR-26).
-        assert table_row(page, "RUFFLES").get_attribute("title") == "Tax code BF"
-        assert table_row(page, "WATER FILTER").get_attribute("title") == "Tax code T"
-        assert titles(page) == HEADER
+        # The printed marks now have their own column (receipt-tax-evidence FR-01).
+        assert cells(table_row(page, "RUFFLES"))["tax_code"] == "BF"
+        assert cells(table_row(page, "WATER FILTER"))["tax_code"] == "T"
+        assert titles(page) == [*HEADER[:2], "Tax code", *HEADER[2:]]
         # 3. The footer: Subtotal, Tax with its two lines (B before T), Total; the amounts sit under Line total.
         assert footer(page) == [("Subtotal", "$59.18", False), ("Tax", "$2.74", False), ("T · 7.75% on $12.99", "$1.01", True),
                                 ("B · 7.75% on $46.19", "$1.73", True), ("Total", "$61.92", False)]
@@ -340,13 +340,14 @@ def test_sc19_tax_lines_and_codes(tmp_path):
         for width in (390, 768, 1440):
             page.set_viewport_size({"width": width, "height": 900})
             assert page.evaluate(NO_OVERFLOW), width
-        # Variant (SC-04's receipt): the lines are kept but don't set the shares, so the footer has the one Tax line and Paid says "with tax".
+        # Variant (SC-04's receipt): the lines are kept but don't set the shares, so the footer still lists both lines and Paid says "with tax".
         amounts, shares, total, _ = stored(manager, ids["r4_record"])
         assert (amounts, shares, total) == ((5918, 284, 6202), R4_SHARES, 6202)
         page.set_viewport_size({"width": 1440, "height": 900})
         open_document(page, base, ids["r4_doc"])
         expect(page.locator(".ledger-rows tbody tr")).to_have_count(3)
-        assert footer(page) == [("Subtotal", "$59.18", False), ("Tax", "$2.84", False), ("Total", "$62.02", False)]
+        assert footer(page) == [("Subtotal", "$59.18", False), ("Tax", "$2.84", False), ("T · 7.75% on $12.99", "$1.01", True),
+                                ("B · 7.75% on $46.19", "$1.73", True), ("Total", "$62.02", False)]
         assert [cells(table_row(page, name))["paid"] for name in ("RUFFLES", "LITLE VEGET", "WATER FILTER")] == [
             "$4.50 with tax", "$43.91 with tax", "$13.61 with tax"]
         # The reason shows once, under the table, and the warnings block doesn't hold it.

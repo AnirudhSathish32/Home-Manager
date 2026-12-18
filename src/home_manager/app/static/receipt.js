@@ -337,12 +337,13 @@ function billLines(record, categories, onSaved, find, correctField = null) {
   return wrap;
 }
 // A receipt's item columns in order: [data-col key, title, numeric]. Every amount and count is text the server made (item.table).
-const RECEIPT_COLUMNS = [["item", "Item", false], ["code", "Code", false], ["qty", "Qty", true], ["unit_price", "Unit price", true],
+const RECEIPT_COLUMNS = [["item", "Item", false], ["code", "Code", false], ["tax_code", "Tax code", false], ["qty", "Qty", true], ["unit_price", "Unit price", true],
                          ["category", "Category", false], ["line_total", "Line total", true], ["paid", "Paid", true]];
 function receiptCell(key, row, record, categories, onSaved) {
   // The nodes for one receipt item's cell.
   if (key === "item") return [document.createTextNode(row.description), ...(row.added ? [addedMark()] : [])];
   if (key === "code") return [document.createTextNode(row.product_code || "—")];
+  if (key === "tax_code") return [document.createTextNode(row.tax_code || "")];
   if (key === "qty") return [document.createTextNode(row.table?.qty || "—")];
   if (key === "unit_price") {
     const price = row.table?.unit_price;
@@ -357,15 +358,12 @@ function receiptCell(key, row, record, categories, onSaved) {
   return [amount(row.display.share_minor, {signed: false}), ...(note ? [element("small", note, "muted block")] : [])];
 }
 function taxLineRow(line, before, after, find) {
-  // One printed tax line under Tax: "B · 7.75% on $46.19", its amount under Line total and Find for the line it was read from.
-  // The rate and the taxable amount are left out when the receipt didn't print them.
-  const tr = element("tr"), name = element("th", line.code); name.scope = "row"; name.colSpan = before;
-  if (line.rate_display || line.display.taxable_minor) name.append(document.createTextNode(" · "));
-  if (line.rate_display) name.append(document.createTextNode(line.rate_display));
-  if (line.display.taxable_minor) name.append(document.createTextNode(line.rate_display ? " on " : "on "), amount(line.display.taxable_minor, {signed: false}));
+  const tr = element("tr", "", "doc2-tax-line"), name = element("th", line.code || "—"); name.scope = "row"; name.colSpan = before;
+  name.append(document.createTextNode(` · ${line.rate_display || "—"} on `), amount(line.display.taxable_minor || "—", {signed: false}));
+  if (line.added) name.append(addedMark());
   const value = element("td", "", "numeric"); value.dataset.col = "line_total"; value.append(amount(line.display.amount_minor || "—", {signed: false}));
   const actions = element("td"); actions.colSpan = after;
-  if (line.line_ids?.length) {
+  if (!line.added && line.line_ids?.length) {
     const button = sourceButton(line.line_ids, find); button.setAttribute("aria-label", `Find ${line.code} tax line`); actions.append(button);
   }
   tr.append(name, value, actions);
@@ -389,7 +387,9 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
   // One list of receipt columns, in order: the header, the cells, the numeric alignment and the footer spans all read it.
   // Category is left out when the server says every item takes the receipt's one category (record.category_column, a dining receipt).
   const categoryColumn = record.category_column !== false;
-  const receiptColumns = record.items ? RECEIPT_COLUMNS.filter(([key]) => (key !== "code" || codes) && (key !== "paid" || shares) && (key !== "category" || categoryColumn)) : [];
+  const marks = record.tax_lines?.length || record.items?.some(row => row.tax_code);
+  const receiptColumns = record.items ? RECEIPT_COLUMNS.filter(([key]) => (key !== "code" || codes) && (key !== "tax_code" || marks)
+    && (key !== "paid" || shares) && (key !== "category" || categoryColumn)) : [];
   const columns = ["Posted", "Description", "Amount", "Balance", ""];
   const shown = index => index !== 3 || balances;
   const head = document.createElement("tr");
@@ -409,7 +409,6 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
     const tr = document.createElement("tr");
     if (row.line_ids?.length) tr.dataset.lines = row.line_ids.join(" ");  // For reverse lookup from the image.
     if (row.added) tr.dataset.added = "true";
-    if (row.tax_code) tr.title = `Tax code ${row.tax_code}`;  // The code as printed (BF); the Paid note names the tax line's (B).
     if (record.items) {
       for (const [key, , numeric] of receiptColumns) {
         const td = tr.appendChild(element("td", "", numeric ? "numeric" : "")); td.dataset.col = key;
@@ -454,9 +453,8 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
       }
       tr.append(name, value, actions); foot.append(tr);
       if (field === "total" && record.paid_summary) paidRows(foot, record, before, after, find, correctField);
-      // When the tax lines set the shares, each is listed under Tax in the order the receipt prints them (the record's order).
-      if (field === "tax" && record.tax_lines_used) {
-        for (const line of record.tax_lines.filter(line => line.code)) foot.append(taxLineRow(line, before, after, find));
+      if (field === "tax") {
+        for (const line of record.tax_lines || []) foot.append(taxLineRow(line, before, after, find));
       }
     }
   }
