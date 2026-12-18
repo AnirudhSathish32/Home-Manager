@@ -226,6 +226,15 @@ class ReceiptBatchInput(BatchInput):
     record: bool = False
 
 
+class TaxLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    label: str | None = None
+    rate: str | None = None
+    taxable: str | None = None
+    amount: str | None = None
+    reason: str | None = None
+
+
 class TaxCoverageInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     coverage: dict[str, list[str]]
@@ -1110,6 +1119,12 @@ def create_app(control: Path | None = None, token: str | None = None,
         """Record an earlier extraction again; corrections stay on top and the record waits for Confirm."""
         store()
         return manager().restore_extraction(receipt_id, run_id)
+
+    @app.patch("/api/receipts/{receipt_id}/tax-lines/{ref}")
+    def correct_tax_line(receipt_id: int, ref: str, value: TaxLineInput):
+        store()
+        changes = value.model_dump(exclude_unset=True, exclude={"reason"})
+        return manager().ledger.correct_tax_line(receipt_id, ref, changes, value.reason)
 
     @app.put("/api/receipts/{receipt_id}/tax-coverage")
     def set_tax_coverage(receipt_id: int, value: TaxCoverageInput):

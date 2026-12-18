@@ -342,3 +342,192 @@ def test_coverage_rejects_bills_and_missing_lines(client):
         assert api.put(path, json=CHOICE).status_code == 400
         assert api.get(path + "/suggestion").status_code == 400
     assert not rows(manager.store, "SELECT id FROM record_corrections WHERE field='tax_coverage'")
+
+
+def s15(amount=15):
+    record = s0()
+    record["tax_lines"][1]["amount_minor"] = amount
+    return record
+
+
+def patch_tax(api, rid, ref=T2, **fields):
+    response = api.patch(f"/api/receipts/{rid}/tax-lines/{ref}", json=fields)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_sc08_correction_undo_redo(client):
+    api, manager, rid, path = start(client, s15())
+    store = manager.store
+    locator = rows(store, "SELECT locator_json FROM receipt_tax_lines WHERE receipt_id=? AND position=2", rid)
+    record = api.put(path, json=CHOICE).json()["record"]
+    for attempt in range(2):
+        assert not record["tax_lines_used"] and any("don't add up" in issue for issue in record["tax_issues"])
+        check(store, rid, [1069, 535, 408, 200])
+        saved = patch_tax(api, rid, amount="0.14")
+        assert saved["record"]["tax_lines_used"] and not saved["record"]["tax_issues"]
+        assert manager.ledger.history("receipt", rid)[0]["label"] == "Tax line TAX2 amount"
+        assert rows(store, "SELECT locator_json FROM receipt_tax_lines WHERE receipt_id=? AND position=2", rid) == locator
+        check(store, rid, BASE)
+        if not attempt:
+            record = undo(api, rid, saved["correction_ids"]).json()["record"]
+            assert record["tax_lines"][1]["amount_minor"] == 15
+
+
+@pytest.mark.parametrize("action", ["return", "undo", "different"])
+def test_sc09_holds(client, action):
+    api, manager, rid, path = start(client, s15())
+    coverage = api.put(path, json=CHOICE).json()["correction_ids"]
+    ids = patch_tax(api, rid, amount="0.14")["correction_ids"]
+    changed = s15(20)
+    if action != "different":
+        changed["tax_lines"].pop()
+    publish(manager, client[2], changed)
+    record = manager.ledger.record("receipt", rid)
+    assert not record["tax_lines_used"] and record["review_status"] == "needs_review"
+    held = {entry["id"]: entry["reason"] for entry in record["tax_held"]}
+    assert "TAX2 #1" in held[ids[0]]
+    assert rows(manager.store, "SELECT id FROM record_corrections WHERE id=?", ids[0]) == [(ids[0],)]
+    if action == "different":
+        assert "now prints 0.20, not 0.15" in held[ids[0]]
+    else:
+        assert "TAX2 #1" in held[coverage[0]] and not record["tax_coverage_set"]
+        assert stored(manager.store, rid)[1] == [("X", 0), ("X", 0), ("R", 0), ("N", 0)]
+    if action == "undo":
+        remaining, = undo(api, rid, ids).json()["record"]["tax_held"]
+        assert remaining["id"] == coverage[0]
+    publish(manager, client[2], s0() if action == "different" else s15())
+    record = manager.ledger.record("receipt", rid)
+    assert not record["tax_held"] and record["tax_coverage_set"]
+    assert not any("wasn't applied" in issue for issue in record["issues"])
+    assert record["tax_lines"][1]["amount_minor"] == (15 if action == "undo" else 14)
+    check(manager.store, rid, [1069, 535, 408, 200] if action == "undo" else BASE)
+
+
+def test_tax_field_read_amount_is_independent_of_corrected_amount(client):
+    api, manager, rid, _ = start(client, s15())
+    patch_tax(api, rid, amount="0.14")
+    rate = patch_tax(api, rid, rate="3.5")["correction_ids"]
+    publish(manager, client[2], s15())
+    assert stored(manager.store, rid)[3][1] == ("TAX2", "3.5", 382, 14)
+    publish(manager, client[2], s0())
+    assert stored(manager.store, rid)[3][1] == ("TAX2", "3.750", 382, 14)
+    held, = manager.ledger.record("receipt", rid)["tax_held"]
+    assert held["id"] == rate[0]
+    assert not patch_tax(api, rid, rate="4")["record"]["tax_held"]
+    assert undo(api, rid, rate).status_code == 400
+
+
+def test_sc10_atomic_validation_and_independent_fields(client):
+    api, manager, rid, _ = start(client)
+    path = f"/api/receipts/{rid}/tax-lines/{T2}"
+    before = rows(manager.store, "SELECT * FROM receipt_tax_lines")
+    for bad in ({"rate": "abc"}, {"rate": "120"}, {"rate": "NaN"}, {"amount": "-1"}, {"taxable": "1.2.3"},
+                {"label": ""}, {"label": "x" * 21}, {"label": "tax 1"}):
+        response = api.patch(path, json={"amount": "0.11", **bad})
+        assert response.status_code == 400 and response.json()["detail"]
+        assert not rows(manager.store, "SELECT id FROM record_corrections")
+        assert rows(manager.store, "SELECT * FROM receipt_tax_lines") == before
+    saved = patch_tax(api, rid, label="tax 2", rate="3.75%", taxable="")
+    assert len(saved["correction_ids"]) == 2
+    assert stored(manager.store, rid)[3][1] == ("TAX2", "3.75", None, 14)
+    assert [f["field"] for f in saved["record"]["tax_lines"][1]["correctable"]] == ["label", "rate", "taxable", "amount"]
+    entries = manager.ledger.history("receipt", rid)
+    rate = next(e for e in entries if e["label"] == "Tax line TAX2 rate")
+    assert undo(api, rid, [rate["id"]]).status_code == 200
+    publish(manager, client[2], s0())
+    assert stored(manager.store, rid)[3][1] == ("TAX2", "3.750", None, 14)
+
+
+def test_sc21_tax_and_line(client):
+    api, manager, rid, path = start(client)
+    api.put(path, json=CHOICE)
+    tax = api.patch(f"/api/finance/records/receipt/{rid}", json={"changes": {"tax": "1.40"}}).json()
+    assert any("don't add up" in issue for issue in tax["record"]["tax_issues"])
+    check(manager.store, rid, totals=(2082, 140, 2212))
+    line = patch_tax(api, rid, T1, amount="1.26")
+    assert line["record"]["tax_lines_used"] and not line["record"]["tax_issues"]
+    check(manager.store, rid, totals=(2082, 140, 2212))
+    assert not undo(api, rid, line["correction_ids"]).json()["record"]["tax_lines_used"]
+    assert undo(api, rid, tax["correction_ids"]).json()["record"]["tax_lines_used"]
+    check(manager.store, rid, BASE)
+
+
+@pytest.mark.parametrize("action", ["release", "undo"])
+def test_sc22_duplicate_holds(client, action):
+    dup = s0()
+    for line in dup["tax_lines"]:
+        line["code"] = "TAX"
+    api, manager, rid, path = start(client, dup)
+    first, second = [f"TAX#{i}".encode().hex() for i in (1, 2)]
+    two = patch_tax(api, rid, second, rate="3.5")["correction_ids"][0]
+    publish(manager, client[2], dup)
+    assert [line[1] for line in stored(manager.store, rid)[3]] == ["7.750", "3.5"]
+    assert api.put(path, json={"coverage": {first: ["X"], second: ["R"]}, "none": ["N"]}).status_code == 200
+    check(manager.store, rid, BASE)
+    one = patch_tax(api, rid, first, rate="3.5")["correction_ids"][0]
+    changed = deepcopy(dup)
+    for line in changed["tax_lines"]:
+        line["amount_minor"] += 1
+    publish(manager, client[2], changed)
+    held = {entry["id"]: entry["reason"] for entry in manager.ledger.record("receipt", rid)["tax_held"]}
+    assert "TAX #1" in held[one] and "TAX #2" in held[two]
+    if action == "release":
+        changed["tax_lines"][0]["amount_minor"] = 116
+        publish(manager, client[2], changed)
+        assert stored(manager.store, rid)[3][0][1] == "3.5"
+    else:
+        assert undo(api, rid, [one]).status_code == 200
+    record = manager.ledger.record("receipt", rid)
+    assert record["tax_held"] == [{"id": two, "reason": held[two]}]
+    assert record["review_status"] == "needs_review" and held[one] not in record["issues"]
+
+
+def test_tax_field_punctuation_relabel_and_restore_prior_version(client):
+    record = s0()
+    record["tax_lines"][1]["code"] = "T:#/É"
+    ref = "T:#/É#1".encode().hex()
+    api, manager, rid, path = start(client, record)
+    assert api.put(path, json={"coverage": {T1: ["X"], ref: ["R"]}, "none": ["N"]}).status_code == 200
+    patch_tax(api, rid, ref, label="new code")
+    later = patch_tax(api, rid, ref, label="SECOND")
+    assert undo(api, rid, later["correction_ids"]).status_code == 200
+    publish(manager, client[2], record)
+    line = manager.ledger.record("receipt", rid)["tax_lines"][1]
+    assert line["code"] == "NEWCODE" and line["ref"] == ref and line["covers"]["marks"] == ["R"]
+    check(manager.store, rid, BASE)
+
+
+def test_sc20_restore_earlier_extraction(client, local_model):
+    from document_forms_fixtures import amount_on, item, receipt_replies, record_document
+    from home_manager.documents.reasoning import ReasoningConfig
+    from receipt_item_fixtures import tax_line_reply
+    from test_dining_receipts import read_again_of
+
+    api, manager, _ = client
+    manager.configure_vision(local_model["config"])
+    manager.configure_reasoning(ReasoningConfig(base_url=local_model["config"].base_url, model="synthetic-reasoning"))
+    manager.configure_household(manager.household.model_copy(update={"auto_identify_items": False}))
+    lines = ["SYNTH SUPER", "2026-12-01", "A ITEM 10.00 X", "B ITEM 5.00 X", "C ITEM 3.82 R", "D ITEM 2.00 N",
+             "SUBTOTAL 20.82", "TAX1 7.750 % 15.00 1.16", "TAX2 3.750 % 3.82 0.15", "TAX 1.30", "TOTAL 22.12"]
+
+    def replies(count):
+        taxes = [tax_line_reply(lines, "TAX1", "TAX1", "1.16", "15.00", "7.750"),
+                 tax_line_reply(lines, "TAX2", "TAX2", "0.15", "3.82", "3.750")]
+        summary = {"subtotal": amount_on(lines, "SUBTOTAL"), "tax": amount_on(lines, "TAX "),
+                   "total": amount_on(lines, "TOTAL "), "tax_lines": taxes[:count]}
+        items = [item(lines, line[:6], line, line.split()[2], tax_code=line[-1]) for line in lines[2:6]]
+        return receipt_replies(lines, "general", "Synth Super", lines[0], lines[1], summary, items, category="groceries")
+
+    _, _, good = record_document(manager, local_model, "super.png", lines, replies(2))
+    rid = good["publication"]["id"]
+    assert stored(manager.store, rid)[0] == (2082, 130, 2212)
+    assert api.put(f"/api/receipts/{rid}/tax-coverage", json=CHOICE).status_code == 200
+    patch_tax(api, rid, amount="0.14")
+    read_again_of(manager, local_model, rid, replies(1))
+    assert len(manager.ledger.record("receipt", rid)["tax_held"]) == 2
+    assert api.post(f"/api/receipts/{rid}/extractions/{good['id']}/restore").status_code == 200
+    record = manager.ledger.record("receipt", rid)
+    assert record["tax_coverage_set"] and not record["tax_held"] and record["tax_lines_used"]
+    assert record["tax_lines"][1]["amount_minor"] == 14
+    check(manager.store, rid, BASE)
