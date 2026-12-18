@@ -3568,7 +3568,7 @@ class Ledger:
                     shown = (lambda text: format_minor(to_minor(text, currency), currency) if text is not None else None) if value_kind in ("money", "amount", "receipt_money") else (lambda text: text)
                     if item["field"] == "tax_coverage":
                         labels["tax_coverage"] = "Which marks each tax line covers"
-                        shown = lambda text: shown_coverage(text, db, target, item["id"])
+                        shown = lambda text, target=target, correction_id=item["id"]: shown_coverage(text, db, target, correction_id)
                     if item["field"].startswith(ADDED_TAX):
                         label = json.loads(item["value"] or item["previous"])["code"]
                         action = "Removed tax line" if not item["value"] else "Added tax line:" if not item["previous"] else "Tax line you added:"

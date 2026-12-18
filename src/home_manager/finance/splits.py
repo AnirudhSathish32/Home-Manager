@@ -19,7 +19,7 @@ categories add up exactly to it:
 Shares are exact fractions until the end; largest-remainder rounding keeps the sum exact.
 """
 
-from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 import math
 from typing import NamedTuple

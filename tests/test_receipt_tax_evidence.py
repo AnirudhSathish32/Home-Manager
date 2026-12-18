@@ -13,8 +13,17 @@ from home_manager.library.storage import Store
 from receipt_tax_evidence_fixtures import s0
 from test_add_missed_line import add, client  # noqa: F401
 from test_receipt_tax_codes import (
-    R_PRINTED, SHOP, legend_entry, r0_replies, r_derived_receipt, read_again, reading, rows, shares_of,
-    shop_replies, stored,
+    R_PRINTED,
+    SHOP,
+    legend_entry,
+    r0_replies,
+    r_derived_receipt,
+    read_again,
+    reading,
+    rows,
+    shares_of,
+    shop_replies,
+    stored,
 )
 from test_reconcile_tools import source_of
 
@@ -114,7 +123,7 @@ def test_added_mark_survives_edit_reread_removal_and_undo(client):
     assert added["correction_ids"]
 
 
-T1, T2 = "TAX1#1".encode().hex(), "TAX2#1".encode().hex()
+T1, T2 = b"TAX1#1".hex(), b"TAX2#1".hex()
 CHOICE = {"coverage": {T1: ["X"], T2: ["R"]}, "none": ["N"]}
 BASE = [1077, 539, 396, 200]
 MOVED = [1068, 534, 396, 214]

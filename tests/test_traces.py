@@ -198,9 +198,9 @@ def test_homes_category_groups_and_usd_total_trace(books):
 @pytest.fixture
 def w4_year(monkeypatch):
     # W-4 advice needs paychecks that can still be changed before year end.
-    import test_tax_family
     from home_manager.app import manager
     from home_manager.finance import tax_traces, tax_year, tax_zen
+    import test_tax_family
 
     class Midyear(date):
         @classmethod
