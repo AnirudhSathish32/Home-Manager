@@ -195,12 +195,29 @@ def test_homes_category_groups_and_usd_total_trace(books):
     assert [step["value"]["minor"] for step in found["steps"]] == [1000, 5000] and "ECB, 2025-03-14" in found["steps"][1]["label"]
 
 
-@pytest.mark.skipif(shutil.which("node") is None or date.today().year not in opentax.YEARS, reason="Node.js isn't installed, or Engine 1 isn't pinned for this year")
-def test_the_return_and_tax_zen_trace_to_the_engines_lines_and_the_records(tmp_path):
+@pytest.fixture
+def w4_year(monkeypatch):
+    # W-4 advice needs paychecks that can still be changed before year end.
+    import test_tax_family
+    from home_manager.app import manager
+    from home_manager.finance import tax_traces, tax_year, tax_zen
+
+    class Midyear(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 6, 17)
+
+    for module in (manager, tax_year, tax_zen, tax_traces, test_tax_family):
+        monkeypatch.setattr(module, "date", Midyear)
+    return Midyear.today().year
+
+
+@pytest.mark.skipif(shutil.which("node") is None or 2026 not in opentax.YEARS, reason="Node.js isn't installed, or Engine 1 isn't pinned for 2026")
+def test_the_return_and_tax_zen_trace_to_the_engines_lines_and_the_records(tmp_path, w4_year):
     app = create_app(tmp_path / "control", "t", limits=ScanLimits(stability_seconds=0))
     with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Authorization": "Bearer t"}) as client:
         client.put("/api/settings", json={"managed_directory": str(tmp_path / "managed")})
-        manager, year = app.state.manager, date.today().year
+        manager, year = app.state.manager, w4_year
         store = manager.store
         confirmed(TaxTables(store), "US", FEDERAL)
         manager.configure_household(manager.household.model_copy(update={"birth_year": 1985, "tax_engine_compare": False}))
@@ -459,9 +476,9 @@ def test_investments_rmds_and_the_forecast_trace(tmp_path):
         assert worth["reconciles"] and worth["result"]["minor"] == years[1]["end_net_worth"]
 
 
-@pytest.mark.skipif(shutil.which("node") is None or date.today().year not in opentax.YEARS, reason="Node.js isn't installed, or Engine 1 isn't pinned for this year")
-def test_family_figures_trace_to_each_members_own(tmp_path):
-    year = date.today().year
+@pytest.mark.skipif(shutil.which("node") is None or 2026 not in opentax.YEARS, reason="Node.js isn't installed, or Engine 1 isn't pinned for 2026")
+def test_family_figures_trace_to_each_members_own(tmp_path, w4_year):
+    year = w4_year
     manager = Manager(tmp_path / "control", ScanLimits(stability_seconds=0))
     try:
         manager.configure(str(tmp_path / "mom"))
