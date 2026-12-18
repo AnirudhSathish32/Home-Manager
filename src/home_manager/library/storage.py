@@ -91,6 +91,15 @@ class MigrationError(RuntimeError):
         self.number, self.version, self.snapshot = number, version, snapshot
 
 
+def clear_shared_tax_review(copy):
+    """Reset private donation consent only on a staged share or family snapshot."""
+    if copy.execute("PRAGMA user_version").fetchone()[0] >= 88:
+        with copy:
+            copy.execute("PRAGMA secure_delete=ON")
+            copy.execute("UPDATE receipts SET tax_revision=0,tax_confirmed_revision=NULL "
+                         "WHERE tax_revision<>0 OR tax_confirmed_revision IS NOT NULL")
+
+
 def reference_problems(db) -> Counter:
     """Rows whose foreign key points at nothing, counted per (table, parent)."""
     return Counter((row[0], row[2]) for row in db.execute("PRAGMA foreign_key_check"))

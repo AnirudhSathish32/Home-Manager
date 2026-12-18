@@ -42,7 +42,7 @@ from ..core.money import money
 from ..core.paths import DirectoryLock, PathError, safe_path, write_atomic
 from ..finance.ledger import CONFIRMED
 from ..library.share import DecryptingReader, EncryptingWriter, ShareError, check_passphrase
-from ..library.storage import MIGRATIONS, MigrationError, apply_migrations, now
+from ..library.storage import MIGRATIONS, MigrationError, apply_migrations, clear_shared_tax_review, now
 from .profiles import clean_name, decode_key, encode_key
 
 log = logging.getLogger(__name__)
@@ -217,6 +217,7 @@ def copy_database(source: Path, target: Path):
         try:
             src.backup(dst)
             dst.execute("PRAGMA journal_mode=DELETE")
+            clear_shared_tax_review(dst)
         finally:
             dst.close()
     finally:

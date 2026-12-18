@@ -749,3 +749,26 @@ function withholdingSection(record) {
   for (const note of plan.notes) section.appendChild(element("p", note, "muted small"));
   return [section];
 }
+
+// Donation review always shows both complete lists, even when the ledger hides blank marks.
+function receiptTaxEvidence(review) {
+  const evidence = element("div", "", "tax-review-evidence");
+  function list(title, headings, rows, empty) {
+    evidence.append(element("h3", title));
+    if (!rows.length) { evidence.append(element("p", empty)); return; }
+    const wrap = element("div", "", "table-wrap"), table = element("table", "", "data-table");
+    table.setAttribute("aria-label", title);
+    const header = table.createTHead().insertRow(), body = table.createTBody();
+    for (const heading of headings) header.append(element("th", heading));
+    for (const values of rows) {
+      const row = body.insertRow();
+      for (const value of values) row.insertCell().textContent = value ?? "Blank";
+    }
+    wrap.append(table); evidence.append(wrap);
+  }
+  list("Item marks", ["Item", "Line total", "Mark"],
+       review.items.map(item => [item.description, item.display.line_total_minor, item.tax_code]), "No items.");
+  list("Coded tax lines", ["Label", "Rate (%)", "Taxable", "Amount"],
+       review.lines.map(line => [line.code, line.rate_text, line.display.taxable_minor, line.display.amount_minor]), "No coded tax lines.");
+  return evidence;
+}

@@ -166,7 +166,7 @@ def export_share(store, destination: Path, passphrase, label, work=None):
     staging = safe_path(store.work / f"share-{share_id}")
     try:
         staging.mkdir()
-        manifest = BackupService(store).write(staging, share_id, work)
+        manifest = BackupService(store).write(staging, share_id, work, sharing=True)
         info = {"label": label, "created_at": now(), "files": len(manifest["files"])}
         with open(partial, "xb") as raw:
             sink = EncryptingWriter(raw, passphrase)

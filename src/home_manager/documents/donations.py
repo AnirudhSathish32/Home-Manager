@@ -155,6 +155,32 @@ class Donations:
             raise ValueError("Its type was changed after it was read, so it can't be donated.")
         return row, dict(run), dict(document), normalized
 
+    def tax_review(self, record_id, observed=None):
+        """Read or confirm one snapshot. The document viewer must show this same source."""
+        with self.store.transaction() as db:
+            row, run, document, _ = self.proposal("receipt", record_id)
+            parsed = db.execute("SELECT blob_hash FROM parse_runs WHERE id=?", (run["parse_run_id"],)).fetchone()
+            if (row["document_kind"] != "receipt" or run["document_id"] != document["id"]
+                    or not parsed or parsed[0] != row["blob_hash"] or document["current_hash"] != row["blob_hash"]):
+                raise ValueError("Open the latest receipt and reload its tax evidence.")
+            version = {"document_id": document["id"], "blob_hash": row["blob_hash"], "run_id": run["id"],
+                       "revision": row["tax_revision"]}
+            if observed is not None:
+                if version != observed:
+                    raise ValueError("The receipt changed. Reload and check the current tax evidence.")
+                db.execute("UPDATE receipts SET tax_confirmed_revision=tax_revision "
+                           "WHERE id=? AND tax_revision=? AND tax_confirmed_revision IS NULL", (record_id, version["revision"]))
+            items = [dict(item) for item in db.execute(
+                "SELECT position,description,line_total_minor,tax_code FROM receipt_items WHERE receipt_id=? ORDER BY position,id", (record_id,))]
+            lines = [dict(line) for line in db.execute(
+                "SELECT code,rate_text,taxable_minor,amount_minor FROM receipt_tax_lines "
+                "WHERE receipt_id=? AND removed=0 ORDER BY position,id", (record_id,))]
+            for entry in items + lines:
+                entry["display"] = {key: format_minor(value, row["currency"]) for key, value in entry.items()
+                                    if key.endswith("_minor") and value is not None}
+            return {"version": version, "confirmed": observed is not None or row["tax_confirmed_revision"] == version["revision"],
+                    "items": items, "lines": lines}
+
     def buildable(self, record_type, record_id):
         """(record row, extraction run, document, normalized proposal) for a record Donate can build a check from, else a ValueError the page shows."""
         if record_type == "statement":

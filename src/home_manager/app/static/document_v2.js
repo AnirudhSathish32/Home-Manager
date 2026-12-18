@@ -475,6 +475,12 @@ function doc2DonateDraw(state, shown, failure = "") {
     text.textContent = "You started a check for this on the Donate page.";
     actions.append(open("Open check"));
   } else { $("doc2-donate").replaceChildren(); return; }  // Nothing is offered.
+  if (shown.record_type === "receipt" && state.record.document_kind === "receipt") {
+    const review = element("button", "Review tax evidence", "secondary");
+    review.type = "button";
+    review.onclick = () => doc2TaxReview(state, shown, live);
+    actions.append(review);
+  }
   row.append(icon("gift", "icon doc2-donate-icon"), text, actions);
   const parts = [row];
   if (shown.action === "in_donation" && check.stale) parts.push(element("p", check.stale, "doc2-donate-note doc2-donate-stale"));
@@ -482,6 +488,43 @@ function doc2DonateDraw(state, shown, failure = "") {
     parts.push(element("p", "Not opened yet: open it to black out details before you save a donation file.", "doc2-donate-note muted"));
   if (failure) { const error = element("p", failure, "doc2-donate-note error-text"); error.setAttribute("role", "alert"); parts.push(error); }
   host.replaceChildren(...parts);
+}
+function doc2TaxReview(state, shown, live) {
+  const panel = element("div", "", "tax-review"), path = `/api/donations/records/receipt/${shown.record_id}/tax-review`;
+  const current = () => live() && panel.isConnected;
+  const close = element("button", "Back to record", "secondary");
+  close.type = "button";
+  close.onclick = () => { if (current()) doc2DonateDraw(state, shown); };
+  $("doc2-donate").replaceChildren(panel);
+  async function load(version = null, changed = false) {
+    panel.replaceChildren(element("p", version ? "Saving confirmation …" : "Loading tax evidence …"), close);
+    try {
+      const review = await api(path, version ? {method: "PUT", body: JSON.stringify(version)} : {});
+      if (!current()) return;
+      if (review.version.document_id !== state.doc.id || review.version.blob_hash !== state.digest)
+        throw new Error("The source changed. Reload the document to check it again.");
+      const status = changed ? "The receipt changed. Check the updated evidence below." : "Check against the original.";
+      const bar = element("div", "", "doc2-donate-actions tax-review-actions");
+      if (review.confirmed) bar.append(element("strong", "Tax evidence confirmed"));
+      else {
+        const confirm = element("button", "Confirm tax evidence");
+        confirm.type = "button";
+        confirm.onclick = () => { if (current()) load(review.version); };
+        bar.append(confirm);
+      }
+      bar.append(close);
+      panel.replaceChildren(element("h2", "Tax evidence for donation"),
+        element("p", status + " Confirmation covers every item mark and the complete list of coded tax lines, including blanks. Mark assignments are excluded."),
+        receiptTaxEvidence(review), bar);
+      panel.scrollIntoView({block: "nearest"});
+      close.focus({preventScroll: true});
+    } catch (error) {
+      if (!current()) return;
+      if (version && error.status === 409) return load(null, true);
+      panel.replaceChildren(element("p", error.message, "error-text"), close);
+    }
+  }
+  load();
 }
 function doc2Decision(state, options) {
   state.cc = confirmCorrect({...options, showState: false, onChange: () => doc2Changed(state)});

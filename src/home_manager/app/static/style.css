@@ -1961,3 +1961,13 @@ button.link-button.rc2-step:disabled { color: var(--text-muted); text-decoration
   #donate-check-view .record-pane { padding-bottom: calc(var(--control-md) + var(--space-7)); }
   .donate-decision { position: fixed; left: 0; right: 0; padding: var(--space-3) var(--space-4); z-index: 5; }
 }
+
+/* Keep the original alongside donation evidence and the decision outside the scrolling lists. */
+.doc2-record:has(.tax-review) > :not(#doc2-donate) { display: none; }
+.tax-review { display: grid; gap: var(--space-3); min-width: 0; }
+.tax-review-evidence { max-height: 36vh; overflow: auto; }
+.tax-review-actions { align-items: center; }
+@media (max-width: 900px) {
+  .tax-review { padding-bottom: 96px; }
+  .tax-review-actions { position: fixed; inset: auto 0 0; z-index: 20; background: var(--surface); padding: var(--space-3); }
+}

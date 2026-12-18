@@ -48,6 +48,7 @@ from .ledger import (
     in_categories,
     name_tokens,
     normalize_name,
+    public_receipt,
 )
 from .provenance import light, verification_of
 from .reconcile import RECEIPT_POSTING_DAYS, shift
@@ -1087,7 +1088,7 @@ class FinanceTools(ItemAnalysisTools):
         if value.merchant:
             wanted = name_tokens(value.merchant)
             rows = [row for row in rows if row["merchant"] and wanted & name_tokens(row["merchant"])]
-        return {"receipts": [{**row, "total": money(row["total_minor"], row["currency"]) if row["total_minor"] is not None else None,
+        return {"receipts": [{**public_receipt(row), "total": money(row["total_minor"], row["currency"]) if row["total_minor"] is not None else None,
                               "evidence": self.ledger.evidence("receipt", row["id"])} for row in rows[:100]]}
 
     def find_purchase(self, value):
@@ -1117,7 +1118,7 @@ class FinanceTools(ItemAnalysisTools):
                               "AND l.review_status<>'rejected' LIMIT 1) AS credit_transaction_id FROM receipts r LEFT JOIN merchants m ON m.id=r.merchant_id "
                               "WHERE r.total_minor<0 AND r.review_status<>'rejected'")
         return {"posted_credits": [{**row, "amount": money(row["amount_minor"], row["currency"])} for row in credits],
-                "refund_evidence": [{**row, "amount": money(-row["total_minor"], row["currency"]),
+                "refund_evidence": [{**public_receipt(row), "amount": money(-row["total_minor"], row["currency"]),
                                      "settlement": "posted_credit_found" if row["credit_transaction_id"] else
                                      "counted_from_receipt" if row["review_status"] == "verified" and row["purchase_date"] else "evidence_only_not_settled"}
                                     for row in evidence],

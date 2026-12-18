@@ -89,9 +89,13 @@ def test_a_table_rebuild_keeps_the_rows_that_cascade_from_it(tmp_path, next_step
     receipt_with_lines(store)
     with store.connection() as db:
         create = re.sub(r'^CREATE TABLE\s+"?receipts"?', "CREATE TABLE receipts_new", db.execute("SELECT sql FROM sqlite_schema WHERE name='receipts'").fetchone()[0])
+        # Child-table triggers referencing receipts must be recreated around the rename.
+        triggers = db.execute("SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND name GLOB 'receipt_*_review_*'").fetchall()
     store.close()
-    next_step(f"{create};\nINSERT INTO receipts_new SELECT * FROM receipts;\nDROP TABLE receipts;\n"
-              f"ALTER TABLE receipts_new RENAME TO receipts;\nPRAGMA user_version={NEXT};")
+    drop = "".join(f"DROP TRIGGER {name};\n" for name, _ in triggers)
+    restore = "".join(f"{sql};\n" for _, sql in triggers)
+    next_step(f"{drop}{create};\nINSERT INTO receipts_new SELECT * FROM receipts;\nDROP TABLE receipts;\n"
+              f"ALTER TABLE receipts_new RENAME TO receipts;\n{restore}PRAGMA user_version={NEXT};")
     store = Store(root)
     try:
         with store.connection() as db:
@@ -970,7 +974,8 @@ def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
         assert [db.execute("SELECT strict FROM pragma_table_list WHERE name=?", (table,)).fetchone()[0] for table in tables] == [1, 1, 1, 1]
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         # Only the columns were added: each table's column list is its old one plus them, last.
-        assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-3:] == ["total_from_lines", "tax_legend_json", "read_tax_source"]
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-5:] == [
+            "total_from_lines", "tax_legend_json", "read_tax_source", "tax_revision", "tax_confirmed_revision"]
         assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")][-3:] == ["added_key", "paid_minor", "read_taxed"]
         assert [row["name"] for row in db.execute("PRAGMA table_info(income_lines)")][-1] == "added_key"
     finally:
@@ -1117,6 +1122,10 @@ def test_087_tax_evidence_preserves_lines_and_splits_before_first_reread(tmp_pat
         with store.connection() as db:
             published = [row[0] for row in db.execute("SELECT read_key FROM receipt_tax_lines ORDER BY position")]
             assert published == [label.encode().hex() for label in ("É:##1", "É:##2")]
+            for trigger, in db.execute("SELECT name FROM sqlite_schema WHERE type='trigger' AND name GLOB 'receipt_*_review_*'").fetchall():
+                db.execute(f"DROP TRIGGER {trigger}")
+            db.execute("ALTER TABLE receipts DROP COLUMN tax_confirmed_revision")
+            db.execute("ALTER TABLE receipts DROP COLUMN tax_revision")
             for column in ("read_key", "read_json", "added_key", "covers_json", "removed"):
                 db.execute(f"ALTER TABLE receipt_tax_lines DROP COLUMN {column}")
             db.execute("ALTER TABLE receipts DROP COLUMN tax_legend_json")
@@ -1139,5 +1148,41 @@ def test_087_tax_evidence_preserves_lines_and_splits_before_first_reread(tmp_pat
         ledger.correct_item_fields(rid, 1, {"tax_code": "é:#"})
         with store.connection() as db:
             assert db.execute("SELECT taxed,read_taxed FROM receipt_items WHERE position=1").fetchone()[:] == (1, 0)
+    finally:
+        store.close()
+
+
+def test_receipt_tax_review_upgrade_retry_and_restart(tmp_path, monkeypatch):
+    root = tmp_path / "managed"
+    earlier = [step for step in MIGRATIONS if step[0] <= 87]
+    script = dict(MIGRATIONS)[88]
+    monkeypatch.setattr(storage, "MIGRATIONS", earlier)
+    store = Store(root)
+    receipt_with_lines(store)
+    store.close()
+    broken = tmp_path / "088_broken.sql"
+    broken.write_text(script.read_text() + "\nINVALID SQL;")
+    monkeypatch.setattr(storage, "MIGRATIONS", [*earlier, (88, broken)])
+    with pytest.raises(MigrationError) as failure:
+        Store(root)
+    assert version_of(root) == 87 and readable_database(failure.value.snapshot)
+    monkeypatch.setattr(storage, "MIGRATIONS", MIGRATIONS)
+    store = Store(root)
+    query = "SELECT tax_revision,tax_confirmed_revision FROM receipts ORDER BY id"
+    with store.connection() as db:
+        assert tuple(db.execute(query).fetchone()) == (0, None)
+        db.execute("UPDATE receipts SET tax_confirmed_revision=0")
+    store.close()
+    store = Store(root)
+    try:
+        with store.connection() as db:
+            assert tuple(db.execute(query).fetchone()) == (0, 0)
+            db.execute("UPDATE receipt_items SET tax_code=NULL,description=description,taxed=1,paid_minor=1")
+            assert tuple(db.execute(query).fetchone()) == (0, 0)
+            db.execute("INSERT INTO receipts(document_id,blob_hash,segment,currency,review_status,created_at,updated_at,tax_confirmed_revision) "
+                       "SELECT document_id,blob_hash,1,currency,review_status,created_at,updated_at,0 FROM receipts")
+            db.execute("UPDATE receipt_items SET receipt_id=2")
+            assert list(map(tuple, db.execute(query))) == [(1, None), (1, None)]
+            assert not db.execute("PRAGMA foreign_key_check").fetchall()
     finally:
         store.close()

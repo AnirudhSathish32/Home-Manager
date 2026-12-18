@@ -309,6 +309,14 @@ class DonationStart(BaseModel):
     record_id: int = Field(ge=1)
 
 
+class TaxReviewVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    document_id: int = Field(ge=1)
+    blob_hash: str
+    run_id: str
+    revision: int = Field(ge=0)
+
+
 class DonationDonate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -1415,6 +1423,20 @@ def create_app(control: Path | None = None, token: str | None = None,
     def start_donation_check(value: DonationStart):
         store()
         return manager().donations().start(value.record_type, value.record_id)
+
+    @app.get("/api/donations/records/receipt/{record_id}/tax-review")
+    def receipt_tax_review(record_id: int):
+        store()
+        return manager().donations().tax_review(record_id)
+
+    @app.put("/api/donations/records/receipt/{record_id}/tax-review")
+    def confirm_receipt_tax(record_id: int, value: TaxReviewVersion):
+        store()
+        service = manager().donations()
+        try:
+            return service.tax_review(record_id, value.model_dump())
+        except ValueError as error:
+            raise HTTPException(409, "Reload the receipt and check its tax evidence again.") from error
 
     @app.get("/api/donations/records/{record_type}/{record_id}")
     def donation_record(record_type: str, record_id: int):

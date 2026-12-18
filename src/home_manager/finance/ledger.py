@@ -126,6 +126,11 @@ def charge_share(charged, share, total):
     return sign * ((abs(charged * share) + abs(total) // 2) // abs(total))
 
 
+def public_receipt(row):
+    """Donation review state is private to the dedicated review and answer paths."""
+    return {key: row[key] for key in row.keys() if key not in ("tax_revision", "tax_confirmed_revision")}
+
+
 def receipt_direction(row):
     """'return' for a receipt that gives money back (a negative total), otherwise 'sale'."""
     return "return" if (row["total_minor"] or 0) < 0 else "sale"
@@ -900,6 +905,8 @@ class Ledger:
                             self.recategorise_items(db, receipt_id, record["items"], record["merchant"])
                         self.refresh_splits(db, receipt_id)
             if written:
+                # Even restoring an identical reading with no items requires a fresh review.
+                db.execute("UPDATE receipts SET tax_revision=tax_revision+1,tax_confirmed_revision=NULL WHERE id=?", (receipt_id,))
                 self.add_evidence(db, "receipt", receipt_id, source, record["locator"])
                 # The lines as stored before this reading, for the line corrections made before FR-119 / FR-170 remembered amounts.
                 # (Read lines only: a line you added has no printed amount to guard a correction with.)
@@ -2775,7 +2782,7 @@ class Ledger:
             row = db.execute(f"SELECT * FROM {RECORD_TABLES[record_type]} WHERE id=?", (record_id,)).fetchone()
             if row is None:
                 raise ValueError("Financial record not found.")
-            value = dict(row)
+            value = public_receipt(row) if record_type == "receipt" else dict(row)
             if record_type == "receipt":
                 value.pop("total_from_lines", None)  # How the total was counted is the ledger's own (add_item), not a field of the record.
                 worked = self.worked_out_tip(db, row)

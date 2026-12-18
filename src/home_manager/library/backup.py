@@ -22,7 +22,7 @@ import uuid
 
 from ..core.jobs import Work
 from ..core.paths import PathError, path_key, safe_path, write_atomic
-from .storage import MIGRATIONS, now
+from .storage import MIGRATIONS, clear_shared_tax_review, now
 
 log = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ class BackupService:
             db.execute("UPDATE backups SET status=?,finished_at=?,file_count=?,total_bytes=?,manifest_sha256=?,error=?,destination=coalesce(?,destination) WHERE id=?",
                        (status, now(), files, total, manifest, error, str(destination) if destination else None, backup_id))
 
-    def write(self, staging: Path, backup_id, work):
+    def write(self, staging: Path, backup_id, work, *, sharing=False):
         files, issues = [], []
 
         def add(relative, size, digest, kind):
@@ -133,6 +133,8 @@ class BackupService:
             try:
                 with self.store.connection() as db:
                     db.backup(target)  # Includes committed WAL content; the live file is never copied.
+                if sharing:
+                    clear_shared_tax_review(target)
                 version = target.execute("PRAGMA user_version").fetchone()[0]
                 managed = [row[0] for row in target.execute("SELECT relative_path FROM managed_files ORDER BY relative_path")]
                 blobs = target.execute("SELECT hash FROM blobs ORDER BY hash").fetchall()
