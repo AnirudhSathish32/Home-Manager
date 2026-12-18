@@ -773,3 +773,65 @@ def test_family_legend_survives_for_local_mark_changes(client, member):
     _, copy = apply_delivery(member, *family_delivery(manager.store, rid))["record"]
     Ledger(member).correct_item_fields(copy, 4, {"tax_code": "X"})
     assert stored(member, copy)[1][-1] == ("X", 1)
+
+
+@pytest.mark.parametrize("action", ["add", "remove", "partial"])
+def test_family_coverage_needs_the_whole_reading(client, member, action):
+    api, manager, rid, path = start(client)
+    assert api.put(path, json=CHOICE).status_code == 200
+    delivery, document = family_delivery(manager.store, rid)
+    if action == "partial":
+        del delivery["record"]["tax_lines"][1]["covers"]
+    _, copy = apply_delivery(member, delivery, document)["record"]
+    ledger = Ledger(member)
+    snapshots = "SELECT read_json FROM receipt_tax_lines WHERE receipt_id=? AND read_key IS NOT NULL ORDER BY position"
+    original = rows(member, snapshots, copy)
+    if action == "add":
+        change = ledger.add_tax_line(copy, ADD1["key"], {"label": "EXTRA", "amount": "0.01"})
+    elif action == "remove":
+        change = ledger.remove_tax_line(copy, T2)
+    record = ledger.record("receipt", copy)
+    assert not record["tax_coverage_set"] and all(line["covers"] is None for line in record["tax_lines"])
+    assert not rows(member, "SELECT id FROM receipt_tax_lines WHERE receipt_id=? AND covers_json IS NOT NULL", copy)
+    assert rows(member, snapshots, copy) == original
+    assert sum("family copy" in issue for issue in record["issues"]) == 1
+    if action == "partial":
+        ledger.set_tax_coverage(copy, **CHOICE)
+    else:
+        ledger.undo_corrections("receipt", copy, change["correction_ids"])
+    restored = ledger.record("receipt", copy)
+    assert restored["tax_coverage_set"] and restored["tax_lines_used"]
+    assert not any("family copy" in issue for issue in restored["issues"])
+    assert rows(member, snapshots, copy) == original
+    check(member, copy, BASE)
+
+
+def test_undo_held_rate_keeps_prior_version_for_replay(client):
+    api, manager, rid, _ = start(client, s15())
+    patch_tax(api, rid, rate="3.5")
+    latest = patch_tax(api, rid, rate="4")
+    publish(manager, client[2], s15(20))
+    assert manager.ledger.record("receipt", rid)["tax_held"]
+    record = undo(api, rid, latest["correction_ids"]).json()["record"]
+    assert not record["tax_held"] and record["tax_lines"][1]["rate_text"] == "3.750"
+    publish(manager, client[2], s15())
+    assert manager.ledger.record("receipt", rid)["tax_lines"][1]["rate_text"] == "3.5"
+
+
+def test_restore_legacy_legend_with_corrected_mark(tmp_path, local_model):
+    legend = [legend_entry(SHOP, "T = TAXABLE", "T", True), legend_entry(SHOP, "N = NON-TAXABLE", "N", False)]
+    replies = shop_replies(SHOP, ("T", "N"), (False, True), legend)
+    with reading(tmp_path, local_model, SHOP, deepcopy(replies)) as (manager, again, rid):
+        with manager.store.connection() as db:
+            run, result = db.execute("SELECT id,result_json FROM extraction_runs").fetchone()
+            result = json.loads(result)
+            del result["normalized"]["tax_legend"]
+            db.execute("UPDATE extraction_runs SET result_json=? WHERE id=?", (json.dumps(result), run))
+        assert read_again(manager, again, local_model, deepcopy(replies))["status"] == "succeeded"
+        manager.ledger.correct_item_fields(rid, 2, {"tax_code": "T"})
+        record = manager.ledger.restore_extraction(rid, run)
+        assert stored(manager.store, rid)[1] == [("T", 1), ("T", 0)]
+        assert any("lacks the tax legend" in issue for issue in record["tax_issues"])
+        assert read_again(manager, again, local_model, replies)["status"] == "succeeded"
+        assert stored(manager.store, rid)[1] == [("T", 1), ("T", 1)]
+        assert not any("lacks the tax legend" in issue for issue in manager.ledger.record("receipt", rid)["issues"])
