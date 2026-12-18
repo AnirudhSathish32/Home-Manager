@@ -378,7 +378,7 @@ def test_sc15_footer_three_tax_lines(tmp_path):
         assert footer(page) == [("Subtotal", "$59.18", False), ("Tax", "$2.74", False), ("T · 7.75% on $12.99", "$1.01", True),
                                 ("B · 2.17% on $46.19", "$1.00", True), ("B · 1.58% on $46.19", "$0.73", True), ("Total", "$61.92", False)]
         assert_footer_under_line_total(page)
-        page.locator(".ledger-rows tfoot").get_by_role("button", name="Find B tax line", exact=True).nth(1).click()
+        page.locator(".ledger-rows tfoot").get_by_role("button", name="Find 3. B tax line", exact=True).click()
         expect(page.locator("#doc2-viewer .sv-line.selected")).to_contain_text("LOCAL TAX")
         for width in (390, 768, 1440):
             page.set_viewport_size({"width": width, "height": 900})

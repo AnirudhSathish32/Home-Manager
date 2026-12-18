@@ -887,7 +887,7 @@ receipt's category ([A dining receipt](#a-dining-receipt)), and the footer's spa
   weight). When tax lines set the shares it reads "with B tax", naming the code of the tax line the item's share holds.
   It reads "—" when the item has no stored share, such as a receipt with no total. The column is hidden when no item
   has a share. A returned item's Paid is negative. The Tax code column shows printed marks when there are marks or tax lines.
-  No column is added for it. A Paid you set (see **A Paid you set** below) reads "set by you" instead of a tax note.
+  A Paid you set (see **A Paid you set** below) reads "set by you" instead of a tax note.
 
 Subtotal, Tax, Tip and Total appear below the items, under Line total, with Correct controls, along with any amount
 **Not matched to an item**. That amount leaves out the tip, which the Tip row shows (the server sends it: the receipt's

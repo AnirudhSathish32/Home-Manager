@@ -357,14 +357,20 @@ function receiptCell(key, row, record, categories, onSaved) {
   const note = row.paid_set ? "set by you" : row.table?.tax_note || (row.table?.tax_included ? "with tax" : "");
   return [amount(row.display.share_minor, {signed: false}), ...(note ? [element("small", note, "muted block")] : [])];
 }
-function taxLineRow(line, before, after, find) {
+function taxLineName(lines, index) {
+  const code = lines[index].code;
+  return lines.some((other, i) => i !== index && other.code === code) ? `${index + 1}. ${code}` : code;
+}
+
+function taxLineRow(lines, index, before, after, find) {
+  const line = lines[index];
   const tr = element("tr", "", "doc2-tax-line"), name = element("th", line.code || "—"); name.scope = "row"; name.colSpan = before;
   name.append(document.createTextNode(` · ${line.rate_display || "—"} on `), amount(line.display.taxable_minor || "—", {signed: false}));
   if (line.added) name.append(addedMark());
   const value = element("td", "", "numeric"); value.dataset.col = "line_total"; value.append(amount(line.display.amount_minor || "—", {signed: false}));
   const actions = element("td"); actions.colSpan = after;
   if (!line.added && line.line_ids?.length) {
-    const button = sourceButton(line.line_ids, find); button.setAttribute("aria-label", `Find ${line.code} tax line`); actions.append(button);
+    const button = sourceButton(line.line_ids, find); button.setAttribute("aria-label", `Find ${taxLineName(lines, index)} tax line`); actions.append(button);
   }
   tr.append(name, value, actions);
   return tr;
@@ -454,7 +460,7 @@ function ledgerRows(record, categories, onSaved, find, correctField = null) {
       tr.append(name, value, actions); foot.append(tr);
       if (field === "total" && record.paid_summary) paidRows(foot, record, before, after, find, correctField);
       if (field === "tax") {
-        for (const line of record.tax_lines || []) foot.append(taxLineRow(line, before, after, find));
+        (record.tax_lines || []).forEach((_, index, lines) => foot.append(taxLineRow(lines, index, before, after, find)));
       }
     }
   }

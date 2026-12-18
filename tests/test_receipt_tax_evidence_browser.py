@@ -19,22 +19,27 @@ def reading(case):
         ("A", "10.00", "X"), ("B", "5.00", "X"), ("C", "3.82", "R"), ("D", "2.00", "N")]
     taxes = [("L1", "5.000", None, "0.50"), ("L2", "5.000", None, "0.50")] if many else [
         ("TAX1", "7.750", "15.00", "1.16"), ("TAX2", "3.750", "3.82", "0.15" if case == "wrong" else "0.14")]
+    if case == "plain":
+        goods = [(name, price, "") for name, price, _ in goods]
+    if case == "duplicate":
+        taxes = [("TAX", rate, base, amount) for _, rate, base, amount in taxes]
     lines = ["SYNTH SUPER", "2026-12-01", *(f"{name} ITEM {price} {mark}" for name, price, mark in goods),
              "SUBTOTAL 20.00" if many else "SUBTOTAL 20.82"]
-    if case == "one":
+    if case in ("one", "plain"):
         taxes = []
         lines.append("TAX 1.30")
     lines.extend(f"{label} {rate} % {base or ''} {amount}" for label, rate, base, amount in taxes)
     if case == "wrong":
         lines.append("TAX 1.30")
     lines.append("TOTAL 21.00" if many else "TOTAL 22.12")
-    items = [item(lines, f"{name} ITEM", f"{name} ITEM", price, taxed=False, tax_code=mark) for name, price, mark in goods]
+    items = [item(lines, f"{name} ITEM", f"{name} ITEM", price, taxed=False, tax_code=mark or None) for name, price, mark in goods]
     tax = {"value": "1.00" if many else "1.30", "status": "proposed",
-           "evidence": [entry for label, *_ in taxes for entry in cite(lines, label)] or cite(lines, "TAX ")}
+           "evidence": [entry for label, rate, *_ in taxes for entry in cite(lines, f"{label} {rate}")] or cite(lines, "TAX ")}
     if case == "wrong":
         tax = amount_on(lines, "TAX ")
     summary = {"subtotal": amount_on(lines, "SUBTOTAL"), "tax": tax, "total": amount_on(lines, "TOTAL "),
-               "tax_lines": [tax_line_reply(lines, label, label, amount, base, rate) for label, rate, base, amount in taxes]}
+               "tax_lines": [tax_line_reply(lines, f"{label} {rate}", label, amount, base, rate)
+                             for label, rate, base, amount in taxes]}
     return lines, receipt_replies(lines, "grocery", "Synth Super", "SYNTH SUPER", "2026-12-01", summary, items, "groceries")
 
 
@@ -170,3 +175,20 @@ def test_sc17_23_add_and_remove(receipt_page):
     page.locator(".toast-body", has_text="Tax line removed.").get_by_text("Undo", exact=True).click()
     expect(lines).to_have_count(2)
     assert shares_of(manager.store, ids["rid"])[0] == [1077, 539, 396, 200]
+
+
+@pytest.mark.parametrize("receipt_page", ["plain"], indirect=True)
+def test_sc01_no_tax_code_column_without_marks_or_lines(receipt_page):
+    page, expect, _, _ = receipt_page
+    expect(page.locator("tbody td[data-col=paid]")).to_have_count(4)
+    expect(page.locator("thead th[data-col=tax_code]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("receipt_page", ["duplicate"], indirect=True)
+def test_sc22_duplicate_tax_actions(receipt_page):
+    page, expect, _, _ = receipt_page
+    for index in (1, 2):
+        for action in ("Find", "Correct", "Remove"):
+            expect(page.get_by_role("button", name=f"{action} {index}. TAX tax line", exact=True)).to_have_count(1)
+    page.get_by_role("button", name="Find 2. TAX tax line").click()
+    expect(page.locator("#doc2-viewer .sv-line.selected")).to_contain_text("TAX 3.750")

@@ -861,8 +861,9 @@ function doc2TaxControls(state, record, section) {
   section.querySelectorAll(".doc2-tax-line").forEach((row, index) => {
     const line = record.tax_lines[index];
     const correct = element("button", "Correct", "link-button"), remove = element("button", "Remove", "link-button danger-text");
-    correct.setAttribute("aria-label", `Correct ${line.code} tax line`);
-    remove.setAttribute("aria-label", `Remove ${line.code} tax line`);
+    const name = taxLineName(record.tax_lines, index);
+    correct.setAttribute("aria-label", `Correct ${name} tax line`);
+    remove.setAttribute("aria-label", `Remove ${name} tax line`);
     correct.addEventListener("click", () => edit(correct, line));
     remove.addEventListener("click", async () => {
       if (!await confirmAction({title: `Remove ${line.code}?`, message: "Item shares will be recalculated. The receipt’s tax and total stay the same.",
@@ -902,7 +903,7 @@ function doc2TaxCoverage(record, changed, undo) {
     box.append(element("legend", label));
     const inputs = record.tax_marks.map(mark => {
       const caption = element("label"), input = document.createElement("input");
-      input.type = "checkbox"; input.value = mark; input.checked = selected.includes(mark);
+      input.type = "checkbox"; input.value = mark; input.checked = record.tax_coverage_set && selected.includes(mark);
       caption.append(input, mark); box.append(caption);
       return input;
     });
