@@ -20,9 +20,9 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
-from home_manager.core.answers import Answers
+from home_manager.core.answers import TAX_FORMAT, Answers
 
 CORPUS_FORMAT = "home-manager-corpus/1"
 CASE_FORMAT = "home-manager-case/1"
@@ -98,6 +98,36 @@ class CaseInfo(BaseModel):
     raw_replies: RawRepliesInfo | None = None  # Optional: a case.json made before donated replies still loads, and reads as none.
 
 
+def read_answers(raw, case_id, document_type, *, manifest_case=None):
+    """Check the original wire version before upgrading, without exposing donated data in errors."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ValueError(f"Case {case_id}: invalid answers.json") from None
+    if not isinstance(data, dict):
+        raise ValueError(f"Case {case_id}: invalid answers.json")
+    if manifest_case is not None:
+        version = data.get("format")
+        if version == TAX_FORMAT or "answers_format" in manifest_case:
+            if not version or manifest_case.get("answers_format") != version:
+                raise ValueError(f"Case {case_id}: invalid answers_format")
+    try:
+        answers = Answers.model_validate(data)
+    except ValidationError as exc:
+        error = exc.errors(include_input=False, include_context=False, include_url=False)[0]
+        # Only tax has a fixed nested schema. Other paths may contain arbitrary dictionary keys.
+        loc = ("tax",) if error["type"] == "tax_format" else error["loc"]
+        if error["type"] == "extra_forbidden":
+            loc = loc[:-1]
+        if loc[:1] != ("tax",):
+            loc = loc[:1]
+        field = ".".join(map(str, loc)) or "answers.json"
+        raise ValueError(f"Case {case_id}: invalid {field}") from None
+    if answers.document_type != document_type:
+        raise ValueError(f"Case {case_id}: invalid document_type")
+    return answers
+
+
 @dataclass
 class Case:
     folder: Path
@@ -115,7 +145,7 @@ class Case:
         raise ValueError(f"Case {self.id} has no original.")
 
     def answers(self):
-        return Answers.model_validate_json((self.folder / "answers.json").read_bytes())
+        return read_answers((self.folder / "answers.json").read_bytes(), self.id, self.info.document_type)
 
     def stubs(self):
         """The answers of each pay stub of the file, in file order. A file of several stubs keeps them in stubs.json beside answers.json (the

@@ -22,9 +22,7 @@ import shutil
 import sys
 import zipfile
 
-from home_manager.core.answers import Answers
-
-from .corpus import CASE_ID, DONOR_ID, LEFT_OUT_REASONS, REPLY_FILE, CaseInfo, Corpus, DonatedReplyInfo, RawRepliesInfo, write_json
+from .corpus import CASE_ID, DONOR_ID, LEFT_OUT_REASONS, REPLY_FILE, CaseInfo, Corpus, DonatedReplyInfo, RawRepliesInfo, read_answers, write_json
 from .stages.paths import check_placement
 
 BUNDLE_FORMAT = "home-manager-donation/1"
@@ -199,9 +197,8 @@ def add(corpus, bundle_path, donor=None, test_share=0.5, rng=None):
             original = read_member(bundle, case["original"])
             if not original.startswith(SIGNATURES[suffix]):
                 raise ValueError(f"Case {case_id}'s original is not a {suffix.upper()} file.")
-            answers = Answers.model_validate_json(read_member(bundle, f"cases/{case_id}/answers.json"))
-            if answers.document_type != case["document_type"]:
-                raise ValueError(f"Case {case_id}'s answers are for another document type.")
+            answers = read_answers(read_member(bundle, f"cases/{case_id}/answers.json"), case_id,
+                                   case["document_type"], manifest_case=case)
             proposal = read_member(bundle, f"cases/{case_id}/proposal.json") if f"cases/{case_id}/proposal.json" in names else None
             entries[case_id] = checked_shape(case, case_id, bool(case["redacted"]), names)
             info = CaseInfo(case_id=case_id, donor=donor, bundle_id=bundle_id, document_type=case["document_type"], source_kind=case["source_kind"],

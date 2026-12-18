@@ -1474,7 +1474,7 @@ def test_the_answers_format_accepts_investment_statements_and_a_donation_still_o
 
     assert CRITICAL_FIELDS["investment_statement"] == ("institution", "period_end", "currency", "ending_value_minor")
     assert ROWS["investment_statement"] == ("holdings", ("description", "quantity", "value_minor")) and "investment_statement" in DOCUMENT_TYPES
-    assert ANSWERS_FORMAT == "home-manager-answers/2" and FORMATS == ("home-manager-answers/1", ANSWERS_FORMAT)
+    assert ANSWERS_FORMAT == "home-manager-answers/2" and FORMATS == ("home-manager-answers/1", ANSWERS_FORMAT, "home-manager-answers/3")
     assert {LABELS[name] for name in ("ending_value_minor", "quantity", "value_minor")} == {"Ending value", "Quantity", "Value"}
     fields = {"institution": "Synth Brokerage", "period_end": "2026-10-31", "currency": "USD", "ending_value_minor": 1000000}
     rows = [{"description": "SYNTH MARKET ETF", "quantity": "10.5", "value_minor": 700000}, {"description": "Cash Sweep", "quantity": None, "value_minor": 300000}]

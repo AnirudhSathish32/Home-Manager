@@ -7,16 +7,19 @@ looked; never scored). Rows count only when someone confirmed the list complete.
 """
 
 from datetime import date
+from decimal import Decimal
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from .money import EXPONENTS
 
 ANSWERS_FORMAT = "home-manager-answers/2"
 # /2 added a receipt's kind (receipt_kind). A /1 file is read as /2 with the kind not checked (Answers.upgrade).
-FORMATS = ("home-manager-answers/1", ANSWERS_FORMAT)
+TAX_FORMAT = "home-manager-answers/3"
+FORMATS = ("home-manager-answers/1", ANSWERS_FORMAT, TAX_FORMAT)
 # investment_statement is for the eval suite's synthetic cases only (docs/evals.md "The two table readers"): a donation offers no investment statement
 # (documents/donations.py RECORD_DOCUMENT_TYPES), so no donated answers file holds one.
 DOCUMENT_TYPES = ("receipt", "bank_statement", "credit_card_statement", "paystub", "bill", "investment_statement")
@@ -118,20 +121,118 @@ class FieldAnswer(BaseModel):
     state: Literal["correct", "fixed", "unchecked"] = "unchecked"
 
 
+def tax_code(value, limit):
+    # Same whole-code identity as finance.splits.printed_code.
+    code = "".join(value.split()).upper()
+    if CONTROL.search(value) or not 1 <= len(code) <= limit:
+        raise ValueError("Invalid tax code.")
+    return code
+
+
+def tax_rate(value):
+    rate = value.removesuffix("%").strip()
+    if CONTROL.search(value) or not re.fullmatch(r"[+]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)", rate) or Decimal(rate) > 100:
+        raise ValueError("Invalid tax rate.")
+    return value
+
+
+Mark = Annotated[str, AfterValidator(lambda value: tax_code(value, 10))]
+Label = Annotated[str, AfterValidator(lambda value: tax_code(value, 20))]
+Rate = Annotated[str, AfterValidator(tax_rate)]
+Minor = Annotated[int, Field(ge=0, le=MAX_MINOR)]
+Index = Annotated[int, Field(ge=0, lt=MAX_ROWS)]
+
+
+class TaxModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class TaxValue[T](TaxModel):
+    value: T
+    state: Literal["correct", "fixed", "unchecked"]
+
+
+class TaxMark(TaxValue[Mark | None]):
+    row: Index
+
+
+class TaxLine(TaxModel):
+    code: TaxValue[Label]
+    rate_text: TaxValue[Rate | None]
+    taxable_minor: TaxValue[Minor | None]
+    amount_minor: TaxValue[Minor | None]
+
+
+class TaxCoverage(TaxModel):
+    mark: Mark
+    lines: list[Index] = Field(max_length=MAX_ROWS)
+
+    @field_validator("lines")
+    @classmethod
+    def distinct_targets(cls, lines):
+        if len(set(lines)) != len(lines):
+            raise ValueError("Repeated tax line target.")
+        return lines
+
+
+class TaxAnswers(TaxModel):
+    marks: list[TaxMark] = Field(max_length=MAX_ROWS)
+    lines: list[TaxLine] = Field(max_length=MAX_ROWS)
+    lines_complete: bool
+    coverage: list[TaxCoverage] = Field(max_length=MAX_ROWS)
+
+    @field_validator("marks")
+    @classmethod
+    def distinct_rows(cls, marks):
+        if len({mark.row for mark in marks}) != len(marks):
+            raise ValueError("Repeated tax mark row.")
+        return marks
+
+    @field_validator("coverage")
+    @classmethod
+    def valid_assignments(cls, coverage, info):
+        marks = {mark.value for mark in info.data.get("marks", [])}
+        count = len(info.data.get("lines", []))
+        if len({entry.mark for entry in coverage}) != len(coverage):
+            raise ValueError("Repeated coverage assignment.")
+        for entry in coverage:
+            if entry.mark not in marks or any(index >= count for index in entry.lines):
+                raise ValueError("Unknown coverage mark or line.")
+        return coverage
+
+
 class Answers(BaseModel):
     """answers.json for one case. rows is None until someone looks at the row list."""
     model_config = ConfigDict(extra="forbid")
-    format: Literal["home-manager-answers/2"] = ANSWERS_FORMAT
+    format: Literal["home-manager-answers/2", "home-manager-answers/3"] = ANSWERS_FORMAT
     document_type: Literal["receipt", "bank_statement", "credit_card_statement", "paystub", "bill", "investment_statement"]
     fields: dict[str, FieldAnswer]
     rows: list[dict[str, int | str | None]] | None = Field(default=None, max_length=MAX_ROWS)
     rows_state: Literal["correct", "fixed", "unchecked"] = "unchecked"
     rows_complete: bool | None = None
+    tax: TaxAnswers | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("tax", mode="before")
+    @classmethod
+    def receipt_only(cls, value, info):
+        if value is None or info.data.get("document_type") != "receipt":
+            raise ValueError("Tax answers require a /3 receipt.")
+        return value
+
+    @field_validator("tax")
+    @classmethod
+    def valid_rows(cls, tax, info):
+        count = len(info.data.get("rows") or [])
+        if any(mark.row >= count for mark in tax.marks):
+            raise ValueError("Unknown tax mark row.")
+        return tax
 
     @model_validator(mode="before")
     @classmethod
     def upgrade(cls, data):
         """A /1 answers file (before the receipt's kind was checked): the same answers with the kind not checked."""
+        if isinstance(data, dict) and "tax" in data and data.get("format") != TAX_FORMAT:
+            raise PydanticCustomError("tax_format", "Tax answers require explicit format /3.")
         if isinstance(data, dict) and data.get("format") == FORMATS[0]:
             data = {**data, "format": ANSWERS_FORMAT}
             if data.get("document_type") == "receipt" and isinstance(data.get("fields"), dict) and "receipt_kind" not in data["fields"]:
@@ -159,6 +260,14 @@ class Answers(BaseModel):
             raise ValueError("Checked rows need the row list.")
         return self
 
+    def has_checked_tax(self):
+        tax = self.tax
+        if tax is None:
+            return False
+        return (tax.lines_complete or bool(tax.coverage)
+                or any(mark.state != "unchecked" for mark in tax.marks)
+                or any(component.state != "unchecked" for line in tax.lines for _, component in line))
+
     def checked_fields(self):
         return {name: answer.value for name, answer in self.fields.items() if answer.state != "unchecked"}
 
@@ -173,8 +282,11 @@ def empty_answers(document_type, record):
         except ValueError:
             value = None
         fields[name] = FieldAnswer(value=value)
+    source = record.get(key) or []
+    if document_type == "receipt" and (len(source) > MAX_ROWS or len(record.get("tax_lines") or []) > MAX_ROWS):
+        raise ValueError("Receipt items or tax lines exceed the answer limit.")
     rows = []
-    for row in (record.get(key) or [])[:MAX_ROWS]:
+    for row in source[:MAX_ROWS]:
         clean = {}
         for name in columns:
             try:
