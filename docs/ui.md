@@ -374,6 +374,10 @@ returns to the list with its filters, page and scroll position.
     Receipt items show printed Price and, when different, Paid with tax ("set by you" for a Paid you set; a receipt item's row
     Correct takes its Paid, blank to have it worked out, [money](money.md#item-categories-and-splits)). Correctable Subtotal, Tax, Tip and Total
     rows follow, plus any amount not matched to an item and an arithmetic mismatch message.
+    Receipts with marks or tax lines show a Tax code column. Correct and Add missed line accept the mark.
+    Under Tax, lines stay visible beside any fallback reason. Find locates cited lines. Correct edits the label,
+    rate, taxable amount and amount. You can add or remove lines and undo held changes. **Tax lines cover…**
+    assigns marks to one or more lines or to none. **Suggest** fills the form for review and **Save** applies it.
     After the fields (`doc2Forms`, [documents](documents.md#receipt-kinds)): a reviewed receipt's waiting details with
     **Apply details**; "Total · Gift card · Paid" with Paid as a traced figure; **Printed details** (each with Find and,
     for receipts, Correct; tenders, deposit splits, grocery weights and counts); and **Arithmetic checks**, each a figure that opens its

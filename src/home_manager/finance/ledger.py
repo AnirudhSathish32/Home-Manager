@@ -847,6 +847,7 @@ class Ledger:
             column = kind_column({"document_kind": record.get("document_kind", "receipt")})
             kind = record.get(column)
             dining = column == "receipt_kind" and kind == "dining"
+            family = column == "receipt_kind" and source["source_key"].startswith("family:")
             before = db.execute(f"SELECT id,{column},total_minor,merchant_id FROM receipts WHERE blob_hash=? AND segment=?", (source["blob_hash"], source.get("segment", 0))).fetchone()
             # What Undo of a receipt's kind change puts back (docs/money.md "Item categories and splits"): taken before this reading changes anything.
             snapshot = self.category_snapshot(db, before["id"]) if source.get("kind_change") and column == "receipt_kind" and before else None
@@ -903,7 +904,7 @@ class Ledger:
                 # The lines as stored before this reading, for the line corrections made before FR-119 / FR-170 remembered amounts.
                 # (Read lines only: a line you added has no printed amount to guard a correction with.)
                 stored = {row[0]: row[1] for row in db.execute("SELECT position,line_total_minor FROM receipt_items WHERE receipt_id=? AND added_key IS NULL", (receipt_id,))}
-                kept, found_again, printed = self._replace_items(db, receipt_id, record, source, status, dining)
+                kept, found_again, printed = self._replace_items(db, receipt_id, record, source, status, dining, family)
                 if kept or found_again:
                     issues = [*record["issues"], *([f"This reading no longer finds {kept} item{'s' if kept > 1 else ''} you worked on; "
                                                     "they were kept at the end of the list. Check them against the receipt."] if kept else []), *found_again]
@@ -937,9 +938,11 @@ class Ledger:
                     ordinals[code] += 1
                     ref = f"{code}#{ordinals[code]}".encode().hex()
                     baseline = {name: line.get(name) for name in ("code", "rate_text", "taxable_minor", "amount_minor")}
+                    # resolve_coverage restores this baseline into covers_json before splitting.
+                    reading = {**baseline, "covers": line["covers"]} if family and line.get("covers") is not None else baseline
                     db.execute("INSERT INTO receipt_tax_lines(receipt_id,position,code,rate_text,taxable_minor,amount_minor,locator_json,read_key,read_json,created_at,updated_at) "
                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                               (receipt_id, position, *baseline.values(), json.dumps(line["locator"]), ref, json.dumps(baseline), now(), now()))
+                               (receipt_id, position, *baseline.values(), json.dumps(line["locator"]), ref, json.dumps(reading), now(), now()))
                 # Only now do the marks meet this reading's lines. Preserve untouched readings' flags.
                 coverage = self.apply_tax_evidence(db, receipt_id)
                 if coverage or mark_applied or db.execute("SELECT 1 FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL AND tax_code IS NOT NULL",
@@ -1186,7 +1189,7 @@ class Ledger:
             yield (*key, seen[key])
             seen[key] += 1
 
-    def _replace_items(self, db, receipt_id, record, source, status, dining=False):
+    def _replace_items(self, db, receipt_id, record, source, status, dining, family):
         """Write this reading's items. An item it finds again keeps its id, so its identification, write-off tags, household
         lot and the user's category stay; it takes the new text and position. One it no longer finds is removed, unless the
         user worked on it: then it is kept after the new items. Returns how many were kept that way. dining: the item
@@ -1238,6 +1241,7 @@ class Ledger:
             values = (item["description"], item.get("product_code"), item.get("quantity"), item.get("unit_price_minor"), item["line_total_minor"],
                       item.get("discount_minor"), taxed, taxed, item.get("line_holder"), item.get("line_kind"), item.get("line_type"),
                       json.dumps(item["details"]) if item.get("details") else None, item.get("tax_code"))
+            paid = item.get("paid_minor") if family else None
             # Whose line it is: as the family sent it, else the person's own choice from before, else nobody yet.
             member, member_source = item.get("member_id"), item.get("member_source") or ("configured" if item.get("member_id") else None)
             if position in matched:
@@ -1249,15 +1253,15 @@ class Ledger:
                 # paid_minor goes with the reading's other values: a Paid you set is kept by printed position and re-applied (apply_corrections).
                 db.execute("UPDATE receipt_items SET description=?,product_code=?,quantity=?,unit_price_minor=?,line_total_minor=?,discount_minor=?,taxed=?,read_taxed=?,"
                            "line_holder=?,line_kind=?,line_type=?,details_json=?,tax_code=?,category=?,category_source=?,member_id=?,member_source=?,review_status=?,"
-                           "paid_minor=NULL,updated_at=? WHERE id=?",
-                           (*values, category, category_source if category else None, member, member_source, status, now(), item_id))
+                           "paid_minor=?,updated_at=? WHERE id=?",
+                           (*values, category, category_source if category else None, member, member_source, status, paid, now(), item_id))
                 db.execute("DELETE FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=?", (item_id,))
             else:
                 item_id = db.execute("INSERT INTO receipt_items(receipt_id,position,description,product_code,quantity,unit_price_minor,line_total_minor,discount_minor,"
                                      "taxed,read_taxed,line_holder,line_kind,line_type,details_json,tax_code,category,category_source,member_id,member_source,review_status,"
-                                     "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                     "paid_minor,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                      (receipt_id, position, *values, category, category_source if category else None, member, member_source,
-                                      status, now(), now())).lastrowid
+                                      status, paid, now(), now())).lastrowid
             self.add_evidence(db, "receipt_item", item_id, source, item["locator"])
         return len(kept), found_again, {position: item["line_total_minor"] for position, item in incoming}
 

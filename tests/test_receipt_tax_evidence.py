@@ -1,11 +1,15 @@
 """Receipt tax evidence through the real ledger and API, with synthetic readings."""
 
 from copy import deepcopy
+import hashlib
 import json
 
 import pytest
 
 from conftest import assert_ledger_healthy
+from home_manager.finance.family_routing import FamilyRouting, apply_delivery
+from home_manager.finance.ledger import Ledger
+from home_manager.library.storage import Store
 from receipt_tax_evidence_fixtures import s0
 from test_add_missed_line import add, client  # noqa: F401
 from test_receipt_tax_codes import (
@@ -678,3 +682,85 @@ def test_sc23_mixed_lines_hold_release_and_stable_order(client):
     assert not record["tax_held"]
     assert [line["ref"] for line in record["tax_lines"]] == [T1, A1, A2]
     check(store, rid)
+
+
+@pytest.fixture
+def member(tmp_path):
+    store = Store(tmp_path / "member")
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def family_delivery(store, rid):
+    record, name, document = FamilyRouting(store).payload("receipt", rid)
+    return {"key": "tax-evidence", "action": "record", "record_type": "receipt", "record": record,
+            "name": name, "blob_hash": hashlib.sha256(document).hexdigest()}, document
+
+
+@pytest.mark.parametrize("paid, expected", [(None, MOVED), (400, [1066, 533, 400, 213])], ids=["sc15", "sc14_and_sc15"])
+def test_sc15_family_copy(client, member, paid, expected):
+    api, manager, rid, path = start(client, s15())
+    assert api.put(path, json=CHOICE).status_code == 200
+    patch_tax(api, rid, amount="0.14")
+    assert api.patch(f"/api/receipts/{rid}/items/4", json={"tax_code": "X"}).status_code == 200
+    if paid is not None:
+        assert api.patch(f"/api/receipts/{rid}/items/3", json={"paid": "4.00"}).status_code == 200
+        # D was the last N. Pinning C leaves 1812/1816 of the other shares, with spare cents for B then A.
+        assert api.put(path, json={**CHOICE, "none": []}).status_code == 200
+
+    _, copy = apply_delivery(member, *family_delivery(manager.store, rid))["record"]
+    assert stored(member, copy) == stored(manager.store, rid)
+    assert Ledger(member).history("receipt", copy) == []
+    for store, receipt_id in [(manager.store, rid), (member, copy)]:
+        record = Ledger(store).record("receipt", receipt_id)
+        assert record["items"][3]["tax_code"] == "X"
+        assert record["items"][2]["paid_set"] is (paid is not None)
+        assert rows(store, "SELECT paid_minor FROM receipt_items WHERE receipt_id=? ORDER BY position", receipt_id) == [
+            (None,), (None,), (paid,), (None,)]
+        assert record["tax_lines_used"] and record["tax_lines"][1]["amount_minor"] == 14
+        assert [line["covers"] for line in record["tax_lines"]] == [
+            {"marks": [mark], "none": ["N"] if paid is None else []} for mark in ("X", "R")]
+        assert shares_of(store, receipt_id)[1] == expected
+        check(store, receipt_id, expected)
+
+
+def test_family_replacement_zero_legacy_and_local_paid(client, member):
+    api, manager, rid, path = start(client)
+    assert api.put(path, json=CHOICE).status_code == 200
+    delivery, document = family_delivery(manager.store, rid)
+    item = delivery["record"]["items"][0]
+    original = None
+    for paid in (0, 300, 0, None):
+        if paid is None:
+            for incoming in delivery["record"]["items"]:
+                del incoming["paid_minor"]
+            for line in delivery["record"]["tax_lines"]:
+                del line["covers"]
+            del delivery["record"]["tax_legend"]
+        else:
+            item["paid_minor"] = paid
+        _, copy = apply_delivery(member, delivery, document)["record"]
+        current = Ledger(member).record("receipt", copy)
+        assert current["tax_coverage_set"] is (paid is not None)
+        assert current["items"][0]["paid_minor"] == paid
+        if original is None:
+            original = current["items"][0]["id"]
+        assert current["items"][0]["id"] == original
+
+    manager.ledger.correct_item_fields(rid, 1, {"paid": "3.00"})
+    reading = s0()
+    for item in reading["items"]:
+        item["paid_minor"] = 1
+    publish(manager, client[2], reading)
+    assert rows(manager.store, "SELECT paid_minor FROM receipt_items WHERE receipt_id=? ORDER BY position", rid) == [
+        (300,), (None,), (None,), (None,)]
+
+
+def test_family_legend_survives_for_local_mark_changes(client, member):
+    record = dict(s0(), tax_source="legend", tax_lines=[], tax_legend={"X": True, "N": False})
+    _, manager, rid, _ = start(client, record)
+    _, copy = apply_delivery(member, *family_delivery(manager.store, rid))["record"]
+    Ledger(member).correct_item_fields(copy, 4, {"tax_code": "X"})
+    assert stored(member, copy)[1][-1] == ("X", 1)

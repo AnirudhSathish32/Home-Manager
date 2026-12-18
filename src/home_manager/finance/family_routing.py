@@ -268,12 +268,13 @@ def record_payload(store, record_type, record_id):
             items = [{"description": item["description"], "product_code": item["product_code"], "quantity": item["quantity"],
                       "unit_price_minor": item["unit_price_minor"], "line_total_minor": item["line_total_minor"],
                       "discount_minor": item["discount_minor"], "taxed": None if item["taxed"] is None else bool(item["taxed"]),
-                      "tax_code": item["tax_code"], "category": item["category"], "line_holder": item["line_holder"], "line_kind": item["line_kind"], "member_id": item["member_id"],
+                      "paid_minor": item["paid_minor"], "tax_code": item["tax_code"],
+                      "category": item["category"], "line_holder": item["line_holder"], "line_kind": item["line_kind"], "member_id": item["member_id"],
                       "member_source": "configured" if item["member_id"] else None, "locator": {"family": True}}
                      for item in db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (record_id,))]
             # The tax a copy shares as this record does: the rule that was set up and the per-code lines (publish_receipt's shape).
             tax_lines = [{"code": line["code"], "rate_text": line["rate_text"], "taxable_minor": line["taxable_minor"], "amount_minor": line["amount_minor"],
-                          "locator": {"family": True}}
+                          "covers": json.loads(line["covers_json"] or "null"), "locator": {"family": True}}
                          for line in db.execute("SELECT * FROM receipt_tax_lines WHERE receipt_id=? AND removed=0 ORDER BY position", (record_id,))]
             record = {**base, "merchant": name(row["merchant_id"]), "purchase_date": row["purchase_date"], "subtotal_minor": row["subtotal_minor"],
                       "tax_minor": row["tax_minor"], "tip_minor": row["tip_minor"], "total_minor": row["total_minor"], "items": items,
@@ -290,6 +291,7 @@ def record_payload(store, record_type, record_id):
             # tip as the record shows it, hidden while a correction of yours stands, which the copy has no history of.
             if row["document_kind"] != "bill":
                 record["receipt_kind"] = row["receipt_kind"]
+                record["tax_legend"] = json.loads(row["tax_legend_json"] or "null")
                 if row["receipt_kind"] == "dining":
                     record["details"] = {name: found for name, found in Ledger.current_details(row).items() if name != "tenders"}
             record["tip_worked_out"] = Ledger.worked_out_tip(db, row)

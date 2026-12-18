@@ -275,11 +275,6 @@ and link here for what isn't. When an item is built, remove it from this list an
     sent to a member arrives with no kind, with the same lines, categories and amounts.
   - The rent form's live accuracy is measured only by the `document_forms` eval on synthetic RENT; run it on your own
     bill and compare ([evals](evals.md)).
-- **Tax lines can't be corrected one by one** ([money](money.md#tax-codes-and-tax-lines), `specs/receipt-tax-codes` OD-4).
-  The footer's Correct changes the receipt's total Tax, and Extract again reads the lines anew. A misread tax line's
-  code, rate, taxable amount or amount, and an item's tax code, have no Correct control of their own. When a line is
-  wrong, the lines no longer add up to the tax, the receipt falls back to sharing tax across the taxed items, and the
-  issue says why.
 - **Stale links a re-read doesn't remove** (`specs/dining-receipt-indent` D35, D38, D40; the receipt case is built:
   [money](money.md#reading-a-statement-or-receipt-again)):
   - A bill's payment link and a pay stub's deposit link go stale the same way when a re-read changes the amount; only

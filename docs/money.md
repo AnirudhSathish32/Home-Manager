@@ -436,16 +436,21 @@ reading the document again.
   current kind ([documents](documents.md#receipt-kinds)). A gift card correction works the amount paid out again
   ([Gift cards](#gift-cards)). A detail the reading no longer has (the kind changed since) can't be undone, and a
   later reading skips it. The receipt's kind itself changes with `PATCH /api/receipts/{id}/kind`, which reads it again.
-- **Receipt items:** `PATCH /api/receipts/{id}/items/{position}` with any of `description`, `product_code`,
+- **Receipt tax lines.** Correct the label, rate, taxable amount or amount under Tax. Each changed field on a
+  printed line has its own history entry and Undo. You can remove a line or add a missing one. An added line keeps
+  its edits together like an added item. These changes recalculate shares and leave the receipt totals alone.
+  [Coverage](#tax-codes-and-tax-lines) has one Undo for the whole choice. See [rereading](#reading-a-statement-or-receipt-again)
+  for when a change is held.
+- **Receipt items:** `PATCH /api/receipts/{id}/items/{position}` with any of `description`, `product_code`, `tax_code` (up to 10 characters, blank clears it),
   `quantity`, `unit_price` and `price` (the line total), and an optional `reason`; only the fields sent change
   (`ledger.correct_item_fields`, `ITEM_FIELDS`), and `paid`, the item's Paid ([A Paid you set](#item-categories-and-splits); blank
-  or null clears it, and clearing one never set writes nothing). Correct beside a receipt item opens its whole row (Item, Code, Qty,
+  or null clears it, and clearing one never set writes nothing). Correct beside a receipt item opens its whole row (Item, Code, Tax code, Qty,
   Unit price, Line total, and Paid on a receipt with a total); a bill line's Correct is its price only. A name is required, a quantity is a number above
   zero, and prices are entered positive. Each field is kept by printed position across re-readings, the price refreshes
   category shares and the item-sum warning, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
 - **Lines you add (receipts and bills):** `POST /api/receipts/{id}/items` with `key` (32 lower-case hex characters, one per opened
   form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity`, `unit_price`, `product_code` (the item code, up to 60 characters)
-  and `paid` (its Paid, optional, [A Paid you set](#item-categories-and-splits)) on a receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
+  `tax_code` (the printed mark) and `paid` (its Paid, optional, [A Paid you set](#item-categories-and-splits)) on a receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
   answers `{record, correction_ids}`; the same key again adds nothing and answers with no `correction_ids`, so a double click or a
   retry adds one line, while two keys add two identical lines on purpose. Refused with a message, and nothing saved: a missing
   description, a line total that isn't an exact positive amount, a line holder on a receipt, a quantity or unit price on a bill, a
@@ -684,6 +689,13 @@ steps 6 and 7 only, through the same code ([above](#new-statements-wait-for-you)
 
 ## Reading a statement or receipt again
 
+An item's tax mark follows the same printed position and amount checks as its price correction. A printed tax line
+is identified by its original label and its order among lines with that label. A correction or removal carries over
+when the printed amount still matches. A reading that already has the corrected value also fits. A missing line or
+a mismatch holds the change and sends the receipt to **To check** with a reason. Added tax lines survive rereading.
+If any line named in your coverage disappears, the whole choice waits and the usual code matching applies.
+A later reading that fits releases the hold and clears its reason. Undo while held cancels the change.
+
 Extracting a document again (with a better model, or with **Try again**) never touches a record you approved or
 rejected yourself. If the record is waiting in Review or was approved automatically, the new reading replaces the old
 one line by line:
@@ -874,15 +886,15 @@ receipt's category ([A dining receipt](#a-dining-receipt)), and the footer's spa
   An untaxed item carries none unless the taxed items' amounts add up to zero, when every item's amount is its
   weight). When tax lines set the shares it reads "with B tax", naming the code of the tax line the item's share holds.
   It reads "—" when the item has no stored share, such as a receipt with no total. The column is hidden when no item
-  has a share. A returned item's Paid is negative. Hovering an item's row shows its printed tax code ("Tax code BF").
+  has a share. A returned item's Paid is negative. The Tax code column shows printed marks when there are marks or tax lines.
   No column is added for it. A Paid you set (see **A Paid you set** below) reads "set by you" instead of a tax note.
 
 Subtotal, Tax, Tip and Total appear below the items, under Line total, with Correct controls, along with any amount
 **Not matched to an item**. That amount leaves out the tip, which the Tip row shows (the server sends it: the receipt's
 own split rows that carry no item, less the tip's own row), so a printed tip isn't listed twice; the row is hidden at
 zero. A tip worked out from two printed lines shows its note under the Tip label ("Worked out: Total $61.55 − Bill
-$52.76", [documents](documents.md#receipt-kinds)). When tax lines set the shares, each is listed under Tax, in the order the receipt prints them, with its code, rate and taxable
-amount ("B · 7.75% on $46.19") and its amount, with a Find button for its line. A difference over one cent between subtotal + tax + tip and total is called out. Under
+$52.76", [documents](documents.md#receipt-kinds)). Each tax line is listed under Tax even during fallback, in the order the receipt prints them, with its code, rate and taxable
+amount ("B · 7.75% on $46.19") and its amount, with Find for cited lines. A difference over one cent between subtotal + tax + tip and total is called out. Under
 Printed details a receipt shows its payments and savings but no per-item lines, because the weight and count are in the
 table. This display does not change how the ledger allocates shares.
 
@@ -1072,7 +1084,7 @@ Total $84.04") and an order number ("Order #4401304").
 ### Tax codes and tax lines
 
 Code: `documents/extraction.py` (`tax_codes`), `finance/splits.py` (`tax_parts`, `by_tax_line`), `finance/ledger.py`
-(`split_inputs`, `tax_plan`, `record`). Spec: `specs/receipt-tax-codes`. How they are read is in
+(`split_inputs`, `tax_plan`, `record`). Specs: `specs/receipt-tax-codes`, `specs/receipt-tax-evidence`. How they are read is in
 [documents](documents.md#tax-codes-on-receipts).
 
 Many receipts print a tax code beside each price ("BF", "T") and a tax line for each code, "T = GA TAX 7.75000 on $12.99
@@ -1098,13 +1110,22 @@ F in "BF" (a food-stamp mark), so the receipt's own tax lines are used when they
 | `printed` | read with neither | the model's answer, which it gives only when the receipt says what the code means | across the taxed items; across every item when any answer is empty |
 | none | recorded before this change, a bill, or a record published without a reading | as stored | as above |
 
-**Which items belong to a tax line.** An item belongs to a tax line when its tax code contains the line's code and no
+**Tax lines cover…** Choose the whole marks each line covers, or assign a mark to none. For example, TAX1
+can cover X and TAX2 can cover R. **Suggest** fills in the form only when exactly one assignment fits the printed
+rates, amounts and any taxable amounts. Only **Save** applies it. Correcting an item's Tax code moves it to the
+matching lines immediately. A Paid you set still wins.
+
+With coverage, each line shares its own amount even when labels repeat. An item can share in both state and
+county tax. Items covered by any line count as taxed for fallback. An explicit choice of none leaves the item
+untaxed without an issue. A new mark outside the choice gets no tax line share and an issue names the item.
+
+**Which items belong to a tax line.** Without coverage, an item belongs to a tax line when its tax code contains the line's code and no
 other line's code. "BF" belongs to B. The other letters are kept but don't count. An item that belongs to none is
 untaxed, and so is one that belongs only to a line of 0.00. A tax line of an amount that couldn't be read still marks its
 items taxed, since the line was printed with their code.
 
 **Sharing by code.** When the tax lines can be trusted, each line's amount is shared across the items that belong to it,
-in proportion to their amounts, and nothing else. Two lines with the same code are added together for that code, and
+in proportion to their amounts, and nothing else. Without coverage, two lines with the same code are added together for that code, and
 each stays listed on the page. Every other rule in [How the money is shared out](#item-categories-and-splits) is
 unchanged: discounts, tip, the charge difference, exact fractions and largest-remainder rounding. The lines are trusted
 when all of these hold, otherwise **the fallback** applies:
@@ -1118,7 +1139,7 @@ model's answers, and the receipt shows the reason as an issue, for example "The 
 the tax (2.84 USD), so tax was shared across the taxed items.", "The T tax line has no items carrying its code, …", "The
 B tax line's amount couldn't be read, …" or "The B tax line's items add up to nothing, …".
 
-**Items named in an issue.** An item whose code contains two tax lines' codes ("BT") gets no share of either: "RUFFLES
+**Items named in an issue.** Without coverage, an item whose code contains two tax lines' codes ("BT") gets no share of either: "RUFFLES
 carries more than one tax line's code (B, T), so it got no share of either." An item whose code matches no tax line
 ("N") gets none: "… tax code N matches no tax line, so it got no tax line's share." An item with no printed code is
 untaxed on such a receipt and isn't named. If naming an item leaves a tax line with no items, the fallback applies.
@@ -1126,8 +1147,7 @@ untaxed on such a receipt and isn't named. If naming an item leaves a tax line w
 **Issues are worked out each time the receipt is read, never stored.** Correcting Tax so that the lines no longer add up
 to it makes the receipt fall back at once, and correcting it back clears the issue. Correcting Tax changes only the
 tax: the saved subtotal, total and tip stay as they were, and the splits are rebuilt against the unchanged total. These
-issues don't send a receipt to review. The tax lines themselves can't be corrected one by one; Extract again reads them
-again ([open work](open-work.md)).
+issues don't send a receipt to review.
 
 **The legend and the model's answer.** A legend sets each item's flag from the one code of the legend that its tax code
 contains; several codes that mean the same count, and an item with no code or contradicting meanings has no answer. A
@@ -1140,8 +1160,9 @@ code means. When any item's answer is empty, the tax is shared across every item
 before, including after the next reconciliation. Only reading it again applies the rule. Extract again replaces its
 codes and tax lines with the new reading's, and a category you chose stays. An item you worked on that the new reading
 no longer finds is kept with its earlier columns, including its old tax code and flag, and on a receipt with tax lines
-that old code still counts when items are matched to lines. A copy sent to a family member carries the codes, the tax
-source and the tax lines, so the member's shares follow the same rule.
+that old code still counts when items are matched to lines. A family copy carries corrected marks, live tax lines,
+coverage, the tax source and legend, and each Paid you set, including zero. The member's library calculates the
+remaining shares locally. Correction history stays with the sender.
 
 **Worked example** (a synthetic copy of a real grocery receipt, `SYNTH MART`). Three items, a tax line per code, and a
 total of $61.92:
