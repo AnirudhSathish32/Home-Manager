@@ -970,8 +970,8 @@ def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
         assert [db.execute("SELECT strict FROM pragma_table_list WHERE name=?", (table,)).fetchone()[0] for table in tables] == [1, 1, 1, 1]
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         # Only the columns were added: each table's column list is its old one plus them, last.
-        assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-1] == "total_from_lines"
-        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)") if row["name"] != "paid_minor"][-1] == "added_key"  # 086 adds paid_minor after it.
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-3:] == ["total_from_lines", "tax_legend_json", "read_tax_source"]
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")][-3:] == ["added_key", "paid_minor", "read_taxed"]
         assert [row["name"] for row in db.execute("PRAGMA table_info(income_lines)")][-1] == "added_key"
     finally:
         db.close()
@@ -1086,11 +1086,58 @@ def test_086_item_paid_adds_one_nullable_magnitude_column_and_leaves_every_row_a
         assert db.execute("PRAGMA user_version").fetchone()[0] == 85 and "paid_minor" not in columns
         storage.apply_migrations(db, 85)
         assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 86
-        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")] == [*columns, "paid_minor"]
-        assert [{key: value for key, value in dict(row).items() if key != "paid_minor"} for row in db.execute("SELECT * FROM receipt_items ORDER BY id")] == before
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")] == [*columns, "paid_minor", "read_taxed"]
+        assert [{key: value for key, value in dict(row).items() if key not in ("paid_minor", "read_taxed")} for row in db.execute("SELECT * FROM receipt_items ORDER BY id")] == before
         assert [row[0] for row in db.execute("SELECT paid_minor FROM receipt_items ORDER BY id")] == [None, None]
         db.execute("UPDATE receipt_items SET paid_minor=4200 WHERE position=1")
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
             db.execute("UPDATE receipt_items SET paid_minor=-1 WHERE position=2")
     finally:
         db.close()
+
+
+def test_087_tax_evidence_preserves_lines_and_splits_before_first_reread(tmp_path):
+    import json
+
+    from conftest import documents_by_name, inbox_scan
+    from home_manager.finance.ledger import Ledger
+    from receipt_tax_evidence_fixtures import s0
+    from test_reconcile_tools import source_of
+
+    store = Store(tmp_path / "managed")
+    try:
+        inbox_scan(store, {"test.png": b"synthetic receipt"})
+        ledger = Ledger(store)
+        source = source_of(documents_by_name(store)["test.png"], "extraction:test")
+        record = s0()
+        for line in record["tax_lines"]:
+            line["code"] = "É:#"
+        record["tax_lines"][1]["amount_minor"] = None
+        rid = ledger.publish_receipt(record, source, "verified")["id"]
+        with store.connection() as db:
+            published = [row[0] for row in db.execute("SELECT read_key FROM receipt_tax_lines ORDER BY position")]
+            assert published == [label.encode().hex() for label in ("É:##1", "É:##2")]
+            for column in ("read_key", "read_json", "added_key", "covers_json", "removed"):
+                db.execute(f"ALTER TABLE receipt_tax_lines DROP COLUMN {column}")
+            db.execute("ALTER TABLE receipts DROP COLUMN tax_legend_json")
+            db.execute("ALTER TABLE receipts DROP COLUMN read_tax_source")
+            db.execute("ALTER TABLE receipt_items DROP COLUMN read_taxed")
+            db.execute("PRAGMA user_version=86")
+            db.commit()
+            before = [dict(row) for row in db.execute("SELECT * FROM receipt_tax_lines ORDER BY position")]
+            splits = [tuple(row) for row in db.execute("SELECT * FROM category_splits ORDER BY id")]
+            storage.apply_migrations(db, 86)
+            assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 87
+            assert splits and [tuple(row) for row in db.execute("SELECT * FROM category_splits ORDER BY id")] == splits
+            assert db.execute("SELECT tax_legend_json,read_tax_source FROM receipts").fetchone()[:] == (None, "tax_lines")
+            after = db.execute("SELECT * FROM receipt_tax_lines ORDER BY position").fetchall()
+            for old, new, ref in zip(before, after, published, strict=True):
+                assert {key: new[key] for key in old} == old
+                assert new["read_key"] == ref and new["removed"] == 0
+                assert new["covers_json"] is new["added_key"] is None
+                assert json.loads(new["read_json"]) == {key: old[key] for key in ("code", "rate_text", "taxable_minor", "amount_minor")}
+        ledger.correct_item_fields(rid, 1, {"tax_code": "é:#"})
+        with store.connection() as db:
+            assert db.execute("SELECT taxed,read_taxed FROM receipt_items WHERE position=1").fetchone()[:] == (1, 0)
+    finally:
+        store.close()

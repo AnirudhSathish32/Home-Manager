@@ -234,6 +234,7 @@ class ItemInput(BaseModel):
     product_code: str | None = None
     quantity: str | None = None
     unit_price: str | None = None
+    tax_code: str | None = None
     paid: str | None = None  # The item's Paid; null or blank has it worked out again (docs/money.md "Item categories and splits").
     reason: str | None = None
 
@@ -248,6 +249,7 @@ class AddItemInput(BaseModel):
     quantity: str | None = Field(default=None, max_length=200)
     unit_price: str | None = Field(default=None, max_length=200)
     product_code: str | None = Field(default=None, max_length=200)
+    tax_code: str | None = Field(default=None, max_length=200)
     paid: str | None = Field(default=None, max_length=200)
     line_holder: str | None = Field(default=None, max_length=2000)
     reason: str | None = Field(default=None, max_length=2000)
@@ -1106,7 +1108,7 @@ def create_app(control: Path | None = None, token: str | None = None,
     def add_receipt_item(receipt_id: int, value: AddItemInput):
         """Add a line the model missed to a receipt or bill; it goes after the read lines (docs/money.md "Corrections")."""
         store()
-        fields = {name: getattr(value, name) for name in ("description", "price", "quantity", "unit_price", "product_code", "paid", "line_holder")}
+        fields = {name: getattr(value, name) for name in ("description", "price", "quantity", "unit_price", "product_code", "tax_code", "paid", "line_holder")}
         return manager().ledger.add_item(receipt_id, value.key, fields, value.reason)
 
     @app.patch("/api/receipts/{receipt_id}/items/{position}")

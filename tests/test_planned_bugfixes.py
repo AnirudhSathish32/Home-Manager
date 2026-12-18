@@ -54,7 +54,7 @@ def test_an_items_row_is_corrected_survives_reread_and_undoes(app_client):
     ledger = manager.ledger
     rid = itemised_receipt(ledger, docs['receipt.png'])
     row = ledger.record('receipt', rid)['items'][0]
-    assert [item['field'] for item in row['correctable']] == ['description', 'product_code', 'quantity', 'unit_price', 'price']
+    assert [item['field'] for item in row['correctable']] == ['description', 'product_code', 'quantity', 'unit_price', 'price', 'tax_code', 'paid']
     saved = client.patch(f'/api/receipts/{rid}/items/1', json={'description': 'Lilife Vegetables', 'product_code': '211180042',
                                                                'quantity': '9', 'unit_price': '4.19', 'price': '37.71', 'reason': 'Printed count'})
     assert saved.status_code == 200, saved.text

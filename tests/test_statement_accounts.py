@@ -342,6 +342,10 @@ class Old:
             db.execute("ALTER TABLE investment_valuations DROP COLUMN price_text")
             # And what 086 added (an item's Paid you set).
             db.execute("ALTER TABLE receipt_items DROP COLUMN paid_minor")
+            # Rewind 087 before opening the old schema again.
+            db.execute("ALTER TABLE receipts DROP COLUMN tax_legend_json")
+            db.execute("ALTER TABLE receipts DROP COLUMN read_tax_source")
+            db.execute("ALTER TABLE receipt_items DROP COLUMN read_taxed")
             db.execute("PRAGMA user_version=72")
             db.commit()
         finally:

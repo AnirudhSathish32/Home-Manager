@@ -3696,6 +3696,7 @@ def tax_codes(record, header, read_rows, line_text, issues, money, details):
     legend = {code: taxed for code, taxed in meanings.items() if taxed is not None and any(code in held for held in codes)}
     if legend:
         record["tax_source"] = "legend"
+        record["tax_legend"] = {code: taxed for code, taxed in meanings.items() if taxed is not None}
         for item in items:
             held = printed_code(item["tax_code"])
             found = {taxed for code, taxed in legend.items() if code in held} if held else set()

@@ -96,6 +96,12 @@ def library_at_076(root):
         db.executescript("ALTER TABLE investment_valuations DROP COLUMN price_text;")
         # And what 086 added (an item's Paid you set).
         db.executescript("ALTER TABLE receipt_items DROP COLUMN paid_minor;")
+        # Rewind 087 before opening the old schema again.
+        db.execute("ALTER TABLE receipts DROP COLUMN tax_legend_json")
+        db.execute("ALTER TABLE receipts DROP COLUMN read_tax_source")
+        db.execute("ALTER TABLE receipt_items DROP COLUMN read_taxed")
+        for column in ("read_key", "read_json", "added_key", "covers_json", "removed"):
+            db.execute(f"ALTER TABLE receipt_tax_lines DROP COLUMN {column}")
         db.executescript(re.sub(r'^CREATE TABLE\s+"?income_records"?', "CREATE TABLE income_records_old", create) + ";\n"
                          f"INSERT INTO income_records_old({','.join(STUB_COLUMNS)}, created_at, updated_at) "
                          f"SELECT {','.join(STUB_COLUMNS)}, created_at, updated_at FROM income_records;\n"
