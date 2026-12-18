@@ -337,6 +337,8 @@ def merged_library(tmp_path, plan):
             db.execute("ALTER TABLE receipts DROP COLUMN total_from_lines")
             # And what 085 added (a holding's printed price), so opening the library runs that step again as well.
             db.execute("ALTER TABLE investment_valuations DROP COLUMN price_text")
+            # And what 086 added (an item's Paid you set).
+            db.execute("ALTER TABLE receipt_items DROP COLUMN paid_minor")
             db.execute(f"PRAGMA user_version={SPLIT_STEP - 1}")
     finally:
         db.close()

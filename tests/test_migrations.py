@@ -971,7 +971,7 @@ def test_083_added_lines_adds_two_keys_and_a_flag_and_changes_nothing_else():
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         # Only the columns were added: each table's column list is its old one plus them, last.
         assert [row["name"] for row in db.execute("PRAGMA table_info(receipts)")][-1] == "total_from_lines"
-        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")][-1] == "added_key"
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)") if row["name"] != "paid_minor"][-1] == "added_key"  # 086 adds paid_minor after it.
         assert [row["name"] for row in db.execute("PRAGMA table_info(income_lines)")][-1] == "added_key"
     finally:
         db.close()
@@ -1060,5 +1060,37 @@ def test_085_investment_printed_price_adds_one_nullable_column_and_leaves_every_
         db.execute("UPDATE investment_valuations SET price_text='23.4567' WHERE id=2")
         assert db.execute("SELECT typeof(price_text),price_text FROM investment_valuations WHERE id=2").fetchone()[:] == ("text", "23.4567")
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        db.close()
+
+
+def test_086_item_paid_adds_one_nullable_magnitude_column_and_leaves_every_row_as_it_was():
+    """docs/money.md "Item categories and splits": `paid_minor` on receipt_items, NULL on every existing row (worked out, as before); every other column
+    and row stay; it holds a magnitude, so a negative amount is refused."""
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        for number, script in MIGRATIONS:
+            if number < 86:
+                db.executescript(script.read_text())
+        blob = "c" * 64
+        db.execute("INSERT INTO blobs(hash,size,created_at) VALUES(?,1,'t')", (blob,))
+        db.execute("INSERT INTO jobs(id,source_root,status,created_at,updated_at) VALUES('job','r','completed','t','t')")
+        db.execute("INSERT INTO occurrences(source_root,path_key,relative_path,current_hash,first_seen,last_seen,last_job) VALUES('r','r.png','r.png',?,'t','t','job')", (blob,))
+        db.execute("INSERT INTO receipts(document_id,blob_hash,purchase_date,total_minor,currency,review_status,created_at,updated_at) VALUES(1,?,'2026-09-24',5000,'USD','verified','t','t')", (blob,))
+        for position, (name, total) in enumerate((("EGGS", 4000), ("SOAP", 1000)), 1):
+            db.execute("INSERT INTO receipt_items(receipt_id,position,description,line_total_minor,review_status) VALUES(1,?,?,?,'verified')", (position, name, total))
+        db.commit()
+        before = [dict(row) for row in db.execute("SELECT * FROM receipt_items ORDER BY id")]
+        columns = [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")]
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 85 and "paid_minor" not in columns
+        storage.apply_migrations(db, 85)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == LATEST >= 86
+        assert [row["name"] for row in db.execute("PRAGMA table_info(receipt_items)")] == [*columns, "paid_minor"]
+        assert [{key: value for key, value in dict(row).items() if key != "paid_minor"} for row in db.execute("SELECT * FROM receipt_items ORDER BY id")] == before
+        assert [row[0] for row in db.execute("SELECT paid_minor FROM receipt_items ORDER BY id")] == [None, None]
+        db.execute("UPDATE receipt_items SET paid_minor=4200 WHERE position=1")
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            db.execute("UPDATE receipt_items SET paid_minor=-1 WHERE position=2")
     finally:
         db.close()

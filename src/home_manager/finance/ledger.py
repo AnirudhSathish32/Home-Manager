@@ -207,9 +207,12 @@ BILL_SHOWN = {"document_kind": "Record as", "merchant": "Provider", "issue_date"
 # A rent bill's line has a rent type ("line_type:3", specs/bill-kinds FR-45), which also sets its mapped line_kind.
 LINE_FIELDS = {"line_kind": "line_kind", "line_type": "line_type", "member": "member_id"}
 # A receipt item's printed details corrected in its row, kept by printed position like its price ("quantity:3"):
-# field -> (column, what its history calls it). The price is its line total (Ledger._correct_item).
+# field -> (column, what its history calls it). The price is its line total (Ledger._correct_item). paid is the item's Paid as you set it,
+# a magnitude, or none for worked out (docs/money.md "Item categories and splits").
 ITEM_FIELDS = {"description": ("description", "Name of"), "product_code": ("product_code", "Code of"), "quantity": ("quantity", "Quantity of"),
-               "unit_price": ("unit_price_minor", "Unit price of")}
+               "unit_price": ("unit_price_minor", "Unit price of"), "paid": ("paid_minor", "Paid for")}
+# The ITEM_FIELDS kept as money (decimal text in a correction, minor units in the row).
+ITEM_MONEY = ("unit_price", "paid")
 TRANSACTION_TYPES = ("purchase", "refund", "payment", "transfer", "deposit", "fee", "interest", "withdrawal", "other")
 # A transaction's fields a person may correct when the import or the reading got them wrong (docs/money.md "Corrections"):
 # field -> (column, kind). The amount is entered positive, and its direction is a field of its own.
@@ -1151,8 +1154,10 @@ class Ledger:
                     category, category_source = earlier_item["category"], "user"
                 if member is None and earlier_item["member_source"] == "user":
                     member, member_source = earlier_item["member_id"], "user"
+                # paid_minor goes with the reading's other values: a Paid you set is kept by printed position and re-applied (apply_corrections).
                 db.execute("UPDATE receipt_items SET description=?,product_code=?,quantity=?,unit_price_minor=?,line_total_minor=?,discount_minor=?,taxed=?,"
-                           "line_holder=?,line_kind=?,line_type=?,details_json=?,tax_code=?,category=?,category_source=?,member_id=?,member_source=?,review_status=?,updated_at=? WHERE id=?",
+                           "line_holder=?,line_kind=?,line_type=?,details_json=?,tax_code=?,category=?,category_source=?,member_id=?,member_source=?,review_status=?,"
+                           "paid_minor=NULL,updated_at=? WHERE id=?",
                            (*values, category, category_source if category else None, member, member_source, status, now(), item_id))
                 db.execute("DELETE FROM financial_evidence_links WHERE record_type='receipt_item' AND record_id=?", (item_id,))
             else:
@@ -1396,10 +1401,14 @@ class Ledger:
         """(receipt as a dict with its tax_lines, items, [(transaction id or None, target, currency)], shared part) for dividing a
         receipt by item category, or None when it has no total or no items."""
         receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
-        items = [dict(row) for row in db.execute("SELECT id,description,line_total_minor,discount_minor,taxed,tax_code,category,member_id,details_json FROM receipt_items "
-                                                 "WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (receipt_id,))]
+        items = [dict(row) for row in db.execute("SELECT id,description,line_total_minor,discount_minor,taxed,tax_code,category,member_id,details_json,paid_minor "
+                                                 "FROM receipt_items WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (receipt_id,))]
         if receipt is None or receipt["total_minor"] is None or not items:
             return None
+        # A Paid you set is kept as a magnitude: the line's sign signs it, and a line of no amount takes the receipt's direction (as a price does).
+        for item in items:
+            paid, line = item.pop("paid_minor"), item["line_total_minor"] or 0
+            item["paid"] = None if paid is None else -paid if line < 0 or (not line and Ledger.effective_receipt_direction(db, receipt) == "return") else paid
         # What the receipt prints outside its subtotal as items (Shipping): net_subtotal and discount_off count them (FR-162, decision D-P6).
         charges = document_checks.summary_charges([{**item, "details": json.loads(item["details_json"] or "null")} for item in items])
         for item in items:
@@ -1431,22 +1440,35 @@ class Ledger:
                                                         else receipt["total_minor"], charges)
 
     @staticmethod
-    def shares(receipt, items, target, currency, shared, recorder=NULL, tip_category=None):
+    def shares(receipt, items, target, currency, shared, recorder=NULL, tip_category=None, problems=None):
         """One charge's (or the receipt's own) division by item category, summing to target. A live recorder gets the
         last pass: the one whose rounding gives the stored shares (finance/traces.py split). tip_category marks the tip's own
-        row (finance/ledger.py record: FR-27) and changes nothing else."""
+        row (finance/ledger.py record: FR-27) and changes nothing else. problems, a list, gets splits.pin's answer when an item
+        has a Paid you set (paid_problem reads it)."""
         args = (items, Ledger.net_subtotal(receipt, receipt["charges"]), receipt["tax_minor"], receipt["tip_minor"])
         parts = Ledger.tax_plan(receipt, items).parts
         wholly = {"one_category": Ledger.one_category(receipt), "tip_category": tip_category}
         last = lambda final: recorder if final else NULL
         printed = receipt["printed_total_minor"] if "printed_total_minor" in receipt.keys() else None
+        # Items whose Paid you set take it exactly, and the others share the rest (finance/splits.py pin); that pass is the one a recorder gets.
+        pinned = {index: item["paid"] for index, item in enumerate(items) if item.get("paid") is not None}
+
+        def pin(rows, amount, final):
+            found = splits.pin(rows, pinned, amount, items, receipt["category"], last(final), receipt["currency"])
+            if problems is not None:
+                problems.append(found)
+            return found.rows
         if currency == receipt["currency"] and printed is not None:
             # Paid partly by gift card: divided as printed, then resized to the amount paid, each category keeping its proportion.
-            shares = splits.scale(splits.allocate(*args, printed, receipt["category"], tax_parts=parts, **wholly), target, last(not shared), items, currency)
+            shares = splits.scale(splits.allocate(*args, printed, receipt["category"], tax_parts=parts, **wholly), target, last(not shared and not pinned), items, currency)
+            shares = pin(shares, target, not shared) if pinned else shares
         elif currency == receipt["currency"]:
-            shares = splits.allocate(*args, target, receipt["category"], last(not shared), currency, parts, **wholly)
-        else:  # A card charge in another currency: share the receipt in its own currency, then resize to the charge.
-            shares = splits.scale(splits.allocate(*args, receipt["total_minor"], receipt["category"], tax_parts=parts, **wholly), target, last(not shared), items, currency)
+            shares = splits.allocate(*args, target, receipt["category"], last(not shared and not pinned), currency, parts, **wholly)
+            shares = pin(shares, target, not shared) if pinned else shares
+        else:  # A card charge in another currency: share the receipt in its own currency (with your Paid amounts, which are in it), then resize to the charge.
+            shares = splits.allocate(*args, receipt["total_minor"], receipt["category"], tax_parts=parts, **wholly)
+            shares = pin(shares, receipt["total_minor"], False) if pinned else shares
+            shares = splits.scale(shares, target, last(not shared), items, currency)
         if shared and shared["member_id"]:  # Shared by line: this person's own lines and their part of the rest (docs/family.md).
             shares = splits.scale(splits.by_line(shares, items, shared["member_id"]), charge_share(target, shared["share_minor"], shared["total_minor"]),
                                   recorder, items, currency)
@@ -2335,7 +2357,8 @@ class Ledger:
                             item["table"]["tax_note"] = f"with {carried[item['id']]} tax"
                     item["correctable"] = [{"field": "price", "label": "Price", "kind": "receipt_money",
                                             "value": money(abs(item["line_total_minor"]), row["currency"])["decimal"] if item["line_total_minor"] is not None else None}]
-                    if not bill:  # A receipt's row in the table's order, its line total last (docs/money.md "Corrections").
+                    item["paid_set"] = item["paid_minor"] is not None  # Paid as you set it, not worked out (docs/money.md "Item categories and splits").
+                    if not bill:  # A receipt's row in the table's order, its line total and Paid last (docs/money.md "Corrections").
                         unit = item["unit_price_minor"]
                         item["correctable"] = [{"field": "description", "label": "Item", "kind": "item_name", "value": item["description"]},
                                                {"field": "product_code", "label": "Code", "kind": "text", "value": item["product_code"]},
@@ -2343,6 +2366,11 @@ class Ledger:
                                                {"field": "unit_price", "label": "Unit price", "kind": "receipt_money",
                                                 "value": money(abs(unit), row["currency"])["decimal"] if unit is not None else None},
                                                {**item["correctable"][0], "label": "Line total"}]
+                        if row["total_minor"] is not None:  # Paid is a share of the total: the one you set, else the one worked out; blank means worked out.
+                            paid = item["paid_minor"] if item["paid_set"] else item["share_minor"]
+                            item["correctable"].append({"field": "paid", "label": "Paid", "kind": "receipt_money",
+                                                        "hint": "Leave blank to have it worked out from the receipt.",
+                                                        "value": money(abs(paid), row["currency"])["decimal"] if paid is not None else None})
                     text = ((item["details"] or {}).get("unit_price") or {}).get("text")
                     if text and not unit_price_correction_applies(db, record_id, item["position"]):
                         printed_rates[item["position"]] = text
@@ -3043,7 +3071,7 @@ class Ledger:
                     if kind in ("receipt", "income_record") and item["field"].startswith(ADDED_LINE):
                         entries.append(self._added_line_entry(item, currency, latest))
                         continue
-                    value_kind = ("money" if item["field"].startswith(("price:", "unit_price:")) else "text") if kind == "receipt_item" else (
+                    value_kind = ("money" if item["field"].startswith(("price:", "unit_price:", "paid:")) else "text") if kind == "receipt_item" else (
                         "money" if kind == "income_record" and item["field"].startswith("income_line:") else
                         self.detail_kind(item["field"]) if item["field"].startswith("detail:") else kinds.get(item["field"], "text"))
                     shown = (lambda text: format_minor(to_minor(text, currency), currency) if text is not None else None) if value_kind in ("money", "amount", "receipt_money") else (lambda text: text)
@@ -3522,30 +3550,80 @@ class Ledger:
         return self.correct_item_fields(receipt_id, position, {"price": price}, reason)
 
     def correct_item_fields(self, receipt_id, position, changes, reason=None):
-        """Correct a receipt item's row: its name, code, quantity, unit price and line total (price), each kept by printed
-        position across re-readings and undone on its own (docs/money.md "Corrections"). One write for all of them."""
+        """Correct a receipt item's row: its name, code, quantity, unit price, line total (price) and Paid, each kept by printed
+        position across re-readings and undone on its own (docs/money.md "Corrections"). One write for all of them. A Paid that
+        leaves the receipt unable to add up is refused and nothing is saved (paid_problem)."""
         if not changes or set(changes) - {"price", *ITEM_FIELDS}:
-            raise ValueError("Choose the item's name, code, quantity, unit price or line total.")
+            raise ValueError("Choose the item's name, code, quantity, unit price, line total or paid.")
         with self.store.transaction(), self.store.connection() as db:  # The write lock first, so a line you added is read and written in one step.
+            receipt = db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+            if "paid" in changes:
+                self.check_paid_offered(receipt)
+                stored = db.execute("SELECT paid_minor FROM receipt_items WHERE receipt_id=? AND position=?", (receipt_id, position)).fetchone()
+                if stored is not None and stored[0] is None and not str(changes["paid"] or "").strip():
+                    changes = {field: text for field, text in changes.items() if field != "paid"}  # Worked out already: nothing to clear.
+                    if not changes:
+                        return {"record": self.record("receipt", receipt_id), "correction_ids": []}
             added = db.execute("SELECT * FROM receipt_items WHERE receipt_id=? AND position=? AND added_key IS NOT NULL", (receipt_id, position)).fetchone()
             if added is not None:  # A line you added: one new version of its own chain for the whole save.
-                ids = [self._correct_added_item(db, db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone(), added, changes, reason)]
+                ids = [self._correct_added_item(db, receipt, added, changes, reason)]
             else:
                 ids = [self._correct_item(db, receipt_id, position, text, reason) if field == "price"
                        else self._correct_item_field(db, receipt_id, position, field, text, reason) for field, text in changes.items()]
+            if "paid" in changes:
+                self.refuse_paid_problem(db, receipt_id)
         return {"record": self.record("receipt", receipt_id), "correction_ids": ids}
+
+    @staticmethod
+    def check_paid_offered(receipt):
+        """An item's Paid is set on a receipt that has a total to share out; a bill's line takes its amount only (docs/money.md "Corrections")."""
+        if receipt is None:
+            raise ValueError("Receipt not found.")
+        if receipt["document_kind"] == "bill":
+            raise ValueError("A bill's line has no Paid to set; correct its amount.")
+        if receipt["total_minor"] is None:
+            raise ValueError("Record the receipt's total first: an item's Paid is its share of it.")
+
+    def refuse_paid_problem(self, db, receipt_id):
+        """Raise (rolling the save back) when the Paid amounts you set can't be met: what is left of the amount paid has no item without a Paid of
+        yours to take it, or turns such an item's share the other way round (docs/money.md "Item categories and splits")."""
+        problem = self.paid_problem(db, receipt_id)
+        if problem:
+            raise ValueError(problem)
+
+    def paid_problem(self, db, receipt_id):
+        """Why the receipt's own division can't meet the Paid amounts you set, or None. Read on the receipt's amount paid, before any family share."""
+        found = self.split_inputs(db, receipt_id)
+        if found is None:
+            return None
+        receipt, items, targets, _ = found
+        _, target, currency = targets[0]
+        problems = []
+        self.shares(receipt, items, target, currency, None, problems=problems)
+        if not problems:
+            return None
+        total = format_minor(target, currency)
+        if problems[-1].unplaced:
+            return (f"The Paid amounts you set don't add up to what this receipt paid ({total}), and no item is left without one to take the difference. "
+                    "Change one, or clear one so it's worked out.")
+        if problems[-1].flipped:
+            return (f"The Paid amounts you set come to more than this receipt {'paid' if target >= 0 else 'refunded'} ({total}): {problems[-1].flipped} "
+                    f"would be left with {'less than nothing' if target >= 0 else 'a charge'}. Lower one, or clear one so it's worked out.")
+        return None
 
     @staticmethod
     def item_value(field, text, currency, stored=False):
         """An item field as entered: (column value, the text kept with the correction). stored re-applies or puts back a
         value as it was kept or read, without the entry rules (a printed quantity may be "2x")."""
         text = " ".join(str(text).split()) if text is not None else ""
-        if field == "unit_price":
+        if field in ITEM_MONEY:
             if not text:
                 return None, None
             minor = to_minor(text, currency)
             if minor < 0 and not stored:
-                raise ValueError("Enter the unit price as a positive amount.")
+                raise ValueError(f"Enter the {'unit price' if field == 'unit_price' else 'amount paid'} as a positive amount.")
+            if field == "paid":  # A magnitude: the line's sign signs it (split_inputs).
+                minor = abs(minor)
             return minor, money(minor, currency)["decimal"]
         if stored:
             return text or None, text or None
@@ -3570,12 +3648,14 @@ class Ledger:
             raise ValueError("Receipt item not found.")
         column = ITEM_FIELDS[field][0]
         value, shown = self.item_value(field, text, row["currency"], stored)
-        previous = money(row[column], row["currency"])["decimal"] if field == "unit_price" and row[column] is not None else row[column]
+        previous = money(row[column], row["currency"])["decimal"] if field in ITEM_MONEY and row[column] is not None else row[column]
         correction_id = db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,reason,actor,created_at) "
                                    "VALUES('receipt_item',?,?,?,?,?,?,?)", (receipt_id, f"{field}:{position}", shown, previous,
                                                                            clean_reason(reason), actor.current(), now())).lastrowid
         self.remember_line_amount(db, receipt_id, position, field, correction_id)
         db.execute(f"UPDATE receipt_items SET {column}=?,updated_at=? WHERE receipt_id=? AND position=? AND added_key IS NULL", (value, now(), receipt_id, position))
+        if field == "paid":  # Your Paid is the item's share: the receipt is shared out again.
+            self.refresh_splits(db, receipt_id)
         return correction_id
 
     def correct_line(self, receipt_id, position, field, value, reason=None, members=None):
@@ -3757,11 +3837,14 @@ class Ledger:
 
     @staticmethod
     def added_line_json(item, currency):
-        """A receipt or bill line as its chain keeps it: money as exact decimal text, magnitudes (the receipt's direction signs the row)."""
+        """A receipt or bill line as its chain keeps it: money as exact decimal text, magnitudes (the receipt's direction signs the row). paid,
+        the line's Paid you set, is there only when set, so a line without one is kept as it was before Paid could be set."""
         decimal = lambda minor: money(abs(minor), currency)["decimal"] if minor is not None else None
+        paid = item["paid_minor"] if "paid_minor" in item.keys() else None
         return json.dumps({"description": item["description"], "price": decimal(item["line_total_minor"]), "quantity": item["quantity"],
                            "unit_price": decimal(item["unit_price_minor"]), "product_code": item["product_code"], "line_holder": item["line_holder"],
-                           "line_kind": item["line_kind"], "line_type": item["line_type"], "member_id": item["member_id"]}, sort_keys=True)
+                           "line_kind": item["line_kind"], "line_type": item["line_type"], "member_id": item["member_id"],
+                           **({"paid": decimal(paid)} if paid is not None else {})}, sort_keys=True)
 
     @staticmethod
     def added_line_summary(line, currency):
@@ -3777,6 +3860,8 @@ class Ledger:
             parts.append(f"{line['quantity']} \u00d7 {format_minor(to_minor(line['unit_price'], currency), currency)}")
         if line.get("line_holder"):
             parts.append(f"for {line['line_holder']}")
+        if line.get("paid") is not None:
+            parts.append(f"paid {format_minor(to_minor(line['paid'], currency), currency)}")
         return " \u00b7 ".join(parts)
 
     @staticmethod
@@ -3816,7 +3901,7 @@ class Ledger:
     def add_item(self, receipt_id, key, values, reason=None):
         """Add a line the model missed to a receipt or bill: a row after the read lines and the first row of its chain, in one transaction. The
         page sends one key per opened form, so the same key again (a double click, a retry) adds nothing and answers with no correction ids.
-        values: description, price, and for a receipt quantity, unit_price and product_code, for a bill line_holder."""
+        values: description, price, and for a receipt quantity, unit_price, product_code and paid (its Paid, blank for worked out), for a bill line_holder."""
         self.check_added_key(key)
         with self.store.transaction():
             with self.store.connection() as db:
@@ -3836,9 +3921,9 @@ class Ledger:
         if minor <= 0:
             raise ValueError("Enter a positive amount; sale or return sets its direction.")
         holder = " ".join(str(values.get("line_holder") or "").split())
-        quantity = unit = code = None
+        quantity = unit = code = paid = None
         if bill:
-            if any(str(values.get(name) or "").strip() for name in ("quantity", "unit_price", "product_code")):
+            if any(str(values.get(name) or "").strip() for name in ("quantity", "unit_price", "product_code", "paid")):
                 raise ValueError("A bill's line takes a description, an amount and a line holder.")
             if len(holder) > 80:
                 raise ValueError("Keep the line holder to 80 characters or fewer.")
@@ -3848,16 +3933,21 @@ class Ledger:
             _, quantity = self.item_value("quantity", values.get("quantity"), currency)
             unit, _ = self.item_value("unit_price", values.get("unit_price"), currency)
             code, _ = self.item_value("product_code", values.get("product_code"), currency)
+            paid, _ = self.item_value("paid", values.get("paid"), currency)
+            if paid is not None:
+                self.check_paid_offered(receipt)
         # A bill's line is a charge, as a reading stores a line that isn't a credit; a receipt's takes the receipt's direction (as a price correction's does).
         line_total = -minor if not bill and self.effective_receipt_direction(db, receipt) == "return" else minor
         counted = self.counts_lines_sum(db, receipt)
         item = {"description": description, "product_code": code, "quantity": quantity, "unit_price_minor": unit, "line_total_minor": line_total,
-                "line_holder": holder or None, "line_kind": None, "line_type": None, "member_id": None}
+                "line_holder": holder or None, "line_kind": None, "line_type": None, "member_id": None, "paid_minor": paid}
         self._insert_added_item(db, receipt, key, item)
         correction_id = self._write_added_chain(db, "receipt", receipt_id, key, None, self.added_line_json(item, currency), reason)
         self._move_counted_total(db, receipt, counted, line_total)  # A bill that counts its lines' sum keeps counting it (docs/money.md "Bills and their lines").
         self.refresh_splits(db, receipt_id)
         self.refresh_item_sum(db, receipt_id)
+        if paid is not None:
+            self.refuse_paid_problem(db, receipt_id)
         return correction_id
 
     def _insert_added_item(self, db, receipt, key, item):
@@ -3873,11 +3963,11 @@ class Ledger:
             category, category_source = receipt["category"], "receipt"
         position = (db.execute("SELECT max(position) FROM receipt_items WHERE receipt_id=?", (receipt["id"],)).fetchone()[0] or 0) + 1
         db.execute("INSERT INTO receipt_items(receipt_id,position,description,product_code,quantity,unit_price_minor,line_total_minor,discount_minor,taxed,"
-                   "line_holder,line_kind,line_type,details_json,tax_code,category,category_source,member_id,member_source,review_status,added_key,created_at,updated_at) "
-                   "VALUES(?,?,?,?,?,?,?,NULL,NULL,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?)",
+                   "line_holder,line_kind,line_type,details_json,tax_code,category,category_source,member_id,member_source,review_status,added_key,paid_minor,created_at,updated_at) "
+                   "VALUES(?,?,?,?,?,?,?,NULL,NULL,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?)",
                    (receipt["id"], position, item["description"], item["product_code"], item["quantity"], item["unit_price_minor"], item["line_total_minor"],
                     item["line_holder"], item["line_kind"], item["line_type"], category, category_source if category else None, item["member_id"],
-                    "user" if item["member_id"] else None, receipt["review_status"], key, now(), now()))
+                    "user" if item["member_id"] else None, receipt["review_status"], key, item.get("paid_minor"), now(), now()))
 
     @staticmethod
     def _write_added_chain(db, record_type, record_id, key, previous, value, reason):
@@ -3903,7 +3993,7 @@ class Ledger:
                 if minor <= 0:
                     raise ValueError("Enter a positive amount; sale or return sets its direction.")
                 fields[name] = shown
-            else:
+            else:  # A Paid left blank is worked out again (None).
                 fields[name] = self.item_value(name, text, currency)[1]
         return self._set_added_item(db, receipt, item, fields, reason)
 
@@ -3922,6 +4012,8 @@ class Ledger:
                 sets["line_total_minor"] = -minor if negative else minor
             elif name == "unit_price":
                 sets["unit_price_minor"] = to_minor(value, currency) if value is not None else None
+            elif name == "paid":  # A magnitude, as a read line's (split_inputs signs it).
+                sets["paid_minor"] = abs(to_minor(value, currency)) if value is not None else None
             elif name == "member_id":
                 sets.update(member_id=value, member_source="user" if value is not None else None)
             else:
@@ -3957,7 +4049,8 @@ class Ledger:
         item = {"description": line["description"], "product_code": line["product_code"], "quantity": line["quantity"], "line_holder": line["line_holder"],
                 "unit_price_minor": to_minor(line["unit_price"], currency) if line["unit_price"] is not None else None,
                 "line_total_minor": -minor if not bill and self.effective_receipt_direction(db, receipt) == "return" else minor,
-                "line_kind": line["line_kind"], "line_type": line["line_type"], "member_id": line["member_id"]}
+                "line_kind": line["line_kind"], "line_type": line["line_type"], "member_id": line["member_id"],
+                "paid_minor": abs(to_minor(line["paid"], currency)) if line.get("paid") is not None else None}  # A chain written before Paid has none.
         counted = self.counts_lines_sum(db, receipt)
         self._insert_added_item(db, receipt, key, item)
         correction_id = self._write_added_chain(db, "receipt", receipt["id"], key, None, self.added_line_json(item, currency), reason)
@@ -3983,8 +4076,9 @@ class Ledger:
                 raise gone
             elif before is None:
                 self._remove_added_item(db, receipt, item, UNDO_REASON)
-            else:
-                self._set_added_item(db, receipt, item, {name: before[name] for name in before if before[name] != after[name]}, UNDO_REASON)
+            else:  # Both versions' names: a Paid is kept only while set, so either side may lack it.
+                self._set_added_item(db, receipt, item, {name: before.get(name) for name in before.keys() | after.keys() if before.get(name) != after.get(name)},
+                                     UNDO_REASON)
             return
         stub = db.execute("SELECT * FROM income_records WHERE id=?", (record_id,)).fetchone()
         line = db.execute("SELECT * FROM income_lines WHERE income_record_id=? AND added_key=?", (record_id, key)).fetchone()

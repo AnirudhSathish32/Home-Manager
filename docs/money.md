@@ -438,13 +438,14 @@ reading the document again.
   later reading skips it. The receipt's kind itself changes with `PATCH /api/receipts/{id}/kind`, which reads it again.
 - **Receipt items:** `PATCH /api/receipts/{id}/items/{position}` with any of `description`, `product_code`,
   `quantity`, `unit_price` and `price` (the line total), and an optional `reason`; only the fields sent change
-  (`ledger.correct_item_fields`, `ITEM_FIELDS`). Correct beside a receipt item opens its whole row (Item, Code, Qty,
-  Unit price, Line total); a bill line's Correct is its price only. A name is required, a quantity is a number above
+  (`ledger.correct_item_fields`, `ITEM_FIELDS`), and `paid`, the item's Paid ([A Paid you set](#item-categories-and-splits); blank
+  or null clears it, and clearing one never set writes nothing). Correct beside a receipt item opens its whole row (Item, Code, Qty,
+  Unit price, Line total, and Paid on a receipt with a total); a bill line's Correct is its price only. A name is required, a quantity is a number above
   zero, and prices are entered positive. Each field is kept by printed position across re-readings, the price refreshes
   category shares and the item-sum warning, and receipt history lists each change with its own Undo through the receipt's corrections endpoint.
 - **Lines you add (receipts and bills):** `POST /api/receipts/{id}/items` with `key` (32 lower-case hex characters, one per opened
-  form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity`, `unit_price` and `product_code` (the item code, up to 60 characters) on a
-  receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
+  form), `description`, `price` (the line total, entered positive) and an optional `reason`, plus `quantity`, `unit_price`, `product_code` (the item code, up to 60 characters)
+  and `paid` (its Paid, optional, [A Paid you set](#item-categories-and-splits)) on a receipt or `line_holder` on a bill (`ledger.add_item`) adds a line the model missed after the read lines, in the order added. It
   answers `{record, correction_ids}`; the same key again adds nothing and answers with no `correction_ids`, so a double click or a
   retry adds one line, while two keys add two identical lines on purpose. Refused with a message, and nothing saved: a missing
   description, a line total that isn't an exact positive amount, a line holder on a receipt, a quantity or unit price on a bill, a
@@ -874,7 +875,7 @@ receipt's category ([A dining receipt](#a-dining-receipt)), and the footer's spa
   weight). When tax lines set the shares it reads "with B tax", naming the code of the tax line the item's share holds.
   It reads "—" when the item has no stored share, such as a receipt with no total. The column is hidden when no item
   has a share. A returned item's Paid is negative. Hovering an item's row shows its printed tax code ("Tax code BF").
-  No column is added for it.
+  No column is added for it. A Paid you set (see **A Paid you set** below) reads "set by you" instead of a tax note.
 
 Subtotal, Tax, Tip and Total appear below the items, under Line total, with Correct controls, along with any amount
 **Not matched to an item**. That amount leaves out the tip, which the Tip row shows (the server sends it: the receipt's
@@ -920,6 +921,27 @@ stored in `category_splits` and rebuilt whenever items, categories or receipt li
    as its category, a positive difference is one amount no item carries, under the receipt's category, never spread over
    the items; a negative difference is shared out as before.
 6. Shares stay exact fractions until the end. Largest-remainder rounding keeps the sum exact.
+7. An item whose Paid you set takes exactly that amount, and the rest of what was paid is shared by the other items in
+   proportion to the shares rules 1 to 6 gave them (`splits.pin`). A tip and any other amount no item carries keep their
+   shares. When no other item is left to take the difference, it counts as an amount no item carries under the receipt's
+   category ("Not matched to an item").
+
+**A Paid you set.** A receipt item's Paid can be typed in its row's Correct (where it starts as the Paid shown) and in
+**Add a line** ([Corrections](#corrections)). It is the item's share of the receipt's amount paid (after gift cards, before
+any family share), entered positive: the line's sign signs it, so a returned item's is negative. It is stored as a
+magnitude in `receipt_items.paid_minor` (migration 086). Left blank, it is worked out again by the rules above.
+- It is offered on a receipt with a total, not on a bill's line (correct its amount instead), and refused with a message
+  on a receipt with no total.
+- A save is refused, and nothing is saved, when the Paid amounts you set can't be met on the receipt's amount paid:
+  every item has one and they don't add up to it ("The Paid amounts you set don't add up to what this receipt paid …"),
+  or the rest would turn another item's share the other way round ("… SOAP would be left with less than nothing.").
+- A later change elsewhere (the total, a gift card, a line) never undoes a Paid you set. If the amounts no longer fit, the
+  difference shows as **Not matched to an item**, or the other items share it, even when one of their shares turns negative.
+  Change or clear a Paid to fix it.
+- A charge matched to the receipt is shared the same way: a same-currency charge keeps the Paid amounts and shares its
+  difference from the receipt by rule 7. A charge in another currency is resized from the receipt's own shares. A family
+  member's part is resized from them, each category keeping its proportion. The trace of a split lists the items whose
+  Paid you set as "(Paid you set)".
 
 | Item | Price | Taxed | Counts as |
 |---|---|---|---|

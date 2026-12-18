@@ -634,6 +634,9 @@ function confirmCorrect({recordType, recordId, reviewStatus, reviewSource, corre
       }
       input.value = item.value ?? ""; input.id = idOf(item.field); caption.htmlFor = input.id;
       box.append(caption, input); form.append(box); fields[item.field] = input;
+      if (item.hint) {  // A field's own line of help, from the server (an item's Paid: blank means worked out).
+        const note = element("small", item.hint, "muted"); note.id = idOf(`${item.field}-hint`); input.setAttribute("aria-describedby", note.id); box.append(note);
+      }
     }
     const reasonBox = element("div", "", "field"), reasonLabel = element("label", "Why (optional)"), reason = document.createElement("input");
     reason.id = idOf("reason"); reason.maxLength = 500; reasonLabel.htmlFor = reason.id;
@@ -671,6 +674,7 @@ function confirmCorrect({recordType, recordId, reviewStatus, reviewSource, corre
     form.addEventListener("keydown", event => { if (event.key === "Escape") { event.preventDefault(); close(); } });
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      clearTimeout(timer);  // A preview still waiting would clear the answer to this save (a refusal's message) when it runs.
       const wanted = changes();
       if (!Object.keys(wanted).length) { close(); return; }
       save.disabled = true; error.textContent = "";

@@ -891,16 +891,19 @@ function doc2AddLineForm(state, record, type, kind) {
   const form = element("form", "", "doc2-add-form"); form.id = "doc2-add-line-form"; form.noValidate = true;
   form.setAttribute("aria-label", "Add a line");
   const inputs = {};
-  const field = (name, label, {money = false, max = null, wide = false} = {}) => {
+  const field = (name, label, {money = false, max = null, wide = false, hint = null} = {}) => {
     const box = element("div", "", wide ? "field doc2-add-wide" : "field"), caption = element("label", label), input = document.createElement("input");
     input.id = `doc2-add-${name}`; input.name = name; caption.htmlFor = input.id; input.autocomplete = "off";
     if (money) input.inputMode = "decimal";
     if (max) input.maxLength = max;
     box.append(caption, input); form.append(box); inputs[name] = input;
+    if (hint) { const note = element("small", hint, "muted"); note.id = `${input.id}-hint`; input.setAttribute("aria-describedby", note.id); box.append(note); }
   };
   if (kind === "receipt") {
     field("description", "Item", {max: 200}); field("product_code", "Code", {max: 60}); field("price", "Line total", {money: true});
     field("quantity", "Qty"); field("unit_price", "Unit price", {money: true});
+    // Paid is the line's share of the receipt's total, so it is offered once there is a total (docs/money.md "Item categories and splits").
+    if (record.total_minor != null) field("paid", "Paid", {money: true, hint: "Optional. Leave blank to have it worked out."});
   }
   else if (kind === "bill") { field("description", "Line", {max: 200}); field("price", "Amount", {money: true}); field("line_holder", "Line holder", {max: 80}); }
   else {

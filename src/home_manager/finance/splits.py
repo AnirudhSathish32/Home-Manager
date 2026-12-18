@@ -13,6 +13,8 @@ categories add up exactly to it:
 4. A tip is dining.
 5. A difference between the receipt and what was charged (a tip added after signing) is dining for a
    dining receipt, otherwise shared by amount.
+6. An item whose Paid you set (receipt_items.paid_minor) takes that amount; the rest of what was paid is shared by the
+   other items in proportion to their shares (pin).
 
 Shares are exact fractions until the end; largest-remainder rounding keeps the sum exact.
 """
@@ -201,6 +203,45 @@ def allocate(items, subtotal, tax, tip, target, fallback, recorder=NULL, currenc
     if recorder.live:
         record(recorder, values, target, [label(items, index, category) for index, category, _ in rows], currency)
     return rows
+
+
+class Pinned(NamedTuple):
+    """pin()'s answer. rows: allocate()'s rows with your Paid amounts in place, summing to target. unplaced: what no item without a
+    Paid of yours could take, carried as one amount no item carries (0 when every cent found an item). flipped: the description of
+    an item whose share the rest turned the other way round (a sale's item to a refund), or None."""
+    rows: list
+    unplaced: Fraction
+    flipped: object
+
+
+def pin(rows, pinned, target, items, fallback=None, recorder=NULL, currency=None):
+    """allocate()'s rows with each item in pinned (item index -> signed minor units, an item's Paid as you set it) taking that amount
+    exactly, and the difference that leaves against target shared by the other items in proportion to their shares, so the rows
+    still add up to target (docs/money.md "Item categories and splits"). An amount no item carries (a tip) keeps its share. When no
+    other item can take the difference it is one amount no item carries, under fallback, and unplaced says how much. A live
+    recorder gets this pass: each row as it ends, then the rounding."""
+    values = [Fraction(pinned[index]) if index in pinned else Fraction(amount) for index, _, amount in rows]
+    free = [position for position, (index, _, _) in enumerate(rows) if index is not None and index not in pinned]
+    difference = target - sum(values)
+    weights = [values[position] for position in free]
+    if any(weight > 0 for weight in weights):
+        weights = [max(weight, 0) for weight in weights]
+    parts = share(difference, weights) if difference and free else None
+    unplaced, extra = Fraction(0), []
+    if parts is not None:
+        for position, part in zip(free, parts):
+            values[position] += part
+    elif difference:
+        unplaced = Fraction(difference)
+        extra = [(None, fallback or "uncategorized")]
+        values.append(unplaced)
+    shaped = [*((index, category) for index, category, _ in rows), *extra]
+    flipped = next((items[index].get("description") or f"Item {index + 1}" for position, (index, _, amount) in enumerate(rows)
+                    if position in free and amount and values[position] and (values[position] > 0) != (amount > 0)), None)
+    whole = rounded(values, target)
+    if recorder.live:
+        record(recorder, values, target, [label(items, index, category) + (" (Paid you set)" if index in pinned else "") for index, category in shaped], currency)
+    return Pinned([(index, category, amount) for (index, category), amount in zip(shaped, whole)], unplaced, flipped)
 
 
 def label(items, index, category):

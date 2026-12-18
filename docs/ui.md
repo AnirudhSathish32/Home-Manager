@@ -371,7 +371,8 @@ returns to the list with its filters, page and scroll position.
     or transactions (each receipt item and statement row has its own Correct), matched records, rewards, the pay stub,
     taxes and Checks. On a receipt, and on a statement you approved, these row Correct buttons (fields, printed
     details, items and money rows) show only while the record's **Correct…** form is open.
-    Receipt items show printed Price and, when different, Paid with tax. Correctable Subtotal, Tax, Tip and Total
+    Receipt items show printed Price and, when different, Paid with tax ("set by you" for a Paid you set; a receipt item's row
+    Correct takes its Paid, blank to have it worked out, [money](money.md#item-categories-and-splits)). Correctable Subtotal, Tax, Tip and Total
     rows follow, plus any amount not matched to an item and an arithmetic mismatch message.
     After the fields (`doc2Forms`, [documents](documents.md#receipt-kinds)): a reviewed receipt's waiting details with
     **Apply details**; "Total · Gift card · Paid" with Paid as a traced figure; **Printed details** (each with Find and,
@@ -401,7 +402,8 @@ returns to the list with its filters, page and scroll position.
     `doc2Steps` runs). On a receipt or bill it is a row edit like Correct, so it shows only while the record's **Correct…** is open. On a
     pay stub it shows directly, except on one you confirmed, where it waits for **Correct…** (the decision's open and close show and
     hide it and remove its form by id, so a pay line's own open Correct form stays as it is). It opens `#doc2-add-line-form` under the
-    table: a receipt takes Item, Code, Line total, Qty, Unit price; a bill Line, Amount, Line holder; a pay stub Description, Group, This
+    table: a receipt takes Item, Code, Line total, Qty, Unit price and, when it has a total, an optional Paid ("Leave blank to have it
+    worked out", [money](money.md#item-categories-and-splits)); a bill Line, Amount, Line holder; a pay stub Description, Group, This
     period, Year to date; each takes Why (optional). Money is typed text, sent as typed; the server's message for a refusal shows in
     the form, which keeps its values. One key goes with each opened form, so Save pressed twice adds one line. Save adds the line and shows
     "Line added." with **Undo**; Esc and Cancel close the form and focus **Add a line**; closing Correct… closes it too.

@@ -350,10 +350,10 @@ function receiptCell(key, row, record, categories, onSaved) {
   }
   if (key === "category") return [categories.length ? itemCategorySelect(record.id, row, categories, onSaved) : document.createTextNode(row.category ? categoryLabel(row.category) : "—")];
   if (key === "line_total") return [amount(row.display.line_total_minor || "—", {signed: false})];
-  // Paid: the item's stored share, shown as stored; a note only when the share includes part of the receipt's tax: "with B tax" when
-  // the receipt's tax lines set the shares (table.tax_note), else "with tax".
+  // Paid: the item's stored share, shown as stored; "set by you" when it is the Paid you set (row.paid_set), else a note only when the share
+  // includes part of the receipt's tax: "with B tax" when the receipt's tax lines set the shares (table.tax_note), else "with tax".
   if (row.share_minor == null) return [document.createTextNode("—")];
-  const note = row.table?.tax_note || (row.table?.tax_included ? "with tax" : "");
+  const note = row.paid_set ? "set by you" : row.table?.tax_note || (row.table?.tax_included ? "with tax" : "");
   return [amount(row.display.share_minor, {signed: false}), ...(note ? [element("small", note, "muted block")] : [])];
 }
 function taxLineRow(line, before, after, find) {

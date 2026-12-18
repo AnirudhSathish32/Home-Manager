@@ -733,9 +733,10 @@ def test_sc164_step3_no_migration_file_was_added():
     from pathlib import Path
     folder = Path(extraction.__file__).resolve().parent.parent / "library" / "migrations"
     names = sorted(path.name for path in folder.iterdir() if path.suffix == ".sql")
-    # The listing at START_HEAD, 001 to 084 exactly (names and order), then exactly the one file pdf-table-engine-investments adds (OD-4, FR-188, SC-184): nothing else.
+    # The listing at START_HEAD, 001 to 084 exactly (names and order), then exactly the one file pdf-table-engine-investments adds (OD-4, FR-188, SC-184),
+    # and the one an item's Paid you set adds (docs/money.md "Item categories and splits"): nothing else.
     assert (len(names[:84]), names[83]) == (84, "084_donation_screenshot.sql") and [int(name[:3]) for name in names[:84]] == list(range(1, 85))
-    assert names[84:] == ["085_investment_printed_price.sql"]
+    assert names[84:] == ["085_investment_printed_price.sql", "086_item_paid.sql"]
 
 
 # === SC-165: determinism =====================================================================================================

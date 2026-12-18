@@ -94,6 +94,8 @@ def library_at_076(root):
                          "ALTER TABLE income_lines DROP COLUMN added_key;\nALTER TABLE receipts DROP COLUMN total_from_lines;")
         # And what 085 added (a holding's printed price), so opening the library runs that step again as well.
         db.executescript("ALTER TABLE investment_valuations DROP COLUMN price_text;")
+        # And what 086 added (an item's Paid you set).
+        db.executescript("ALTER TABLE receipt_items DROP COLUMN paid_minor;")
         db.executescript(re.sub(r'^CREATE TABLE\s+"?income_records"?', "CREATE TABLE income_records_old", create) + ";\n"
                          f"INSERT INTO income_records_old({','.join(STUB_COLUMNS)}, created_at, updated_at) "
                          f"SELECT {','.join(STUB_COLUMNS)}, created_at, updated_at FROM income_records;\n"
