@@ -226,6 +226,13 @@ class ReceiptBatchInput(BatchInput):
     record: bool = False
 
 
+class TaxCoverageInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    coverage: dict[str, list[str]]
+    none: list[str]
+    reason: str | None = None
+
+
 class ItemInput(BaseModel):
     """A receipt item's row as corrected: only the fields sent change (docs/money.md "Corrections")."""
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -1103,6 +1110,16 @@ def create_app(control: Path | None = None, token: str | None = None,
         """Record an earlier extraction again; corrections stay on top and the record waits for Confirm."""
         store()
         return manager().restore_extraction(receipt_id, run_id)
+
+    @app.put("/api/receipts/{receipt_id}/tax-coverage")
+    def set_tax_coverage(receipt_id: int, value: TaxCoverageInput):
+        store()
+        return manager().ledger.set_tax_coverage(receipt_id, value.coverage, value.none, value.reason)
+
+    @app.get("/api/receipts/{receipt_id}/tax-coverage/suggestion")
+    def suggest_tax_coverage(receipt_id: int):
+        store()
+        return manager().ledger.suggest_tax_coverage(receipt_id)
 
     @app.post("/api/receipts/{receipt_id}/items")
     def add_receipt_item(receipt_id: int, value: AddItemInput):

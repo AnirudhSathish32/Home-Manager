@@ -19,7 +19,7 @@ categories add up exactly to it:
 Shares are exact fractions until the end; largest-remainder rounding keeps the sum exact.
 """
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP
 from fractions import Fraction
 import math
 from typing import NamedTuple
@@ -81,6 +81,7 @@ class TaxPlan(NamedTuple):
     by_code: bool
     issues: list
     codes: dict
+    lines: dict[int, list[str]] | None = None
 
     def included(self, index):
         """Whether item index holds part of the tax: some part with an amount gives it weight, within weights that add up to something."""
@@ -94,11 +95,14 @@ def printed_code(text):
 
 def tax_parts(items, tax, tax_lines, source, currency=None):
     """The TaxPlan for a receipt's tax (docs/money.md "Item categories and splits"). items: dicts as allocate() takes, with
-    tax_code. tax_lines: [(code, amount magnitude or None)] in printed order. source: the receipt's tax_source.
+    tax_code. tax_lines: line dictionaries or (code, amount magnitude or None) pairs in printed order. source: the receipt's tax_source.
     Without per-code tax lines it is today's rule (tax_basis), except that a receipt read with neither tax lines nor a legend
     spreads tax over every item when any item's taxed answer is empty."""
     if source == "tax_lines" and tax_lines:
-        plan = by_tax_line(items, tax or 0, tax_lines, currency)
+        lines = [line if isinstance(line, dict) else {"code": line[0], "amount": line[1]} for line in tax_lines]
+        if all(line.get("covers") is not None for line in lines):
+            return by_coverage(items, tax or 0, lines, currency)
+        plan = by_tax_line(items, tax or 0, lines, currency)
         if plan is not None:
             return plan
     if not tax:
@@ -113,7 +117,8 @@ def by_tax_line(items, tax, tax_lines, currency):
     items to carry it, else tax_basis over the items' stored taxed flags and the reason. None when no line has a code. A tax of
     zero has nothing to share, so it gets no parts, but lines that don't add up to it are still named."""
     amounts = {}  # code -> summed amount, or None when a line of that code couldn't be read.
-    for code, amount in tax_lines:
+    for line in tax_lines:
+        code, amount = (line["code"], line["amount"]) if isinstance(line, dict) else line
         code = printed_code(code)
         if code:
             before = amounts.get(code, 0)
@@ -132,18 +137,93 @@ def by_tax_line(items, tax, tax_lines, currency):
             issues.append(f"{name} carries more than one tax line's code ({', '.join(found)}), so it got no share of either.")
         elif code:
             issues.append(f"{name}'s tax code {code} matches no tax line, so it got no tax line's share.")
+    return line_plan(items, tax, currency, amounts, members, codes, issues, {code: code for code in amounts})
+
+
+def by_coverage(items, tax, lines, currency=None):
+    """Keep even identically labelled lines separate, using the saved whole marks."""
+    members = {line["ref"]: [] for line in lines}
+    amounts = {line["ref"]: line["amount"] for line in lines}
+    labels, counts = {}, {}
+    for line in lines:
+        code = line["code"]
+        n = counts[code] = counts.get(code, 0) + 1
+        suffix = "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+        labels[line["ref"]] = code if n == 1 else f"{code} ({n}{suffix})"
+    codes, refs, issues = {}, {}, []
+    for index, item in enumerate(items):
+        mark = printed_code(item.get("tax_code"))
+        if not mark:
+            continue
+        found = [line for line in lines if mark in line["covers"]["marks"]]
+        if found:
+            codes[index] = " and ".join(line["code"] for line in found)
+            refs[index] = [line["ref"] for line in found]
+            for ref in refs[index]:
+                members[ref].append(index)
+        elif mark not in lines[0]["covers"]["none"]:
+            name = item.get("description") or f"Item {index + 1}"
+            issues.append(f"{name}'s tax code {mark} isn't in the tax lines' coverage, so it got no tax line's share.")
+    return line_plan(items, tax, currency, amounts, members, codes, issues, labels, refs)
+
+
+def suggest_coverage(items, lines):
+    """Keep two witnesses per reachable sum. More cannot change uniqueness."""
+    totals = {}
+    for item in items:
+        mark = printed_code(item.get("tax_code"))
+        if mark:
+            totals[mark] = totals.get(mark, 0) + item_amount(item)
+    rates = []
+    for line in lines:
+        try:
+            rate = Decimal((line.get("rate_text") or "").strip().removesuffix("%").strip())
+        except InvalidOperation:
+            rate = None
+        if rate is None or not rate.is_finite() or not 0 <= rate <= 100 or line.get("amount") is None:
+            return {"message": "Each tax line needs a rate and an amount to suggest coverage."}
+        rates.append(rate)
+    sums = {0: [()]}
+    for mark, amount in totals.items():
+        # Snapshot the witnesses too, so a zero or negative amount cannot reuse this mark.
+        for total, groups in [(total, tuple(groups)) for total, groups in sums.items()]:
+            choices = sums.setdefault(total + amount, [])
+            choices.extend(group + (mark,) for group in groups[:2 - len(choices)])
+    coverage, multiple = {}, False
+    for line, rate in zip(lines, rates):
+        fits = []
+        for total, groups in sums.items():
+            if line.get("taxable") is not None and abs(total) != line["taxable"]:
+                continue
+            exact = abs(total) * rate / 100
+            if any(exact.to_integral_value(rounding=mode) == line["amount"] for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN)):
+                fits.extend(groups)
+                if len(fits) > 1:
+                    break
+        if not fits:
+            return {"message": "No assignment fits; choose by hand."}
+        multiple |= len(fits) > 1
+        coverage[line["ref"]] = list(fits[0])
+    if multiple:
+        return {"message": "More than one assignment fits; choose by hand."}
+    used = set().union(*coverage.values())
+    return {"coverage": coverage, "none": [mark for mark in totals if mark not in used]}
+
+
+def line_plan(items, tax, currency, amounts, members, codes, issues, labels, refs=None):
+    """Both membership rules share the same trust checks and fallback."""
     weights = {code: [item_amount(item) if index in members[code] else 0 for index, item in enumerate(items)] for code in amounts}
     text = lambda amount: format_minor(amount, currency) if currency else f"{Decimal(amount).scaleb(-2):,.2f}"
-    reasons = [f"The {code} tax line's amount couldn't be read, so tax was shared across the taxed items." for code, amount in amounts.items() if amount is None]
+    reasons = [f"The {labels[code]} tax line's amount couldn't be read, so tax was shared across the taxed items." for code, amount in amounts.items() if amount is None]
     if not reasons and sum(amounts.values()) != abs(tax):
         reasons.append(f"The tax lines ({text(sum(amounts.values()))}) don't add up to the tax ({text(abs(tax))}), so tax was shared across the taxed items.")
-    reasons += [f"The {code} tax line has no items carrying its code, so tax was shared across the taxed items." for code in amounts if not members[code]]
-    reasons += [f"The {code} tax line's items add up to nothing, so tax was shared across the taxed items."
+    reasons += [f"The {labels[code]} tax line has no items carrying its code, so tax was shared across the taxed items." for code in amounts if not members[code]]
+    reasons += [f"The {labels[code]} tax line's items add up to nothing, so tax was shared across the taxed items."
                 for code, amount in amounts.items() if amount and members[code] and sum(weights[code]) == 0]
     if reasons or not tax:
         return TaxPlan([(tax, tax_basis(items), None)] if tax else [], False, [*issues, *reasons], {})
     sign = -1 if tax < 0 else 1
-    return TaxPlan([(sign * amount, weights[code], code) for code, amount in amounts.items()], True, issues, codes)
+    return TaxPlan([(sign * amount, weights[code], labels[code]) for code, amount in amounts.items()], True, issues, codes, refs)
 
 
 def record(recorder, values, target, labels, currency):

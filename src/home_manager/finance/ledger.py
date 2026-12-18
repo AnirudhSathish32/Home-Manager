@@ -234,6 +234,8 @@ TIP_MARK = "\0tip"
 # reserved key beside a bill's kind entries in receipts.details_json remembers each correction's line amount, which corrections are held
 # (not applied: their line prints another amount now) and which held ones were undone. Nothing else reads it.
 LINE_CORRECTIONS = "line_corrections"
+TAX_STATE = "tax_line_corrections"
+COVERAGE_HELD = "Your choice of which marks each tax line covers wasn't applied:"
 # What a held correction's reason calls the field: the history's own word for it.
 HELD_WORDS = {"member": "person", "line_kind": "type", "line_type": "type", "price": "price", "description": "name", "product_code": "code",
               "quantity": "quantity", "unit_price": "unit price", "tax_code": "tax code"}
@@ -331,6 +333,30 @@ def item_table(item, receipt, basis_by_id, currency):
     taxed = (bool(receipt["tax_minor"]) and item.get("share_minor") is not None and sum(basis_by_id.values()) != 0
              and basis_by_id.get(item["id"], 0) != 0)
     return {"qty": qty, "unit_price": unit_price, "tax_included": taxed}
+
+
+def tax_identity(ref):
+    label, ordinal = bytes.fromhex(ref).decode().rsplit("#", 1)
+    return label, int(ordinal)
+
+
+def shown_coverage(text):
+    if not text:
+        return None
+    choice = json.loads(text)
+    parts = []
+    for ref, marks in choice.items():
+        if ref != "_none":
+            label, ordinal = tax_identity(ref)
+            if ordinal > 1:
+                label += f" #{ordinal}"
+            parts.append(f"{label}: {', '.join(marks) or 'none'}")
+    parts.extend(f"{mark}: none" for mark in choice["_none"])
+    return " · ".join(parts)
+
+
+def tax_marks(items):
+    return sorted({splits.printed_code(item["tax_code"]) for item in items} - {""})
 
 
 def rate_display(rate_text):
@@ -861,7 +887,8 @@ class Ledger:
                                "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                                (receipt_id, position, *baseline.values(), json.dumps(line["locator"]), ref, json.dumps(baseline), now(), now()))
                 # Only now do the marks meet this reading's lines. Preserve untouched readings' flags.
-                if mark_applied or db.execute("SELECT 1 FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL AND tax_code IS NOT NULL",
+                coverage = self.apply_tax_evidence(db, receipt_id)
+                if coverage or mark_applied or db.execute("SELECT 1 FROM receipt_items WHERE receipt_id=? AND added_key IS NOT NULL AND tax_code IS NOT NULL",
                                               (receipt_id,)).fetchone():
                     self.refresh_taxed(db, receipt_id)
                 self.refresh_splits(db, receipt_id)
@@ -875,7 +902,8 @@ class Ledger:
         row = db.execute("SELECT details_json FROM receipts WHERE blob_hash=? AND segment=?", (source["blob_hash"], source.get("segment", 0))).fetchone()
         found = json.loads(row["details_json"]) if row and row["details_json"] else {}
         if kind is None:  # A bill's held line corrections outlive a reading without a kind (FR-119).
-            return json.dumps({LINE_CORRECTIONS: found[LINE_CORRECTIONS]}) if LINE_CORRECTIONS in found else None
+            kept = {key: found[key] for key in (LINE_CORRECTIONS, TAX_STATE) if key in found}
+            return json.dumps(kept) if kept else None
         return json.dumps({**found, kind: details or {}})
 
     def chosen_kind(self, blob_hash, segment, field="receipt_kind"):
@@ -1407,13 +1435,124 @@ class Ledger:
                            [(receipt_id, transaction_id, None if index is None else items[index]["id"], category, amount) for index, category, amount in shares])
 
     @staticmethod
+    def tax_lines(db, receipt_id):
+        return [{"ref": row["read_key"], "code": row["code"], "rate_text": row["rate_text"],
+                 "taxable": row["taxable_minor"], "amount": row["amount_minor"],
+                 "covers": json.loads(row["covers_json"]) if row["covers_json"] else None}
+                for row in db.execute("SELECT * FROM receipt_tax_lines WHERE receipt_id=? AND removed=0 ORDER BY position", (receipt_id,))]
+
+    def coverage_inputs(self, db, receipt_id):
+        if self.lines_open(db, "receipt", receipt_id)["document_kind"] == "bill":
+            raise ValueError("Tax coverage is only for receipts.")
+        lines = self.tax_lines(db, receipt_id)
+        if not lines:
+            raise ValueError("This receipt has no tax lines.")
+        items = [dict(row) for row in db.execute("SELECT tax_code,line_total_minor,discount_minor FROM receipt_items "
+                                                "WHERE receipt_id=? AND review_status<>'rejected' ORDER BY position", (receipt_id,))]
+        return items, lines
+
+    def suggest_tax_coverage(self, receipt_id):
+        with self.store.connection() as db:
+            return splits.suggest_coverage(*self.coverage_inputs(db, receipt_id))
+
+    def set_tax_coverage(self, receipt_id, coverage, none, reason=None):
+        with self.store.transaction(), self.store.connection() as db:
+            items, lines = self.coverage_inputs(db, receipt_id)
+            if set(coverage) != {line["ref"] for line in lines}:
+                raise ValueError("Choose coverage for exactly the current tax lines.")
+            choice = {line["ref"]: sorted(set(map(splits.printed_code, coverage[line["ref"]]))) for line in lines}
+            selected = set().union(*choice.values())
+            excluded = set(map(splits.printed_code, none))
+            if selected & excluded or selected | excluded != set(tax_marks(items)):
+                raise ValueError("Assign every current mark to tax lines or to none.")
+            choice["_none"] = sorted(excluded)
+            latest = self.latest_coverage(db, receipt_id)
+            change = self.write_coverage(db, receipt_id, json.dumps(choice), latest["value"] if latest else None, reason)
+            self.resolve_coverage(db, receipt_id)
+            self.refresh_taxed(db, receipt_id)
+            self.refresh_splits(db, receipt_id)
+        return {"record": self.record("receipt", receipt_id), "correction_ids": [change]}
+
+    @staticmethod
+    def latest_coverage(db, receipt_id, before=None):
+        return db.execute("SELECT id,value FROM record_corrections WHERE record_type='receipt' AND record_id=? "
+                          "AND field='tax_coverage' AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT 1",
+                          (receipt_id, before, before)).fetchone()
+
+    @staticmethod
+    def write_coverage(db, receipt_id, value, previous, reason):
+        return db.execute("INSERT INTO record_corrections(record_type,record_id,field,value,previous,reason,actor,created_at) "
+                          "VALUES('receipt',?,'tax_coverage',?,?,?,?,?)",
+                          (receipt_id, value, previous, clean_reason(reason), actor.current(), now())).lastrowid
+
+    def undo_coverage(self, db, receipt_id, row):
+        prior = self.latest_coverage(db, receipt_id, row["id"])
+        undo = self.write_coverage(db, receipt_id, row["previous"], row["value"], UNDO_REASON)
+        self.resolve_coverage(db, receipt_id, undo=undo, prior=prior and prior["id"])
+        self.refresh_taxed(db, receipt_id)
+        self.refresh_splits(db, receipt_id)
+
+    def apply_tax_evidence(self, db, receipt_id):
+        """After replacing the reading, resolve against the complete new set of lines."""
+        return self.resolve_coverage(db, receipt_id)
+
+    def resolve_coverage(self, db, receipt_id, undo=None, prior=None):
+        """Apply one whole choice or hold it. Only an absent local choice uses the incoming baseline."""
+        latest = self.latest_coverage(db, receipt_id)
+        lines = db.execute("SELECT id,read_key,read_json FROM receipt_tax_lines WHERE receipt_id=? AND removed=0 ORDER BY position",
+                           (receipt_id,)).fetchall()
+        if lines:
+            db.execute("UPDATE receipts SET tax_source='tax_lines' WHERE id=? AND tax_source IS NOT 'tax_lines'", (receipt_id,))
+        choice = None
+        missing = []
+        if latest:
+            raw = db.execute("SELECT details_json FROM receipts WHERE id=?", (receipt_id,)).fetchone()[0]
+            details = json.loads(raw or "{}")
+            state = details.setdefault(TAX_STATE, {"amounts": {}, "held": [], "undone": [], "restore": {}})
+            if undo:
+                state["restore"][str(undo)] = state["restore"].get(str(prior), prior)
+                state["undone"].append(undo)
+            active = state["restore"].get(str(latest["id"]), latest["id"])
+            if active:
+                choice = json.loads(db.execute("SELECT value FROM record_corrections WHERE id=?", (active,)).fetchone()[0])
+                refs = {line["read_key"] for line in lines}
+                missing = [ref for ref in choice if ref != "_none" and ref not in refs]
+            held = state["held"]
+            held[:] = [cid for cid in held if not db.execute("SELECT 1 FROM record_corrections WHERE id=? AND field='tax_coverage'", (cid,)).fetchone()]
+            if missing:
+                held.append(latest["id"])
+                label, ordinal = tax_identity(missing[0])
+                validation = db.execute("SELECT validation_json FROM receipts WHERE id=?", (receipt_id,)).fetchone()[0]
+                issues = [issue for issue in json.loads(validation) if not issue.startswith(COVERAGE_HELD)]
+                issues.append(f"{COVERAGE_HELD} tax line {label} #{ordinal} is missing. Check the tax lines.")
+                db.execute("UPDATE receipts SET validation_json=?,review_status='needs_review',review_source=NULL WHERE id=?",
+                           (json.dumps(issues), receipt_id))
+            else:
+                self.forget_held_reasons(db, receipt_id, [COVERAGE_HELD])
+            db.execute("UPDATE receipts SET details_json=? WHERE id=?", (json.dumps(details), receipt_id))
+        applied = False
+        for line in lines:
+            covers = None
+            if choice is None:
+                covers = json.loads(line["read_json"] or "{}").get("covers")
+            elif not missing:
+                covers = {"marks": choice.get(line["read_key"], []), "none": choice["_none"]}
+            if covers is not None or latest:
+                db.execute("UPDATE receipt_tax_lines SET covers_json=? WHERE id=?", (json.dumps(covers) if covers else None, line["id"]))
+            applied |= covers is not None
+        return applied or bool(latest)
+
+    @staticmethod
     def refresh_taxed(db, receipt_id):
         """Recompute flags after a mark changes using the same rules as extraction.tax_codes."""
         source, legend = db.execute("SELECT tax_source,tax_legend_json FROM receipts WHERE id=?", (receipt_id,)).fetchone()
-        totals = {}
+        totals, covered = {}, None
         if source == "tax_lines":
-            for code, amount in db.execute("SELECT code,amount_minor FROM receipt_tax_lines WHERE receipt_id=? AND removed=0", (receipt_id,)):
-                code = splits.printed_code(code)
+            lines = Ledger.tax_lines(db, receipt_id)
+            if lines and all(line["covers"] is not None for line in lines):
+                covered = {mark for line in lines for mark in line["covers"]["marks"]}
+            for line in lines:
+                code, amount = splits.printed_code(line["code"]), line["amount"]
                 if not code:
                     continue
                 previous = totals.get(code, 0)
@@ -1425,7 +1564,9 @@ class Ledger:
         items = db.execute("SELECT id,tax_code FROM receipt_items WHERE receipt_id=?", (receipt_id,)).fetchall()
         for item_id, mark in items:
             mark = splits.printed_code(mark)
-            if source == "tax_lines":
+            if covered is not None:
+                taxed = mark in covered
+            elif source == "tax_lines":
                 found = [amount for code, amount in totals.items() if code in mark]
                 taxed = len(found) == 1 and (found[0] is None or found[0] > 0)
             else:
@@ -1451,8 +1592,7 @@ class Ledger:
         for item in items:
             del item["details_json"]
         # The per-code tax lines (magnitudes, in printed order) and which rule set them up travel with the receipt (finance/splits.py tax_parts).
-        receipt = {**receipt, "charges": charges, "tax_lines": [(line["code"], line["amount_minor"]) for line in db.execute(
-            "SELECT code,amount_minor FROM receipt_tax_lines WHERE receipt_id=? AND removed=0 ORDER BY position", (receipt_id,))]}
+        receipt = {**receipt, "charges": charges, "tax_lines": Ledger.tax_lines(db, receipt_id)}
         targets = [(None, receipt["total_minor"], receipt["currency"])] + [(row["id"], -row["amount_minor"], row["currency"]) for row in db.execute(
             "SELECT t.id,t.amount_minor,t.currency FROM transaction_receipt_links l JOIN transactions t ON t.id=l.transaction_id "
             "WHERE l.receipt_id=? AND l.review_status<>'rejected'", (receipt_id,))]
@@ -2454,7 +2594,8 @@ class Ledger:
                     line["line_ids"] = json.loads(line.pop("locator_json")).get("line_ids", [])
                     line["ref"] = line.pop("read_key")
                     line["added"] = line.pop("added_key") is not None
-                    for internal in ("read_json", "covers_json", "removed"):
+                    line["covers"] = json.loads(line.pop("covers_json") or "null")
+                    for internal in ("read_json", "removed"):
                         line.pop(internal)
                     line["rate_display"] = rate_display(line["rate_text"])
                     for column in ("taxable_minor", "amount_minor"):
@@ -2462,6 +2603,15 @@ class Ledger:
                     value["tax_lines"].append(line)
                 # Whether the tax lines set the shares, and what to tell the reader about them. Worked out on every read, never stored,
                 # so correcting Tax adds or clears them (docs/money.md "Item categories and splits").
+                value["tax_marks"] = tax_marks(item for item in value["items"] if item["review_status"] != "rejected")
+                value["tax_coverage_set"] = bool(value["tax_lines"]) and all(line["covers"] is not None for line in value["tax_lines"])
+                value["tax_held"] = []
+                held = (stored or {}).get(TAX_STATE, {}).get("held", [])
+                if held:
+                    latest = self.latest_coverage(db, record_id)
+                    if latest and latest["id"] in held:
+                        value["tax_held"].extend({"id": latest["id"], "reason": issue}
+                                                 for issue in value["issues"] if issue.startswith(COVERAGE_HELD))
                 value["tax_lines_used"] = bool(plan and plan.by_code)
                 value["tax_issues"] = list(plan.issues) if plan else []
                 value["issues"] = [*(value.get("issues") or []), *(issue for issue in value["tax_issues"] if issue not in (value.get("issues") or []))]
@@ -3117,6 +3267,9 @@ class Ledger:
                         "money" if kind == "income_record" and item["field"].startswith("income_line:") else
                         self.detail_kind(item["field"]) if item["field"].startswith("detail:") else kinds.get(item["field"], "text"))
                     shown = (lambda text: format_minor(to_minor(text, currency), currency) if text is not None else None) if value_kind in ("money", "amount", "receipt_money") else (lambda text: text)
+                    if item["field"] == "tax_coverage":
+                        labels["tax_coverage"] = "Which marks each tax line covers"
+                        shown = shown_coverage
                     entries.append({"kind": "correction", "id": item["id"], "at": item["created_at"], "who": item["actor"] or "Home Manager",
                                     "field": item["field"], "label": labels.get(item["field"], "Item price" if kind == "receipt_item" else
                                                                        self.detail_label(item["field"]) if item["field"].startswith("detail:") else
@@ -3168,6 +3321,9 @@ class Ledger:
             for row in sorted(rows, key=lambda item: -item["id"]):
                 if row["field"].startswith(ADDED_LINE):
                     self._undo_added_line(db, row)
+                    continue
+                if row["record_type"] == "receipt" and row["field"] == "tax_coverage":
+                    self.undo_coverage(db, record_id, row)
                     continue
                 if row["record_type"] == "income_record" and row["field"].startswith("income_line:"):
                     self._correct_income_line(db, record_id, row["field"], row["previous"], UNDO_REASON)
