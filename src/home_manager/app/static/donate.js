@@ -171,7 +171,7 @@ async function openDonationCheck(id) {
   const pages = $("donate-page"); pages.replaceChildren();
   for (let number = 1; number <= donateCheck.pages; number += 1) pages.add(new Option(`${number} of ${donateCheck.pages}`, String(number)));
   pages.parentElement.hidden = donateCheck.pages < 2;
-  renderDonationFields(); renderDonationRows(); renderLockedTax(); setDonateRedacting(false);
+  renderDonationFields(); renderDonationRows(); renderLockedTax(); renderTaxEditor(); setDonateRedacting(false);
   await showDonationPage(1);
   // A finished check is locked until Change answers. A built check follows its record: its answers stay locked, and only the file type and
   // the blacked-out areas can change (Edit answers here makes it a draft to check by hand).
@@ -260,12 +260,12 @@ function addDonationRow(values) {
   for (const column of donateCheck.columns) {
     const td = document.createElement("td"), control = rowControl(column, values[column.name] ?? "");
     control.dataset.column = column.name; control.setAttribute("aria-label", column.label);
-    control.addEventListener(control.tagName === "SELECT" ? "change" : "input", () => { donateRowsTouched = true; });
+    control.addEventListener(control.tagName === "SELECT" ? "change" : "input", () => { donateRowsTouched = true; taxEditor?.itemChanged(row); });
     if (column.kind === "money") td.className = "numeric";
     td.append(control); row.append(td);
   }
   const remove = document.createElement("td"), button = element("button", "Remove", "small donate-row-remove"); button.type = "button";
-  button.addEventListener("click", () => { donateRowsTouched = true; row.remove(); });
+  button.addEventListener("click", () => { donateRowsTouched = true; row.remove(); $("donate-rows-complete").checked = false; taxEditor?.removeItem(row); });
   remove.append(button); row.append(remove);
   $("donate-rows").append(row);
   return row;
@@ -283,7 +283,10 @@ function renderDonationRows() {
 }
 $("donate-add-row").addEventListener("click", () => {
   donateRowsTouched = true;
-  addDonationRow({}).querySelector("input, select")?.focus();
+  $("donate-rows-complete").checked = false;
+  const row = addDonationRow({});
+  taxEditor?.addItem(row);
+  row.querySelector("input, select")?.focus();
 });
 
 function donationAnswers(finish) {
@@ -293,7 +296,7 @@ function donationAnswers(finish) {
     Object.fromEntries([...row.querySelectorAll("[data-column]")].map(control => [control.dataset.column, control.value.trim() || null])));
   const complete = $("donate-rows-complete").checked;
   const rowsState = donateRowsTouched ? "fixed" : complete ? "correct" : donateCheck.rows_state;
-  return {fields, rows, rows_state: rowsState, rows_complete: rowsState === "unchecked" ? null : complete,
+  return {fields, rows, ...(taxEditor ? {tax: taxEditor.answers()} : {}), rows_state: rowsState, rows_complete: rowsState === "unchecked" ? null : complete,
           source_kind: $("donate-source-kind").value, redactions: donateBoxes, finish};
 }
 
@@ -397,11 +400,11 @@ $("donate-clear-boxes").addEventListener("click", async () => {
 // Read-only text keeps the check's controls and the manual form independent of review evidence.
 function renderLockedTax() {
   $("donate-check-view").querySelector(".donate-locked-tax")?.remove();
-  if (!donateCheck.built_from || donateCheck.document_type !== "receipt") return;
+  if (donateCheck.status !== "checked" || donateCheck.document_type !== "receipt") return;
   const section = element("section", "", "donate-locked-tax");
   $("donate-rows-title").before(section);
   section.append(element("h3", "Tax evidence"));
-  const tax = donateCheck.tax;
+  const tax = donateCheck.tax_context;
   if (!tax) {
     section.append(element("p", "Item marks, coded tax lines and coverage are not checked."));
     return;
@@ -427,4 +430,144 @@ function renderLockedTax() {
     const targets = entry.lines.map(i => `Line ${i + 1} (${tax.lines[i].code.value})`);
     section.append(element("p", `${entry.mark} · ${targets.join(", ") || "None"}`, "small"));
   }
+}
+
+// Keep snapshots taken at assignment time. Never rebuild an old choice from today's positions on Save.
+let taxEditor = null;
+function renderTaxEditor() {
+  const root = document.querySelector(".donate-tax-editor");
+  root.replaceChildren();
+  taxEditor = null;
+  root.hidden = !donateCheck.tax_edit || donateCheck.status === "checked";
+  if (root.hidden) return;
+  const form = donateCheck.tax_edit, original = new Set(form.coverage.map(c => c.mark));
+  const choices = new Map(form.coverage.map(c => [c.mark, c])), invalid = new Set();
+  const names = {code: "Code", rate_text: "Rate (%)", taxable_minor: "Taxable", amount_minor: "Tax amount"};
+  const marks = element("div"), lines = element("div"), links = element("div"), warning = element("p", "", "error-text");
+  warning.setAttribute("role", "status");
+  const rows = () => [...$("donate-rows").rows];
+  const blank = () => ({text: "", state: "unchecked"});
+  let next = 0;
+  const fresh = () => "new-" + (++next);
+  const markOf = item => item.mark.text.replace(/\s/g, "").toUpperCase();
+  function button(label, fn) {
+    const node = element("button", label, "small");
+    node.type = "button"; node.addEventListener("click", fn);
+    return node;
+  }
+  function checkbox(label, checked, fn) {
+    const node = element("label", "", "check-field"), box = element("input");
+    box.type = "checkbox"; box.checked = checked;
+    box.addEventListener("change", () => fn(box.checked));
+    node.append(box, " " + label);
+    return node;
+  }
+  function cell(label, component, changed, money = false) {
+    const node = element("div", "", "donate-tax-cell"), field = element("label", label), input = element("input");
+    input.value = component.text;
+    if (money) { input.inputMode = "decimal"; input.className = "numeric"; }
+    const group = stateButtons(component.state, state => {
+      component.state = state; pressState(group, state);
+    }, label);
+    input.addEventListener("input", () => {
+      component.text = input.value;
+      component.state = "unchecked"; pressState(group, "unchecked"); changed();
+    });
+    field.append(input); node.append(field, group);
+    return node;
+  }
+  function invalidate(predicate) {
+    for (const [mark, choice] of choices) {
+      if (predicate(choice)) { invalid.add(mark); choices.delete(mark); }
+    }
+    renderLinks();
+  }
+  function itemChanged(row) {
+    const item = row.taxItem;
+    invalidate(c => c.mark === markOf(item) || c.items.some(i => i.handle === item.handle));
+    row.markLabel.firstChild.nodeValue = itemLabel(row);
+  }
+  function itemLabel(row) {
+    return "Item " + (rows().indexOf(row) + 1) + " · " + row.querySelector("input").value + " · Mark";
+  }
+  function renderMarks() {
+    marks.replaceChildren();
+    for (const row of rows()) {
+      const node = cell(itemLabel(row), row.taxItem.mark, () => itemChanged(row));
+      row.markLabel = node.querySelector("label");
+      marks.append(node);
+    }
+  }
+  function renderLines() {
+    lines.replaceChildren();
+    form.lines.forEach((line, i) => {
+      const group = element("div", "", "donate-tax-line");
+      group.append(element("strong", "Line " + (i + 1)));
+      const changed = () => invalidate(c => c.lines.some(t => t.handle === line.handle));
+      for (const [key, label] of Object.entries(names))
+        group.append(cell(label, line[key], changed, key.endsWith("_minor")));
+      group.append(button("Remove line " + (i + 1), async () => {
+        if (!await confirmAction({title: "Remove this tax line?", message: "Assignments to it will need checking again.", confirmLabel: "Remove line"})) return;
+        form.lines.splice(i, 1); complete.querySelector("input").checked = false;
+        renderLines(); changed();
+      }));
+      lines.append(group);
+    });
+  }
+  function assign(mark, selected) {
+    const items = rows().filter(row => markOf(row.taxItem) === mark).map(row => ({
+      handle: row.taxItem.handle, ...Object.fromEntries([...row.querySelectorAll("[data-column]")].map(c => [c.dataset.column, c.value.trim()]))
+    }));
+    const targets = form.lines.filter(line => selected.has(line.handle)).map(line => ({
+      handle: line.handle, ...Object.fromEntries(Object.keys(names).map(k => [k, line[k].text]))
+    }));
+    choices.set(mark, {decision: "assign", mark, items, lines: targets});
+    invalid.delete(mark); renderLinks();
+  }
+  function clear(mark) {
+    choices.delete(mark); invalid.delete(mark); renderLinks();
+  }
+  function renderLinks() {
+    links.replaceChildren();
+    warning.textContent = invalid.size ? "Assignment cleared for " + [...invalid].join(", ") + ". Choose again or leave unchecked." : "";
+    if (invalid.size) warning.append(" ", button("Leave unchecked", () => { invalid.clear(); renderLinks(); }));
+    for (const mark of new Set(rows().map(row => markOf(row.taxItem)).filter(Boolean))) {
+      const group = element("div", "", "donate-actions"), choice = choices.get(mark);
+      group.setAttribute("role", "group"); group.setAttribute("aria-label", "Coverage for " + mark);
+      const selected = new Set(choice?.lines.map(line => line.handle));
+      group.append(element("strong", mark));
+      form.lines.forEach((line, i) => group.append(checkbox("Line " + (i + 1) + " · " + line.code.text, selected.has(line.handle), on => {
+        if (on) selected.add(line.handle); else selected.delete(line.handle);
+        if (selected.size) assign(mark, selected); else clear(mark);
+      })));
+      for (const [label, active, fn] of [["None", choice && !selected.size, () => assign(mark, new Set())],
+                                        ["Not checked", !choice, () => clear(mark)]]) {
+        const control = button(label, fn);
+        control.setAttribute("aria-pressed", String(Boolean(active))); group.append(control);
+      }
+      links.append(group);
+    }
+  }
+  const complete = checkbox("Every coded tax line is listed", form.lines_complete, () => {});
+  root.append(element("h3", "Tax evidence"), element("p", "Check each value separately. Clear a value and choose Fixed to record a blank.", "muted small"),
+              marks, element("h4", "Coded tax lines"), lines, button("Add tax line", () => {
+                form.lines.push({handle: fresh(), ...Object.fromEntries(Object.keys(names).map(k => [k, blank()]))});
+                complete.querySelector("input").checked = false;
+                renderLines(); renderLinks(); lines.lastChild.querySelector("input").focus();
+              }), complete, element("h4", "Coverage"), warning, links);
+  rows().forEach((row, i) => { row.taxItem = form.items[i]; });
+  renderMarks(); renderLines(); renderLinks();
+  taxEditor = {
+    itemChanged,
+    addItem(row) { row.taxItem = {handle: fresh(), mark: blank()}; renderMarks(); },
+    removeItem(row) { invalidate(c => c.items.some(i => i.handle === row.taxItem.handle)); renderMarks(); },
+    answers() {
+      if (invalid.size) {
+        warning.querySelector("button").focus();
+        throw new Error("Choose coverage again or select Leave unchecked.");
+      }
+      return {...form, items: rows().map(row => row.taxItem), lines_complete: complete.querySelector("input").checked,
+              coverage: [...choices.values()], cleared: [...original].filter(mark => !choices.has(mark))};
+    }
+  };
 }

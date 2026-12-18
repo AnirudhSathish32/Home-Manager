@@ -19,14 +19,14 @@ import zipfile
 from PIL import Image
 from pydantic import ValidationError
 
-from ..core.answers import CHOICES, CRITICAL, FORMATS, LABELS, ROWS, Answers, check_value, empty_answers, kind_of
+from ..core.answers import CHOICES, CRITICAL, FORMATS, LABELS, ROWS, TAX_FORMAT, Answers, check_value, empty_answers, kind_of
 from ..core.formats import extension
 from ..core.jobs import Work
 from ..core.logs import log_failure
 from ..core.money import MoneyError, format_minor, to_minor
 from ..core.paths import safe_path, write_atomic
 from ..library.storage import digest_file, now
-from . import donation_answers, reading_stages
+from . import donation_answers, donation_tax, reading_stages
 from .donation_worker import MAX_PAGES
 from .grouping import Groups
 from .pdf_reader import PDF_VERSIONS
@@ -219,6 +219,9 @@ class Donations:
             if current.get(column):
                 prefill[field] = current[column]
         answers = empty_answers(kind, prefill)
+        if kind == "receipt":
+            answers.tax = donation_tax.context(len(answers.rows), items=prefill.get("items") or [], lines=prefill.get("tax_lines") or [])
+            answers.format = TAX_FORMAT
         parse = self.receipts.get(run["parse_run_id"])
         is_pdf = extension(document["relative_path"]) == ".pdf"
         pages = (parse["result"] or {}).get("pages") or []
@@ -610,6 +613,12 @@ class Donations:
             return stored, str(exc), self.advised(row)
         return answers, None, worked_out
 
+    def tax_context(self, row, answers, stale):
+        if row["document_type"] != "receipt":
+            return None
+        live = self.tax_review(row["record_id"]) if row["built_from"] and not stale else {}
+        return donation_tax.context(len(answers.rows or []), answers.tax, live.get("items"), live.get("lines") or [])
+
     def get(self, check_id, opened=False):
         """A check for display: each field with its proposal, value and state, and its rows; money also as display text. A built check is rebuilt
         from its record first and the new answers saved when they changed. Only the check view's own request passes opened=True, which marks the
@@ -617,11 +626,13 @@ class Donations:
         with self.store.transaction():
             row = self.row(check_id)
             answers, stale, worked_out = self.rebuild(row)
+            tax = self.tax_context(row, answers, stale)
             with self.store.connection() as db:
                 if row["built_from"] and not stale and answers != Answers.model_validate_json(row["answers_json"]):
                     if self.row(check_id) != row:
                         raise ValueError("The donation check changed. Reopen it.")
                     db.execute("UPDATE donation_checks SET answers_json=?,updated_at=? WHERE id=?", (answers.model_dump_json(), now(), check_id))
+                    row["answers_json"] = answers.model_dump_json()
                     row["updated_at"] = db.execute("SELECT updated_at FROM donation_checks WHERE id=?", (check_id,)).fetchone()[0]
                 if opened and row["opened_at"] is None:
                     db.execute("UPDATE donation_checks SET opened_at=? WHERE id=? AND opened_at IS NULL", (now(), check_id))
@@ -649,9 +660,11 @@ class Donations:
                 "columns": [{"name": name, "label": LABELS[name], "kind": kind_of(name)} for name in columns],
                 "rows": [{name: {"value": item[name], "display": shown(name, item[name]), "input": self.input_text(name, item[name], currency)}
                           for name in columns} for item in answers.rows or []],
-                **({"tax": answers.tax.model_dump(),
+                **({"tax_edit": donation_tax.form(row, answers, tax, lambda k, v: self.input_text(k, v, currency)),
+                    "tax_context": tax.model_dump(),
                     "tax_money": [{name: shown(name, value.value) for name, value in line if name.endswith("_minor")}
-                                  for line in answers.tax.lines]} if answers.tax else {}),
+                                  for line in tax.lines]} if tax else {}),
+                **({"tax": answers.tax.model_dump()} if answers.tax else {}),
                 "proposed_rows": len(proposal["rows"]), "rows_state": answers.rows_state, "rows_complete": answers.rows_complete,
                 "updated_at": row["updated_at"]}
 
@@ -669,14 +682,18 @@ class Donations:
             return format_minor(value, currency).rsplit(" ", 1)[0].replace(",", "")
         return str(value)
 
-    def save(self, check_id, fields, rows=None, rows_state=None, rows_complete=None, source_kind=None, redactions=None, finish=False):
+    def save(self, check_id, fields, rows=None, rows_state=None, rows_complete=None, source_kind=None, redactions=None, finish=False, tax=...):
+        with self.store.transaction():
+            return self._save(check_id, fields, rows, rows_state, rows_complete, source_kind, redactions, finish, tax)
+
+    def _save(self, check_id, fields, rows, rows_state, rows_complete, source_kind, redactions, finish, tax):
         """Save typed answers. fields: {name: {"text": what the person typed, "state": correct|fixed|unchecked}}; rows: [{column: text}].
         Money is typed as text and converted exactly; finish marks the check ready to donate. A built check keeps following its record, so it takes
         only a source kind and redaction boxes (P8)."""
         row = self.row(check_id)
         kind = row["document_type"]
         if row["built_from"]:
-            if fields or rows is not None or rows_state is not None or rows_complete is not None:
+            if tax is not ... or fields or rows is not None or rows_state is not None or rows_complete is not None:
                 raise ValueError("This check follows your review. Choose Edit answers here to check it field by field.")
             if source_kind is not None and source_kind not in SOURCE_KINDS:
                 raise ValueError("Choose phone photo, scan, screenshot, PDF with text or scanned PDF.")
@@ -689,7 +706,7 @@ class Donations:
         proposal = json.loads(row["proposal_json"])["normalized"]
         unknown = set(fields) - set(CRITICAL[kind])
         if unknown:
-            raise ValueError("Unknown fields for this document: " + ", ".join(sorted(unknown)) + ".")
+            raise ValueError("Unknown fields for this document.")
         typed_currency = fields.get("currency", {}).get("text")
         currency = (typed_currency or "").strip().upper() or self.currency(answers, proposal)
         updated = answers.model_dump()
@@ -713,8 +730,16 @@ class Donations:
             updated["rows_state"] = rows_state
         if rows_complete is not None or rows_state is not None:
             updated["rows_complete"] = rows_complete
+        if tax is not ...:
+            if kind != "receipt" or tax is None or rows is None:
+                raise ValueError("Tax edits require a receipt and its rows.")
+            old_currency = self.currency(answers, proposal)
+            updated["tax"] = donation_tax.resolve(tax, row, answers, rows, currency, lambda k, v: self.input_text(k, v, old_currency))
+            updated["format"] = TAX_FORMAT
+        elif answers.tax and updated["rows"] != answers.rows:
+            raise ValueError("Save changed rows together with their tax marks.")
         checked = Answers.model_validate(updated)
-        if finish and not checked.checked_fields() and checked.rows_state == "unchecked":
+        if (finish or row["status"] == "checked") and not self.has_content(checked):
             raise ValueError("Mark at least one field correct or fixed before finishing the check.")
         if source_kind is not None and source_kind not in SOURCE_KINDS:
             raise ValueError("Choose phone photo, scan, screenshot, PDF with text or scanned PDF.")
@@ -725,6 +750,10 @@ class Donations:
                        (checked.model_dump_json(), source_kind or row["source_kind"], json.dumps(boxes), status, now(), check_id))
         return self.get(check_id)
 
+    @staticmethod
+    def has_content(answers):
+        return bool(answers.checked_fields() or answers.rows_state != "unchecked" or answers.has_checked_tax())
+
     def reopen(self, check_id):
         """Back to a draft. A built check ("Edit answers here") becomes one by hand: it stops following its record and keeps what it holds now, with
         every field you confirmed reset to not checked (values kept) and its rows kept as an unchecked list, because a check by hand tells the collector
@@ -732,7 +761,18 @@ class Donations:
         with self.store.transaction():
             row = self.row(check_id)
             if row["built_from"]:
-                answers = self.rebuild(row)[0].model_dump()
+                rebuilt, stale, _ = self.rebuild(row)
+                if stale:
+                    raise ValueError("This check is stale. Start a new donation check.")
+                answers = rebuilt.model_dump()
+                tax = self.tax_context(row, rebuilt, stale)
+                if tax:
+                    for component in [*tax.marks, *(cell for line in tax.lines for _, cell in line)]:
+                        if component.state == "correct":
+                            component.state = "unchecked"
+                    tax.lines_complete = False
+                    tax.coverage = []
+                    answers.update(format=TAX_FORMAT, tax=tax.model_dump())
                 for answer in answers["fields"].values():
                     if answer["state"] == "correct":
                         answer["state"] = "unchecked"
@@ -821,13 +861,12 @@ class Donations:
                     raise ValueError
             except ValidationError as exc:
                 error = exc.errors(include_input=False, include_context=False, include_url=False)[0]
-                loc = error["loc"]
-                if error["type"] == "extra_forbidden":
-                    loc = loc[:-1]
-                field = ".".join(map(str, loc if loc[:1] == ("tax",) else loc[:1])) or "answers.json"
+                field = ".".join(map(str, donation_tax.location(error)))
                 raise ValueError(f"Check {row['id']}: invalid {field}.") from None
             except ValueError:
                 raise ValueError(f"Check {row['id']}: invalid answers.json or format.") from None
+            if not stale and not self.has_content(answers):
+                raise ValueError(f"Check {row['id']}: no checked answers.")
             answers_now[row["id"]] = answers
             if row["built_from"] and row["document_type"] == "receipt":
                 revisions[row["id"]] = tuple(db.execute("SELECT tax_revision,tax_confirmed_revision FROM receipts WHERE id=?",

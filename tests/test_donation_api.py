@@ -168,3 +168,191 @@ def test_saving_answers_on_a_built_check_through_the_api_is_a_400_and_a_box_is_s
     assert saved.status_code == 200 and saved.json()["source_kind"] == "phone_photo" and len(saved.json()["redactions"]) == 1
     reopened = client.post(f"{path}/reopen")
     assert reopened.status_code == 200 and (reopened.json()["built_from"], reopened.json()["status"]) == (None, "draft")
+
+
+def manual_body(check):
+    return {"rows": [{k: v["input"] for k, v in item.items()} for item in check["rows"]], "tax": check["tax_edit"]}
+
+
+def test_sc39_bindings_survive_reorder_only_and_require_repair(app):
+    from copy import deepcopy
+
+    from donation_fixtures import snapshot
+    from test_tax_donation_review import export_one, seed_tax
+
+    client, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    before = snapshot(manager.store)
+    service = manager.donations()
+    check = service.start("receipt", rid)
+    path = f"/api/donations/checks/{check['id']}"
+    body = manual_body(check)
+    edit = body["tax"]
+    assert [i["mark"]["text"] for i in edit["items"]] == ["X", "X", "R", "N"]
+    assert all(i["mark"]["state"] == "unchecked" for i in edit["items"])
+    items = [dict(handle=edit["items"][i]["handle"], **body["rows"][i]) for i in (0, 1)]
+    target = dict(handle=edit["lines"][0]["handle"], code="TAX1", rate_text="7.750", taxable_minor="15.00", amount_minor="1.16")
+    edit["coverage"] = [dict(decision="assign", mark="X", items=items, lines=[target])]
+    client.put(path, json=body).raise_for_status()
+    client.get(path).raise_for_status()
+    saved, = rows(manager)
+    assert client.put(path, json=body).status_code == 400
+    body = manual_body(client.get(path).json())
+    for mutate in [
+        lambda e: e["lines"].pop(0),
+        lambda e: e["lines"][0].update(handle="new-1"),
+        lambda e: e["items"][0].update(handle="new-2"),
+        lambda e: e["items"][0]["mark"].update(text="Y"),
+        lambda e: e["lines"][0]["code"].update(text="COUNTY"),
+        lambda e: e.update(coverage=[]),
+        lambda e: e["coverage"][0].update(lines=[0]),
+        lambda e: e["coverage"][0].update(lines=[]),
+        lambda e: e["lines"][0].update(handle=e["lines"][1]["handle"]),
+    ]:
+        bad = deepcopy(body)
+        mutate(bad["tax"])
+        assert client.put(path, json=bad).status_code in (400, 422)
+        assert rows(manager) == [saved]
+    bad = deepcopy(body)
+    bad["rows"][0]["description"] = "Replacement"
+    assert client.put(path, json=bad).status_code == 400
+    assert client.put(path, json={"rows": bad["rows"]}).status_code == 400
+    body["tax"]["lines"].reverse()
+    body["tax"]["items"].reverse()
+    body["rows"].reverse()
+    result = client.put(path, json=body).json()
+    assert result["tax"]["coverage"] == [{"mark": "X", "lines": [1]}]
+    body = manual_body(result)
+    edit = body["tax"]
+    edit["lines"].pop(1)
+    edit["coverage"][0]["decision"] = "assign"
+    edit["coverage"][0]["lines"] = [dict(handle=edit["lines"][0]["handle"], code="TAX2", rate_text="3.750",
+                                        taxable_minor="3.82", amount_minor="0.14")]
+    for _ in range(2):
+        result = client.put(path, json=body)
+        result.raise_for_status()
+        body = manual_body(result.json())
+    client.put(path, json={**body, "finish": True}).raise_for_status()
+    tax = export_one(service, check["id"])[1]["tax"]
+    assert tax["coverage"] == [{"mark": "X", "lines": [0]}] and not tax["lines_complete"]
+    assert len(rows(manager)) == 1 and snapshot(manager.store) == before
+
+
+def test_sc31_sparse_check_conversion_and_stale_refusal(app):
+    from test_receipt_tax_evidence import undo
+    from test_tax_donation_review import seed_tax
+
+    client, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    manager.ledger.review("receipt", rid, "needs_review")
+    change = client.patch(f"/api/receipts/{rid}/items/3", json={"tax_code": ""}).json()
+    service = manager.donations()
+    check = service.donate("receipt", rid)
+    path = f"/api/donations/checks/{check['id']}"
+    assert client.put(path, json={"tax": None}).status_code == 400
+    assert client.put(path, json=manual_body(check)).status_code == 400
+    assert len(check["tax"]["marks"]) == 1 and not check["tax"]["lines"]
+    manual = client.post(path + "/reopen").json()
+    assert [m["value"] for m in manual["tax"]["marks"]] == ["X", "X", None, "N"]
+    assert manual["tax"]["marks"][2]["state"] == "fixed"
+    assert [l["code"]["value"] for l in manual["tax"]["lines"]] == ["TAX1", "TAX2"]
+    assert all(c["state"] == "unchecked" for l in manual["tax"]["lines"] for c in l.values())
+    client.delete(path).raise_for_status()
+    cid = service.donate("receipt", rid)["id"]
+    undo(client, rid, change["correction_ids"]).raise_for_status()
+    before = rows(manager)
+    assert client.post(f"/api/donations/checks/{cid}/reopen").status_code == 400
+    assert rows(manager) == before
+
+
+def test_sc36_private_validation(app, caplog):
+    import json
+
+    from test_tax_donation_review import seed_tax
+
+    client, manager, model = app
+    service = manager.donations()
+    check = service.start("receipt", seed_tax(manager, model)["rid"])
+    path = f"/api/donations/checks/{check['id']}"
+    key, value = "PRIVATE_UNKNOWN_KEY", "PRIVATE_REJECTED_VALUE"
+    client.get(path).raise_for_status()
+    before = rows(manager)
+    for name, raw in [(key, value), ("text", value), ("state", value), ("text", [value])]:
+        body = manual_body(client.get(path).json())
+        body["tax"]["lines"][0]["rate_text"][name] = raw
+        response = client.put(path, json=body)
+        assert response.status_code in (400, 422) and "rate_text" in response.text
+        assert key not in response.text and value not in response.text
+    assert rows(manager) == before
+    body = manual_body(check)
+    body["tax"]["lines"][0]["amount_minor"] = {"text": "0.00", "state": "fixed"}
+    saved = client.put(path, json={**body, "finish": True}).json()
+    assert saved["tax"]["lines"][0]["amount_minor"]["value"] == 0
+    assert saved["tax_edit"]["lines"][0]["amount_minor"]["text"] == "0.00"
+    stored = json.loads(rows(manager)[0]["answers_json"])
+    stored["tax"]["lines"][0][key] = value
+    with manager.store.connection() as db:
+        db.execute("UPDATE donation_checks SET answers_json=?", (json.dumps(stored),))
+    refused = client.post("/api/donations/bundles", json={"check_ids": [check["id"]]})
+    assert refused.status_code == 400 and "tax.lines.0" in refused.text
+    assert key not in refused.text + caplog.text and value not in refused.text + caplog.text
+
+
+def test_sc33_redacted_built_tax(app):
+    import io
+    import json
+
+    from PIL import Image
+
+    from test_donations import bundle_files
+    from test_tax_donation_review import seed_tax
+
+    client, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    built = service.donate("receipt", rid)
+    box = dict(page=1, x=.25, y=.25, w=.5, h=.5)
+    client.put(f"/api/donations/checks/{built['id']}", json={"redactions": [box]}).raise_for_status()
+    files = bundle_files(manager, service.export([built["id"]]))
+    case, = json.loads(files["manifest.json"])["cases"]
+    assert case["redacted"] and case["raw_replies"] == {"status": "left_out", "reason": "redacted"}
+    image = Image.open(io.BytesIO(files[case["original"]])).convert("RGB")
+    assert image.getpixel((image.width // 2, image.height // 2)) == (0, 0, 0)
+    tax = json.loads(files[f"cases/{case['case_id']}/answers.json"])["tax"]
+    assert tax == built["tax"] and set(tax) == {"lines", "marks", "coverage", "lines_complete"}
+
+
+def test_sc33_restart_preserves_manual_draft_after_interrupted_update(tmp_path, local_model, monkeypatch):
+    from test_tax_donation_review import seed_tax
+
+    def session():
+        return TestClient(create_app(tmp_path / "control", "t", limits=ScanLimits(stability_seconds=0)), base_url=URL, headers=AUTH)
+
+    with session() as client:
+        manager = client.app.state.manager
+        manager.configure(str(tmp_path / "managed"))
+        service = manager.donations()
+        check = service.start("receipt", seed_tax(manager, local_model)["rid"])
+        path = f"/api/donations/checks/{check['id']}"
+        body = manual_body(check)
+        body["tax"]["items"][2]["mark"] = {"text": "", "state": "fixed"}
+        body["tax"]["lines"][1]["amount_minor"] = {"text": "0.00", "state": "unchecked"}
+        client.put(path, json=body).raise_for_status()
+        saved = rows(manager)
+
+        def interrupt(*args):
+            raise RuntimeError("interrupted")
+
+        monkeypatch.setattr(service, "get", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            service.save(check["id"], {"merchant": {"text": "New", "state": "fixed"}})
+    with session() as client:
+        manager = client.app.state.manager
+        assert rows(manager) == saved
+        reopened = client.get(path).json()
+        assert reopened["status"] == "draft"
+        assert reopened["tax"]["marks"][2] == {"row": 2, "state": "fixed", "value": None}
+        assert reopened["tax"]["lines"][1]["amount_minor"] == {"state": "unchecked", "value": 0}
+        client.put(path, json={**manual_body(reopened), "finish": True}).raise_for_status()
+        assert len(rows(manager)) == 1 and rows(manager)[0]["status"] == "checked"

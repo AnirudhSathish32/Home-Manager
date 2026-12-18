@@ -13,13 +13,14 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..core import actor
 from ..core.categories import FREQUENCIES, RECURRING_KINDS
 from ..core.folders import DocumentFolder
 from ..core.formats import IMAGES, extension
 from ..core.logs import attach_server, log_failure
+from ..documents import donation_tax
 from ..documents.reasoning import ReasoningConfig
 from ..documents.reviewer import ReviewerConfig
 from ..finance import pdf_import, rules, traces
@@ -344,6 +345,7 @@ class DonationBox(BaseModel):
 
 class DonationAnswers(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    tax: donation_tax.Edit | None = None
     fields: dict[str, DonationField] = Field(default_factory=dict, max_length=20)
     rows: list[dict[str, str | None]] | None = Field(default=None, max_length=500)
     rows_state: Literal["correct", "fixed", "unchecked"] | None = None
@@ -742,6 +744,9 @@ def create_app(control: Path | None = None, token: str | None = None,
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
+        if request.url.path.startswith("/api/donations/"):
+            return JSONResponse({"detail": [{"loc": donation_tax.location(error), "msg": "Invalid donation field.",
+                                             "type": "value_error"} for error in exc.errors()]}, status_code=422)
         # FastAPI's default echoes each rejected value. Requests carry passphrases and document text,
         # so only where the problem is and what it is are returned.
         return JSONResponse({"detail": [{"loc": list(error.get("loc", ())), "msg": error.get("msg", ""), "type": error.get("type", "")}
@@ -749,6 +754,10 @@ def create_app(control: Path | None = None, token: str | None = None,
 
     @app.exception_handler(ValueError)
     async def bad_value(request, exc):
+        if request.url.path.startswith("/api/donations/") and isinstance(exc, ValidationError):
+            error = exc.errors(include_input=False, include_context=False, include_url=False)[0]
+            field = ".".join(map(str, donation_tax.location(error)))
+            return JSONResponse({"detail": f"Invalid donation field {field}."}, status_code=400)
         return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.exception_handler(RuntimeError)
@@ -1468,7 +1477,8 @@ def create_app(control: Path | None = None, token: str | None = None,
         store()
         return manager().donations().save(check_id, {name: field.model_dump() for name, field in value.fields.items()}, value.rows,
                                           value.rows_state, value.rows_complete, value.source_kind,
-                                          [box.model_dump() for box in value.redactions] if value.redactions is not None else None, value.finish)
+                                          [box.model_dump() for box in value.redactions] if value.redactions is not None else None, value.finish,
+                                          tax=value.tax if "tax" in value.model_fields_set else ...)
 
     @app.post("/api/donations/checks/{check_id}/reopen")
     def reopen_donation_check(check_id: int):

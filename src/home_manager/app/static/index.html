@@ -833,6 +833,7 @@
           <p class="muted small">Only checked documents can be donated. The file holds each original (with any parts you blacked out), your checked answers, what Home Manager read, and the model's reading of the document's text, word for word. If you black out anything on a document, its reading of the text is left out.</p>
           <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Include</span></th><th scope="col">Document</th><th scope="col">Type</th><th scope="col">File type</th><th scope="col">From</th><th scope="col">Status</th><th scope="col">Checked</th></tr></thead>
             <tbody id="donate-checks"></tbody></table></div>
+          <p class="small"><strong>Blacking out the image does not remove structured answers.</strong> Check item marks, tax lines and assignments before sharing the file, including documents added in bulk.</p>
           <p id="donate-selection" class="muted small" aria-live="polite"></p>
           <div class="donate-actions"><label class="inline-field">Donor ID <input id="donate-donor" maxlength="16" pattern="[a-z0-9-]{1,16}" placeholder="optional, e.g. d07" aria-describedby="donate-donor-hint"></label>
             <button id="donate-export" class="primary" type="button">Save donation file</button></div>
@@ -871,6 +872,7 @@
             <div class="table-wrap"><table class="data-table donate-rows"><thead id="donate-rows-head"></thead><tbody id="donate-rows"></tbody></table></div>
             <div class="donate-actions"><button id="donate-add-row" type="button">Add a missing row</button>
               <label class="check-field"><input id="donate-rows-complete" type="checkbox"> Every row on the document is listed, once, with the right values</label></div>
+            <section class="donate-tax-editor" hidden></section>
             <div class="donate-decision">
               <p id="donate-error" class="error-text" role="alert"></p>
               <button id="donate-edit-answers" type="button" hidden>Edit answers here</button>

@@ -1971,3 +1971,12 @@ button.link-button.rc2-step:disabled { color: var(--text-muted); text-decoration
   .tax-review { padding-bottom: 96px; }
   .tax-review-actions { position: fixed; inset: auto 0 0; z-index: 20; background: var(--surface); padding: var(--space-3); }
 }
+
+.donate-tax-editor { overflow-wrap: anywhere; }
+.donate-tax-cell, .donate-tax-line, .donate-tax-editor > .check-field { margin-block: var(--space-3); }
+.donate-tax-cell { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+.donate-tax-cell label { display: grid; gap: var(--space-1); flex: 1 1 16ch; min-width: 0; }
+.donate-tax-cell input { width: 100%; min-width: 0; }
+.donate-tax-cell .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.donate-tax-line { background: var(--surface); padding: var(--space-3); border: 1px solid var(--border); }
+.donate-tax-editor button[aria-pressed="true"] { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent); }
