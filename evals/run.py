@@ -47,6 +47,7 @@ from .graders import (
     bill_reader,
     failure_kind,
     grade,
+    grade_receipt_tax,
     grade_stubs,
     guess_counts,
     investment_table_reader,
@@ -650,6 +651,8 @@ def grade_case(case, answers, record, details):
     different count than the file has is a split miss. Its guesses are counted by kind in `details`."""
     if not isinstance(record, list):
         grades = grade(answers, record)
+        if record is not None and answers.tax is not None:
+            details["receipt_tax"] = grade_receipt_tax(answers, record)
         guesses = guess_counts([record], [grades])  # A receipt read by the item engine: its guesses, right when the values it chose equal the answers.
         if guesses:
             details["guesses"] = guesses

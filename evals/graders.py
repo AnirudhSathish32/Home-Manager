@@ -5,7 +5,7 @@ confirmed the list complete. Rows match as a multiset, so two identical lattes a
 Every mismatch gets one error category from a fixed list, so reports carry no values.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from datetime import date
 from decimal import Decimal
 import re
@@ -13,6 +13,7 @@ import re
 from home_manager.core.answers import CRITICAL, ROWS, kind_of
 from home_manager.documents.format_parsers import SPOTTING_NO_LOCATION
 from home_manager.finance import bill_tables, document_checks, investment_tables, paystub_tables, receipt_tables
+from home_manager.finance.splits import printed_code
 
 # The kinds of guess the pay engine and Record record on a pay stub (FR-74), the only names the summary may hold for them.
 GUESS_KINDS = (paystub_tables.HEADINGS_OVERRULED, paystub_tables.COLUMNS_GUESSED, paystub_tables.GROUP_GUESSED, paystub_tables.BOX_COLUMNS_GUESSED,
@@ -567,6 +568,71 @@ def score(grades):
         right += rows["matched"] - rows["description_errors"]
         total += max(rows["expected"], rows["predicted"])
     return right / total if total else None
+
+
+def _occurrences(expected, predicted):
+    """Expected index to candidate index, consuming equal keys in source order."""
+    available = defaultdict(deque)
+    for index, key in enumerate(predicted):
+        available[key].append(index)
+    return {i: available[key].popleft() for i, key in enumerate(expected) if available[key]}
+
+
+def _item_identity(item):
+    total = item.get("line_total_minor")
+    return item.get("description"), total if type(total) is int else object()
+
+
+def _tax_value(name, value):
+    if name == "code":
+        return printed_code(value)
+    if value is None:
+        return None
+    if name == "rate_text":
+        return Decimal(value.removesuffix("%").replace(",", ""))
+    return value if type(value) is int else object()
+
+
+def grade_receipt_tax(answers, record):
+    """Independent counts only. Candidate tax_coverage maps whole marks to candidate line indices."""
+    tax = answers.tax
+    items, lines = record.get("items") or [], record.get("tax_lines") or []
+    rows = _occurrences(map(_item_identity, answers.rows or []), map(_item_identity, items))
+    pairs = _occurrences((line.code.value for line in tax.lines), (printed_code(line.get("code")) for line in lines))
+
+    marks = {"right": 0, "checked": 0}
+    for mark in tax.marks:
+        if mark.state != "unchecked":
+            marks["checked"] += 1
+            if mark.row in rows and (printed_code(items[rows[mark.row]].get("tax_code")) or None) == mark.value:
+                marks["right"] += 1
+
+    components = {name: {"right": 0, "checked": 0} for name in ("code", "rate_text", "taxable_minor", "amount_minor")}
+    for i, line in enumerate(tax.lines):
+        for name, answer in line:
+            if answer.state == "unchecked":
+                continue
+            components[name]["checked"] += 1
+            if i in pairs and _tax_value(name, lines[pairs[i]].get(name)) == _tax_value(name, answer.value):
+                components[name]["right"] += 1
+
+    # An unmatched candidate target must never disappear into an explicit empty assignment.
+    targets = {candidate: expected for expected, candidate in pairs.items()}
+    predictions = {printed_code(key): refs for key, refs in (record.get("tax_coverage") or {}).items()}
+    coverage = {"checked": len(tax.coverage), "predicted": 0, "missing": 0, "right": 0}
+    for assignment in tax.coverage:
+        if assignment.mark not in predictions:
+            coverage["missing"] += 1
+            continue
+        coverage["predicted"] += 1
+        if {targets.get(index) for index in predictions[assignment.mark]} == set(assignment.lines):
+            coverage["right"] += 1
+
+    counts = {"marks": marks, "components": components, "coverage": coverage}
+    if tax.lines_complete:
+        counts["lines"] = {"expected": len(tax.lines), "predicted": len(lines),
+                           "missing": len(tax.lines) - len(pairs), "extra": len(lines) - len(pairs)}
+    return counts
 
 
 def grade(answers, record):
