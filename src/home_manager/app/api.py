@@ -235,6 +235,11 @@ class TaxLineInput(BaseModel):
     reason: str | None = None
 
 
+class AddTaxLineInput(TaxLineInput):
+    key: str
+    label: str
+
+
 class TaxCoverageInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     coverage: dict[str, list[str]]
@@ -1119,6 +1124,16 @@ def create_app(control: Path | None = None, token: str | None = None,
         """Record an earlier extraction again; corrections stay on top and the record waits for Confirm."""
         store()
         return manager().restore_extraction(receipt_id, run_id)
+
+    @app.post("/api/receipts/{receipt_id}/tax-lines")
+    def add_tax_line(receipt_id: int, value: AddTaxLineInput):
+        store()
+        return manager().ledger.add_tax_line(receipt_id, value.key, value.model_dump(exclude={"key", "reason"}), value.reason)
+
+    @app.delete("/api/receipts/{receipt_id}/tax-lines/{ref}")
+    def remove_tax_line(receipt_id: int, ref: str):
+        store()
+        return manager().ledger.remove_tax_line(receipt_id, ref)
 
     @app.patch("/api/receipts/{receipt_id}/tax-lines/{ref}")
     def correct_tax_line(receipt_id: int, ref: str, value: TaxLineInput):

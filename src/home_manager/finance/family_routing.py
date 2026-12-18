@@ -274,7 +274,7 @@ def record_payload(store, record_type, record_id):
             # The tax a copy shares as this record does: the rule that was set up and the per-code lines (publish_receipt's shape).
             tax_lines = [{"code": line["code"], "rate_text": line["rate_text"], "taxable_minor": line["taxable_minor"], "amount_minor": line["amount_minor"],
                           "locator": {"family": True}}
-                         for line in db.execute("SELECT * FROM receipt_tax_lines WHERE receipt_id=? ORDER BY position", (record_id,))]
+                         for line in db.execute("SELECT * FROM receipt_tax_lines WHERE receipt_id=? AND removed=0 ORDER BY position", (record_id,))]
             record = {**base, "merchant": name(row["merchant_id"]), "purchase_date": row["purchase_date"], "subtotal_minor": row["subtotal_minor"],
                       "tax_minor": row["tax_minor"], "tip_minor": row["tip_minor"], "total_minor": row["total_minor"], "items": items,
                       "discount_minor": row["discount_minor"], "order_number": row["order_number"],

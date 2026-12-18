@@ -531,3 +531,150 @@ def test_sc20_restore_earlier_extraction(client, local_model):
     assert record["tax_coverage_set"] and not record["tax_held"] and record["tax_lines_used"]
     assert record["tax_lines"][1]["amount_minor"] == 14
     check(manager.store, rid, BASE)
+
+
+ADD1 = {"key": "a" * 32, "label": "TAX1", "rate": "7.750", "taxable": "15.00", "amount": "1.16"}
+ADD2 = {"key": "b" * 32, "label": "TAX2", "rate": "3.750", "taxable": "3.82", "amount": "0.14"}
+A1, A2 = "added:" + ADD1["key"], "added:" + ADD2["key"]
+
+
+def s_one():
+    record = dict(s0(), tax_lines=[], tax_source="printed")
+    record["items"][1]["taxed"] = record["items"][3]["taxed"] = True
+    return record
+
+
+def test_sc17_sc23_added_lines_coverage_retry_and_undo(client):
+    api, manager, rid, coverage = start(client, s_one())
+    path = f"/api/receipts/{rid}/tax-lines"
+    record = f"/api/finance/records/receipt/{rid}"
+    assert api.get(record).json()["tax_lines"] == []
+    for body in (ADD1, ADD2):
+        assert len(api.post(path, json=body).json()["correction_ids"]) == 1
+        assert api.post(path, json=body).json()["correction_ids"] == []
+    assert {e["label"] for e in manager.ledger.history("receipt", rid)} == {"Added tax line: TAX1", "Added tax line: TAX2"}
+    store = manager.store
+    assert stored(store, rid)[1:] == ([("X", 0), ("X", 0), ("R", 0), ("N", 0)], "tax_lines",
+                                     [("TAX1", "7.750", 1500, 116), ("TAX2", "3.750", 382, 14)])
+    saved = api.put(coverage, json={"coverage": {A1: ["X"], A2: ["R"]}, "none": ["N"]}).json()
+    assert any(e["to"] == "TAX1: X · TAX2: R · N: none" for e in manager.ledger.history("receipt", rid))
+
+    def covered():
+        value = api.get(record).json()
+        assert value["tax_lines_used"] and not value["tax_held"] and not value["tax_issues"]
+        assert [(line["ref"], line["added"], line["line_ids"]) for line in value["tax_lines"]] == [(A1, True, []), (A2, True, [])]
+        assert stored(store, rid)[1] == [("X", 1), ("X", 1), ("R", 1), ("N", 0)]
+        check(store, rid, BASE)
+
+    covered()
+    publish(manager, client[2], s_one())
+    covered()
+    removed = api.delete(f"{path}/{A2}").json()
+    value = removed["record"]
+    assert not value["tax_lines_used"] and not value["tax_coverage_set"]
+    assert any("don't add up" in reason for reason in value["tax_issues"])
+    assert value["review_status"] == "needs_review" and "TAX2" in value["tax_held"][0]["reason"]
+    assert [entry["id"] for entry in value["tax_held"]] == saved["correction_ids"]
+    assert api.post(path, json=ADD2).json()["correction_ids"] == []
+    check(store, rid)
+    publish(manager, client[2], s_one())
+    assert [line["ref"] for line in api.get(record).json()["tax_lines"]] == [A1]
+    assert undo(api, rid, removed["correction_ids"]).status_code == 200
+    covered()
+    publish(manager, client[2], s_one())
+    covered()
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_sc23_remove_read_replay_and_undo(client, held):
+    from home_manager.finance.family_routing import record_payload
+
+    api, manager, rid, coverage = start(client)
+    api.put(coverage, json=CHOICE).raise_for_status()
+    patch_tax(api, rid, rate="4")
+    removed = api.delete(f"/api/receipts/{rid}/tax-lines/{T2}").json()
+    assert removed["record"]["tax_held"] and not removed["record"]["tax_lines_used"]
+    assert [line["code"] for line in record_payload(manager.store, "receipt", rid)[0]["tax_lines"]] == ["TAX1"]
+    publish(manager, client[2], s0())
+    assert rows(manager.store, "SELECT removed FROM receipt_tax_lines ORDER BY position") == [(0,), (1,)]
+    if held:
+        publish(manager, client[2], s15())
+        value = manager.ledger.record("receipt", rid)
+        assert value["review_status"] == "needs_review" and value["tax_coverage_set"]
+        reasons = {entry["id"]: entry["reason"] for entry in value["tax_held"]}
+        assert "now prints 0.15" in reasons[removed["correction_ids"][0]]
+        assert value["tax_lines"][1]["amount_minor"] == 15
+    restored = undo(api, rid, removed["correction_ids"]).json()["record"]
+    assert restored["tax_lines"][1]["line_ids"] == ["line-9"]
+    if not held:
+        assert restored["tax_lines"][1]["rate_text"] == "4"
+        check(manager.store, rid, BASE)
+    publish(manager, client[2], s0())
+    value = manager.ledger.record("receipt", rid)
+    assert not value["tax_held"] and value["tax_lines"][1]["rate_text"] == "4"
+    check(manager.store, rid, BASE)
+
+
+def test_sc23_added_edit_order_and_restore_model_flags(client):
+    api, manager, rid, _ = start(client, s_one())
+    path = f"/api/receipts/{rid}/tax-lines"
+    before = stored(manager.store, rid)
+    first = api.post(path, json=ADD1).json()
+    edit = patch_tax(api, rid, A1, label="x", rate="4%", amount="1.30")
+    assert len(edit["correction_ids"]) == 1
+    assert undo(api, rid, first["correction_ids"]).status_code == 400
+    publish(manager, client[2], s_one())
+    assert stored(manager.store, rid)[3] == [("X", "4", 1500, 130)]
+    assert stored(manager.store, rid)[1] == [("X", 1), ("X", 1), ("R", 0), ("N", 0)]
+    assert undo(api, rid, edit["correction_ids"]).json()["record"]["tax_lines"][0]["code"] == "TAX1"
+    second = api.post(path, json=ADD2).json()
+    removal = api.delete(f"{path}/{A1}").json()
+    restored = undo(api, rid, removal["correction_ids"]).json()["record"]
+    assert [line["ref"] for line in restored["tax_lines"]] == [A1, A2]
+    api.delete(f"{path}/{A1}").raise_for_status()
+    assert undo(api, rid, second["correction_ids"]).status_code == 200
+    assert stored(manager.store, rid) == before
+    check(manager.store, rid)
+
+
+def test_sc23_add_validation_and_all_printed_lines_removed(client):
+    api, manager, rid, _ = start(client)
+    path = f"/api/receipts/{rid}/tax-lines"
+    before = rows(manager.store, "SELECT * FROM receipt_tax_lines")
+    for bad in ({"key": "bad"}, {"rate": "abc"}, {"rate": "120"}, {"amount": "-1"}, {"taxable": "1.2.3"},
+                {"label": ""}, {"label": "x" * 21}, {"label": "tax 1"}):
+        response = api.post(path, json={**ADD2, "label": "NEW", **bad})
+        assert response.status_code == 400 and response.json()["detail"]
+        assert not rows(manager.store, "SELECT id FROM record_corrections")
+        assert rows(manager.store, "SELECT * FROM receipt_tax_lines") == before
+    for ref in (T1, T2):
+        api.delete(f"{path}/{ref}").raise_for_status()
+        assert api.delete(f"{path}/{ref}").status_code == 400
+    assert stored(manager.store, rid)[2] == "tax_lines"
+    added = api.post(path, json=dict(ADD2, label="tax 2", rate="3.75%", taxable="")).json()
+    line, = added["record"]["tax_lines"]
+    assert (line["code"], line["rate_text"], line["taxable_minor"]) == ("TAX2", "3.75", None)
+    manager.ledger.correct("receipt", rid, {"document_kind": "bill"})
+    assert api.post(path, json=ADD1).status_code == 400
+    assert api.delete(f"{path}/{A2}").status_code == 400
+
+
+def test_sc23_mixed_lines_hold_release_and_stable_order(client):
+    api, manager, rid, _ = start(client)
+    path = f"/api/receipts/{rid}/tax-lines"
+    api.post(path, json=dict(ADD1, label="LOCAL")).raise_for_status()
+    api.post(path, json=dict(ADD2, label="OTHER")).raise_for_status()
+    store = manager.store
+    other = rows(store, "SELECT * FROM receipt_tax_lines WHERE code='OTHER'")
+    patch_tax(api, rid, A1, label="NEW")
+    removal = api.delete(f"{path}/{A1}").json()
+    assert undo(api, rid, removal["correction_ids"]).status_code == 200
+    assert rows(store, "SELECT * FROM receipt_tax_lines WHERE code='OTHER'") == other
+    removed = api.delete(f"{path}/{T2}").json()
+    publish(manager, client[2], s15())
+    assert manager.ledger.record("receipt", rid)["tax_held"][0]["id"] == removed["correction_ids"][0]
+    publish(manager, client[2], s0())
+    record = manager.ledger.record("receipt", rid)
+    assert not record["tax_held"]
+    assert [line["ref"] for line in record["tax_lines"]] == [T1, A1, A2]
+    check(store, rid)
