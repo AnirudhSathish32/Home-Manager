@@ -64,6 +64,12 @@ and link here for what isn't. When an item is built, remove it from this list an
 
 ## Models and evals
 
+- **Receipt tax coverage predictions.** The reader extracts marks and coded lines but still needs to predict
+  which lines each whole mark covers, including an explicit choice of none. Saved donor assignments are answers only.
+- **Large manual donation checks.** The app rejects HTTP request bodies over 16 KiB with status 413.
+  A draft with many item marks or coded lines can exceed that limit even when its answers are valid.
+  Support larger saves without losing validation or silently truncating rows.
+
 - **Structured vision evaluation:** the vision model now reports validated table cells beside its text; paystub extraction
   copies current and YTD amounts from named cells when available. Run the [text extraction plan](../text_extraction_plan.md)
   evaluation gate on the local model and private corpus before default trust in its visual placement.

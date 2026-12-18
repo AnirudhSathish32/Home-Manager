@@ -5,7 +5,7 @@ Every measure is `{"n": errors, "of": denominator}`, or one of three words that 
   `not_checked`     there is nothing to check it against (no truth file, a stage that did not run, a missing artifact)
   `unsupported`     the reading format does not report it (v7-lines has no cells, v6-text no indent, only spans and spotting have boxes)
   `not_applicable`  the stage does not exist for this case (vision-only has no final result)
-`n` counts the stage's own errors, so a smaller `n` is better, except `box_overlap`, whose `n` is the median overlap in percent of 100 (`RIGHT_MEASURES`).
+`n` counts the stage's own errors, so a smaller `n` is better, except for `RIGHT_MEASURES` (box overlap and correct tax answers).
 
 A case's measures: {"reader": {"photo": {...}, "text_pdf": {...}}, "parser": {...fidelity...}, "shared_page": {...}, "engine": {...}, "handoff": {...}, "shadow": {...},
 "boundary": {...}, "final": {...}, "outcome": {...}}. A group a case has no pages for is left out. The photo and text-PDF readers stay apart because the text layer of a PDF
@@ -46,11 +46,15 @@ ENGINE_MEASURES = ("lines_unplaced", "amounts_misplaced", "answer_amounts_unplac
 SHADOW_MEASURES = ("shadow_right", "shadow_wrong", "not_placed", "engine_only_right", "model_only_right", "both_right", "both_wrong")
 BOUNDARY_MEASURES = ("at_pdf_extraction", "at_converter", "at_engine", "at_handoff_reasoning")
 OUTCOME_MEASURES = ("not_passed",)
-SIZE_MEASURES = ("characters", "tokens", "rows_found")  # `{"size": n}`: how much, never how wrong.
+TAX_COMPONENTS = ("code", "rate_text", "taxable_minor", "amount_minor")
+TAX_RIGHT = ("tax_marks", *("tax_" + field for field in TAX_COMPONENTS), "tax_coverage_accuracy")
+TAX_TOTALS = ("tax_lines_expected", "tax_lines_predicted", "tax_coverage_predicted")
+TAX_MEASURES = (*TAX_RIGHT, *TAX_TOTALS, "tax_lines_missing", "tax_lines_extra", "tax_coverage_missing")
+SIZE_MEASURES = (*TAX_TOTALS, "characters", "tokens", "rows_found")  # `{"size": n}`: how much, never how wrong.
 DESCRIPTIVE_MEASURES = SHADOW_MEASURES  # Counts of rows by who got them right: no side of them is "better" (an A/B leaves them out).
-MEASURE_NAMES = (frozenset(READER_MEASURES) | frozenset(FIDELITY_MEASURES) | frozenset(FINAL_MEASURES) | frozenset(SHARED_PAGE_MEASURES) | frozenset(HANDOFF_MEASURES)
+MEASURE_NAMES = (frozenset(READER_MEASURES) | frozenset(FIDELITY_MEASURES) | frozenset(FINAL_MEASURES) | frozenset(TAX_MEASURES) | frozenset(SHARED_PAGE_MEASURES) | frozenset(HANDOFF_MEASURES)
                  | frozenset(ENGINE_MEASURES) | frozenset(SHADOW_MEASURES) | frozenset(BOUNDARY_MEASURES) | frozenset(OUTCOME_MEASURES))
-RIGHT_MEASURES = ("box_overlap",)  # Where a larger `n` is better; every other measure counts errors (sizes and DESCRIPTIVE_MEASURES have no side).
+RIGHT_MEASURES = ("box_overlap", *TAX_RIGHT)  # Where a larger `n` is better; every other measure counts errors (sizes and DESCRIPTIVE_MEASURES have no side).
 LISTED_TYPES = ("paystub", "bill", "investment_statement")  # A file of several records: the final records are a list.
 PIXEL = 1e-6
 
@@ -373,6 +377,24 @@ def parser_measures(artifacts):
 
 # --- Final (FR-22) ----------------------------------------------------------------------------------------------------------------------------------------------
 
+def tax_measures(tax):
+    out = {}
+    for field, pair in {"marks": tax["marks"], **tax["components"]}.items():
+        out["tax_" + field] = count(pair["right"], pair["checked"]) if pair["checked"] else NOT_CHECKED
+    if "lines" in tax:
+        lines = tax["lines"]
+        for key in ("expected", "predicted"):
+            out["tax_lines_" + key] = {"size": lines[key]}
+        out["tax_lines_missing"] = count(lines["missing"], lines["expected"])
+        out["tax_lines_extra"] = count(lines["extra"], lines["predicted"])
+    coverage = tax["coverage"]
+    out["tax_coverage_missing"] = count(coverage["missing"], coverage["checked"])
+    out["tax_coverage_predicted"] = {"size": coverage["predicted"]}
+    if coverage["predicted"]:
+        out["tax_coverage_accuracy"] = count(coverage["right"], coverage["predicted"])
+    return out
+
+
 def final_measures(case, line, artifacts=None):
     """The final measures of one result line (`grades`, `status`, `details`) and the case's `final/final.json` when it was captured."""
     status = line.get("status")
@@ -409,7 +431,10 @@ def final_measures(case, line, artifacts=None):
         statuses = review if isinstance(review, list) else [review] if review is not None else []
         if statuses:
             out["review_flags"] = count(sum(state not in ("verified", "rejected") for state in statuses), len(statuses))
-    return {name: out[name] for name in FINAL_MEASURES}
+    tax = (line.get("details") or {}).get("receipt_tax")
+    if status in ("ok", "split") and grades is not None and tax:
+        out.update(tax_measures(tax))
+    return out
 
 
 def wrong_column(case, fields, money, saved):

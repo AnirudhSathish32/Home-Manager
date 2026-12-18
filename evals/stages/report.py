@@ -38,6 +38,9 @@ LABELS = {
     "engine_only_right": "Right in the engine only", "model_only_right": "Right in the model only", "both_right": "Right in both", "both_wrong": "Wrong in both",
     "at_pdf_extraction": "Counted at the PDF extraction", "at_converter": "Counted at the converter and shared page", "at_engine": "Counted at the engine",
     "at_handoff_reasoning": "Counted at the handoff and reasoning", "not_passed": "Documents that did not pass"}
+LABELS.update({name: name.replace("_", " ").capitalize() for name in stage_measures.TAX_MEASURES})
+LABELS.update(tax_code="Tax labels right", tax_rate_text="Tax rates right", tax_amount_minor="Tax amounts right",
+              tax_taxable_minor="Taxable amounts right", tax_marks="Tax marks right")
 STAGE_TABLES = (("Reader (photo)", "reader", "photo", stage_measures.READER_MEASURES),
                 ("Reader (text-PDF extraction)", "reader", "text_pdf", stage_measures.TEXT_PDF_MEASURES),
                 ("Parser fidelity", "parser", None, stage_measures.FIDELITY_MEASURES))
@@ -50,7 +53,7 @@ SIZES = stage_measures.SIZE_MEASURES
 # review and time measures are not differences of a stage from its input or from the answers.
 DIFFERENCE_STAGES = (("reader", "photo", "Reader (photo)"), ("reader", "text_pdf", "Reader (text-PDF extraction)"), ("parser", None, "Parser"),
                      ("shared_page", None, "Shared page"), ("engine", None, "Engine"), ("handoff", None, "Handoff"), ("final", None, "Final result"))
-NOT_DIFFERENCES = set(SIZES) | {"review_flags", "latency", "box_overlap", "rows_found"}
+NOT_DIFFERENCES = set(SIZES) | set(stage_measures.RIGHT_MEASURES) | {"review_flags", "latency"}
 
 
 def clean_measures(measures):
@@ -61,7 +64,8 @@ def clean_measures(measures):
         source = source.get(group) if group and isinstance(source, dict) else source
         if not isinstance(source, dict):
             continue
-        kept = {name: stage_measures.tidy(value) for name, value in source.items() if name in stage_measures.MEASURE_NAMES}
+        kept = {name: stage_measures.tidy(value) for name, value in source.items() if name in stage_measures.MEASURE_NAMES
+                and (stage == "final" or name not in stage_measures.TAX_MEASURES)}
         clean[(stage, group)] = {name: value for name, value in kept.items() if value is not None}
     return clean
 
@@ -135,6 +139,17 @@ def cell_text(name, cell):
     return "; ".join(parts) or "—"
 
 
+def tax_cell(name, cells):
+    cell = cells.get(name)
+    if name == "tax_coverage_accuracy" and not cell:
+        missing = cells.get("tax_coverage_missing")
+        if missing:
+            return "unavailable" if missing["of"] else "not checked"
+    if cell and name in stage_measures.TAX_TOTALS:
+        return str(sum(cell["values"]))
+    return cell_text(name, cell)
+
+
 def status_cells(counts):
     """A stage's status counts for one candidate as table text: ran, then each reason apart."""
     parts = [f"ran {counts['ran']}"] if counts["ran"] else []
@@ -174,6 +189,10 @@ def scorecard_markdown(manifest, lines, stages=None):
             out += [f"### {title}", ""] + table(names, [(LABELS[measure], [cell_text(measure, found[name].get((stage, None), {}).get(measure)) for name in names])
                                                           for measure in measure_names]) + [""]
     final_rows = [(LABELS[measure], [cell_text(measure, found[name].get(("final", None), {}).get(measure)) for name in names]) for measure in stage_measures.FINAL_MEASURES]
+    finals = [found[name].get(("final", None), {}) for name in names]
+    for measure in stage_measures.TAX_MEASURES:
+        if any(measure in cells or (measure == "tax_coverage_accuracy" and "tax_coverage_missing" in cells) for cells in finals):
+            final_rows.append((LABELS[measure], [tax_cell(measure, cells) for cells in finals]))
     final_rows.append((LABELS["not_passed"], [cell_text("not_passed", found[name].get(("outcome", None), {}).get("not_passed")) for name in names]))
     status = [(f"{label} documents by status", [status_cells(stages[name][stage]) if stages and name in stages and stage in stages[name] else "—" for name in names])
               for label, stage in (("Reasoning", "reasoning"), ("Final result", "final"))]
@@ -265,7 +284,7 @@ def scorecard_summary(lines, count_cell):
         for (stage, group), cells in groups.items():
             kept = {}
             for measure, cell in cells.items():
-                if measure == "latency":
+                if measure == "latency" or measure in stage_measures.TAX_MEASURES:
                     continue
                 entry = {}
                 if cell["cases"] and measure != "box_overlap":
@@ -370,6 +389,8 @@ def ab_summary(rows, count_cell):
     a count of 1 or 2 is `{"suppressed": true}` (FR-25). No case id and no stage pairing."""
     out = {}
     for (stage, measure), counter in abtest.tally(rows).items():
+        if measure in stage_measures.TAX_MEASURES:
+            continue
         better, worse, same, reasons, total = ab_cells(counter)
         cell = {name: count_cell(count) for name, count in (("better", better), ("worse", worse), ("same", same)) if count}
         if reasons:
@@ -396,4 +417,5 @@ def replay_summary(counts, count_cell):
 
 def scorecard_keys():
     """The summary keys the scorecard adds (for `allowed_keys`)."""
-    return {"scorecard", "photo", "text_pdf", "n", "shadow", "boundary", "outcome", *stage_measures.WORDS} | (set(stage_measures.MEASURE_NAMES) - {"latency"})
+    public = set(stage_measures.MEASURE_NAMES) - {"latency", *stage_measures.TAX_MEASURES}
+    return {"scorecard", "photo", "text_pdf", "n", "shadow", "boundary", "outcome", *stage_measures.WORDS} | public

@@ -27,11 +27,12 @@ from .decision import decide
 from .decision import markdown as decision_markdown
 from .decision import rules as decision_rules
 from .graders import BILL_GUESS_KINDS, FAILURE_KINDS, FIELD_ERRORS, GUESS_KINDS, INVESTMENT_GUESS_KINDS, RECEIPT_GUESS_KINDS, RECEIPT_ROW_COUNTS, score
+from .servers import NO_SCHEMA, ROLES, tidy
 from .stages import abtest
 from .stages import index as stage_index
 from .stages import report as stage_report
+from .stages.measures import TAX_COMPONENTS
 from .stages.paths import enc
-from .servers import NO_SCHEMA, ROLES, tidy
 from .stages.truth import KNOWN_GOOD_SUFFIX
 
 SUMMARY_FORMAT = "home-manager-eval-summary/1"
@@ -141,6 +142,14 @@ def aggregate(lines):
             stratum["cases"] += 1
             stratum["passed"] += passed
         details = line.get("details", {})
+        if line["status"] in ("ok", "split") and (tax := details.get("receipt_tax")):
+            totals = out.setdefault("receipt_tax", {"marks": Counter(), "coverage": Counter(),
+                                                    "components": {field: Counter() for field in TAX_COMPONENTS}})
+            for field in ("marks", "coverage", "lines"):
+                if field in tax:
+                    totals.setdefault(field, Counter()).update(tax[field])
+            for field in TAX_COMPONENTS:
+                totals["components"][field].update(tax["components"][field])
         if details.get("failure"):
             out["failures"][details["failure"]] += 1
         if details.get("first_try_valid") is not None:
@@ -532,6 +541,8 @@ def summary(manifest, results, regressions, stages=None, measures=None, ab=None,
                        **{key: stats["tokens"][key] for key in ("model_calls", "prompt_tokens", "completion_tokens")}},
             "regressions": regressions.get(name, {"newly_failing": [], "newly_passing": []}),
         }
+        if "receipt_tax" in stats:
+            candidates[key]["receipt_tax"] = tax_summary(stats["receipt_tax"])
         if candidate.get("reading_format"):  # Copied only as one of the known format names.
             if not (isinstance(candidate["reading_format"], str) and candidate["reading_format"] in READING_FORMATS):
                 raise ValueError("A candidate's reading_format is not a known reading format.")
@@ -600,6 +611,42 @@ def allowed_keys():
     return keys
 
 
+def tax_summary(tax):
+    def group(counts):
+        return stage_report.whole_group({key: count_cell(value) for key, value in counts.items()})
+
+    return {**{key: group(tax[key]) for key in ("marks", "coverage", "lines") if key in tax},
+            "components": {key: group(tax["components"][key]) for key in TAX_COMPONENTS}}
+
+
+def check_tax_summary(tax):
+    def require(condition):
+        if not condition:
+            raise ValueError("Invalid receipt_tax summary group.")
+
+    def check(group, keys):
+        require(isinstance(group, dict))
+        if set(group) == {"suppressed"} and group["suppressed"] is True:
+            return False
+        require(set(group) == set(keys) and all(type(n) is int and n >= MIN_CELL for n in group.values()))
+        return True
+
+    required = {"marks", "components", "coverage"}
+    require(isinstance(tax, dict) and set(tax) in (required, required | {"lines"}))
+    components = tax["components"]
+    require(isinstance(components, dict) and set(components) == set(TAX_COMPONENTS))
+    for pair in (tax["marks"], *components.values()):
+        if check(pair, ("right", "checked")):
+            require(pair["right"] <= pair["checked"])
+    coverage = tax["coverage"]
+    if check(coverage, ("checked", "predicted", "missing", "right")):
+        require(coverage["right"] <= coverage["predicted"] and coverage["predicted"] + coverage["missing"] == coverage["checked"])
+    if "lines" in tax:
+        lines = tax["lines"]
+        if check(lines, ("expected", "predicted", "missing", "extra")):
+            require(lines["expected"] - lines["missing"] == lines["predicted"] - lines["extra"] >= 0)
+
+
 def check_summary(data):
     """Refuse a summary holding anything outside the allowlist: the last line of defence for the shareable file."""
     keys = allowed_keys()
@@ -607,7 +654,7 @@ def check_summary(data):
     def safe_label(value):
         return isinstance(value, str) and LABEL.fullmatch(value) is not None and not PATHLIKE.search(value)
 
-    def walk(value, key=None, path="summary"):
+    def walk(value, key=None, path="summary", *, candidate=False):
         if key == "stage_versions" and path.count(".") == 1:  # Stage names to version labels, before the generic rules (its keys are also summary keys with other meanings).
             if not isinstance(value, dict) or any(name not in stage_index.STAGES or not versions_ok(item) for name, item in value.items()):
                 raise ValueError(f"{path}: unexpected value.")
@@ -620,9 +667,12 @@ def check_summary(data):
                 if key == "candidates":
                     if not safe_label(name):
                         raise ValueError(f"{path}: a candidate name is not a plain label.")
+                elif name == "receipt_tax" and candidate:
+                    check_tax_summary(item)
+                    continue
                 elif name not in keys:
                     raise ValueError(f"{path}: key {name!r} is not allowed in a summary.")
-                walk(item, name if key != "candidates" else "candidate", f"{path}.{name}")
+                walk(item, name if key != "candidates" else "candidate", f"{path}.{name}", candidate=path == "summary.candidates")
         elif isinstance(value, list):
             if key not in CASE_LISTS:
                 raise ValueError(f"{path}: lists are not allowed here.")
@@ -1051,6 +1101,28 @@ def receipt_rows(stats):
             + (f"; {counts['failed']} could not be counted." if counts["failed"] else ".")]
 
 
+def tax_markdown(results):
+    names = [name for name, stats in results.items() if "receipt_tax" in stats]
+    if not names:
+        return []
+    columns = []
+    for name in names:
+        tax = results[name]["receipt_tax"]
+        coverage = tax["coverage"]
+        values = {}
+        for field, counts in {"marks": tax["marks"], **tax["components"]}.items():
+            values[stage_report.LABELS["tax_" + field]] = f"{counts['right']}/{counts['checked']}" if counts["checked"] else "not checked"
+        for field in ("expected", "predicted", "missing", "extra"):
+            values["Lines " + field] = str(tax["lines"][field]) if "lines" in tax else "not checked"
+        for field in ("checked", "predicted", "missing", "right"):
+            values["Coverage " + field] = str(coverage[field])
+        values["Coverage accuracy"] = (f"{coverage['right']}/{coverage['predicted']}" if coverage["predicted"] else
+                                       "unavailable" if coverage["checked"] else "not checked")
+        columns.append(values)
+    rows = [(field, [column[field] for column in columns]) for field in columns[0]]
+    return ["## Receipt tax evidence", "", "Marks and line values show right / checked.", ""] + stage_report.table(names, rows) + [""]
+
+
 def reasoning_markdown(manifest, results, unscored):
     """A reasoning replay's own sections (FR-06 - FR-08, FR-24): the same saved handoffs went to each reasoning candidate; the cases each one was scored on, and the
     cases that were not sent (incompatible handoff, missing artifact) with their reasons. No model is ranked, and no count says why a candidate did better or worse."""
@@ -1082,6 +1154,7 @@ def replay_markdown(manifest, results, stages, measures, ab, unscored):
            "Private: this report lists case IDs and error kinds; share summary.json instead.", ""]
     if manifest["stage"] == "reasoning":
         out += reasoning_markdown(manifest, results, unscored or {})
+        out += tax_markdown(results)
     else:
         out += stage_report.stage_decision(manifest)
         out += stage_report.ab_markdown(manifest, ab or [], unscored or {}, results)
@@ -1111,6 +1184,7 @@ def markdown(manifest, results, regressions, previous, stages=None, measures=Non
                 f"schema {'enforced' if sampling['schema_enforced'] else 'in the prompt only'}.", ""]
     table = leaderboard(manifest, results)
     out += ["## Results", *table[1:]] if known_good_run(manifest) else table  # A known-good run ranks nothing: its table is not a leaderboard.
+    out += tax_markdown(results)
     settings = decision_rules(manifest.get("decision"))  # Runs from before the decision rule used its defaults.
     if vision_only_run(manifest):  # Every document stops after the handoff, so there is no extraction to rank.
         out += ["## Decision", "", "**Vision-only capture: no model is ranked.**", "",

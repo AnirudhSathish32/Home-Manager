@@ -703,7 +703,9 @@ can still vouch for their own ledger: see [Donating from the document page](#don
 holds `manifest.json` and, for each document, a folder `cases/<case id>/` with:
 - `original.<png|jpg|pdf>`: the preserved original, or the copy with the blacked-out areas burned in;
 - `answers.json`: a versioned schema with each field's value and state (`correct`, `fixed` or `unchecked`), plus the rows
-  and `rows_complete`. Format `home-manager-answers/2` added the receipt's kind; a `/1` file (a saved check or an older
+  and `rows_complete`. Receipt format `home-manager-answers/3` can also carry tax answers (below).
+  The manifest declares each case's version. Mixed bundles are validated at intake and again at admission.
+  Older /1 and /2 checks need no rewrite and contribute no tax evidence. Format `home-manager-answers/2` added the receipt's kind; a `/1` file (a saved check or an older
   donation file) is read as `/2` with the kind `unchecked`, so it is never scored. The format also accepts the type
   `investment_statement` (critical fields institution, period end, currency and ending value; rows `holdings` with description, quantity and value), still `/2`,
   for the synthetic corpus only: a donation offers no investment statement ([below](#the-two-table-readers), [open work](open-work.md#pdf-table-engine));
@@ -747,6 +749,36 @@ ideally inside an encrypted 7-Zip whose password is shared separately.
 - **Retention and withdrawal:** the retention period is two years from the date the donor signs, unless they agree to keep them longer, and a donor's cases are deleted on request.
 - **Identity:** a pseudonymous donor id (`d07`).
 - **Other people:** donors remove documents naming people they're not comfortable sharing.
+
+### Receipt tax evidence
+
+Use **Confirm tax evidence** beside the source for unchanged marks and coded lines. Save coverage separately.
+Manual checks can certify individual values and list completeness in [Donate documents](ui.md#donate-documents).
+Blacking out the original removes raw replies but leaves structured answers, including matching context.
+
+In `results.jsonl`, `details.receipt_tax` records right and checked counts for item marks, labels, rates,
+taxable amounts and tax amounts separately. Match items by description and line total, and lines by normalized
+label, taking repeats in occurrence order. A checked blank needs an existing target. Rates compare as exact
+decimals. Only a complete list supplies expected, predicted, missing and extra line counts, even for an empty
+list. These counts leave ordinary grades, pass rates and rankings unchanged.
+
+To reproduce the coverage comparison, save X against TAX1, R against TAX2 and N against no lines.
+Run `.venv/bin/python -m pytest -q tests/test_tax_scorecard.py` for a synthetic export, capture and reasoning
+replay with fixed replies. The current reader predicts no assignments. The second candidate supplies X and R
+against TAX1 and omits N. Each predicted set must match exactly. An explicit empty set counts as a prediction.
+
+| Candidate | Checked | Predicted | Missing | Right | Accuracy |
+|---|---:|---:|---:|---:|---|
+| Current reader | 3 | 0 | 3 | 0 | unavailable |
+| Partial prediction | 3 | 2 | 1 | 1 | 1/2 |
+| All three correct | 3 | 3 | 0 | 3 | 3/3 |
+| No checked assignments | 0 | 0 | 0 | 0 | not checked |
+
+The private report pools counts before dividing right by predicted. The final scorecard shows misses over
+checked assignments. Failures remain failures. Legacy results rebuild without invented checks. Code-stage
+replay gives no final credit and reasoning replay shows candidates side by side without a verdict.
+In `summary.json` each candidate's `receipt_tax` contains only fixed count groups. If any count is below
+three, the entire related group including denominators is suppressed. The public scorecard never repeats it.
 
 ### Donating from the document page
 

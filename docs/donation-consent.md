@@ -10,6 +10,7 @@ The file contains:
 
 - **Each document**, as you scanned or photographed it, with any parts you blacked out.
 - **The values you checked:** amounts, dates, the store, bank or employer, and the list of rows.
+- **Receipt tax details.** The file can include item marks, line labels, rates, taxable amounts, tax amounts, checked blanks, whether the list is complete and which lines each mark covers (including none). Unchecked values can accompany them to identify a row or line. **Blacking out the image leaves these structured answers in the file.** Review them before exporting and leave out the document if necessary.
 - **What Home Manager read** from the document.
 - **The model's reading of the text:** what Home Manager's local model wrote down, word for word, when it read each photo or scanned page. It's left out of any document you black anything out on.
 - **A few labels:** the kind of document, photo or scan, and number of pages.

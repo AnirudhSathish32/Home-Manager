@@ -459,6 +459,20 @@ Settings' connection tests and backups.
 
 ### Donate documents
 
+On the receipt, open **Review tax evidence** beside the source. Compare every item mark (including blanks)
+and coded line before choosing **Confirm tax evidence**. This confirms the list even if empty. Ordinary
+confirmation and bulk donation leave these values unchecked. An applied correction checks only its own value.
+Save assignments separately to check which lines each whole mark covers. Previewing a suggestion checks nothing.
+A changed reading or changed tax evidence requires fresh confirmation.
+
+In Donate, review the locked answers or choose **Edit answers here**. Conversion keeps applicable fixes.
+Recheck inherited correct values, line completeness and assignments. Beside the source, choose **Correct**,
+**Fixed** or **Not checked** for each mark, label, rate, taxable amount and tax amount. Clear a value and
+choose **Fixed** for a checked blank. Add or remove lines, confirm completeness only for the full list, and
+assign each mark to its lines or explicitly to none. Repair affected links after edits. **Save for later**
+keeps a draft without changing the ledger. The current 16 KiB HTTP request limit can prevent saving large
+manual checks ([open work](open-work.md#models-and-evals)).
+
 `#/donate` (`donate.js`; the rules are in [evals](evals.md#donating-documents)) is a list and a check view.
 - **Landing.** Check and donate from a document page opens `#/donate?record=receipt:12` with the list under a **Check and
   donate** panel: the document's name and a primary **Start checking** (`#donate-start-button`). Nothing is created
