@@ -1,15 +1,19 @@
 """SC-30 and SC-38, through a synthetic reading and the receipt review API."""
 
 from copy import deepcopy
+import json
+import zipfile
+
+import pytest
 
 from document_forms_fixtures import amount_on, item, receipt_replies, record_document
-from donation_fixtures import correct, snapshot
+from donation_fixtures import confirm, correct, snapshot
 from home_manager.finance.tools import ReceiptSearchInput
 from receipt_item_fixtures import tax_line_reply
 from seed_documents import _models
 from test_dining_receipts import read_again_of
 from test_donate_bulk import app  # noqa: F401
-from test_receipt_tax_evidence import CHOICE, T2, patch_tax, undo
+from test_receipt_tax_evidence import A1, ADD1, CHOICE, T2, patch_tax, undo
 
 
 def seed_tax(manager, model, blank=False):
@@ -113,13 +117,13 @@ def test_removing_and_restoring_a_line_releases_held_coverage_and_requires_fresh
 
 
 def test_review_is_private_to_owner_and_backup(app, tmp_path, monkeypatch):
-    import sqlite3
     from contextlib import closing
     from pathlib import Path
+    import sqlite3
 
     from home_manager.app.family_sync import copy_database
     from home_manager.library import share
-    from home_manager.library.backup import BackupService, DATABASE
+    from home_manager.library.backup import DATABASE, BackupService
     from test_backup import backup
     from test_share import PASSPHRASE
 
@@ -146,3 +150,262 @@ def test_review_is_private_to_owner_and_backup(app, tmp_path, monkeypatch):
     assert api.get(path).status_code == api.put(path, json=version).status_code == 409
     manager.end_session()
     assert api.get(path).json()["confirmed"]
+
+
+def export_one(service, cid):
+    result = service.export([cid])
+    path = service.bundle_file(result["name"])
+    with zipfile.ZipFile(path) as archive:
+        case, = json.loads(archive.read("manifest.json"))["cases"]
+        data = archive.read(f"cases/{case['case_id']}/answers.json")
+        assert data == service.row(cid)["answers_json"].encode()
+        answers = json.loads(data)
+        assert case["answers_format"] == answers["format"]
+        return path, answers
+
+
+def test_sc29_sc30_bulk_and_unopened_coverage(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    confirm(manager, "receipt", rid)
+    service = manager.donations()
+    assert service.add_reviewed()["added"] == 1
+    assert service.add_reviewed()["added"] == 0
+    check = service.donate("receipt", rid)
+    cid = check["id"]
+    assert "tax" not in check and check["rows_state"] == "correct"
+    assert export_one(service, cid)[1]["format"] == "home-manager-answers/2"
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    tax = service.get(cid)["tax"]
+    assert tax["marks"] == [{"row": i, "value": value, "state": "correct"} for i, value in enumerate("XXRN")]
+    assert tax["lines_complete"] and not tax["coverage"]
+    assert [[part["value"] for part in line.values()] for line in tax["lines"]] == [
+        ["TAX1", "7.750", 1500, 116], ["TAX2", "3.750", 382, 14]]
+    assert all(part["state"] == "correct" for line in tax["lines"] for part in line.values())
+    path = f"/api/receipts/{rid}/tax-coverage"
+    assert api.get(path + "/suggestion").json() == CHOICE
+    assert not service.get(cid)["tax"]["coverage"]
+    saved = api.put(path, json=CHOICE).json()
+    tax["coverage"] = [{"mark": "X", "lines": [0]}, {"mark": "R", "lines": [1]}, {"mark": "N", "lines": []}]
+    assert export_one(service, cid)[1]["tax"] == tax
+    undo(api, rid, saved["correction_ids"]).raise_for_status()
+    assert not service.get(cid)["tax"]["coverage"]
+
+
+def test_sc31_waiting_clear_undo_and_retry(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model, blank=True)["rid"]
+    manager.ledger.review("receipt", rid, "needs_review")
+    service = manager.donations()
+    path = f"/api/receipts/{rid}/items/3"
+    api.patch(path, json={"tax_code": "R"}).raise_for_status()
+    cleared = api.patch(path, json={"tax_code": ""}).json()
+    assert service.record_state("receipt", rid)["action"] == "donate"
+    assert service.add_reviewed()["added"] == 0
+    cid = service.donate("receipt", rid)["id"]
+    tax = {"marks": [{"row": 2, "state": "fixed", "value": None}], "lines": [], "lines_complete": False, "coverage": []}
+    assert service.get(cid)["tax"] == tax
+    first, answers = export_one(service, cid)
+    assert answers["tax"] == tax and answers["rows_state"] == "unchecked" and answers["rows_complete"] is None
+    assert all(field["state"] == "unchecked" for field in answers["fields"].values())
+    data = first.read_bytes()
+    undo(api, rid, cleared["correction_ids"]).raise_for_status()
+    assert service.get(cid)["tax"]["marks"][0]["value"] == "R"
+    assert first.read_bytes() == data
+
+
+def test_sc31_only_clear_loses_eligibility(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    manager.ledger.review("receipt", rid, "needs_review")
+    service = manager.donations()
+    path = f"/api/receipts/{rid}/items/3"
+    cleared = api.patch(path, json={"tax_code": ""}).json()
+    cid = service.donate("receipt", rid)["id"]
+    first, answers = export_one(service, cid)
+    assert answers["tax"] == {"marks": [{"row": 2, "state": "fixed", "value": None}], "lines": [], "coverage": [], "lines_complete": False}
+    data = first.read_bytes()
+    undo(api, rid, cleared["correction_ids"]).raise_for_status()
+    with pytest.raises(ValueError, match="Nothing"):
+        service.export([cid])
+    assert list(first.parent.iterdir()) == [first] and first.read_bytes() == data
+    api.patch(path, json={"tax_code": "Z"}).raise_for_status()
+    assert export_one(service, cid)[1]["tax"]["marks"][0]["value"] == "Z"
+
+
+def test_sc32_held_and_reapplied(app):
+    api, manager, model = app
+    seed = seed_tax(manager, model)
+    rid = seed["rid"]
+    service = manager.donations()
+    patch_tax(api, rid, rate="3.76")
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    manager.ledger.set_tax_coverage(rid, **CHOICE)
+    check = service.donate("receipt", rid)
+    assert check["tax"]["lines"][1]["rate_text"]["state"] == "fixed"
+    missing = deepcopy(seed["replies"])
+    missing["ReceiptSummary"][0]["tax_lines"].pop()
+    read_again_of(manager, model, rid, missing)
+    with pytest.raises(ValueError, match="read again"):
+        service.export([check["id"]])
+    service.delete(check["id"])
+    confirm(manager, "receipt", rid)
+    reduced = service.donate("receipt", rid)
+    assert "tax" not in reduced
+    service.delete(reduced["id"])
+    manager.ledger.review("receipt", rid, "needs_review")
+    read_again_of(manager, model, rid, seed["replies"])
+    tax = service.donate("receipt", rid)["tax"]
+    assert not tax["lines_complete"] and len(tax["coverage"]) == 3
+    assert all(mark["state"] == "unchecked" for mark in tax["marks"])
+    assert [part for line in tax["lines"] for part in line.values() if part["state"] != "unchecked"] == [
+        {"value": "3.76", "state": "fixed"}]
+
+
+def test_sc31_added_line_clear_and_undo(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model, blank=True)["rid"]
+    service = manager.donations()
+    path = f"/api/receipts/{rid}/tax-lines"
+    api.post(path, json={"key": ADD1["key"], "label": "LOCAL", "amount": "0.00"}).raise_for_status()
+    cid = service.donate("receipt", rid)["id"]
+    line, = service.get(cid)["tax"]["lines"]
+    assert [v["state"] for v in line.values()] == ["fixed", "unchecked", "unchecked", "fixed"]
+    assert line["amount_minor"]["value"] == 0
+    change = patch_tax(api, rid, A1, rate="2")
+    undo(api, rid, change["correction_ids"]).raise_for_status()
+    assert service.get(cid)["tax"]["lines"] == [line]
+    patch_tax(api, rid, A1, rate="2")
+    patch_tax(api, rid, A1, rate="")
+    assert service.get(cid)["tax"]["lines"][0]["rate_text"] == {"value": None, "state": "fixed"}
+    confirm(manager, "receipt", rid)
+    api.delete(path + "/" + A1).raise_for_status()
+    assert "tax" not in service.get(cid)
+
+
+@pytest.mark.parametrize("failure", ["interrupt", "boxes", "revision"])
+def test_sc36_archive_publication(app, monkeypatch, failure):
+    api, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    confirm(manager, "receipt", rid)
+    cid = service.donate("receipt", rid)["id"]
+    original = service.original
+    exports = service.root / "exports"
+
+    def race(row):
+        pending, = exports.iterdir()
+        with pytest.raises(ValueError, match="Unknown"):
+            service.bundle_file(pending.name)
+        if failure == "interrupt":
+            raise InterruptedError
+        if failure == "boxes":
+            with manager.store.connection() as db:
+                db.execute("UPDATE donation_checks SET redactions_json='[ ]' WHERE id=?", (cid,))
+        else:
+            api.patch(f"/api/receipts/{rid}/items/3", json={"tax_code": "Z"}).raise_for_status()
+        return original(row)
+
+    monkeypatch.setattr(service, "original", race)
+    with pytest.raises(InterruptedError if failure == "interrupt" else ValueError):
+        service.export([cid])
+    assert not list(exports.iterdir()) and not service.row(cid)["exported_in"]
+    if failure == "boxes":
+        assert service.row(cid)["redactions_json"] == "[ ]"
+    monkeypatch.setattr(service, "original", original)
+    export_one(service, cid)
+
+
+def test_sc36_stored_manual_wire_versions_and_bad_last_case(app):
+    from test_donate_bulk import shop
+    from test_tax_answer_format import V1, V2, V3, receipt
+
+    _, manager, model = app
+    service = manager.donations()
+    ids, payloads = [], []
+    for i, version in enumerate((V1, V2, V3)):
+        rid = shop(manager, model, i)["record_id"]
+        cid = service.start("receipt", rid)["id"]
+        ids.append(cid)
+        payloads.append(json.dumps(receipt(version), indent=1))
+        with manager.store.connection() as db:
+            db.execute("UPDATE donation_checks SET status='checked',answers_json=? WHERE id=?", (payloads[-1], cid))
+    bad = receipt(V3)
+    bad["tax"]["coverage"][0]["lines"] = [2]
+    with manager.store.connection() as db:
+        db.execute("UPDATE donation_checks SET answers_json=? WHERE id=?", (json.dumps(bad), ids[-1]))
+    with pytest.raises(ValueError, match=f"Check {ids[-1]}: invalid tax.coverage"):
+        service.export(ids)
+    assert not list((service.root / "exports").glob("*"))
+    with manager.store.connection() as db:
+        db.execute("UPDATE donation_checks SET answers_json=? WHERE id=?", (payloads[-1], ids[-1]))
+    result = service.export(ids)
+    with zipfile.ZipFile(service.bundle_file(result["name"])) as archive:
+        cases = json.loads(archive.read("manifest.json"))["cases"]
+        assert [case["answers_format"] for case in cases] == [V1, V2, V3]
+        assert [archive.read(f"cases/{case['case_id']}/answers.json") for case in cases] == [text.encode() for text in payloads]
+
+
+def test_sc36_restart_only_removes_owned_temps(tmp_path):
+    from home_manager.library.storage import Store
+
+    root = tmp_path / "managed"
+    Store(root).close()
+    exports = root / "Donations" / "exports"
+    exports.mkdir(parents=True, exist_ok=True)
+    pending = exports / (".donation-" + "a" * 32 + ".tmp")
+    finished = exports / "donation-aaaaaaaaaaaa.zip"
+    other = exports / ".donation-other.tmp"
+    for file in [pending, finished, other]:
+        file.write_bytes(b"synthetic")
+    Store(root).close()
+    assert not pending.exists()
+    assert finished.read_bytes() == other.read_bytes() == b"synthetic"
+
+
+def test_sc38_blank_and_concurrent_donate(app):
+    from concurrent.futures import ThreadPoolExecutor
+
+    _, manager, model = app
+    rid = seed_tax(manager, model, blank=True)["rid"]
+    service = manager.donations()
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(lambda _: service.donate("receipt", rid), range(2))
+    assert first["id"] == second["id"] and len(service.checks()) == 1
+    _, answers = export_one(service, first["id"])
+    assert answers["tax"] == {"marks": [{"row": i, "value": None, "state": "correct"} for i in range(4)],
+                              "lines": [], "lines_complete": True, "coverage": []}
+
+
+def test_sc30_coverage_alone_tracks_occurrence(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    manager.ledger.set_tax_coverage(rid, **CHOICE)
+    cid = service.donate("receipt", rid)["id"]
+    tax = service.get(cid)["tax"]
+    assert not tax["lines_complete"] and len(tax["coverage"]) == 3
+    assert all(mark["state"] == "unchecked" for mark in tax["marks"])
+    assert all(component["state"] == "unchecked" for line in tax["lines"] for component in line.values())
+    patch_tax(api, rid, label="COUNTY")
+    api.patch(f"/api/receipts/{rid}/items/1", json={"tax_code": "Z"}).raise_for_status()
+    changed = export_one(service, cid)[1]["tax"]
+    assert changed["coverage"] == tax["coverage"]
+    assert changed["lines"][1]["code"] == {"value": "COUNTY", "state": "fixed"}
+    assert changed["marks"][0] == {"row": 0, "value": "Z", "state": "fixed"}
+    with manager.store.connection() as db:
+        db.execute("UPDATE receipt_tax_lines SET covers_json=NULL WHERE receipt_id=? AND position=1", (rid,))
+    with pytest.raises(ValueError, match="Inconsistent tax coverage"):
+        service.export([cid])
+
+
+def test_sc30_equivalent_rate_is_fixed_until_confirmed(app):
+    api, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    patch_tax(api, rid, rate="3.75%")
+    check = service.donate("receipt", rid)
+    assert check["tax"]["lines"][1]["rate_text"] == {"value": "3.75", "state": "fixed"}
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    assert service.get(check["id"])["tax"]["lines"][1]["rate_text"] == {"value": "3.75", "state": "correct"}

@@ -171,7 +171,7 @@ async function openDonationCheck(id) {
   const pages = $("donate-page"); pages.replaceChildren();
   for (let number = 1; number <= donateCheck.pages; number += 1) pages.add(new Option(`${number} of ${donateCheck.pages}`, String(number)));
   pages.parentElement.hidden = donateCheck.pages < 2;
-  renderDonationFields(); renderDonationRows(); setDonateRedacting(false);
+  renderDonationFields(); renderDonationRows(); renderLockedTax(); setDonateRedacting(false);
   await showDonationPage(1);
   // A finished check is locked until Change answers. A built check follows its record: its answers stay locked, and only the file type and
   // the blacked-out areas can change (Edit answers here makes it a draft to check by hand).
@@ -393,3 +393,38 @@ $("donate-clear-boxes").addEventListener("click", async () => {
     donateBoxes.push({...box, w: Math.min(box.w, 1 - box.x), h: Math.min(box.h, 1 - box.y)}); drawDonationBoxes();
   });
 })();
+
+// Read-only text keeps the check's controls and the manual form independent of review evidence.
+function renderLockedTax() {
+  $("donate-check-view").querySelector(".donate-locked-tax")?.remove();
+  if (!donateCheck.built_from || donateCheck.document_type !== "receipt") return;
+  const section = element("section", "", "donate-locked-tax");
+  $("donate-rows-title").before(section);
+  section.append(element("h3", "Tax evidence"));
+  const tax = donateCheck.tax;
+  if (!tax) {
+    section.append(element("p", "Item marks, coded tax lines and coverage are not checked."));
+    return;
+  }
+  const states = {correct: "Correct", fixed: "Fixed", unchecked: "Not checked"};
+  function answer(component, display) {
+    if (!component) return "Not checked";
+    return `${component.value === null ? "Blank" : display ?? component.value} · ${states[component.state]}`;
+  }
+  const marks = new Map(tax.marks.map(mark => [mark.row, mark]));
+  donateCheck.rows.forEach((row, i) => {
+    section.append(element("p", `Item ${i + 1} · ${row.description.display} · Mark ${answer(marks.get(i))}`, "small"));
+  });
+  section.append(element("strong", tax.lines_complete ? "Complete list of coded tax lines" : "Tax line completeness not checked"));
+  if (tax.lines_complete && !tax.lines.length) section.append(element("p", "No coded tax lines."));
+  tax.lines.forEach((line, i) => {
+    const money = donateCheck.tax_money[i];
+    section.append(element("p", `Line ${i + 1} · ${answer(line.code)} · Rate ${answer(line.rate_text)} · Taxable ${answer(line.taxable_minor, money.taxable_minor)} · Tax ${answer(line.amount_minor, money.amount_minor)}`, "small"));
+  });
+  section.append(element("strong", "Coverage"));
+  section.append(element("p", tax.coverage.length ? "Only listed marks are checked." : "No assignments checked.", "small"));
+  for (const entry of tax.coverage) {
+    const targets = entry.lines.map(i => `Line ${i + 1} (${tax.lines[i].code.value})`);
+    section.append(element("p", `${entry.mark} · ${targets.join(", ") || "None"}`, "small"));
+  }
+}

@@ -277,6 +277,11 @@ class Store:
             self.library = ManagedLibrary(self)
             self.library.recover()
             from .trash import cleanup, queue_orphaned_checks
+            # Exclusive library lock: no export can still own an unfinished archive.
+            exports = safe_path(self.root / "Donations" / "exports")
+            for pending in exports.glob(".donation-*.tmp"):
+                if re.fullmatch(r"\.donation-[0-9a-f]{32}\.tmp", pending.name) and pending.is_file():
+                    pending.unlink(missing_ok=True)
             queue_orphaned_checks(self)
             cleanup(self)
         except BaseException:

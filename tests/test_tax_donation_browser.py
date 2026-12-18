@@ -58,3 +58,32 @@ def test_confirmation(tmp_path, blank):
             finally:
                 context.tracing.stop(path=tmp_path / "confirmation.zip")
                 browser.close()
+
+
+@pytest.mark.skipif(os.environ.get("RUN_BROWSER_TESTS") != "1", reason="Opt-in local browser test")
+def test_locked_tax(tmp_path):
+    from test_receipt_tax_evidence import CHOICE
+
+    def seed(manager, model):
+        rid = seed_tax(manager, model)["rid"]
+        service = manager.donations()
+        service.tax_review(rid, service.tax_review(rid)["version"])
+        manager.ledger.set_tax_coverage(rid, **CHOICE)
+        return {"check": service.donate("receipt", rid)["id"]}
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    with document_server(tmp_path, "locked", seed=seed) as (base, ids, manager), playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page()
+        try:
+            page.goto(f"{base}/#token=locked")
+            playwright.expect(page.locator("#nav-home")).to_be_visible()
+            page.goto(f"{base}/#/donate/{ids['check']}")
+            section = page.locator(".donate-locked-tax")
+            for text in ["Item 3 · C ITEM · Mark R · Correct", "Line 2 · TAX2 · Correct", "0.14 USD · Correct",
+                         "Complete list", "X · Line 1 (TAX1)", "N · None"]:
+                playwright.expect(section).to_contain_text(text)
+            assert section.inner_text().count("Correct") == 12
+            assert not section.locator("button,input,select").count()
+        finally:
+            browser.close()
