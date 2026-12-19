@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import date, timedelta
 import logging
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 from typing import Literal
@@ -685,6 +686,10 @@ class DeleteInput(LibraryInput):
         return self
 
 
+# 500 rows and lines, plus up to 250,000 compact coverage references.
+CHECK_BODY_LIMIT = 4 * 1024 * 1024
+
+
 def create_app(control: Path | None = None, token: str | None = None,
                port: int = 8765, limits: ScanLimits | None = None) -> FastAPI:
     session_token = token or secrets.token_urlsafe(32)
@@ -708,21 +713,25 @@ def create_app(control: Path | None = None, token: str | None = None,
             return JSONResponse({"detail": "Use the loopback URL printed by the launcher."}, status_code=403)
         if request.headers.get("origin") not in (None, origin):
             return JSONResponse({"detail": "Cross-origin requests are not allowed."}, status_code=403)
+        authorized = secrets.compare_digest(request.headers.get("authorization", "").encode(),
+                                            ("Bearer " + session_token).encode())
         if request.method not in ("GET", "HEAD"):
+            check_save = authorized and request.method == "PUT" and re.fullmatch(
+                r"/api/donations/checks/[0-9]+", request.scope["path"])
+            limit = CHECK_BODY_LIMIT if check_save else 16384
             try:
-                if int(request.headers.get("content-length", "0")) > 16384:
+                if int(request.headers.get("content-length", "0")) > limit:
                     return JSONResponse({"detail": "Request too large."}, status_code=413)
             except ValueError:
                 return JSONResponse({"detail": "Invalid content length."}, status_code=400)
-            # These endpoints accept tiny settings, never uploaded document bytes.
             body = bytearray()
             async for chunk in request.stream():
-                body.extend(chunk)
-                if len(body) > 16384:
+                if len(body) + len(chunk) > limit:
                     return JSONResponse({"detail": "Request too large."}, status_code=413)
+                body.extend(chunk)
             request._body = bytes(body)
         if request.url.path.startswith("/api/"):
-            if not secrets.compare_digest(request.headers.get("authorization", ""), "Bearer " + session_token):
+            if not authorized:
                 return JSONResponse({"detail": "Open the current launch link to unlock this session."}, status_code=401)
         # Who's here (core/actor.py): checked against the profile's people and held for this request's writers. A profile
         # with one person needs no choice: it is them.

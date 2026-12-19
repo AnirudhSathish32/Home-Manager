@@ -441,7 +441,9 @@ function renderTaxEditor() {
   root.hidden = !donateCheck.tax_edit || donateCheck.status === "checked";
   if (root.hidden) return;
   const form = donateCheck.tax_edit, original = new Set(form.coverage.map(c => c.mark));
-  const choices = new Map(form.coverage.map(c => [c.mark, c])), invalid = new Set();
+  const choices = new Map(form.coverage.map(c => [c.mark, {
+    ...c, lines: c.lines.map(line => typeof line === "number" ? form.bindings[line] : line)
+  }])), invalid = new Set();
   const names = {code: "Code", rate_text: "Rate (%)", taxable_minor: "Taxable", amount_minor: "Tax amount"};
   const marks = element("div"), lines = element("div"), links = element("div"), warning = element("p", "", "error-text");
   warning.setAttribute("role", "status");
@@ -566,8 +568,14 @@ function renderTaxEditor() {
         warning.querySelector("button").focus();
         throw new Error("Choose coverage again or select Leave unchecked.");
       }
-      return {...form, items: rows().map(row => row.taxItem), lines_complete: complete.querySelector("input").checked,
-              coverage: [...choices.values()], cleared: [...original].filter(mark => !choices.has(mark))};
+      // Send each captured endpoint once, even when every mark covers every line.
+      const bindings = [], indices = new Map();
+      const coverage = [...choices.values()].map(choice => ({...choice, lines: choice.lines.map(line => {
+        if (!indices.has(line.handle)) indices.set(line.handle, bindings.push(line) - 1);
+        return indices.get(line.handle);
+      })}));
+      return {...form, bindings, items: rows().map(row => row.taxItem), lines_complete: complete.querySelector("input").checked,
+              coverage, cleared: [...original].filter(mark => !choices.has(mark))};
     }
   };
 }

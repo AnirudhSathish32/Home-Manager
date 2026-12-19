@@ -470,8 +470,8 @@ Recheck inherited correct values, line completeness and assignments. Beside the 
 **Fixed** or **Not checked** for each mark, label, rate, taxable amount and tax amount. Clear a value and
 choose **Fixed** for a checked blank. Add or remove lines, confirm completeness only for the full list, and
 assign each mark to its lines or explicitly to none. Repair affected links after edits. **Save for later**
-keeps a draft without changing the ledger. The current 16 KiB HTTP request limit can prevent saving large
-manual checks ([open work](open-work.md#models-and-evals)).
+keeps a draft without changing the ledger. Authenticated check saves and finishes accept up to 4 MiB,
+including shared coverage snapshots. Larger requests return HTTP 413. Other writes retain the 16 KiB limit.
 
 `#/donate` (`donate.js`; the rules are in [evals](evals.md#donating-documents)) is a list and a check view.
 - **Landing.** Check and donate from a document page opens `#/donate?record=receipt:12` with the list under a **Check and

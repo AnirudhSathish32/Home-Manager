@@ -356,3 +356,59 @@ def test_sc33_restart_preserves_manual_draft_after_interrupted_update(tmp_path, 
         assert reopened["tax"]["lines"][1]["amount_minor"] == {"state": "unchecked", "value": 0}
         client.put(path, json={**manual_body(reopened), "finish": True}).raise_for_status()
         assert len(rows(manager)) == 1 and rows(manager)[0]["status"] == "checked"
+
+
+def test_large_manual_save_and_finish_with_dense_coverage(app):
+    from test_tax_donation_review import export_one, seed_tax
+
+    client, manager, model = app
+    service = manager.donations()
+    check = service.start("receipt", seed_tax(manager, model)["rid"])
+    path = f"/api/donations/checks/{check['id']}"
+    body = manual_body(check)
+    edit = body["tax"]
+    body["rows"] = [body["rows"][0]] * 500
+    edit.update(items=[], lines=[], bindings=[])
+    targets = list(range(500))
+    for i in targets:
+        mark = f"M{i}"
+        item = f"new-{i}"
+        binding = dict(handle=f"new-{500+i}", code=f"TAX{i}", rate_text="+7.750%", taxable_minor="15.00", amount_minor="1.16")
+        edit["items"].append(dict(handle=item, mark=dict(text=mark, state="fixed")))
+        edit["lines"].append(dict(handle=binding["handle"], **{
+            k: dict(text=v, state="fixed") for k, v in binding.items() if k != "handle"}))
+        edit["bindings"].append(binding)
+        edit["coverage"].append(dict(decision="assign", mark=mark, items=[dict(handle=item, **body["rows"][i])], lines=targets))
+    saved = client.put(path, json=body)
+    saved.raise_for_status()
+    assert len(saved.request.content) > 16384
+    body = manual_body(client.get(path).json())
+    edit = body["tax"]
+    assert len(edit["bindings"]) == 500 and all(c["lines"] == targets for c in edit["coverage"])
+    edit["bindings"][0]["code"] = "OTHER"
+    assert client.put(path, json=body).status_code == 400
+    edit["lines"][0]["code"]["text"] = "OTHER"
+    assert client.put(path, json=body).status_code == 400  # keep must also match the saved values
+    edit["bindings"][0]["code"] = edit["lines"][0]["code"]["text"] = "TAX0"
+    client.put(path, json={**body, "finish": True}).raise_for_status()
+    answers = export_one(service, check["id"])[1]
+    assert answers["format"] == "home-manager-answers/3"
+    assert answers["tax"]["coverage"] == [dict(mark=f"M{i}", lines=targets) for i in targets]
+
+
+def test_only_authenticated_check_put_has_larger_body_limit(app):
+    from home_manager.app.api import CHECK_BODY_LIMIT
+
+    client, _, _ = app
+    path = "/api/donations/checks/1"
+    for method, url, headers, limit in [
+        ("PUT", path, {}, CHECK_BODY_LIMIT),
+        ("PUT", path, {"Authorization": "Bearer wrong"}, 16384),
+        ("PUT", path + "/reopen", {}, 16384),
+        ("PUT", path + "x", {}, 16384),
+        ("POST", path, {}, 16384),
+    ]:
+        assert client.request(method, url, headers={**headers, "content-length": str(limit+1)}, content=b"x").status_code == 413
+        assert client.request(method, url, headers=headers, content=iter([b"x" * limit, b"x"])).status_code == 413
+    for header in ("host", "origin"):
+        assert client.put(path, headers={header: "wrong"}, content=b"x" * 17000).status_code == 403

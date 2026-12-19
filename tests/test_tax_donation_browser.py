@@ -161,6 +161,9 @@ def test_sc33_manual_tax(tmp_path, built):
             county.nth(0).locator("input").fill("County")
             expect(editor.get_by_role("status")).to_contain_text("Assignment cleared")
             expect(county.nth(0).locator('[aria-pressed="true"]')).to_have_text("Not checked")
+            rate = county.nth(1)
+            rate.get_by_text("Correct").click()
+            rate.locator("input").fill("2%")
             county.nth(0).get_by_text("Fixed").click()
             x.locator("input").first.check()
             x.locator("input").last.check()
@@ -172,6 +175,9 @@ def test_sc33_manual_tax(tmp_path, built):
             assert saved.value.ok, saved.value.text()
             page.reload()
             expect(x.locator("input:checked")).to_have_count(2)
+            expect(rate.locator("input")).to_have_value("2%")
+            expect(rate.locator('[aria-pressed="true"]')).to_have_text("Not checked")
+            rate.get_by_text("Fixed").click()
             expect(county.nth(3).locator("input")).to_have_value("0.15")
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -188,6 +194,7 @@ def test_sc33_manual_tax(tmp_path, built):
             assert answers["rows_state"] == "unchecked" and tax["lines_complete"] is (not built)
             assert tax["marks"][2] == {"row": 2, "value": "X", "state": "fixed"}
             assert tax["coverage"] == [{"mark": "X", "lines": [0, 2]}, {"mark": "N", "lines": []}]
+            assert tax["lines"][2]["rate_text"] == {"state": "fixed", "value": "2%"}
             assert tax["lines"][2]["amount_minor"] == {"state": "fixed", "value": 15}
             assert tax["lines"][2]["taxable_minor"] == {"state": "unchecked", "value": None}
             if built:

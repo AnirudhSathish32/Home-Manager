@@ -409,3 +409,72 @@ def test_sc30_equivalent_rate_is_fixed_until_confirmed(app):
     assert check["tax"]["lines"][1]["rate_text"] == {"value": "3.75", "state": "fixed"}
     service.tax_review(rid, service.tax_review(rid)["version"])
     assert service.get(check["id"])["tax"]["lines"][1]["rate_text"] == {"value": "3.75", "state": "correct"}
+
+
+@pytest.mark.parametrize("action", ["confirm", "undo_reject"])
+def test_sc29_ordinary_review_preserves_grades_without_tax_credit(app, action):
+    from donation_fixtures import reject_and_undo
+    from test_tax_grading import candidate, evaluate
+
+    _, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    record = candidate()
+    baseline = None
+    for review in (None, confirm if action == "confirm" else reject_and_undo):
+        if review:
+            review(manager, "receipt", rid)
+        cid = service.donate("receipt", rid)["id"]
+        assert "tax" not in service.get(cid)
+        answers = export_one(service, cid)[1]
+        assert answers["format"] == "home-manager-answers/2" and "tax" not in answers
+        if baseline is None:
+            record.update({k: field["value"] for k, field in answers["fields"].items()})
+        grades, counts = evaluate(answers, record)
+        assert counts is None and grades["rows"]["matched"] == 4
+        assert grades["rows"]["missing"] == grades["rows"]["extra"] == 0
+        assert grades["document"]["perfect"]
+        if baseline is not None:
+            assert grades == baseline
+        baseline = grades
+        service.delete(cid)
+
+
+@pytest.mark.parametrize("reason", ["rejected", "page images are missing"])
+def test_sc32_tax_confirmation_does_not_override_stale_refusal(app, reason):
+    _, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    confirm(manager, "receipt", rid)
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    check = service.donate("receipt", rid)
+    assert check["tax"]["lines_complete"]
+    cid = check["id"]
+    if reason == "rejected":
+        manager.ledger.review("receipt", rid, "rejected")
+    else:
+        for page in (service.folder(cid) / "pages").glob("page-*.png"):
+            page.unlink()
+    assert reason in service.get(cid)["stale"]
+    with pytest.raises(ValueError, match=reason):
+        service.export([cid])
+    assert not list((service.root / "exports").glob("*.zip")) and not service.row(cid)["exported_in"]
+
+
+def test_sc36_failure_recording_export_after_rename(app):
+    import sqlite3
+
+    _, manager, model = app
+    rid = seed_tax(manager, model)["rid"]
+    service = manager.donations()
+    service.tax_review(rid, service.tax_review(rid)["version"])
+    cid = service.donate("receipt", rid)["id"]
+    with manager.store.connection() as db:
+        db.execute("""CREATE TRIGGER fail_export BEFORE UPDATE OF exported_in ON donation_checks
+                      BEGIN SELECT RAISE(ABORT, 'failed after rename'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="failed after rename"):
+        service.export([cid])
+    assert not list((service.root / "exports").iterdir()) and not service.row(cid)["exported_in"]
+    with manager.store.connection() as db:
+        db.execute("DROP TRIGGER fail_export")
+    assert export_one(service, cid)[1]["tax"]["lines_complete"]

@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from home_manager.core.answers import CRITICAL, ROWS, kind_of
+from home_manager.core.answers import CRITICAL, ROWS, kind_of, tax_rate
 from home_manager.documents.format_parsers import SPOTTING_NO_LOCATION
 from home_manager.finance import bill_tables, document_checks, investment_tables, paystub_tables, receipt_tables
 from home_manager.finance.splits import printed_code
@@ -585,11 +585,16 @@ def _item_identity(item):
 
 def _tax_value(name, value):
     if name == "code":
-        return printed_code(value)
+        return printed_code(value) if value is None or isinstance(value, str) else object()
     if value is None:
         return None
     if name == "rate_text":
-        return Decimal(value.removesuffix("%").replace(",", ""))
+        if isinstance(value, str):
+            try:
+                return Decimal(tax_rate(value).removesuffix("%"))
+            except ValueError:
+                pass
+        return object()
     return value if type(value) is int else object()
 
 
@@ -598,13 +603,13 @@ def grade_receipt_tax(answers, record):
     tax = answers.tax
     items, lines = record.get("items") or [], record.get("tax_lines") or []
     rows = _occurrences(map(_item_identity, answers.rows or []), map(_item_identity, items))
-    pairs = _occurrences((line.code.value for line in tax.lines), (printed_code(line.get("code")) for line in lines))
+    pairs = _occurrences((line.code.value for line in tax.lines), (_tax_value("code", line.get("code")) for line in lines))
 
     marks = {"right": 0, "checked": 0}
     for mark in tax.marks:
         if mark.state != "unchecked":
             marks["checked"] += 1
-            if mark.row in rows and (printed_code(items[rows[mark.row]].get("tax_code")) or None) == mark.value:
+            if mark.row in rows and (_tax_value("code", items[rows[mark.row]].get("tax_code")) or None) == mark.value:
                 marks["right"] += 1
 
     components = {name: {"right": 0, "checked": 0} for name in ("code", "rate_text", "taxable_minor", "amount_minor")}
@@ -618,7 +623,7 @@ def grade_receipt_tax(answers, record):
 
     # An unmatched candidate target must never disappear into an explicit empty assignment.
     targets = {candidate: expected for expected, candidate in pairs.items()}
-    predictions = {printed_code(key): refs for key, refs in (record.get("tax_coverage") or {}).items()}
+    predictions = {printed_code(key): refs for key, refs in (record.get("tax_coverage") or {}).items() if isinstance(key, str)}
     coverage = {"checked": len(tax.coverage), "predicted": 0, "missing": 0, "right": 0}
     for assignment in tax.coverage:
         if assignment.mark not in predictions:

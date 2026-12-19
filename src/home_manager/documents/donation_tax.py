@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from ..core.answers import MAX_ROWS, Mark, TaxAnswers, TaxLine, TaxModel
+from ..core.answers import MAX_ROWS, Index, Mark, TaxAnswers, TaxLine, TaxModel
 from ..core.money import MoneyError, to_minor
 
 
@@ -48,10 +48,11 @@ class Assignment(TaxModel):
     decision: Literal["keep", "assign"]
     mark: Mark
     items: list[ItemBinding] = Field(min_length=1, max_length=MAX_ROWS)
-    lines: list[LineBinding] = Field(max_length=MAX_ROWS)
+    lines: list[Index | LineBinding] = Field(max_length=MAX_ROWS)
 
 
 class Edit(TaxModel):
+    bindings: list[LineBinding] = Field(default_factory=list, max_length=MAX_ROWS)
     revision: str
     items: list[ItemEdit] = Field(max_length=MAX_ROWS)
     lines: list[LineEdit] = Field(max_length=MAX_ROWS)
@@ -86,7 +87,7 @@ def handle(version, kind, i):
     return hashlib.sha256(f"{version}/{kind}/{i}".encode()).hexdigest()
 
 
-def form(row, answers, tax, text):
+def form(row, answers, tax, text, *, compact=False):
     version = revision(row)
 
     def cell(name, component):
@@ -94,13 +95,19 @@ def form(row, answers, tax, text):
 
     items = [{"handle": handle(version, "item", i), "mark": cell("mark", m)} for i, m in enumerate(tax.marks)]
     lines = [{"handle": handle(version, "line", i), **{k: cell(k, v) for k, v in line}} for i, line in enumerate(tax.lines)]
+    # Share immutable displayed snapshots across marks. Keep the original small-form response.
+    bindings = [{"handle": line["handle"], **{k: line[k]["text"] for k in TaxLine.model_fields}} for line in lines]
+    compact = compact or sum(len(entry.lines) for entry in tax.coverage) > MAX_ROWS
     coverage = []
     for entry in tax.coverage:
         sources = [{"handle": items[m.row]["handle"], **{k: text(k, v) for k, v in answers.rows[m.row].items()}}
                    for m in tax.marks if m.value == entry.mark]
-        targets = [{"handle": lines[i]["handle"], **{k: lines[i][k]["text"] for k in TaxLine.model_fields}} for i in entry.lines]
+        targets = entry.lines if compact else [bindings[i] for i in entry.lines]
         coverage.append({"decision": "keep", "mark": entry.mark, "items": sources, "lines": targets})
-    return dict(revision=version, items=items, lines=lines, coverage=coverage, cleared=[], lines_complete=tax.lines_complete)
+    result = dict(revision=version, items=items, lines=lines, coverage=coverage, cleared=[], lines_complete=tax.lines_complete)
+    if compact:
+        result["bindings"] = bindings
+    return result
 
 
 def resolve(edit, row, answers, rows, currency, prior_text):
@@ -137,26 +144,44 @@ def resolve(edit, row, answers, rows, currency, prior_text):
         "lines": [{k: value(k, getattr(line, k)) for k in TaxLine.model_fields} for line in edit.lines],
         "lines_complete": edit.lines_complete, "coverage": []})
     # Each previous edge needs a disposition, even when its mark disappeared.
-    saved = form(row, answers, context(len(answers.rows or []), prior), prior_text)["coverage"] if prior and prior.coverage else []
-    previous = {entry["mark"]: entry for entry in saved}
+    saved = form(row, answers, context(len(answers.rows or []), prior), prior_text, compact=True) if prior and prior.coverage else {}
+    previous = {entry["mark"]: entry for entry in saved.get("coverage", [])}
     choices = [c.mark for c in edit.coverage] + edit.cleared
     if len(set(choices)) != len(choices) or not set(edit.cleared) <= previous.keys() <= set(choices):
         raise ValueError("Check tax coverage. Explicitly clear or replace each prior assignment.")
     indices = {line.handle: i for i, line in enumerate(edit.lines)}
+
+    def resolve_target(target):
+        i = indices.get(target.handle)
+        if i is None or any(getattr(edit.lines[i], k).text != getattr(target, k) for k in TaxLine.model_fields):
+            raise ValueError("Tax coverage changed. Choose the tax lines again.")
+        return i
+
+    # Validate each shared snapshot once, without expanding the matrix into copies.
+    shared = [resolve_target(binding) for binding in edit.bindings]
+    unchanged = {line["handle"]: i for i, line in enumerate(saved.get("bindings", []))
+                 if line["handle"] in indices and all(
+                     getattr(edit.lines[indices[line["handle"]]], k).text == line[k] for k in TaxLine.model_fields)}
     coverage = []
     for choice in edit.coverage:
-        if choice.decision == "keep" and choice.model_dump() != previous.get(choice.mark):
-            raise ValueError("Tax coverage changed. Clear or reassign the saved assignment.")
+        targets = []
+        for target in choice.lines:
+            if isinstance(target, int):
+                if target >= len(shared):
+                    raise ValueError("Invalid tax coverage reference.")
+                targets.append(shared[target])
+            else:
+                targets.append(resolve_target(target))
+        if choice.decision == "keep":
+            old = previous.get(choice.mark)
+            if not old or old["items"] != [item.model_dump() for item in choice.items]:
+                raise ValueError("Tax coverage changed. Clear or reassign the saved assignment.")
+            if old["lines"] != [unchanged.get(edit.lines[i].handle) for i in targets]:
+                raise ValueError("Tax coverage changed. Clear or reassign the saved assignment.")
         sources = {item.handle: {k: v or "" for k, v in source.items()}
                    for item, mark, source in zip(edit.items, tax.marks, rows) if mark.value == choice.mark}
         if len(sources) != len(choice.items) or sources != {s.handle: s.model_dump(exclude={"handle"}) for s in choice.items}:
             raise ValueError("Tax coverage changed. Choose the assignment again for these items.")
-        targets = []
-        for target in choice.lines:
-            i = indices.get(target.handle)
-            if i is None or any(getattr(edit.lines[i], k).text != getattr(target, k) for k in TaxLine.model_fields):
-                raise ValueError("Tax coverage changed. Choose the tax lines again.")
-            targets.append(i)
         coverage.append({"mark": choice.mark, "lines": sorted(targets)})
     return {**tax.model_dump(), "coverage": coverage}
 

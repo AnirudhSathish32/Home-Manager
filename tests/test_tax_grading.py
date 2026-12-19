@@ -143,3 +143,27 @@ def test_list_membership_only_when_complete():
     assert evaluate(data, dict(record, tax_lines=[]))[1]["lines"] == dict(expected=1, predicted=0, missing=1, extra=0)
     data["tax"]["lines"] = []
     assert evaluate(data, record)[1]["lines"] == dict(expected=0, predicted=2, missing=0, extra=2)
+
+
+@pytest.mark.parametrize("bad", ["NaN", "sNaN", "Infinity", "7,75", "7.7,5", "7.75%%", "775e-2", "", [], 0, False])
+def test_malformed_candidate_tax_values_never_match_blanks(bad):
+    data, record = receipt(V3), candidate()
+    data["tax"]["marks"][0]["value"] = None
+    data["tax"]["lines"][1]["rate_text"]["value"] = None
+    record["items"][0]["tax_code"] = 0
+    record["tax_coverage"] = {1: []}
+    for entry in record["tax_lines"]:
+        entry["rate_text"] = bad
+    _, counts = evaluate(data, record)
+    assert counts["components"]["rate_text"] == count(0, 2)
+    assert counts["marks"] == count(3, 4)
+    assert counts["coverage"]["missing"] == 3
+    record["tax_lines"][0]["code"] = ["TAX1"]
+    assert evaluate(data, record)[1]["components"]["code"] == count(1, 2)
+
+
+def test_loop_a_rate_grammar_preserves_precision():
+    data, record = receipt(V3), candidate()
+    data["tax"]["lines"][0]["rate_text"]["value"] = "+7.75" + "0" * 500 + "%"
+    record["tax_lines"][1]["rate_text"] = "+3.750%"
+    assert evaluate(data, record)[1]["components"]["rate_text"] == count(2, 2)
