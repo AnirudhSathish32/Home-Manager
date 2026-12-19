@@ -1,0 +1,173 @@
+feature: receipt-tax-evidence
+plan_sha256: 0a6ade00c1828c2124568138957a89dd0baa34fdeb94304a515da8c5bc11687e
+slices:
+- id: SL-01
+  status: done
+  start_head: 123270c3551041f10a5edfd31272dc336593a611
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-01-1
+  end_head: 8431ce325d92ce6e34ef1b7c35fe985b6cfa4724
+  commit: 8431ce325d92ce6e34ef1b7c35fe985b6cfa4724
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_migrations.py tests/test_receipt_tax_codes.py tests/test_item_paid.py tests/test_add_missed_line.py tests/test_receipt_corrections.py
+    -> exit 0 275 passed, 2 warnings in 282.49s (0:04:42)
+  regression_task: node:delegated-task:command%3Amcp%3Ab2609b05-d32f-45c5-8832-d83816aeaed5%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-01-regression
+  regression_commit: fbe89b5bb0ce54983119e424a2626fa2853a319a
+  regression_verification: .venv/bin/python -m pytest -q tests/test_document_split.py::test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_merged tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did
+    tests/test_reading_stages_unchanged.py::test_photo_ch2_every_image_eval_case_reads_and_records_as_it_did -> exit 0, 15 passed independently. Worker also reran SL-01, 312 passed.
+- id: SL-02
+  status: done
+  start_head: 8431ce325d92ce6e34ef1b7c35fe985b6cfa4724
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-02-1
+  end_head: 1be56bdaab54bc654579bf52614b1a17d214bc8a
+  commit: 96f6a3455d909aac94464d72fc9875852f32fe9a
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_splits_coverage.py tests/test_splits_by_code.py tests/test_receipt_tax_evidence.py tests/test_receipt_tax_codes.py tests/test_item_paid.py
+    tests/test_spending_splits.py tests/test_traces.py -> exit 0 174 passed, 2 warnings in 168.83s (0:02:48)
+  notes: Node 24 via HOME_MANAGER_NODE. Failures at tests/test_traces.py:284 and :494 reproduced with 8431ce32 source on Dec 17. Both passed with a temporary 2026-06-17 clock. All 24
+    new cases passed.
+  fix_task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-02-fix-1
+  fix_commit: 1be56bdaab54bc654579bf52614b1a17d214bc8a
+- id: SL-03
+  status: done
+  start_head: 1be56bdaab54bc654579bf52614b1a17d214bc8a
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-03-1
+  end_head: 77cd0acb2c5b332f70df8dd0c1dab06f7dd58647
+  commit: 77cd0acb2c5b332f70df8dd0c1dab06f7dd58647
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_receipt_tax_codes.py tests/test_receipt_corrections.py tests/test_receipt_engine_record.py -> exit 0 207
+    passed, 2 warnings in 297.08s (0:04:57)
+- id: SL-04
+  status: done
+  start_head: 77cd0acb2c5b332f70df8dd0c1dab06f7dd58647
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-04-1
+  end_head: 4f877eeda35179644e79d95ca4399eea7565d4fa
+  commit: 4f877eeda35179644e79d95ca4399eea7565d4fa
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_splits_coverage.py tests/test_receipt_tax_codes.py tests/test_add_missed_line.py tests/test_family_routing.py
+    -> exit 0 248 passed, 2 warnings in 297.49s (0:04:57)
+  lint_task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-04-lint-1
+  lint_commit: 53bf7995bfe2d50a5a61f48f473dce29685b5dba
+  lint_verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_traces.py tests/test_splits_coverage.py -> exit 0 63 passed, 2 warnings in 78.37s (0:01:18)
+- id: SL-05
+  status: done
+  start_head: 4f877eeda35179644e79d95ca4399eea7565d4fa
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-05-1
+  end_head: 8bf32cafabf51c8a88849ade16f689e4b8beb4b9
+  commit: 8bf32cafabf51c8a88849ade16f689e4b8beb4b9
+  verification:
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence_browser.py tests/test_receipt_items_browser.py tests/test_item_paid_browser.py tests/test_add_missed_line_browser.py
+    -> exit 0 21 passed, 2 warnings in 189.37s (0:03:09)
+- id: SL-06
+  status: done
+  start_head: 8bf32cafabf51c8a88849ade16f689e4b8beb4b9
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3A40992cb7-6a35-4f89-8eda-42de97e95ab9%3Adelegate-task%3Areceipt-tax-evidence-astra-SL-06-1
+  end_head: c1c406e92fbe8017c16880c976c83935777fec38
+  commit: c1c406e92fbe8017c16880c976c83935777fec38
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_family_routing.py tests/test_family_ledger.py tests/test_item_paid.py -> exit 0 69 passed, 2 warnings
+    in 88.32s (0:01:28)
+- id: SL-07
+  status: done
+  task: node:delegated-task:command%3Amcp%3A189f6077-e747-410c-bd9f-cd8deae7abda%3Adelegate-task%3Areceipt-tax-evidence-review-fix1
+  provider: codex
+  model: gpt-6.3-astra
+  start_head: fbe89b5bb0ce54983119e424a2626fa2853a319a
+  commit: ce87581ab641705820be52f0e124036a3a6c1f9e
+  end_head: ce87581ab641705820be52f0e124036a3a6c1f9e
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence.py tests/test_splits_coverage.py tests/test_family_routing.py -> independent exit 0, 65 passed
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence_browser.py tests/test_receipt_items_browser.py -> independent exit 0, 16 passed
+validation:
+  command: python3 ~/.agent-harness/environment.py tests/environment.json
+  reason: Required ~/.agent-harness/environment.py missing. tests/environment.json exists.
+  preflight: blocked
+initial_verification:
+  head: 53bf7995
+  node: 24.21.0 via HOME_MANAGER_NODE
+  full_suite:
+    command: .venv/bin/python -m pytest -q
+    exit_code: 1
+    result: 44 failed, 8283 passed, 276 skipped, 1 deselected, 20 errors
+    comparison: Repeated 57 distinct failures on item-Paid 123270c3. 46 reproduced, 11 new.
+    new_failures:
+    - tests/test_document_split.py::test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_merged
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[pdf-pages-v1]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[pdf-pages-v2-tables]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-images-v1]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-images-v2-tables]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-images-v3-indent]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-vision-v4]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-vision-v5-text]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-vision-v6-tables]
+    - tests/test_reading_stages_saved.py::test_sc09_a_saved_reading_opens_searches_and_extracts_as_it_did[receipt-vision-v7-indent]
+    - tests/test_reading_stages_unchanged.py::test_photo_ch2_every_image_eval_case_reads_and_records_as_it_did
+  browser: &id001
+    command: RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_receipt_tax_evidence_browser.py tests/test_receipt_items_browser.py tests/test_document_v2_browser.py tests/test_item_paid_browser.py
+      tests/test_add_missed_line_browser.py
+    exit_code: 0
+    result: 32 passed. Run began before the lint commit and finished after it. UI unchanged.
+  lint: &id002
+    command: .venv/bin/ruff check src tests
+    exit_code: 1
+    result: 29 findings in 19 files identical to 123270c3. All changed Python files clean.
+final_verification:
+  head: fbe89b5bb0ce54983119e424a2626fa2853a319a
+  node: 24.21.0 via HOME_MANAGER_NODE
+  full_suite:
+    command: .venv/bin/python -m pytest -q
+    exit_code: 1
+    result: 33 failed, 8294 passed, 276 skipped, 1 deselected, 3 warnings, 20 errors in 6760.91s
+    comparison: All 53 (outcome, test ID) pairs match the 46 distinct failing IDs reproduced at 123270c3. No new failing IDs. Only the 57 failing cases from the initial integrated run
+      were repeated on 123270c3.
+    baseline: baseline-failures.txt
+  browser: *id001
+  lint: *id002
+  status_detail: Targeted checks passed. Baseline failures remain. Separate validation preflight blocked.
+code_review:
+  state: APPROVED by reviewer
+  base: 123270c3551041f10a5edfd31272dc336593a611
+  head: fbe89b5bb0ce54983119e424a2626fa2853a319a
+  risk: HIGH
+  implementer_families:
+  - openai
+  routing: Feature-only Gemini Helium High via T3, both rounds, no helpers. Fix worker GPT-6.3 Astra via T3.
+  flash_attempt:
+    task: node:delegated-task:command%3Amcp%3Ab482b4a1-3626-4ff0-bdfe-d74b16fa1827%3Adelegate-task%3Areceipt-tax-evidence-review-gemini1
+    result: Provider rejected gemini-3.8-flash-high before review. No findings or review round consumed.
+  reviewer: antigravity/gemini-helium-high
+  independence: model-family
+  round_1:
+    task: node:delegated-task:command%3Amcp%3A189f6077-e747-410c-bd9f-cd8deae7abda%3Adelegate-task%3Areceipt-tax-evidence-review-helium1
+    verdict: CHANGES REQUESTED
+    dispositions: M1 fixed by holding incomplete family coverage as a whole and restoring it on Undo. m1 preserves the prior correction on replay after held Undo. m2 adds legacy legend
+      notice and restore check. m3 removes contradictory column text. m4 verifies hidden columns and distinguishes duplicate labels. m5 rejected by direct execution of suggest_coverage([],
+      []). i1 unrelated open-work changes preserved. i2 clarified browser timing.
+  fix: ce87581a
+  round_2:
+    task: node:delegated-task:command%3Amcp%3A189f6077-e747-410c-bd9f-cd8deae7abda%3Adelegate-task%3Areceipt-tax-evidence-review-helium2
+    head: ce87581ab641705820be52f0e124036a3a6c1f9e
+    verdict: APPROVED
+    result: "M1 and m1\u2013m4 verified fixed. m5 withdrawn after direct reproduction disproved TypeError. Legacy legend notice can persist after Undo until reread. No blockers, majors\
+      \ or minors remain."
+    limitations: Round 2 reviewer could not load external skill via view_file, followed supplied review instructions and repository. No tests run by reviewer. Orchestrator verified both
+      test groups independently.
+  after_fixes:
+    command: .venv/bin/python -m pytest -q
+    exit_code: 1
+    result: 33 failed, 8299 passed, 278 skipped, 1 deselected, 3 warnings, 20 errors
+    comparison: All 53 outcome and test ID pairs match the 46 distinct baseline IDs at 123270c3. No new failures.
+    lint: Ruff on every changed Python file and git diff --check passed.
+    codex_dispatches: 14/14

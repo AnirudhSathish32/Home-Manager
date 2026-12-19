@@ -1,0 +1,18 @@
+{
+  "feature": "receipt-tax-evidence",
+  "spec": {
+    "sha256": "59e8abcd55dce8f09d85d1a14cba344513ad2248af793a0a7b79f50bd081df65",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-17T22:45:14-05:00",
+    "approved_via": "agent",
+    "permission": "i approve of that and continue looping through the plan until there is a correct verdict do not go on to implement"
+  },
+  "plan": {
+    "sha256": "0a6ade00c1828c2124568138957a89dd0baa34fdeb94304a515da8c5bc11687e",
+    "approved_by": "Anirudh Sathish",
+    "approved_at": "2026-12-17T23:19:42-05:00",
+    "approved_via": "agent",
+    "permission": "Approve the receipt-tax-evidence plan",
+    "spec_sha256": "59e8abcd55dce8f09d85d1a14cba344513ad2248af793a0a7b79f50bd081df65"
+  }
+}
