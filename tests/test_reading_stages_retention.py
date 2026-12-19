@@ -36,6 +36,7 @@ from home_manager.library.scanner import ScanLimits
 from home_manager.library.share import DecryptingReader, export_share, open_share
 from home_manager.library.trash import empty
 from reading_format_fixtures import INPUT_FILES
+from receipt_review_fixtures import check_unconfirmed_receipts
 import reading_stages_fixtures as rsf
 import statement_account_fixtures as sf
 import table_engine_generator as statement_gen
@@ -167,7 +168,9 @@ def recorded(base, model, store, service, doc, run_id):
     reset_requests(model)
     stub = rsf.ph1_reasoning_stub() if doc["relative_path"].endswith("ph1.png") else tp1_stub(sf.reading_lines(read_result(service.get(run_id)["result"])))
     extraction, requests = base.record(store, model, service, doc, run_id, stub, force=True)
-    return base.plain(base.capture_record(store, extraction, requests))
+    record = base.plain(base.capture_record(store, extraction, requests))
+    check_unconfirmed_receipts(record["ledger"]["receipts"])
+    return record
 
 
 def reset_requests(model):

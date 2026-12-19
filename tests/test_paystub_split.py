@@ -31,6 +31,7 @@ from home_manager.library import storage
 from home_manager.library.scanner import ScanLimits
 from home_manager.library.storage import MIGRATIONS, MigrationError, Store
 import paystub_engine_fixtures as pf
+from receipt_review_fixtures import rewind_receipt_review
 from test_extraction import MISSING, extract, transcribe
 from test_paystub_engine_record import Run, auto, expect, no_feature_review, no_network, started  # noqa: F401 - no_network is the autouse C-net fixture
 from test_pdf import make_pdf, pdf_store  # noqa: F401
@@ -86,6 +87,7 @@ def library_at_076(root):
     assert "segment" not in create
     db = sqlite3.connect(root / "inventory.sqlite3")  # Foreign keys are off on this connection: the rebuild keeps the lines.
     try:
+        rewind_receipt_review(db)
         # And what 081 added (dining receipts), so opening the library runs that step again on a real 076 shape.
         db.executescript("ALTER TABLE receipts DROP COLUMN one_category;\nALTER TABLE receipts DROP COLUMN tip_worked_out_json;\n"
                          "ALTER TABLE record_corrections DROP COLUMN item_categories_json;")

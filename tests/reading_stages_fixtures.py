@@ -32,6 +32,7 @@ from home_manager.models.vision import VisionConfig
 from model_server import ModelServer, spans_answer
 from reading_format_fixtures import INPUT_FILES, INPUT_HASHES, mask_port
 import table_engine_generator as statement_gen
+from receipt_review_fixtures import check_unconfirmed_receipts
 from test_pdf import STATEMENT, make_pdf
 from test_regions import receipt as draw_paper
 
@@ -639,7 +640,8 @@ def baseline():
 
 
 def check_tax_evidence(record):
-    """CH-2 and CH-4 predate 087. Check the new columns before comparing the original capture, including its hashes."""
+    """CH-2 and CH-4 predate 087 and 088. Check the new columns before comparing the original capture, including its hashes."""
+    check_unconfirmed_receipts(record.get("ledger", {}).get("receipts", []))
     for receipt in record.get("ledger", {}).get("receipts", []):
         assert receipt.pop("read_tax_source") == "printed"
         assert receipt.pop("tax_legend_json") is None

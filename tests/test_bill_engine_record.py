@@ -31,6 +31,7 @@ from home_manager.finance.ledger import Ledger
 import home_manager.library
 from model_server import vision_answer
 from reading_stages_fixtures import fake_shared_page
+from receipt_review_fixtures import check_unconfirmed_receipts
 from test_bills_ledger import WHO
 from test_extraction import MISSING
 from test_paystub_engine_record import Run, no_network, started  # noqa: F401  (no_network is autouse: C-net)
@@ -1102,9 +1103,10 @@ SNAPSHOT = {"receipts": "SELECT * FROM receipts ORDER BY id", "receipt_items": "
 
 
 def snapshot(run):
-    """The rows a reading wrote, without the clock and without the run's own id (a reading again replaces its links)."""
+    """The rows a reading wrote, without private review state, the clock or the run's own id (a reading again replaces its links)."""
     with run.store.connection() as db:
         found = {name: [dict(row) for row in db.execute(sql)] for name, sql in SNAPSHOT.items()}
+    check_unconfirmed_receipts(found["receipts"])
     for rows in found.values():
         for row in rows:
             for key in ("updated_at", "created_at", "extraction_run_id", "parse_run_id", "source_key"):

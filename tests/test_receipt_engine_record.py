@@ -734,9 +734,9 @@ def test_sc164_step3_no_migration_file_was_added():
     folder = Path(extraction.__file__).resolve().parent.parent / "library" / "migrations"
     names = sorted(path.name for path in folder.iterdir() if path.suffix == ".sql")
     # The listing at START_HEAD, 001 to 084 exactly (names and order), then exactly the one file pdf-table-engine-investments adds (OD-4, FR-188, SC-184),
-    # then item Paid and receipt tax evidence.
+    # then item Paid, receipt tax evidence and tax review.
     assert (len(names[:84]), names[83]) == (84, "084_donation_screenshot.sql") and [int(name[:3]) for name in names[:84]] == list(range(1, 85))
-    assert names[84:] == ["085_investment_printed_price.sql", "086_item_paid.sql", "087_receipt_tax_evidence.sql"]
+    assert names[84:] == ["085_investment_printed_price.sql", "086_item_paid.sql", "087_receipt_tax_evidence.sql", "088_receipt_tax_review.sql"]
 
 
 # === SC-165: determinism =====================================================================================================
@@ -745,12 +745,14 @@ TABLES = ("receipts", "receipt_items", "receipt_tax_lines", "record_corrections"
 
 
 def snapshot(run):
-    """The rows a run published, as SQL holds them: every column but the clock's, in id order, with the run's own id (a source key) replaced. An evidence link
+    """The rows a run published, as SQL holds them: every column but the clock's and the private review revision, in id order, with the run's own id (a source key) replaced. An evidence link
     is deleted and written again by each publication (today's behaviour), so its own row id is left out; what it links is compared."""
     found = {}
     with run.store.connection() as db:
         for table in TABLES:
             columns = [row[1] for row in db.execute(f"PRAGMA table_info({table})")]
+            if table == "receipts":
+                columns.remove("tax_revision")  # Each publication invalidates review, even when the reading is identical.
             kept = ", ".join(column for column in columns if column not in ("updated_at", "created_at") and not (table == "financial_evidence_links" and column == "id"))
             found[table] = [tuple(str(value).replace(run.run["id"], "RUN") for value in row) for row in db.execute(f"SELECT {kept} FROM {table} ORDER BY 1")]
     return found

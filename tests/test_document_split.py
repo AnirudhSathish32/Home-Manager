@@ -25,6 +25,7 @@ from home_manager.finance.ledger import Ledger
 from home_manager.library import storage
 from home_manager.library.storage import RELEASED_PATH, MigrationError, Store
 from home_manager.library.trash import empty
+from receipt_review_fixtures import REVIEW_TRIGGERS, rewind_receipt_review
 from scripts.document_splits import MERGED_IN
 from test_paystub_split import stub
 from test_statement_accounts import statement
@@ -324,6 +325,7 @@ def merged_library(tmp_path, plan):
             if plan.get("fault"):  # SC-09: the repair aborts at its second new document.
                 db.execute("CREATE TRIGGER test_fault BEFORE INSERT ON occurrences WHEN (SELECT count(*) FROM occurrences) >= 2 "
                            "BEGIN SELECT RAISE(ABORT, 'test fault'); END")
+            rewind_receipt_review(db)
             db.execute("DROP TABLE document_splits")  # The latest schema holds it; a library at 079 does not.
             # And what 081 added (dining receipts), so opening the library runs that step again on a real 079 shape.
             db.execute("ALTER TABLE receipts DROP COLUMN one_category")
@@ -796,7 +798,10 @@ def test_sc13_the_repair_runs_once_and_changes_nothing_in_a_library_that_never_m
     # 087 extends the empty tax line table. Expect exactly those columns and keep comparing every INSERT.
     columns = ", read_key TEXT, read_json TEXT, added_key TEXT, covers_json TEXT, removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0,1))"
     before = [line.replace("updated_at TEXT,", f"updated_at TEXT{columns},") if line.startswith("CREATE TABLE receipt_tax_lines (") else line for line in before]
-    assert without_081_columns(dump(apart.root, without=("document_splits",)), upgraded=True) == without_081_columns(before)
+    after = dump(apart.root, without=("document_splits",))
+    assert sorted(line.split()[2] for line in after if line.startswith("CREATE TRIGGER receipt_")) == sorted(REVIEW_TRIGGERS)
+    after = [line for line in after if not line.startswith("CREATE TRIGGER receipt_")]
+    assert without_081_columns(after, upgraded=True) == without_081_columns(before)
 
 
 def test_sc14_the_newest_file_still_in_the_inbox_keeps_the_inbox_path(tmp_path):

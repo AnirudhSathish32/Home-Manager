@@ -28,6 +28,7 @@ from home_manager.library import storage
 from home_manager.library.storage import Store
 import pdf_import_fixtures as fx  # noqa: F401  (keeps the shared fixture path on sys.path, as the other PDF test files do)
 import statement_account_fixtures as sf
+from receipt_review_fixtures import rewind_receipt_review
 from test_pdf_imports import env, no_network  # noqa: F401  (the API environment of PDF import, and the autouse C-net guard)
 from test_statement_rebuild import Recorded, bank_replies, s_replies
 
@@ -320,6 +321,7 @@ class Old:
         self.store.close()
         db = sqlite3.connect(self.root / "inventory.sqlite3")
         try:
+            rewind_receipt_review(db)
             db.execute("ALTER TABLE accounts DROP COLUMN origin")
             # What 075 added (receipt tax codes), so opening the library runs that step again on a real 072 shape.
             db.execute("DROP TABLE receipt_tax_lines")
