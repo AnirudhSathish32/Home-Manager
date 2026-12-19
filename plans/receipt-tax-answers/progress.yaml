@@ -1,0 +1,108 @@
+feature: receipt-tax-answers
+plan_sha256: 2f05734d9a51d8b801282a83057becd09c48d6c01b9c2fc59567dd1cc562d1d1
+slices:
+- id: SL-01
+  status: done
+  start_head: bad9cf1d4d8f74e780952bad95185c16ad0e809f
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac674c45d-e013-4845-964c-4deab437ec9b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-01-1
+  end_head: 6d2d91ffb28f766a6aed1c88124bd432800fcbfd
+  commit: 6d2d91ffb28f766a6aed1c88124bd432800fcbfd
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_tax_answer_format.py tests/test_evals.py
+    tests/test_donate_raw_replies_intake.py -> exit 0 166 passed, 2 warnings in 105.75s
+    (0:01:45)
+- id: SL-02
+  status: done
+  start_head: 6d2d91ffb28f766a6aed1c88124bd432800fcbfd
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac674c45d-e013-4845-964c-4deab437ec9b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-02-1
+  end_head: 1ec95e115e6fd1eae71a9a15238814779a3ece03
+  commit: 1ec95e115e6fd1eae71a9a15238814779a3ece03
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_migrations.py tests/test_tax_donation_review.py
+    tests/test_receipt_tax_evidence.py -> exit 0 84 passed, 2 warnings in 53.25s
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_tax_donation_browser.py
+    -k confirmation -> exit 0 2 passed, 2 warnings in 10.92s
+  regression_start_head: b5536e17e5e19f9edd84fd85872318aaa80c5cde
+  regression_task: node:delegated-task:command%3Amcp%3Ac760ebef-36a6-423c-b947-19a06efbc75b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-02-2
+  regression_verification:
+  - .venv/bin/python -m pytest -q tests/test_migrations.py tests/test_tax_donation_review.py
+    tests/test_receipt_tax_evidence.py -> exit 0 102 passed, 2 warnings in 103.33s
+    (0:01:43)
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_tax_donation_browser.py
+    -k confirmation -> exit 0 2 passed, 4 deselected, 2 warnings in 11.45s
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q @plans/receipt-tax-answers/reg-difference.log
+    -> exit 0 48 passed, 2 warnings in 119.29s (0:01:59)
+  regression_commit: 22e6d024a2987295b55daac7532965225759b534
+- id: SL-03
+  status: done
+  start_head: 1ec95e115e6fd1eae71a9a15238814779a3ece03
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac674c45d-e013-4845-964c-4deab437ec9b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-03-1
+  end_head: b45e0992072c637481184c9ab9c4a27dc63c5209
+  commit: b45e0992072c637481184c9ab9c4a27dc63c5209
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_tax_donation_review.py tests/test_tax_answer_format.py
+    tests/test_donation_answers.py tests/test_donate_from_review.py tests/test_donate_bulk.py
+    tests/test_donate_raw_replies_export.py -> exit 0 222 passed, 2 warnings in 202.20s
+    (0:03:22)
+- id: SL-04
+  status: done
+  start_head: b45e0992072c637481184c9ab9c4a27dc63c5209
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac674c45d-e013-4845-964c-4deab437ec9b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-04-1
+  end_head: cd7e3f107bc27904127f5fbf5c716dc769acc4d9
+  commit: cd7e3f107bc27904127f5fbf5c716dc769acc4d9
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_tax_answer_format.py tests/test_donation_api.py
+    tests/test_donations.py -> exit 0 70 passed, 2 warnings in 25.53s
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_tax_donation_browser.py
+    tests/test_donate_browser.py tests/test_donate_from_viewer_browser.py -> exit
+    0 18 passed, 2 warnings in 108.38s (0:01:48)
+- id: SL-05
+  status: done
+  start_head: cd7e3f107bc27904127f5fbf5c716dc769acc4d9
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac760ebef-36a6-423c-b947-19a06efbc75b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-05-1
+  end_head: 6aafe856297949deb313a425c0cb15c4d46aeede
+  commit: 6aafe856297949deb313a425c0cb15c4d46aeede
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_tax_grading.py tests/test_evals.py tests/test_stage_replay_measures.py
+    -> exit 0 158 passed, 2 warnings in 291.54s (0:04:51)
+- id: SL-06
+  status: done
+  start_head: 6aafe856297949deb313a425c0cb15c4d46aeede
+  provider: codex
+  model: gpt-6.3-astra
+  task: node:delegated-task:command%3Amcp%3Ac760ebef-36a6-423c-b947-19a06efbc75b%3Adelegate-task%3Areceipt-tax-answers-astra-SL-06-1
+  end_head: c82eaf2b4c04e14083638be50f4050326d1126a1
+  commit: c82eaf2b4c04e14083638be50f4050326d1126a1
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_tax_scorecard.py tests/test_tax_grading.py
+    tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py
+    tests/test_stage_replay_docs.py tests/test_donate_raw_replies_docs.py -> exit
+    0 365 passed, 2 warnings in 370.26s (0:06:10)
+final_verification:
+  head: 22e6d024a2987295b55daac7532965225759b534
+  status: failed
+  command: RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q
+  first_run:
+    head: b5536e17e5e19f9edd84fd85872318aaa80c5cde
+    exit_code: 1
+    result: 85 failed, 8492 passed, 125 skipped, 1 deselected, 3 warnings, 23 errors
+      in 8694.74s (2:24:54)
+  exit_code: 1
+  result: 39 failed, 8538 passed, 125 skipped, 1 deselected, 3 warnings, 23 errors
+    in 9257.71s (2:34:17)
+  baseline: ce87581ab641705820be52f0e124036a3a6c1f9e
+  node: 24.21.0 via HOME_MANAGER_NODE
+  comparison: 61 of 62 failure/error pairs reproduced on the Loop A base. The remaining
+    Ask panel timeout passed on both branches in a two-module rerun. No persistent
+    Loop B regression identified. Full verification remains red.
+  evidence: verification.md
