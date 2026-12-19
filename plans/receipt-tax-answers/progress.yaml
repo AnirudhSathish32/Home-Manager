@@ -88,6 +88,24 @@ slices:
     tests/test_stage_replay_capture.py tests/test_stage_replay_replay.py tests/test_stage_replay_privacy.py
     tests/test_stage_replay_docs.py tests/test_donate_raw_replies_docs.py -> exit
     0 365 passed, 2 warnings in 370.26s (0:06:10)
+- id: SL-07
+  status: done
+  start_head: d82e1bd9700c23318381567071244263afee6035
+  task: node:delegated-task:command%3Amcp%3A8b22d2a7-8132-43bc-bd55-53bc40c070c4%3Adelegate-task%3Areceipt-tax-answers-astra-SL07-cr1
+  provider: codex
+  model: gpt-6.3-astra
+  end_head: 94832fef491c9da963a6306b8664fc9a372cde62
+  commit: 94832fef491c9da963a6306b8664fc9a372cde62
+  verification:
+  - .venv/bin/python -m pytest -q tests/test_donation_api.py tests/test_tax_donation_review.py
+    tests/test_tax_answer_format.py tests/test_tax_grading.py tests/test_donations.py
+    -> exit 0 115 passed, 2 warnings in 76.97s (0:01:16)
+  - .venv/bin/python -m pytest -q tests/test_api.py::test_local_auth_and_browser_origin
+    tests/test_stage_replay_docs.py tests/test_donate_raw_replies_docs.py -> exit
+    0 32 passed, 2 warnings in 1.77s
+  - RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q tests/test_tax_donation_browser.py
+    tests/test_donate_browser.py tests/test_donate_from_viewer_browser.py -> exit
+    0 18 passed, 2 warnings in 151.00s (0:02:31)
 final_verification:
   head: 22e6d024a2987295b55daac7532965225759b534
   status: failed
@@ -106,3 +124,32 @@ final_verification:
     Ask panel timeout passed on both branches in a two-module rerun. No persistent
     Loop B regression identified. Full verification remains red.
   evidence: verification.md
+code_review:
+  risk: HIGH
+  independence: model-family
+  reviewer: antigravity/gemini-helium-high
+  base: ce87581ab641705820be52f0e124036a3a6c1f9e
+  round_1:
+    task: node:delegated-task:command%3Amcp%3A8b22d2a7-8132-43bc-bd55-53bc40c070c4%3Adelegate-task%3Areceipt-tax-answers-helium-review-1
+    head: d82e1bd9700c23318381567071244263afee6035
+    verdict: REVISE
+    findings: M1 large manual requests rejected, m2 malformed candidate values crash,
+      m3 baseline red, m4 rate grammar and length, m5 partial scenario assertions.
+    fix: 94832fef491c9da963a6306b8664fc9a372cde62
+    dispositions: M1 authenticated numeric check PUT capped at 4 MiB with compact
+      bindings, m2 invalid rates and codes safely mismatch, m5 focused assertions
+      added. m3 red baseline retained. m4 same optional plus sign as ledger.py:367
+      and no new incompatible rate precision cap.
+  state: PENDING REVIEW
+  round_2:
+    task: node:delegated-task:command%3Amcp%3A8b22d2a7-8132-43bc-bd55-53bc40c070c4%3Adelegate-task%3Areceipt-tax-answers-helium-review-2
+    head: 94832fef491c9da963a6306b8664fc9a372cde62
+    result: Helium quota exhausted before review. No verdict.
+    scope: Review d82e1bd9..94832fef against round 1 findings.
+  post_fix_verification:
+    head: 94832fef491c9da963a6306b8664fc9a372cde62
+    command: RUN_BROWSER_TESTS=1 .venv/bin/python -m pytest -q
+    status: interrupted at user request
+    last_progress_percent: 64
+    exit_code: 1
+    notes: Failures observed before interruption. No final totals. See code-review.md.
